@@ -38,6 +38,8 @@ function isolatedEnv(sandbox: Sandbox, extra: Record<string, string>): Record<st
     ...env,
     HOME: sandbox.home,
     NODE_ENV: "test",
+    POMADE_MAIN_USER_DATA: sandbox.userData,
+    POMADE_MAIN_WORKSPACE: sandbox.workspace,
     POMADE_USER_DATA: sandbox.userData,
     POMADE_WORKSPACE: sandbox.workspace,
     ...extra,
@@ -51,7 +53,7 @@ export async function launchPomade(sandbox: Sandbox, devApps: string[] = [], pom
   const app = await electron.launch({
     executablePath: ELECTRON,
     args: [MAIN],
-    env: isolatedEnv(sandbox, { ...(devApps.length > 0 ? { POMADE_DEV_APPS: devApps.join(";") } : {}), ...(pomadeHome === undefined ? {} : { POMADE_HOME: pomadeHome }) }),
+    env: isolatedEnv(sandbox, { ...(devApps.length > 0 ? { POMADE_DEV_APPS: devApps.join(";") } : {}), ...(pomadeHome === undefined ? {} : { POMADE_MAIN_HOME: pomadeHome, POMADE_HOME: pomadeHome }) }),
   });
   const page = await app.firstWindow();
   await page.waitForURL("**/index.html");
