@@ -48,8 +48,9 @@ export type AgentCounts = {
   agent: string;
   /** The last activity of its latest work session (ISO 8601); `null` when none records a time. */
   lastActiveAt: string | null;
-  /** Its work sessions active within the week (`weekFrom` on), and the ~$ they spent within it: the
-   *  sum over their turns that have an estimate — `null` when none of them has one. */
+  /** Its work sessions active within the week (`weekFrom` on), and the ~$ its work sessions and their
+   *  sub-agents spent within it: the sum over the turns that have an estimate — `null` when none of them has
+   *  one. A session whose sub-agents worked on into the week while it was idle adds to the ~$ alone. */
   week: { sessions: number; costUsd: number | null };
   /** Every project it has a work session in, ever — most sessions within the window first, then
    *  the latest last session. A session showing in several projects (a shared folder) counts in each. */
@@ -83,7 +84,7 @@ type Tally = { sessions: number; lastAt: number | null };
 const later = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.max(a, b));
 const iso = (time: number | null): string | null => (time === null ? null : new Date(time).toISOString());
 
-/** The ~$ a session spent from a time (ms) on; `null` when no estimate is known. */
+/** The ~$ a session and its sub-agents spent from a time (ms) on; `null` when no estimate is known. */
 export type CostSince = (session: Session, from: number) => number | null;
 
 /** The counts of `AgentCountsAnswer.agents` over `sessions`, within the windows `params` names. */
@@ -102,11 +103,10 @@ export function agentCounts(sessions: Iterable<Session>, params: AgentCountsPara
       agents.set(id, agent);
     }
     agent.lastAt = later(agent.lastAt, at);
-    if (at !== null && at >= weekFrom) {
-      agent.week.sessions += 1;
-      const cost = costSince(session, weekFrom);
-      if (cost !== null) agent.week.costUsd = (agent.week.costUsd ?? 0) + cost;
-    }
+    const active = at !== null && at >= weekFrom;
+    if (active) agent.week.sessions += 1;
+    const cost = costSince(session, weekFrom);
+    if (cost !== null && (active || cost > 0)) agent.week.costUsd = (agent.week.costUsd ?? 0) + cost;
     const projects = session.attribution.projects.length === 0 ? [WORKSPACE_PROJECT_ID] : session.attribution.projects;
     for (const project of projects) {
       const tally = agent.projects.get(project) ?? { sessions: 0, lastAt: null };

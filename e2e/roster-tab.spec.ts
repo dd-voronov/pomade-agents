@@ -16,7 +16,7 @@ import { ROSTER_SET_MODEL_METHOD } from "../src/shared/roster.ts";
 import { SESSIONS_LIST_METHOD, SESSIONS_MOVE_METHOD, SESSIONS_SET_STATUS_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
 import { rosterWindows } from "../src/ui/roster/agent-counts-model.ts";
 import { expect, type Shell, tabFrameElement, test } from "./fixtures.ts";
-import { LONG_ID, ROSTER_PROJECTS, agentSession, planned, seedRoster } from "./roster-fixtures.ts";
+import { LONG_ID, ROSTER_PROJECTS, agentSession, hoursAgo, planned, seedRoster } from "./roster-fixtures.ts";
 
 const SHOTS = process.env.ROSTER_SHOTS;
 if (SHOTS !== undefined) mkdirSync(SHOTS, { recursive: true });
@@ -201,7 +201,7 @@ test.describe("the Roster with a full roster", () => {
     await expect(tab.getByTestId("agent-week-claude-personal")).toHaveText(weekCount(planned("claude-personal", windows).week));
     await expect(tab.getByTestId("agent-week-claude-broken")).toHaveText("0 sessions");
     await expect(tab.getByTestId("agent-last-claude-coder")).toHaveText("now");
-    await expect(tab.getByTestId("agent-last-claude-pm")).toHaveText("2h");
+    await expect(tab.getByTestId("agent-last-claude-pm")).toHaveText(hoursAgo(2));
     await expect(tab.getByTestId("agent-last-claude-personal")).toHaveText("2d");
     await expect(tab.getByTestId("agent-last-claude-broken")).toHaveText("never");
 

@@ -155,9 +155,15 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | Claude Code, folder agents | `<workspace>/Agents/<name>/projects/<encoded-cwd>/` | same |
 | Codex, built-in `codex` | `~/.codex/sessions/<YYYY>/<MM>/<DD>/` | `rollout-<launch time>-<sessionId>.jsonl`; line 0 `session_meta` carries id + cwd |
 
-- Only regular `.jsonl` files count. Excluded: `memory/`, per-session directories, and sub-agent
-  transcripts (Claude `<sessionId>/subagents/`; Codex rollouts whose `session_meta.source` names a
-  sub-agent).
+- Only regular `.jsonl` files count. `memory/` is not read, nor a session's directory but for its
+  sub-agents' transcripts.
+- **Sub-agents are no sessions of their own;** what they spend is their session's (§2.3). Claude Code
+  writes their transcripts in the session's folder, `<encoded-cwd>/<sessionId>/subagents/**/agent-*.jsonl`. A
+  Codex sub-agent's rollout lies among the others; its `session_meta.source` names the thread that started it,
+  which may be a sub-agent too, and the session is at the top of that chain. One that names no parent,
+  or whose session's transcript is gone, counts nowhere.
+- Sub-agents' transcripts are many times the sessions' size, so on a cold start the sessions are parsed
+  and listed first, and their sub-agents' spending joins them as it is read.
 - A session's **start folder** is its first recorded `cwd`.
 - Store semantics (when a file appears, what `/clear` and resume do to it) are in Pomade's
   `docs/modules/agents/session-stores.md`.
@@ -173,7 +179,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | provider | Claude Code or Codex |
 | model + effort | the latest turn. Claude: `message.model` + `effort`. Codex: `turn_context.model` + `effort`. A mid-session `/model` switch shows |
 | context % | the last turn's input-side tokens ÷ the model's context window. Claude: `input + cache_read + cache_creation` of the last assistant usage, window from the price table. Codex: `last_token_usage` ÷ the rollout's `model_context_window` (shown even for a model missing from the price table) |
-| ~$ est. | Σ tokens per turn × the price table (input, output, cache read, cache write split into 5-minute and 1-hour), always labeled "~$ est.". Claude: usage counted once per `message.id` (one API message spans several records); `<synthetic>` records aren't turns. Codex: per-turn tokens are differences of the cumulative `total_token_usage` (identical `token_count` events repeat). Each turn also keeps its time, so a day or a week holds what was spent in it (§2.9) |
+| ~$ est. | Σ tokens per turn × the price table (input, output, cache read, cache write split into 5-minute and 1-hour), always labeled "~$ est.". Claude: usage counted once per `message.id` (one API message spans several records); `<synthetic>` records aren't turns. Codex: per-turn tokens are differences of the cumulative `total_token_usage` (identical `token_count` events repeat). Each turn also keeps its time, so a day or a week holds what was spent in it (§2.9). The turns of the sub-agents the session started are in it, each counted once: what a sub-agent's transcript repeats from its session or another sub-agent is known by the `message.id` (Claude) or by the cumulative totals of a thread above it (Codex). Every other field is the session's own |
 | started · last active | first and last `timestamp` |
 | folder · branch | `cwd`, the first non-empty `gitBranch` (Claude). Codex: `session_meta.cwd`, `session_meta.git.branch` when recorded |
 | first / last message from the user | the first and last real user text, skipping injected content (system reminders, skill bodies, tool results, command caveats, built-in slash commands, Pomade's file-context lines). A skill or custom command shows as typed. Codex Desktop's wrapped prompts keep only the request |
@@ -301,7 +307,8 @@ becomes two panes:
     outside Pomade
   - **Status** as four buttons, with the one-line note field under them
   - facts: project, started in (folder relative to the project, branch), started, last active,
-    agent and provider, model and effort, context %, ~$ est.
+    agent and provider, model and effort, context %, ~$ est. and how much of it is the sub-agents'
+    ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none)
   - first message, last message, last agent answer — long texts are clamped, "Show more"
     expands in place
 - Closing the panel (its ×, or Esc) returns to the table.
@@ -336,7 +343,8 @@ The window a view counts over ("this week", "the last 90 days") is that view's o
 
 **Tokens and ~$ count when they were spent.** A session belongs to a window when it was active in
 it, and gives the window only the turns that ran inside it: one taken up again after two weeks adds
-this week's turns to this week, not its whole cost. A day is the user's local calendar day. The
+this week's turns to this week, not its whole cost. A sub-agent's turns count when they ran, but do not make its
+session active: one whose sub-agents worked on into the week adds to the week's ~$, not to its sessions. A day is the user's local calendar day. The
 parse index keeps usage per quarter of an hour in UTC, the finest step any time zone's midnight
 falls on; the zone comes with the question, so a daylight-saving change or a Mac that moved needs
 nothing parsed again. A model without a price leaves the days it ran on without a cost, not the others.

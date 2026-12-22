@@ -81,7 +81,7 @@ export function ListRow({ session, workspace, names, fork, now, selected, marks,
           </span>
           <span className={styles.numbers}>
             <ContextMeter session={session} />
-            <span data-testid="cell-cost">{summary.costUsd === null ? <Unknown session={session} /> : formatMoney(summary.costUsd)}</span>
+            <span data-testid="cell-cost">{summary.costUsd === null ? <Unknown session={session} of="cost" /> : formatMoney(summary.costUsd)}</span>
           </span>
         </div>
         {note !== undefined && (

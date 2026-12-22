@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { countedKeys, startCounting } from "./counted.ts";
+import { applyChunk } from "./parser.ts";
+import { newSessionState } from "./session-state.ts";
 import { fixture, fixtureLines, parse, summaryOf } from "./test-helpers.ts";
+import { wholeUsage } from "./timeline.ts";
+import { totalsOf } from "./usage.ts";
 
 describe("a Codex rollout", () => {
   const summary = summaryOf("codex", fixture("codex-session.jsonl"), "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d");
@@ -108,6 +113,31 @@ describe("a Codex rollout", () => {
     const state = parse("codex", fixture("codex-subagent.jsonl"));
     expect(state.excluded).toBe(true);
     expect(state.id).toBe("019a7e00-aaaa-7bbb-8ccc-dddd00001111");
+    expect(state.parent).toBe("019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d");
+    const nameless = `${JSON.stringify({ type: "session_meta", payload: { id: "r1", source: { subagent: { other: "review" } } } })}\n`;
+    expect(parse("codex", nameless)).toMatchObject({ id: "r1", excluded: true, parent: null });
+  });
+
+  const count = (total: number, last?: number): string =>
+    `${JSON.stringify({ timestamp: "2026-11-12T10:00:00.000Z", type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { output_tokens: total }, ...(last === undefined ? {} : { last_token_usage: { output_tokens: last } }) } } })}\n`;
+
+  it("takes totals that are the latest request's alone as counted from zero again, also when they are larger", () => {
+    expect(summaryOf("codex", count(100, 100) + count(100, 100) + count(150, 50)).tokens.output).toBe(150);
+    expect(summaryOf("codex", count(100, 100) + count(300, 300)).tokens.output).toBe(400);
+    expect(summaryOf("codex", count(100) + count(300)).tokens.output).toBe(300);
+  });
+
+  it("goes on from the totals a sub-agent's rollout repeats, without counting them", () => {
+    const [first = "", second = ""] = countedKeys(parse("codex", count(100) + count(250)).counted);
+    const read = (own: string): number => {
+      const state = newSessionState();
+      const meta = `${JSON.stringify({ type: "session_meta", payload: { id: "c1", source: { subagent: { thread_spawn: { parent_thread_id: "p1" } } } } })}\n`;
+      applyChunk("codex", state, Buffer.from(meta + count(100) + count(250) + own), startCounting(state, (_s, key) => key === first || key === second));
+      return totalsOf(wholeUsage(state.timeline)).output;
+    };
+    expect(read("")).toBe(0);
+    expect(read(count(260, 10))).toBe(10);
+    expect(read(count(10, 10) + count(40, 30))).toBe(40);
   });
 
   it("shows no cost for a model the price table lacks, but the context the rollout records", () => {

@@ -292,7 +292,8 @@ export function forkTooltip(session: Session, byId: ReadonlyMap<string, Session>
   return parent === undefined ? "Forked from another session" : `Forked from “${rowName(parent).text}”`;
 }
 
-/** Why a context or cost shows "—". */
-export function unknownReason(session: Session): string {
+/** Why a context or cost (`of`) shows "—". A cost has none also when only its sub-agents' has none. */
+export function unknownReason(session: Session, of: "context" | "cost" = "context"): string {
+  if (of === "cost" && session.summary.subAgents?.costUsd === null) return "A model its sub-agents ran is not in the price table";
   return session.summary.model === null ? "No answer from the agent yet" : `${session.summary.model} is not in the price table`;
 }

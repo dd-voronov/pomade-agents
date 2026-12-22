@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { FakeProject } from "pomade-kit/fake-host";
 
 import type { Sandbox } from "../harness/sandbox.ts";
+import { formatAgo } from "../src/ui/sessions/table-model.ts";
 import { answer, prompt } from "./transcripts.ts";
 
 /** The folder agents the roster holds, besides the fixture's `claude-libra`. */
@@ -95,6 +96,9 @@ export function planned(agent: string, windows: { weekFrom: string; projectsFrom
   }
   return { week: inWeek, projects };
 }
+
+/** How a session last active `hours` before now reads: "2h", or "yesterday" soon after midnight. */
+export const hoursAgo = (hours: number): string => formatAgo(new Date(Date.now() - hours * 60 * MINUTE).toISOString(), new Date());
 
 export interface RosterSeedOptions {
   /** Work sessions to write (a quick roster for the specs that count them). Default: a full one. */

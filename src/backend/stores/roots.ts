@@ -6,8 +6,9 @@
 // | folder agent `<name>` | `<workspace>/Agents/<name>/projects` | same |
 // | built-in `codex` | `~/.codex/sessions` | `**/rollout-<launch time>-<sessionId>.jsonl` |
 //
-// Only regular `.jsonl` files at those places count: a Claude store also holds `memory/`,
-// per-session folders and `<sessionId>/subagents/*.jsonl`, all one level deeper.
+// Only regular `.jsonl` files at those places are sessions. A Claude store also holds, beside a
+// session's file, the session's folder: its sub-agents' transcripts are the `agent-*.jsonl` under
+// `<encoded-cwd>/<sessionId>/subagents/`, at any depth. Nothing else in it is read, nor is `memory/`.
 
 import { access, readdir } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
@@ -28,8 +29,11 @@ export interface StoreRoot {
 export interface SessionFile {
   root: StoreRoot;
   path: string;
-  /** The session id the file name carries. */
+  /** The session id the file name carries; a sub-agent's transcript: its own name. */
   fileId: string;
+  /** Claude Code, a sub-agent's transcript: the folder of the session it worked for, which is the session's
+   *  transcript without `.jsonl`. `null`: its place does not say it is a sub-agent's. */
+  sessionFolder: string | null;
 }
 
 export const BUILTIN_CLAUDE = "claude";
@@ -42,6 +46,8 @@ const SHARED_FOLDER = "_shared";
 export const AGENT_MARKER = "CLAUDE.md";
 
 const CLAUDE_FILE_RE = /^(.+)\.jsonl$/;
+const SUBAGENTS_FOLDER = "subagents";
+const SUBAGENT_FILE_RE = /^(agent-.+)\.jsonl$/;
 const CODEX_FILE_RE = /^rollout-.*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
 
 export function builtinRoots(home: string): StoreRoot[] {
@@ -95,29 +101,33 @@ export function storeAgent(namers: readonly string[], folderAgent: string): stri
   return namers.includes(folderAgent) ? folderAgent : (namers[0] ?? folderAgent);
 }
 
-/** The session a path names, when it is a session file's place in `root`; else `null`. */
+/** The transcript a path names, when it is a session's or a sub-agent's place in `root`; else `null`. */
 export function sessionFileAt(root: StoreRoot, path: string): SessionFile | null {
   const rel = relative(root.path, path);
   if (rel === "" || rel.startsWith("..")) return null;
   const parts = rel.split(sep);
   const name = basename(path);
   if (root.provider === "claude-code") {
-    const id = parts.length === 2 ? CLAUDE_FILE_RE.exec(name)?.[1] : undefined;
-    return id === undefined ? null : { root, path, fileId: id };
+    const [project = "", session = "", folder] = parts;
+    const subAgent = parts.length > 3 && folder === SUBAGENTS_FOLDER;
+    const id = (subAgent ? SUBAGENT_FILE_RE : parts.length === 2 ? CLAUDE_FILE_RE : null)?.exec(name)?.[1];
+    return id === undefined ? null : { root, path, fileId: id, sessionFolder: subAgent ? join(root.path, project, session) : null };
   }
   const id = CODEX_FILE_RE.exec(name)?.[1];
-  return id === undefined ? null : { root, path, fileId: id };
+  return id === undefined ? null : { root, path, fileId: id, sessionFolder: null };
 }
 
-/** True when `path` is a folder inside `root` that can hold session files (or folders that do). */
+/** True when `path` is a folder inside `root` that can hold transcripts (or folders that do). */
 export function mayHoldSessions(root: StoreRoot, path: string): boolean {
   const rel = relative(root.path, path);
   if (rel.startsWith("..")) return false;
   if (rel === "") return true;
-  return root.provider === "codex" || rel.split(sep).length === 1;
+  if (root.provider === "codex") return true;
+  const parts = rel.split(sep);
+  return parts.length <= 2 || parts[2] === SUBAGENTS_FOLDER;
 }
 
-/** Every session file under `folder` (the root or a folder inside it), walking only where sessions can be. */
+/** Every transcript under `folder` (the root or a folder inside it), walking only where they can be. */
 export async function listSessionFiles(root: StoreRoot, folder: string = root.path): Promise<SessionFile[]> {
   let entries;
   try {

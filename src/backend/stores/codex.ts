@@ -2,7 +2,8 @@
 // the records that matter here:
 //
 // - `session_meta` (line 0): the session's `id`, `cwd`, `git.branch`, and `source` — an object
-//   naming a `subagent` marks a sub-agent's rollout, which is not a session of its own. Later
+//   naming a `subagent` marks a sub-agent's rollout, which is not a session of its own, and
+//   `subagent.thread_spawn.parent_thread_id` is the thread that started it. Later
 //   `session_meta` lines are not this session's: a sub-agent's rollout repeats its parent's, and the
 //   desktop app writes the same one again on a resume;
 // - `turn_context`: the model and effort of the turn that follows;
@@ -16,7 +17,12 @@
 //   that are not Codex's own context. Once a rollout shows a `user_message` event, the events are
 //   the only source, and what the items gave before is dropped;
 // - `response_item` `message` of the assistant: its `output_text` is the agent's text answer.
+//
+// Of a sub-agent's rollout only the usage is read. Before its own work it may repeat its parent's
+// history, `token_count` records with the parent's totals included, at new times: totals a thread
+// above it counts are not counted again, only taken as where its own turns go on from.
 
+import { startCounting, type Counting } from "./counted.ts";
 import { tierFor } from "./prices.ts";
 import { codexInputPrompt, codexPrompt } from "./prompts.ts";
 import { noteMessage, noteSpent, noteTime, timedText, type CodexTotals, type SessionState } from "./session-state.ts";
@@ -60,13 +66,21 @@ function applyItem(state: SessionState, payload: Shape, at: unknown): void {
 function applyMeta(state: SessionState, payload: Shape): void {
   if (state.id !== null) return;
   state.id = typeof payload.id === "string" ? payload.id : null;
+  if (isObject(payload.source) && "subagent" in payload.source) {
+    state.excluded = true;
+    const { subagent } = payload.source;
+    const spawn = isObject(subagent) && isObject(subagent.thread_spawn) ? subagent.thread_spawn.parent_thread_id : null;
+    state.parent = typeof spawn === "string" && spawn !== "" ? spawn : null;
+    return;
+  }
   if (typeof payload.cwd === "string" && payload.cwd !== "") state.cwd = payload.cwd;
   const git = payload.git;
   if (isObject(git) && typeof git.branch === "string" && git.branch !== "") state.branch = git.branch;
-  state.excluded = isObject(payload.source) && "subagent" in payload.source;
 }
 
-function applyTokenCount(state: SessionState, info: Shape, at: unknown): void {
+const sameTotals = (a: CodexTotals, b: CodexTotals): boolean => a.input === b.input && a.cached === b.cached && a.cacheWrite === b.cacheWrite && a.output === b.output;
+
+function applyTokenCount(state: SessionState, info: Shape, at: unknown, counting: Counting): void {
   const total = isObject(info.total_token_usage) ? totalsOf(info.total_token_usage) : null;
   const last = isObject(info.last_token_usage) ? totalsOf(info.last_token_usage) : null;
   if (total === null) return;
@@ -80,8 +94,11 @@ function applyTokenCount(state: SessionState, info: Shape, at: unknown): void {
   state.codexTotals = total;
   const model = state.model ?? UNKNOWN_MODEL;
   // Totals only grow; a drop means the counters restarted, and the new totals are this turn's share.
-  const share = Object.values(delta).some((d) => d < 0) ? total : delta;
-  if (Object.values(share).some((d) => d > 0)) {
+  // So do totals that moved and are the latest request's alone.
+  const restarted = Object.values(delta).some((d) => d < 0) || (last !== null && !sameTotals(total, prev) && sameTotals(total, last));
+  const share = restarted ? total : delta;
+  const spent = Object.values(share).some((d) => d > 0);
+  if (spent && counting.note(state, [total.input, total.cached, total.cacheWrite, total.output].join("/")) !== "elsewhere") {
     noteSpent(state, at, model, tierFor(model, last?.input ?? share.input, false), {
       input: Math.max(0, share.input - share.cached - share.cacheWrite),
       output: share.output,
@@ -91,7 +108,7 @@ function applyTokenCount(state: SessionState, info: Shape, at: unknown): void {
     });
   }
   const window = count(info.model_context_window);
-  if (last !== null) state.context = { used: last.input, model: state.model, window: window > 0 ? window : null };
+  if (last !== null && !state.excluded) state.context = { used: last.input, model: state.model, window: window > 0 ? window : null };
 }
 
 /** The account's own limit; a rollout may record others, which bound one model. */
@@ -104,25 +121,25 @@ function applyRateLimits(state: SessionState, limits: Shape, at: unknown): void 
   state.codexLimits = { at, plan: typeof plan === "string" ? plan : null, primary, secondary };
 }
 
-export function applyCodexRecord(state: SessionState, record: unknown): void {
+export function applyCodexRecord(state: SessionState, record: unknown, counting: Counting = startCounting(state)): void {
   if (!isObject(record)) return;
-  noteTime(state, record.timestamp);
   const payload = record.payload;
+  // First: it says whether the transcript is a session, which its time counts for.
+  if (record.type === "session_meta" && isObject(payload)) applyMeta(state, payload);
+  noteTime(state, record.timestamp);
   if (!isObject(payload)) return;
   switch (record.type) {
-    case "session_meta":
-      applyMeta(state, payload);
-      return;
     case "turn_context":
       state.model = typeof payload.model === "string" ? payload.model : null;
+      if (state.excluded) return;
       state.effort = typeof payload.effort === "string" ? payload.effort : null;
       if (state.cwd === null && typeof payload.cwd === "string" && payload.cwd !== "") state.cwd = payload.cwd;
       return;
     case "event_msg":
       if (payload.type === "token_count") {
-        if (isObject(payload.info)) applyTokenCount(state, payload.info, record.timestamp);
-        if (isObject(payload.rate_limits)) applyRateLimits(state, payload.rate_limits, record.timestamp);
-      } else if (payload.type === "user_message") {
+        if (isObject(payload.info)) applyTokenCount(state, payload.info, record.timestamp, counting);
+        if (!state.excluded && isObject(payload.rate_limits)) applyRateLimits(state, payload.rate_limits, record.timestamp);
+      } else if (payload.type === "user_message" && !state.excluded) {
         if (!state.codexUserEvents) {
           state.codexUserEvents = true;
           state.firstMessage = null;
@@ -133,7 +150,7 @@ export function applyCodexRecord(state: SessionState, record: unknown): void {
       }
       return;
     case "response_item":
-      applyItem(state, payload, record.timestamp);
+      if (!state.excluded) applyItem(state, payload, record.timestamp);
       return;
   }
 }

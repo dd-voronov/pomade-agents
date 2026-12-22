@@ -3,9 +3,10 @@
 // a grown transcript is parsed from there on (`parser.ts`).
 
 import type { SessionProvider, SessionSummary, TimedText } from "../../shared/sessions.ts";
+import { isCounted } from "./counted.ts";
 import { resolveModel, type PriceTier } from "./prices.ts";
 import { isTimelineKey, noteActive, spend, wholeUsage, type Timeline } from "./timeline.ts";
-import { costOf, totalsOf, type Tokens } from "./usage.ts";
+import { costOf, mergeUsage, totalsOf, type Tokens } from "./usage.ts";
 
 /** Longest message text a summary keeps; longer texts end in "…". */
 export const MESSAGE_MAX_CHARS = 4000;
@@ -13,15 +14,18 @@ export const MESSAGE_MAX_CHARS = 4000;
 export interface SessionState {
   /** The session id the transcript names (Codex `session_meta`); `null` until read, or for Claude (the file name is the id). */
   id: string | null;
-  /** True for a transcript that is not a session of its own (a Codex sub-agent's). */
+  /** True for a sub-agent's transcript: not a session of its own. Its state holds what it spent and when,
+   *  and what the parser needs to go on; the fields that describe a session stay empty. */
   excluded: boolean;
+  /** Codex: the thread that started this sub-agent; `null`: not a sub-agent's, or it names none. */
+  parent: string | null;
   cwd: string | null;
   branch: string | null;
   startedAt: string | null;
   lastActiveAt: string | null;
   model: string | null;
   effort: string | null;
-  /** When it was active, and what it spent then. */
+  /** When it was active, and what it spent then; a sub-agent's: only when it spent. */
   timeline: Timeline;
   /** The latest turn's input-side tokens, its model, and the window the transcript recorded (Codex). */
   context: { used: number; model: string | null; window: number | null } | null;
@@ -29,7 +33,9 @@ export interface SessionState {
   lastMessage: TimedText | null;
   lastAnswer: TimedText | null;
   malformed: number;
-  /** Claude: the last assistant message id, whose usage is already counted (one message spans several records). */
+  /** The usage records counted in `timeline` (`counted.ts`). */
+  counted: string;
+  /** Claude: the last assistant message id (one message spans several records). */
   lastMessageId: string | null;
   /** Codex: the last cumulative token counts seen, to take each turn's share as a difference. */
   codexTotals: CodexTotals | null;
@@ -55,10 +61,12 @@ export interface CodexTotals {
   output: number;
 }
 
-export function newSessionState(): SessionState {
+/** The state a transcript starts from; `subAgent`: its place says it is a sub-agent's. */
+export function newSessionState(subAgent = false): SessionState {
   return {
     id: null,
-    excluded: false,
+    excluded: subAgent,
+    parent: null,
     cwd: null,
     branch: null,
     startedAt: null,
@@ -71,6 +79,7 @@ export function newSessionState(): SessionState {
     lastMessage: null,
     lastAnswer: null,
     malformed: 0,
+    counted: "",
     lastMessageId: null,
     codexTotals: null,
     codexUserEvents: false,
@@ -106,6 +115,7 @@ export function isSessionState(value: unknown): value is SessionState {
   return (
     isStringOrNull(v.id) &&
     typeof v.excluded === "boolean" &&
+    isStringOrNull(v.parent) &&
     isStringOrNull(v.cwd) &&
     isStringOrNull(v.branch) &&
     isStringOrNull(v.startedAt) &&
@@ -118,6 +128,7 @@ export function isSessionState(value: unknown): value is SessionState {
     isTimedTextOrNull(v.lastMessage) &&
     isTimedTextOrNull(v.lastAnswer) &&
     isNumber(v.malformed) &&
+    isCounted(v.counted) &&
     isStringOrNull(v.lastMessageId) &&
     (totals === null || (isPlainObject(totals) && Object.values(totals).every(isNumber))) &&
     typeof v.codexUserEvents === "boolean" &&
@@ -125,13 +136,16 @@ export function isSessionState(value: unknown): value is SessionState {
   );
 }
 
-/** Widen the session's time span to include a record's `timestamp`, and note it was active then. */
+/** Widen the session's time span to include a record's `timestamp`, and note it was active then. A
+ *  sub-agent's transcript only keeps its latest time: its session's activity is its own. */
 export function noteTime(state: SessionState, timestamp: unknown): void {
   if (typeof timestamp !== "string") return;
   const t = Date.parse(timestamp);
   if (Number.isNaN(t)) return;
-  noteActive(state.timeline, t);
-  if (state.startedAt === null || t < Date.parse(state.startedAt)) state.startedAt = timestamp;
+  if (!state.excluded) {
+    noteActive(state.timeline, t);
+    if (state.startedAt === null || t < Date.parse(state.startedAt)) state.startedAt = timestamp;
+  }
   if (state.lastActiveAt === null || t > Date.parse(state.lastActiveAt)) state.lastActiveAt = timestamp;
 }
 
@@ -164,9 +178,13 @@ export interface SummaryMeta {
   transcript: string;
 }
 
-export function summarize(state: SessionState, meta: SummaryMeta): SessionSummary {
+/** The session's summary; `subAgents`: what the sub-agents it started spent. */
+export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Timeline = {}): SessionSummary {
   const ctx = state.context;
+  const share = wholeUsage(subAgents);
   const usage = wholeUsage(state.timeline);
+  mergeUsage(usage, share);
+  const shareTokens = totalsOf(share);
   const window = ctx === null ? null : (ctx.window ?? (ctx.model === null ? null : (resolveModel(ctx.model)?.contextWindow ?? null)));
   return {
     id: state.id ?? meta.fileId,
@@ -182,6 +200,7 @@ export function summarize(state: SessionState, meta: SummaryMeta): SessionSummar
     tokens: totalsOf(usage),
     context: ctx !== null && window !== null && window > 0 ? { used: ctx.used, window } : null,
     costUsd: costOf(usage),
+    subAgents: Object.values(shareTokens).every((n) => n === 0) ? null : { tokens: shareTokens, costUsd: costOf(share) },
     firstMessage: state.firstMessage,
     lastMessage: state.lastMessage,
     lastAnswer: state.lastAnswer,

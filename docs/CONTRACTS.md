@@ -286,6 +286,7 @@ type SessionSummary = {
   tokens: { input; output; cacheRead; cacheWrite };   // summed; input = uncached input
   context: { used: number; window: number } | null;   // latest turn's input-side tokens ÷ window
   costUsd: number | null;             // ~$ est.; null when any turn's model is not in the price table
+  subAgents: { tokens; costUsd } | null; // how much of tokens and costUsd is its sub-agents'; null: nothing
   firstMessage: { text; at } | null;  // the user's first and last real messages
   lastMessage: { text; at } | null;
   lastAnswer: { text; at } | null;    // the agent's last text answer
@@ -358,8 +359,13 @@ type SessionsOpenResult = {
 - Context: Claude — the latest turn's `input + cache read + cache write` ÷ the price table's
   window for its model (none for a model missing from the table); Codex — the latest request's
   input ÷ the `model_context_window` the rollout records.
-- Codex sub-agent rollouts (`session_meta.source.subagent`) are not sessions, like Claude's
-  `subagents/` transcripts.
+- **Sub-agents** (`src/backend/stores/families.ts`) are not sessions: Claude's `subagents/` transcripts and
+  Codex rollouts whose `session_meta.source` is a `subagent`. What they spent is in the `tokens` and
+  `costUsd` of the session that started them, and `subAgents` says how much; a Codex one's session is at the top
+  of the chain of `parent_thread_id`s. Every other field is the session's own: a sub-agent's work moves no `lastActiveAt`,
+  model, context, message or live state. Usage repeated between their transcripts counts once. One
+  whose session has no transcript, and a Codex one that names no parent, is in no answer. `indexing: false` says every
+  session is listed; on a cold start sub-agents' spending may still be joining them, each time a change of the session.
 - **Hidden** (`src/backend/sessions/hidden.ts`) — why the Sessions tab leaves a session out,
   from its summary: `"empty"` when it holds no message of the user's and no answer
   (`firstMessage`, `lastMessage` and `lastAnswer` all `null`) — a file that holds only a `/clear`.
@@ -1289,8 +1295,9 @@ type AgentCountsAnswer = {
 type AgentCounts = {
   agent: string;                                      // roster id: the sessions' agent ("Sessions" above)
   lastActiveAt: string | null;                        // its latest work session's last activity
-  week: { sessions: number; costUsd: number | null }; // work sessions active in the week; the ~$ their
-                                                      // turns in the week cost, null when none has a price
+  week: { sessions: number; costUsd: number | null }; // work sessions active in the week; the ~$ of its work
+                                                      // sessions' and their sub-agents' turns in the week,
+                                                      // null when none has a price
   projects: ProjectCounts[];                          // every project it has a work session in, ever
 };
 
@@ -1304,7 +1311,8 @@ type ProjectCounts = {
 - **Active in a window:** a session's last activity — its `lastActiveAt`, else its `startedAt` —
   at or after the window's start. A session with neither is in no window, and leaves times `null`.
 - **The week's ~$** is of the turns that ran from `weekFrom` on, whatever else their sessions spent
-  before; the quarter of an hour `weekFrom` falls in counts whole. Turns on a model the price table
+  before, sub-agents' turns included. A session idle since before the week whose sub-agents spent in it adds to
+  the ~$ and not to `sessions`, so `{ sessions: 0, costUsd: 3 }` is possible; the quarter of an hour `weekFrom` falls in counts whole. Turns on a model the price table
   lacks are left out of the sum, as are turns the transcript gives no time for ("Usage by day" below).
 - **Projects** are the session's `attribution.projects` (`[]`: the Workspace bucket), so a
   session follows Move to project; a shared-folder session counts in each of its projects, and
@@ -1333,7 +1341,7 @@ type UsageByDayAnswer = { sessions: SessionUsage[] };  // in the order asked, ea
 type SessionUsage = {
   id: string;
   total: Spent;          // the summary's `tokens` and `costUsd`
-  days: (Spent & { date: string /* YYYY-MM-DD */ })[]; // every day it was active, earliest first
+  days: (Spent & { date: string /* YYYY-MM-DD */ })[]; // every day it was active or its sub-agents spent, earliest first
   undated: Spent | null; // what the transcript gives no time for; null: nothing
 };
 
@@ -1345,7 +1353,8 @@ type Spent = {
 
 - **The days and `undated` sum to `total`,** tokens and ~$. A day with a turn on a model without a
   price has `costUsd: null`, and so has `total`; the other days keep theirs.
-- **Active** on a day: the transcript has a record of that day. A day with no turn has zero tokens and `costUsd: 0`.
+- **Sub-agents** are in every sum, on the day each turn ran; the answer does not tell them apart.
+- **Active** on a day: the session's own transcript has a record of that day. A day with no turn has zero tokens and `costUsd: 0`.
 - **When a turn was spent:** Claude Code — the time of the first record of its API message; Codex —
   the time of the `token_count` record whose totals grew. A record without a usable time counts at the
   latest time before it in the transcript; with none before it, it is `undated`.
@@ -1727,14 +1736,16 @@ type AgentRunFinished = AgentRunStarted & {
   `HOME`.
 - **Session stores** (`src/backend/stores/`) — `~/.claude/projects/<encoded-cwd>/*.jsonl`,
   `<workspace>/Agents/<name>/projects/<encoded-cwd>/*.jsonl` for every folder agent (a folder with
-  a `CLAUDE.md`, not `_shared`, no "template" in its name), `~/.codex/sessions/**/rollout-*.jsonl`.
+  a `CLAUDE.md`, not `_shared`, no "template" in its name), `~/.codex/sessions/**/rollout-*.jsonl`; beside a
+  Claude Code session, its sub-agents' `<sessionId>/subagents/**/agent-*.jsonl`, read after every session, two at a time.
   One recursive `fs.watch` per store root (FSEvents on macOS: no descriptor per file), walked when
   its watch starts and once more 1 s later (the stream misses what changes before it runs); a root
   that does not exist yet, and roster changes, are checked every 2 s. Each transcript is read from the
   offset its last parse reached, opened and closed per read, and read once more 500 ms after it
   changed.
 - **Parse index** — `<stateDir>/session-index.json`: `{ parser, prices, files: { <path>: { mark:
-  { ino, offset }, state } } }`. Valid only for the same `PARSER_VERSION` and price-table
+  { ino, offset }, state } } }`, sub-agents' transcripts included; a state leaves out the fields that are as in a
+  new one. Valid only for the same `PARSER_VERSION` and price-table
   fingerprint; anything else, or a corrupt file, is a cold start. Saved at most every 5 s while
   summaries change, and on stop; it stays when the backend stops.
 - **Run record** — `<stateDir>/backend.json`: `{ pid, version, startedAt }`, written atomically at

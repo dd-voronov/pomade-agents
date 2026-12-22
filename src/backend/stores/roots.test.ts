@@ -12,14 +12,24 @@ const UUID = "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d";
 
 describe("sessionFileAt", () => {
   it("takes a Claude store's .jsonl files one folder deep, named by their id", () => {
-    expect(sessionFileAt(CLAUDE, "/h/.claude/projects/-w-alpha/abc.jsonl")).toEqual({ root: CLAUDE, path: "/h/.claude/projects/-w-alpha/abc.jsonl", fileId: "abc" });
+    expect(sessionFileAt(CLAUDE, "/h/.claude/projects/-w-alpha/abc.jsonl")).toEqual({ root: CLAUDE, path: "/h/.claude/projects/-w-alpha/abc.jsonl", fileId: "abc", sessionFolder: null });
   });
 
-  it("skips memory, per-session folders, sub-agent transcripts and other files", () => {
+  it("takes the agents' transcripts under a session's subagents folder, at any depth, as that session's", () => {
+    const sessionFolder = "/h/.claude/projects/-w-alpha/abc";
+    for (const path of [`${sessionFolder}/subagents/agent-1.jsonl`, `${sessionFolder}/subagents/runs/r1/agent-1.jsonl`]) {
+      expect(sessionFileAt(CLAUDE, path)).toEqual({ root: CLAUDE, path, fileId: "agent-1", sessionFolder });
+    }
+  });
+
+  it("skips memory, the rest of the per-session folders and other files", () => {
     for (const path of [
       "/h/.claude/projects/abc.jsonl",
       "/h/.claude/projects/-w-alpha/memory/notes.jsonl",
-      "/h/.claude/projects/-w-alpha/abc/subagents/agent-1.jsonl",
+      "/h/.claude/projects/-w-alpha/abc/agent-1.jsonl",
+      "/h/.claude/projects/-w-alpha/abc/tool-results/agent-1.jsonl",
+      "/h/.claude/projects/-w-alpha/abc/subagents/journal.jsonl",
+      "/h/.claude/projects/-w-alpha/abc/subagents/agent-1.meta.json",
       "/h/.claude/projects/-w-alpha/abc.json",
       "/h/.claude/projects/-w-alpha/abc.jsonl.tmp",
       "/h/.claude/other/-w-alpha/abc.jsonl",
@@ -34,10 +44,12 @@ describe("sessionFileAt", () => {
     expect(sessionFileAt(CODEX, "/h/.codex/sessions/2026/11/17/rollout-2026-11-17.jsonl")).toBeNull();
   });
 
-  it("knows the folders that can hold sessions", () => {
+  it("knows the folders that can hold transcripts", () => {
     expect(mayHoldSessions(CLAUDE, CLAUDE.path)).toBe(true);
     expect(mayHoldSessions(CLAUDE, "/h/.claude/projects/-w-alpha")).toBe(true);
-    expect(mayHoldSessions(CLAUDE, "/h/.claude/projects/-w-alpha/abc")).toBe(false);
+    expect(mayHoldSessions(CLAUDE, "/h/.claude/projects/-w-alpha/abc")).toBe(true);
+    expect(mayHoldSessions(CLAUDE, "/h/.claude/projects/-w-alpha/abc/subagents/runs")).toBe(true);
+    expect(mayHoldSessions(CLAUDE, "/h/.claude/projects/-w-alpha/abc/tool-results")).toBe(false);
     expect(mayHoldSessions(CODEX, "/h/.codex/sessions/2026/11")).toBe(true);
     expect(mayHoldSessions(CODEX, "/h/.codex")).toBe(false);
   });
@@ -88,17 +100,18 @@ describe("store roots on disk", () => {
     expect(isSkippedAgentFolder("my-TEMPLATE")).toBe(true);
   });
 
-  it("lists a store's session files and nothing else", async () => {
+  it("lists a store's sessions and their sub-agents' transcripts, and nothing else", async () => {
     const root: StoreRoot = { path: join(dir, "projects"), provider: "claude-code", configDir: dir, folderAgent: "claude" };
     const project = join(root.path, "-w-alpha");
     await mkdir(join(project, "s1", "subagents"), { recursive: true });
     await mkdir(join(project, "memory"), { recursive: true });
     await mkdir(join(project, "folder.jsonl"), { recursive: true });
     await writeFile(join(project, "s1.jsonl"), "{}\n");
+    await writeFile(join(project, "s1", "subagents", "agent-a.jsonl"), "{}\n");
     await writeFile(join(project, "s1", "subagents", "a.jsonl"), "{}\n");
     await writeFile(join(project, "memory", "m.jsonl"), "{}\n");
     await writeFile(join(root.path, "stray.jsonl"), "{}\n");
-    expect((await listSessionFiles(root)).map((f) => f.fileId)).toEqual(["s1"]);
+    expect((await listSessionFiles(root)).map((f) => [f.fileId, f.sessionFolder]).sort()).toEqual([["agent-a", join(project, "s1")], ["s1", null]]);
     expect(await listSessionFiles({ ...root, path: join(dir, "missing") })).toEqual([]);
   });
 });

@@ -18,7 +18,7 @@ import { agentRoute } from "../src/ui/core/routes.ts";
 import { rosterWindows } from "../src/ui/roster/agent-counts-model.ts";
 import { agentName } from "../src/backend/roster/first-sight.ts";
 import { expect, test, type Shell } from "./fixtures.ts";
-import { LONG_ID, ROSTER_PROJECTS, planned, seedRoster } from "./roster-fixtures.ts";
+import { LONG_ID, ROSTER_PROJECTS, hoursAgo, planned, seedRoster } from "./roster-fixtures.ts";
 
 const SHOTS = process.env.PROJECTS_SHOTS;
 if (SHOTS !== undefined) mkdirSync(SHOTS, { recursive: true });
@@ -122,7 +122,7 @@ test("the table lists the connected projects under the sidebar's groups, the mos
   await expect(row(frame, "runner").getByTestId("project-sessions")).toHaveText("—");
   await expect(row(frame, "runner").getByTestId("project-last")).toHaveText("—");
   await expect(row(frame, "agents").getByTestId("project-last")).toHaveText("now");
-  await expect(row(frame, "pomade").getByTestId("project-last")).toHaveText("1h");
+  await expect(row(frame, "pomade").getByTestId("project-last")).toHaveText(hoursAgo(1));
   await expect(row(frame, "agents")).toContainText("pomade-agents");
   await expect(row(frame, "agents")).toContainText("Projects/pomade-agents");
   await expect(row(frame, "agents").getByTestId("project-sessions")).toHaveAttribute("title", "6 work sessions in the last 90 days");

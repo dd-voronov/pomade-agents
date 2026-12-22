@@ -19,6 +19,7 @@ export function testSummary(patch: Partial<SessionSummary> = {}): SessionSummary
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     context: null,
     costUsd: null,
+    subAgents: null,
     firstMessage: null,
     lastMessage: null,
     lastAnswer: null,

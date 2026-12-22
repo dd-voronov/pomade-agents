@@ -7,6 +7,8 @@
 
 import { AGENT_TAB_TITLE_MAX, SESSION_LIVE_STATES, SESSION_STATUSES, type SessionLiveState, type SessionStatus } from "pomade-kit/protocol";
 
+import type { Spent } from "./usage-by-day.ts";
+
 /** Answers `SessionsAnswer`: every session, or the changes since a revision. */
 export const SESSIONS_LIST_METHOD = "sessions.list";
 
@@ -60,7 +62,8 @@ export type TokenTotals = {
   cacheWrite: number;
 };
 
-/** What the transcript says about a session. */
+/** What the transcript says about a session. Its tokens and cost hold its sub-agents' too, from their
+ *  transcripts; every other field is of the session's own. */
 export type SessionSummary = {
   /** The provider's session id. */
   id: string;
@@ -82,8 +85,10 @@ export type SessionSummary = {
   tokens: TokenTotals;
   /** The latest turn's input-side tokens and the model's context window; `null` when either is unknown. */
   context: { used: number; window: number } | null;
-  /** Estimated cost in USD; `null` when any turn ran on a model the price table lacks. */
+  /** Estimated cost in USD; `null` when any turn, a sub-agent's included, ran on a model the price table lacks. */
   costUsd: number | null;
+  /** How much of `tokens` and `costUsd` is its sub-agents'; `null`: they spent nothing, or it started none. */
+  subAgents: Spent | null;
   /** The user's first and last real messages, injected content skipped. */
   firstMessage: TimedText | null;
   lastMessage: TimedText | null;
@@ -353,6 +358,7 @@ export function isSessionSummary(value: unknown): value is SessionSummary {
     isTokenTotals(v.tokens) &&
     (v.context === null || (isObject(v.context) && isCount(v.context.used) && isCount(v.context.window) && v.context.window > 0)) &&
     (v.costUsd === null || isCount(v.costUsd)) &&
+    (v.subAgents === null || (isObject(v.subAgents) && isTokenTotals(v.subAgents.tokens) && (v.subAgents.costUsd === null || isCount(v.subAgents.costUsd)))) &&
     isTimedTextOrNull(v.firstMessage) &&
     isTimedTextOrNull(v.lastMessage) &&
     isTimedTextOrNull(v.lastAnswer) &&

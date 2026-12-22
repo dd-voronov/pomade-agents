@@ -1,4 +1,4 @@
-// What sessions spent on each calendar day (docs/CONTRACTS.md "Usage by day").
+// What sessions, their sub-agents included, spent on each calendar day (docs/CONTRACTS.md "Usage by day").
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 
@@ -29,9 +29,9 @@ export type SessionUsage = {
   id: string;
   /** The whole session: the tokens and ~$ of its summary. */
   total: Spent;
-  /** Every day the session was active, earliest first; a day it spent nothing has zero tokens. */
+  /** Every day the session was active or its sub-agents spent, earliest first; a day nothing was spent has zero tokens. */
   days: UsageDay[];
-  /** What the transcript gives no time for, so no day holds it; `null`: nothing. */
+  /** What the transcripts give no time for, so no day holds it; `null`: nothing. */
   undated: Spent | null;
 };
 

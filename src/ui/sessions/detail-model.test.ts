@@ -16,6 +16,7 @@ import {
   rowMeta,
   sameMessage,
   startedIn,
+  subAgentsShare,
 } from "./detail-model.ts";
 
 const NOW = new Date(2026, 10, 17, 15, 0);
@@ -121,6 +122,14 @@ describe("started in", () => {
 
   it("is nothing when the transcript records no folder", () => {
     expect(startedIn(inProject(null), ["/ws"])).toBeNull();
+  });
+});
+
+describe("the cost", () => {
+  it("says how much of it is the sub-agents', a dash for a model without a price", () => {
+    const tokens = { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 };
+    expect(subAgentsShare({ tokens, costUsd: 31 })).toBe("· sub-agents ~$31.00");
+    expect(subAgentsShare({ tokens, costUsd: null })).toBe("· sub-agents —");
   });
 });
 

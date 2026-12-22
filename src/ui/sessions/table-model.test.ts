@@ -289,5 +289,8 @@ describe("fork mark and unknown values", () => {
   it("says why a context or cost is unknown", () => {
     expect(unknownReason(testSession({ id: "a", summary: testSummary({ model: "mystery-9" }) }))).toBe("mystery-9 is not in the price table");
     expect(unknownReason(testSession({ id: "b" }))).toBe("No answer from the agent yet");
+    const unpriced = testSession({ summary: testSummary({ model: "claude-opus-5-5", subAgents: { tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: null } }) });
+    expect(unknownReason(unpriced, "cost")).toBe("A model its sub-agents ran is not in the price table");
+    expect(unknownReason(unpriced)).toBe("claude-opus-5-5 is not in the price table");
   });
 });

@@ -75,6 +75,13 @@ function tokensLine(session: Session): string {
   return `${COUNT.format(input)} in · ${COUNT.format(output)} out · ${COUNT.format(cacheRead)} cache read · ${COUNT.format(cacheWrite)} cache write`;
 }
 
+function costLine(session: Session): string {
+  const { costUsd, subAgents } = session.summary;
+  const total = costUsd === null ? "— a model it ran is not in the price table" : `~$${MONEY.format(costUsd)} est.`;
+  if (subAgents === null) return total;
+  return `${total} · sub-agents ${subAgents.costUsd === null ? "—" : `~$${MONEY.format(subAgents.costUsd)}`}`;
+}
+
 /** The session as lines of `label  value`, its name first. `projectNames`: project id → name, as
  *  Pomade names them now; a project missing from it shows by id. */
 export function sessionText(session: Session, projectNames: ReadonlyMap<string, string>): string {
@@ -93,7 +100,7 @@ export function sessionText(session: Session, projectNames: ReadonlyMap<string, 
     ["last message", message(summary.lastMessage)],
     ["last answer", message(summary.lastAnswer)],
     ["tokens", tokensLine(session)],
-    ["cost", summary.costUsd === null ? "— a model it ran is not in the price table" : `~$${MONEY.format(summary.costUsd)} est.`],
+    ["cost", costLine(session)],
     ["context", summary.context === null ? null : `${contextPercent(summary.context)}% of ${COUNT.format(summary.context.window)}`],
     ["runner job", record?.startedByRunner?.job ?? null],
     ["transcript", summary.transcript],

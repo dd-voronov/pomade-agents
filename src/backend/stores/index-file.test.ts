@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { INDEX_FILE, PARSER_VERSION, PRICES_FINGERPRINT, readIndex, writeIndex, type IndexedFile } from "./index-file.ts";
+import { applyChunk } from "./parser.ts";
+import { newSessionState } from "./session-state.ts";
 import { fixture, parse } from "./test-helpers.ts";
 
 describe("the parse index", () => {
@@ -43,6 +45,16 @@ describe("the parse index", () => {
     expect(await readIndex(stateDir)).toEqual(new Map());
   });
 
+  it("leaves out what is as in a new state, so a sub-agent's entry holds only its spending", async () => {
+    const state = newSessionState(true);
+    applyChunk("claude-code", state, Buffer.from(`${JSON.stringify({ type: "assistant", isSidechain: true, timestamp: "2026-11-10T09:00:00.000Z", message: { id: "m1", model: "claude-opus-5-5", usage: { output_tokens: 5 } } })}\n`));
+    const subAgent: IndexedFile = { mark: { ino: 7, offset: 9 }, state };
+    await writeIndex(stateDir, new Map([["/s/a/subagents/agent-1.jsonl", subAgent]]));
+    const doc = JSON.parse(await readFile(join(stateDir, INDEX_FILE), "utf8")) as { files: Record<string, { state: object }> };
+    expect(Object.keys(doc.files["/s/a/subagents/agent-1.jsonl"]?.state ?? {}).sort()).toEqual(["counted", "excluded", "lastActiveAt", "lastMessageId", "timeline"]);
+    expect(await readIndex(stateDir)).toEqual(new Map([["/s/a/subagents/agent-1.jsonl", subAgent]]));
+  });
+
   it("drops entries that are not what this parser writes, and keeps the rest", async () => {
     await writeIndex(stateDir, new Map([["/s/a.jsonl", entry]]));
     const path = join(stateDir, INDEX_FILE);
@@ -50,6 +62,7 @@ describe("the parse index", () => {
     doc.files["/s/b.jsonl"] = { mark: { ino: 1, offset: -1 }, state: entry.state };
     doc.files["/s/c.jsonl"] = { mark: { ino: 1, offset: 0 }, state: { ...entry.state, timeline: { 1: { m: { standard: { input: "1" } } } } } };
     doc.files["/s/e.jsonl"] = { mark: { ino: 1, offset: 0 }, state: { ...entry.state, timeline: { "2026-11-10": {} } } };
+    doc.files["/s/f.jsonl"] = { mark: { ino: 1, offset: 0 }, state: { ...entry.state, counted: "abc" } };
     doc.files["/s/d.jsonl"] = { mark: { ino: 1, offset: 0 } };
     await writeFile(path, JSON.stringify(doc), "utf8");
     expect([...(await readIndex(stateDir)).keys()]).toEqual(["/s/a.jsonl"]);

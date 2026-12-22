@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { MESSAGE_MAX_CHARS } from "./session-state.ts";
+import { countedKeys, startCounting, type CountedElsewhere } from "./counted.ts";
+import { applyChunk } from "./parser.ts";
+import { MESSAGE_MAX_CHARS, newSessionState, type SessionState } from "./session-state.ts";
 import { fixture, fixtureLines, summaryOf } from "./test-helpers.ts";
+import { wholeUsage } from "./timeline.ts";
+import { totalsOf } from "./usage.ts";
 
 describe("a Claude Code transcript", () => {
   const summary = summaryOf("claude-code", fixture("claude-session.jsonl"), "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13");
@@ -134,5 +138,48 @@ describe("a Claude Code transcript", () => {
     };
     // Fast Opus 5.5: $8 in, $40 out → 1 000 × 8 + 1 000 × 40 = 48 000 → $0.048.
     expect(summaryOf("claude-code", `${JSON.stringify(record)}\n`).costUsd).toBeCloseTo(0.048, 9);
+  });
+});
+
+describe("a sub-agent's Claude Code transcript", () => {
+  const AT = "2026-11-10T09:00:00.000Z";
+  const turn = (id: string | null, output: number, at: string | null = AT): string =>
+    `${JSON.stringify({ type: "assistant", isSidechain: true, timestamp: at, cwd: "/work/alpha", effort: "high", message: { ...(id === null ? {} : { id }), model: "claude-opus-5-5", content: [{ type: "text", text: "Found it" }], usage: { input_tokens: 0, output_tokens: output } } })}\n`;
+  const read = (content: string, elsewhere?: CountedElsewhere) => {
+    const state = newSessionState(true);
+    applyChunk("claude-code", state, Buffer.from(content), startCounting(state, elsewhere));
+    return state;
+  };
+  const output = (state: SessionState): number => totalsOf(wholeUsage(state.timeline)).output;
+
+  it("gives what it spent and when, and nothing that describes a session", () => {
+    const other = `${JSON.stringify({ type: "user", isSidechain: true, timestamp: "2026-11-12T09:00:00.000Z", cwd: "/work/alpha", message: { role: "user", content: "Look for \"usage\" in the docs" } })}\n`;
+    const state = read(other + turn("m1", 5) + turn("m1", 5) + turn("m2", 7) + "not json\n");
+    expect(output(state)).toBe(12);
+    expect(Object.keys(state.timeline)).toHaveLength(1);
+    const { timeline, counted } = state;
+    expect(countedKeys(counted)).toHaveLength(2);
+    expect(state).toEqual({ ...newSessionState(true), timeline, counted, lastMessageId: "m2", lastActiveAt: AT });
+  });
+
+  it("leaves out a message another transcript of the session counts, and one of its own written again further on", () => {
+    expect(output(read(turn("m1", 5) + turn("m2", 7) + turn("m1", 5)))).toBe(12);
+    const [first = ""] = countedKeys(read(turn("m1", 5)).counted);
+    expect(output(read(turn("m1", 5) + turn("m2", 7), (_state, key) => key === first))).toBe(7);
+  });
+
+  it("counts a message without an id, and one without a time at the latest time before it", () => {
+    const state = read(turn(null, 1) + turn(null, 2, null));
+    expect(output(state)).toBe(3);
+    expect(Object.keys(state.timeline)).toHaveLength(1);
+  });
+});
+
+describe("a message a session writes again further on", () => {
+  it("counts once, and the context is still the latest record's", () => {
+    const turn = (id: string, output: number): string => `${JSON.stringify({ type: "assistant", timestamp: "2026-11-10T09:00:00.000Z", message: { id, model: "claude-opus-5-5", content: [], usage: { input_tokens: output, output_tokens: output } } })}\n`;
+    const s = summaryOf("claude-code", turn("m1", 5) + turn("m2", 7) + turn("m1", 5));
+    expect(s.tokens.output).toBe(12);
+    expect(s.context?.used).toBe(5);
   });
 });

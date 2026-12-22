@@ -7,8 +7,10 @@ import { agentCounts as countAgents, agentsWithSessions, isAgentCountsAnswer, is
 
 const WINDOWS: AgentCountsParams = { weekFrom: "2026-11-23T00:00:00.000Z", projectsFrom: "2026-08-26T00:00:00.000Z" };
 
-/** The counts when every session spent its whole cost at its last activity, unless `spent` says otherwise. */
-const agentCounts = (sessions: Session[], windows: AgentCountsParams, spent: CostSince = (s) => s.summary.costUsd) => countAgents(sessions, windows, spent);
+/** Each session spent its whole cost when it was last active. */
+const spentWhenLastActive: CostSince = (s, from) => (Date.parse(s.summary.lastActiveAt ?? s.summary.startedAt ?? "") >= from ? s.summary.costUsd : 0);
+/** The counts, as `spentWhenLastActive` unless `spent` says otherwise. */
+const agentCounts = (sessions: Session[], windows: AgentCountsParams, spent: CostSince = spentWhenLastActive) => countAgents(sessions, windows, spent);
 
 const session = (
   id: string,
@@ -76,10 +78,17 @@ describe("agent counts", () => {
     const asked: [string, number][] = [];
     const [claude] = agentCounts([session("long", { cost: 4 }), session("new", { cost: 2 }), session("unpriced", { cost: 5 }), session("old", { at: "2026-05-01T10:00:00.000Z", cost: 9 })], WINDOWS, (s, from) => {
       asked.push([s.id, from]);
-      return s.id === "long" ? 1 : s.id === "unpriced" ? null : s.summary.costUsd;
+      return s.id === "long" ? 1 : s.id === "unpriced" ? null : s.id === "old" ? 0 : s.summary.costUsd;
     });
     expect(claude?.week).toEqual({ sessions: 3, costUsd: 3 });
-    expect(asked).toEqual(["long", "new", "unpriced"].map((id) => [id, Date.parse(WINDOWS.weekFrom)]));
+    expect(asked).toEqual(["long", "new", "unpriced", "old"].map((id) => [id, Date.parse(WINDOWS.weekFrom)]));
+  });
+
+  it("adds what the sub-agents of a session idle since before the week spent in it, without counting the session", () => {
+    const idle = session("idle", { at: "2026-11-22T23:50:00.000Z", projects: ["alpha"] });
+    expect(agentCounts([idle], WINDOWS, () => 5)[0]?.week).toEqual({ sessions: 0, costUsd: 5 });
+    expect(agentCounts([idle], WINDOWS, () => 0)[0]?.week).toEqual({ sessions: 0, costUsd: null });
+    expect(agentCounts([idle], WINDOWS, () => null)[0]?.week).toEqual({ sessions: 0, costUsd: null });
   });
 
   it("a Skip/Failed session leaves every count and sum, and comes back with another status", () => {

@@ -381,7 +381,7 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     if (session === undefined) throw new HostError("not-found", `No session ${JSON.stringify(id)}`);
     return session;
   };
-  /** The ~$ a session spent from `from` on; its transcript may have gone since it was listed. */
+  /** The ~$ a session and its sub-agents spent from `from` on; its transcript may have gone since it was listed. */
   const spentSince = (session: Session, from: number): number | null => {
     const timeline = usage.timelineOf(session.summary.transcript);
     return timeline === null ? null : costSince(timeline, from);

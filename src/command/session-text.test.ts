@@ -65,6 +65,13 @@ describe("show's text", () => {
     expect(sessionText(testSession(), NAMES)).toContain("project       Workspace\n");
   });
 
+  it("says how much of the cost is the sub-agents'", () => {
+    const cost = (costUsd: number | null, share: number | null) =>
+      sessionText(testSession({ summary: testSummary({ costUsd, subAgents: { tokens: { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: share } }) }), NAMES);
+    expect(cost(42, 31)).toContain("cost          ~$42.00 est. · sub-agents ~$31.00\n");
+    expect(cost(null, null)).toContain("cost          — a model it ran is not in the price table · sub-agents —\n");
+  });
+
   it("says a Done–skip/Failed session is no work session", () => {
     const skipped = testSession({ record: { id: "s1", provider: "claude-code", agent: "claude", status: "done-skip" } });
     expect(sessionText(skipped, NAMES)).toContain("work session  no — left out of every count and sum\n");

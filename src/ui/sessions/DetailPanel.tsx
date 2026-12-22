@@ -21,6 +21,7 @@ import {
   noteToSave,
   sameMessage,
   startedIn,
+  subAgentsShare,
   type MarkerNote,
 } from "./detail-model.ts";
 import { StatusMark } from "./StatusGroup.tsx";
@@ -338,7 +339,12 @@ function Facts({ session, now, names, workspaceRoots }: Pick<DetailPanelProps, "
       </dd>
       <dt>~$ est.</dt>
       <dd data-testid="fact-cost">
-        {summary.costUsd === null ? <Unknown session={session} /> : formatMoney(summary.costUsd)}
+        {summary.costUsd === null ? <Unknown session={session} of="cost" /> : formatMoney(summary.costUsd)}
+        {summary.subAgents !== null && (
+          <span className={styles.faint} title="Part of the cost before it: what the sub-agents this session started spent" data-testid="fact-cost-sub-agents">
+            {subAgentsShare(summary.subAgents)}
+          </span>
+        )}
         {!session.work && summary.costUsd !== null && <span className={styles.faint}>not counted in totals</span>}
       </dd>
     </dl>

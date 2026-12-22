@@ -93,7 +93,7 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
         )}
         {columns.cost && (
           <div className={`${styles.cell} ${styles.number}`} data-testid="cell-cost">
-            {summary.costUsd === null ? <Unknown session={session} /> : formatMoney(summary.costUsd)}
+            {summary.costUsd === null ? <Unknown session={session} of="cost" /> : formatMoney(summary.costUsd)}
           </div>
         )}
         <div className={`${styles.cell} ${styles.number} ${styles.muted}`} title={formatStamp(summary.lastActiveAt, now)} data-testid="cell-last">

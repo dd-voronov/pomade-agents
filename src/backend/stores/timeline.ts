@@ -7,7 +7,8 @@
 // and a Mac that moves to another one needs nothing parsed again.
 //
 // A quarter is there when the session wrote any record in it, with no usage when it spent nothing:
-// the quarters are also when the session was active.
+// the quarters are also when the session was active. What its sub-agents spent is merged into them
+// (`mergeTimelines`), which adds the quarters they spent in.
 
 import type { SessionUsage, Spent } from "../../shared/usage-by-day.ts";
 import type { PriceTier } from "./prices.ts";
@@ -32,6 +33,13 @@ export function noteActive(timeline: Timeline, ms: number): void {
 /** Count one turn's tokens at `ms`; `null`: no time is known for them. */
 export function spend(timeline: Timeline, ms: number | null, model: string, tier: PriceTier, tokens: Tokens): void {
   addUsage((timeline[ms === null ? UNDATED : String(quarterOf(ms))] ??= {}), model, tier, tokens);
+}
+
+/** Several timelines as one, none of them changed. */
+export function mergeTimelines(timelines: Iterable<Timeline>): Timeline {
+  const merged: Timeline = {};
+  for (const timeline of timelines) for (const [quarter, usage] of Object.entries(timeline)) mergeUsage((merged[quarter] ??= {}), usage);
+  return merged;
 }
 
 /** Everything the session spent, whenever it was. */

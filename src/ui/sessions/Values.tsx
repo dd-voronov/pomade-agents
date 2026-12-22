@@ -7,9 +7,9 @@ import type { Session } from "../../shared/sessions.ts";
 import { contextMeter, unknownReason } from "./table-model.ts";
 import styles from "./Values.module.css";
 
-export function Unknown({ session }: { session: Session }): ReactElement {
+export function Unknown({ session, of }: { session: Session; of?: "context" | "cost" }): ReactElement {
   return (
-    <span className={styles.dash} title={unknownReason(session)}>
+    <span className={styles.dash} title={unknownReason(session, of)}>
       —
     </span>
   );

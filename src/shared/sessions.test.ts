@@ -27,6 +27,7 @@ const SUMMARY: SessionSummary = {
   tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 0 },
   context: { used: 80_000, window: 353_400 },
   costUsd: 0.1264,
+  subAgents: null,
   firstMessage: { text: "Fix it", at: "2026-11-17T10:00:00.000Z" },
   lastMessage: { text: "Thanks", at: null },
   lastAnswer: null,
@@ -37,6 +38,9 @@ describe("sessions shapes", () => {
   it("accepts a well-formed summary and answer", () => {
     expect(isSessionSummary(SUMMARY)).toBe(true);
     expect(isSessionSummary({ ...SUMMARY, context: null, costUsd: null })).toBe(true);
+    const share = { tokens: SUMMARY.tokens, costUsd: null };
+    expect(isSessionSummary({ ...SUMMARY, subAgents: share })).toBe(true);
+    for (const subAgents of [undefined, { ...share, costUsd: "1" }, { costUsd: 1 }]) expect(isSessionSummary({ ...SUMMARY, subAgents })).toBe(false);
     const session = testSession({ summary: SUMMARY, id: SUMMARY.id });
     expect(isSessionsAnswer({ epoch: "e", revision: 2, full: false, sessions: [session], removed: ["x"], indexing: false, recordsOff: null })).toBe(true);
     expect(isSessionsAnswer({ epoch: "e", revision: 2, full: true, sessions: [], removed: [], indexing: true, recordsOff: "No workspace" })).toBe(true);

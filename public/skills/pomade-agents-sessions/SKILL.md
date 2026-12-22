@@ -143,7 +143,8 @@ The JSON document (the app's `Session`):
     "model": "claude-opus-5-5", "effort": "high",   // the latest turn's; null when unknown
     "tokens": { "input": 1200, "output": 35000, "cacheRead": 900000, "cacheWrite": 40000 },
     "context": { "used": 84000, "window": 200000 },  // latest turn; null when unknown
-    "costUsd": 4.21,                         // estimate; null when a model is not in the price table
+    "costUsd": 4.21,                         // estimate, its sub-agents' included; null when a model is not in the price table
+    "subAgents": null,                       // the sub-agents' part of tokens and costUsd: { tokens, costUsd }; null when none spent
     "firstMessage": { "text": "…", "at": "…" },     // the user's first and last messages; null when none
     "lastMessage": { "text": "…", "at": "…" },
     "lastAnswer": { "text": "…", "at": "…" },       // the agent's last text answer; null when none

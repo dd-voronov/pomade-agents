@@ -8,6 +8,7 @@
 import { open, stat } from "node:fs/promises";
 
 import type { SessionProvider } from "../../shared/sessions.ts";
+import { startCounting, type CountedElsewhere } from "./counted.ts";
 import type { FileMark } from "./index-file.ts";
 import { applyChunk } from "./parser.ts";
 import { newSessionState, type SessionState } from "./session-state.ts";
@@ -30,12 +31,14 @@ function isMissing(err: unknown): boolean {
 
 /**
  * Parse what `path` holds beyond `previous` (`null`: never parsed). `previous.state` is not
- * changed; a parsed result carries a state of its own.
+ * changed; a parsed result carries a state of its own. `subAgent`: the file's place says it is a
+ * sub-agent's; `elsewhere`: what other transcripts of its session count.
  */
 export async function readTranscript(
   provider: SessionProvider,
   path: string,
   previous: { mark: FileMark; state: SessionState } | null,
+  { subAgent = false, elsewhere }: { subAgent?: boolean; elsewhere?: CountedElsewhere } = {},
 ): Promise<ReadResult> {
   let info;
   try {
@@ -57,7 +60,7 @@ export async function readTranscript(
   }
   try {
     let offset = 0;
-    let state = newSessionState();
+    let state = newSessionState(subAgent);
     if (sameFile && previous.mark.offset > 0) {
       const before = Buffer.alloc(1);
       await handle.read(before, 0, 1, previous.mark.offset - 1);
@@ -66,6 +69,7 @@ export async function readTranscript(
         state = structuredClone(previous.state);
       }
     }
+    const counting = startCounting(state, elsewhere);
     // One buffer per read. The bytes after the last complete line move to its front and the next
     // read fills in behind them; a line longer than the buffer grows it, keeping what was read.
     let buffer = Buffer.allocUnsafe(CHUNK_BYTES);
@@ -81,7 +85,7 @@ export async function readTranscript(
       if (bytesRead === 0) break;
       position += bytesRead;
       const filled = held + bytesRead;
-      const consumed = applyChunk(provider, state, buffer.subarray(0, filled));
+      const consumed = applyChunk(provider, state, buffer.subarray(0, filled), counting);
       offset += consumed;
       held = filled - consumed;
       if (held > 0 && consumed > 0) buffer.copy(buffer, 0, consumed, filled);

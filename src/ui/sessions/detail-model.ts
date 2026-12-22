@@ -7,8 +7,9 @@ import type { ErrorCode } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
 import type { Session, SessionProvider, TimedText } from "../../shared/sessions.ts";
+import type { Spent } from "../../shared/usage-by-day.ts";
 import { LIVE_LABELS } from "../core/live.ts";
-import { formatStamp, projectLabel, rowName, sinceStamp } from "./table-model.ts";
+import { formatMoney, formatStamp, projectLabel, rowName, sinceStamp } from "./table-model.ts";
 
 export const PROVIDER_LABELS: Record<SessionProvider, string> = {
   "claude-code": "Claude Code",
@@ -95,6 +96,12 @@ export function startedIn(session: Session, workspaceRoots: readonly string[]): 
   if (inWorkspace !== null) return as(inWorkspace, "workspace root");
   return { folder: cwd, root: null, branch };
 }
+
+// ── The cost ────────────────────────────────────────────────────────────────
+
+/** The part of the cost that is the sub-agents', after the session's ~$: "· sub-agents ~$31.00"; "—" for
+ *  a model without a price. */
+export const subAgentsShare = ({ costUsd }: Spent): string => `· sub-agents ${costUsd === null ? "—" : formatMoney(costUsd)}`;
 
 // ── Messages ────────────────────────────────────────────────────────────────
 
