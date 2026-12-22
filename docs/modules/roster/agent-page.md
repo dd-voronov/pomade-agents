@@ -35,7 +35,9 @@ the tabs read and write: [agent-config](agent-config.md); the profile and the ro
 - **← Roster** (to `roster`); the agent's name, as on its card (`Claude` for the built-in; a folder agent's
   name is its id); the state chips; **Start session ▾** (not for an orphan) and the **⋯** menu.
 - **Chips**, in order: `Needs login`, `built-in`, `orphan`, `agent.yaml can’t be read` (cause on hover),
-  `hidden` — the card's own list (`state-chips.ts`), read from the roster entry.
+  `hidden` — the card's own list (`state-chips.ts`), read from the roster entry. An agent known to have no
+  login shows `Not signed in` in place of `Needs login` (`useLimits`, [roster-tab](roster-tab.md)
+  "The card and the row"); the notice stays.
 - **Under the name:** `id <id>` when the id differs from the name (the built-ins), the provider, the default model + effort (`provider default` when none; the effort is
   shown only with a model), and `launches with <command>` when the profile is usable.
 - **Notices** (`entry.orphan`, `entry.problem`, Needs login): the config folder is gone, with its path;

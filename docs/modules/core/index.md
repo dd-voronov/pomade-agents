@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/index.md
 audience: engineers, product
-holds: the `core` module's summary — what the app shell and the test harness are, and the pages that describe them
+holds: the `core` module's summary — what the app shell, the limits and the test harness are, and the pages that describe them
 kind: reference
 ---
 
@@ -9,11 +9,11 @@ kind: reference
 
 `core` is everything the other modules stand on: the manifest that makes the app a Pomade app, the one
 UI bundle that serves the panel and the tab, the backend process and its life with Pomade, the
-places the app keeps data, the shared UI pieces, and the tooling that runs the app and tests it without a
-real Pomade. It holds no feature: sessions, the roster and the published API are the `sessions`,
+places the app keeps data, the shared UI pieces, the accounts' usage limits, and the tooling that runs the app and tests it without a
+real Pomade. Sessions, the roster and the published API are the `sessions`,
 `roster` and `interfaces` modules (see [the module map](../index.md)).
 
-Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/backend/settings/`, `src/backend/main.ts`, `harness/`, `scripts/`,
+Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/backend/settings/`, `src/ui/limits/`, `src/backend/limits/`, `src/backend/main.ts`, `harness/`, `scripts/`,
 `e2e/` (fixtures, ports, the Pomade smoke).
 
 ## Pages
@@ -25,7 +25,12 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
   away — and the folders it uses (`POMADE_APP_STATE`, `<workspace>/Apps/pomade-agents/`, `HOME`);
   the look from the kit's tokens and Pomade's theme; the shared UI pieces every surface uses (`Menu`,
   `Switch`, `LiveMark`, `StatePage`, icons, the hooks); the app's Settings — the skill folders in
-  `settings.yaml`, their rules, and the page that edits them.
+  `settings.yaml`, their rules, and the page that edits them; the Accounts and Models by difficulty
+  sections of that page.
+- [Limits and model choice](limits.md) — what each Claude and Codex account has used, read through
+  the user's own `claude` and `codex` and shown with the share used (in short, the share left); Not
+  signed in; choosing an agent and a model by difficulty (`models.choose`), the switch Use
+  automatically and the levels.
 - [Testing](testing.md) — the test pyramid and the gate command; unit tests; the fake Pomade
   (`harness/fake-pomade.ts` on the kit's `serveFakeHost`, with its shell page and frame relay); the
   sandbox that keeps every run off the real home and `Apps/`; the Playwright fixtures and options

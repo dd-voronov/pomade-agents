@@ -23,9 +23,10 @@ routes"](../../CONTRACTS.md#surfaces-and-routes). Users: [Roster](../../user-gui
 | each agent's counts (`sessions.agentCounts`) | `useAgentCounts` | `sessions.changed` past the answer's `{ epoch, revision }`, and when the windows change |
 | the view (cards or list) | `useRosterView` | `localStorage` key `pomade-agents.roster.view`, the frame's own, so the choice is per Mac; blocked storage keeps it for the session |
 | the workspace path and data folder | `useBackendInfo` | every 15 s |
+| the accounts' limits (`limits.list`) | `useLimits` | `limits.changed` past the answer's `{ epoch, revision }`; every second while the backend does not answer |
 
 A state page, **Reading the roster…**, shows until the roster, the connections, the projects and the counts
-have all answered. `useRoster.patchProfile` takes a profile the frame just saved from the save's answer, so
+have all answered; the limits are not waited for. `useRoster.patchProfile` takes a profile the frame just saved from the save's answer, so
 the card shows it at once; a roster read that began before the save is dropped and asked again, so a stale
 read never undoes it.
 
@@ -42,9 +43,12 @@ an orphan), `needsLogin` and the setup prompt.
 
 - **Header:** `Roster`, `N agents`, `This week: 11 sessions · ~$9.85` (work sessions and ~$ across the
   agents that are not orphans; `Indexing…` before it while the first walk of the stores runs; `~$` left
-  out when no session has an estimate), the cards / list switch, **New agent**. **New agent** is off,
-  titled "No workspace is open", without a workspace. The week sum loses its label at a header width of 599 px and
-  narrower and goes at 459 px and narrower.
+  out when no session has an estimate), the accounts' limits (a block per account, its name over
+  `23% left · 3 d`, opening the **Limits** popover: [limits](../core/limits.md)), the cards / list switch,
+  **New agent**. **New agent** is off, titled "No workspace is open", without a workspace.
+- **A narrow header** (`useHeaderFit`) drops, in order: This week, the agent count, the accounts from the end
+  (`+2` says how many; the first stays), New agent's label (its icon stays), the time after an account's
+  number, then the room inside the block and the end of a long name.
 - **Order:** `claude`, `codex`, then by id (the roster's). Agents hidden from the "+" menu are in their own
   section after the others, **Hidden from the “+” menu** with a count, collapsible, open at the start (not
   remembered). An orphan and an agent whose `agent.yaml` cannot be read stay in the main list, marked
@@ -64,8 +68,9 @@ A card shows, top to bottom: the name (a button to the agent's page, titled with
 chips; the provider and the default model + effort (`Claude Code · opus-4.8 high`; `provider default` when
 the provider's config sets none; `modelLabel` writes `claude-opus-4-8` as `opus-4.8`, Codex's name as is);
 the role line (two lines, edited in place); the tags (one row, the ones that do not fit fade, the whole list
-is the tooltip, `+ tag` on hover); a notice when one applies; the facts **Connected to**, **Last active**
-and **This week**; the buttons **Start session ▾**, **Sessions**, **Open** and the ⋯ menu. A row shows the
+is the tooltip, `+ tag` on hover); a notice when one applies; the facts **Connected to**, **Last active**,
+**This week** and, with two or more Claude accounts, **Account** (the agent's account and its share left,
+`—` for an agent on none); the buttons **Start session ▾**, **Sessions**, **Open** and the ⋯ menu. A row shows the
 same without tags, with the role line (or `No role line`) under the name, and **Start session ▾** and ⋯
 only; Sessions and Open are entries of its ⋯ menu.
 
@@ -73,7 +78,7 @@ only; Sessions and Open are entries of its ⋯ menu.
   session; renewed every 30 s.
 - **This week:** `11 sessions · ~$9.85`, `1 session` (cost left out when none known). A row shows the
   count over the cost, or `—` for none.
-- **State chips**, in order (`chipsOf`): `Needs login` (below), `built-in`, `orphan`, `agent.yaml can't be
+- **State chips**, in order: `Needs login` or `Not signed in` (below), then (`chipsOf`) `built-in`, `orphan`, `agent.yaml can't be
   read` (the problem on hover), `hidden` — one list for the
   card, the row and the agent's page (`state-chips.ts`).
 - **Notices.** A card shows one at a time, the first that applies (`Notice`): an orphan — its config
@@ -88,6 +93,10 @@ only; Sessions and Open are entries of its ⋯ menu.
   itself when the agent's first session appears. While the stores' first walk runs (`indexing`) no agent is
   said to need login. The setup prompt is `Use the creating-claude-agent skill to set up <name>: role “…”,
   tags a, b.` from the profile.
+- **Not signed in** (`isSignedOut`, [limits](../core/limits.md)): an agent of either provider whose login the
+  limits' last read found missing. It stands in place of the `Needs login` chip, never beside it, on the card
+  and on the row; the Needs login notice and its row line stay. Its tooltip says to run `/login` in the agent
+  (Codex: `codex login` in a terminal). It clears with the next read that finds a login.
 
 ## Connected to
 
@@ -158,9 +167,10 @@ End to end: `e2e/roster-tab.spec.ts` (order and sections, the numbers and sums, 
 switch kept, navigation, widths, kept current without a reload, no workspace, the invitation),
 `e2e/roster-actions.spec.ts` (Start session, Sessions, Hide / Show with Undo, open files, role and tags,
 Re-link and Undo, Remove, menus inside the window), `e2e/clone-agent.spec.ts` (Clone… and Needs login on a
-card and a row).
+card and a row), `e2e/limits.spec.ts` and `e2e/codex-limits.spec.ts` (the header, its popover and widths, the
+card's Account, Not signed in).
 
 Known limits: no sort or filter of the agents; the hidden section's open state and the list's columns are
 not remembered or chosen.
 
-Tickets: T-020, T-021, T-033, T-026.
+Tickets: T-020, T-021, T-033, T-026, T-051, T-052.

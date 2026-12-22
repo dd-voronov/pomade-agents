@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/sessions/live-now.md
 audience: engineers, product
-holds: the Live now panel — where its rows come from, grouping and order, clicks, the badge, the specs
+holds: the Live now panel — where its rows come from, grouping and order, clicks, the Limits section, the badge, the specs
 kind: reference
 ---
 
@@ -49,8 +49,21 @@ The answer is unordered; the panel orders it.
   without a known terminal is disabled. Group header: the first tab row's click, else the first run row
   with a terminal (`groupTarget`); nothing when it has neither.
 - **Empty** — "No agents running — Sessions with an open agent tab and unattended runs show up here."
+- **Limits** — `LimitsFooter` (`src/ui/limits/`), a section under the list: below.
 - **Footer** — `BackendStatus`: "Background: running" with the version, or "not answering" with Pomade's reason.
 - The panel opens nothing and sets no badge on its own (`panel.spec.ts`).
+
+## Limits section
+
+The accounts' usage, from `limits.list` through `useLimits`, apart from the rows
+([limits](../core/limits.md)). Its head is **Limits**, which folds the section (kept in `localStorage`,
+`pomade-agents.limits.folded`), when it was read (`3 min ago`, `Reading…`) and **Read the limits now**.
+
+- **An account** folds on its own and starts folded: its name and the share **left** (`23% left · 3 d`).
+  Unfolded, it shows its plan — or `last read …`, `could not read`, `reading…` — and a line per limit:
+  short name (`5 h`, `Week`, `Fable`), bar, `N% used`, time to the reset (or `not started`, `unknown`).
+- **No account:** `Reading the limits…`, why no agent could be asked, `The limits could not be read.` or
+  `No agent is signed in.`
 
 ## Badge
 
@@ -61,10 +74,11 @@ again for a window that came up after the first set. Only tab rows can be Needs 
 
 ## Tests
 
-Unit: `live-now.test.ts` (rows, revisions, badge), `live-now-model.test.ts` (grouping, order, texts).
+Unit: `live-now.test.ts` (rows, revisions, badge), `live-now-model.test.ts` (grouping, order, texts),
+`limits-model.test.ts` (the Limits section's words).
 End-to-end: `live-now.spec.ts` (grouping, order, current project following, clicks, badge from the start and
 clearing, empty, a tab coming alive, an unattended run and its terminal), `panel.spec.ts`,
-`runner-runs.spec.ts`, `hidden-sessions.spec.ts` ("a hidden session with an agent tab": Live now lists its
+`runner-runs.spec.ts`, `limits.spec.ts`, `codex-limits.spec.ts`, `hidden-sessions.spec.ts` ("a hidden session with an agent tab": Live now lists its
 tab), `look.spec.ts`.
 
-Tickets: T-014, T-015.
+Tickets: T-014, T-015, T-051, T-052.

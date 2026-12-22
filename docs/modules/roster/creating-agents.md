@@ -140,7 +140,8 @@ A new agent's config folder is logged out, and Claude Code's `/login` is its own
 (`needs-login.ts`, `NeedsLogin.tsx`) is shown on the agent's card, row (chip) and page until its first
 session exists: a Claude Code folder agent with a usable profile, not an orphan, with no session of any
 status in its store; read from the sessions' counts, so the first session clears it with no reload; never
-shown while the stores' first walk runs. Its notice carries **Copy setup prompt**. The prompt (`setupPrompt`)
+shown while the stores' first walk runs. Once a read of the limits finds the folder has no login, the chip reads
+**Not signed in** instead ([roster-tab](roster-tab.md)). Its notice carries **Copy setup prompt**. The prompt (`setupPrompt`)
 is `Use the creating-claude-agent skill to set up <name>: role “<role>”, tags a, b.` — the role and tags left
 out when empty. The skill belongs to the workspace, not to this app; the app only writes the words.
 

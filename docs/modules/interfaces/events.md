@@ -26,13 +26,15 @@ Subscribers name them `pomade-agents:<name>`.
 | `liveNow.changed` | `{ epoch, revision }` | the app's frames | the Live now rows differ; at once |
 | `skills.changed` | `{ epoch, revision }` | the app's frames | the list of skill folders (or `foldersOff`) changes, and after every link `skills.link` / `skills.unlink` makes or takes away |
 | `roster.creating` | `{ createId, steps }` | the app's frames | each time a step of a `roster.create` starts or ends |
+| `limits.changed` | `{ epoch, revision }` | the app's frames | `limits.list` answers differently: a round of reads began or ended, an account was read or renamed |
+| `models.changed` | `{ epoch, revision }` | the app's frames | the account names, the switches, the levels' models or why they cannot be changed differ |
 | `session.closed` (B) | `SessionClosedEvent` | other apps | a session's process ended |
 | `session.statusChanged` (C) | `StatusChangedEvent` | other apps | a status changed, 5 s after the last change |
 | `session.turnFinished` (A) | — | other apps | declared in the manifest, never published |
 
-- **Change notices** (`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`)
-  carry only the revision, not data: a frame behind it asks the matching `sessions.list`,
-  `roster.agents`, `liveNow.list` or `skills.catalog` again. `core/backend.ts` publishes them
+- **Change notices** (`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`,
+  `limits.changed`, `models.changed`) carry only the revision, not data: a frame behind it asks the matching `sessions.list`,
+  `roster.agents`, `liveNow.list`, `skills.catalog`, `limits.list` or `settings.modelChoice` again. `core/backend.ts` publishes them
   through whichever connection is up (dropped silently when none is), each from the `onChange` of
   its source.
   `sessions.agentCounts` names the sessions' `{ epoch, revision }` it is of, so `useAgentCounts` asks again
@@ -61,7 +63,7 @@ Subscribers name them `pomade-agents:<name>`.
 | `agentTab.changed`, `agentTab.exited` | the backend | live state, bound tabs, tab titles, event B |
 | `pomade.ready` | the backend | tabs and projects read again, the Live now badge allowed |
 | `pomade-runner:run.started`, `pomade-runner:run.finished` | the backend | live entries, placing, event B |
-| `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `roster.creating` | the frames | the app's own notices, above |
+| `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `roster.creating`, `limits.changed`, `models.changed` | the frames | the app's own notices, above |
 
 - **From Pomade**, taken by `followPomade` (`interfaces/platform.ts`) on every connection and
   dropped with it. On connect it also reads `project.list` and `agentTabs.list`. Where each fact goes
@@ -81,4 +83,4 @@ The manifest's `capabilities` (`project.read`, `agentTabs.read`, `agentTabs.writ
 project's visible agents are written (`project.setAgents`): by the backend's Create (the `projects`
 step) and by the frame's Projects tab. `files.read` is the Settings page's folder picker.
 
-Tickets: T-016, T-017, T-018, T-019, T-034, T-035.
+Tickets: T-016, T-017, T-018, T-019, T-034, T-035, T-051, T-053.

@@ -93,7 +93,9 @@ on `SIGTERM`/`SIGINT`. `startBackend` wires the parts in this order and returns 
    tab titles. The `onChange` hooks publish `sessions.changed`, `roster.changed`, `liveNow.changed`,
    `skills.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
    notice is dropped (a UI frame lives only inside a running Pomade and reads everything when it
-   loads).
+   loads). Start the model settings, the limits and the model choice ([limits](limits.md)), which
+   publish `limits.changed` and `models.changed`; the first round of reads starts here, and nothing
+   waits for it.
 5. `stayConnected` (`pomade-kit/node`): on every connection it serves the API
    (`createApi`, `interfaces`), sets the tab-title writer, the badge and `followPomade` (projects,
    agent tabs, Runner's runs). On disconnect it forgets the tabs and runs (Pomade's agents end with
@@ -101,6 +103,7 @@ on `SIGTERM`/`SIGINT`. `startBackend` wires the parts in this order and returns 
 
 Lifecycle with Pomade: Pomade starts the backend with the app (and restarts one that crashed),
 stops it on quit and on an update with `SIGTERM`, and kills it after 3 s. A requested stop
+ends the reads of the limits under way,
 publishes the status changes still inside their window first, closes the connection, removes the
 run record and exits 0. The backend outlives a Pomade restart: it logs "Pomade went away; reconnecting"
 and serves again when the socket is back. Details: [CONTRACTS "Backend"](../../CONTRACTS.md#backend).
@@ -176,7 +179,9 @@ Used by `sessions` and `roster`; change one here and every surface changes.
 ## Settings
 
 The app's own settings are one page (`src/ui/settings/SettingsPage.tsx`, route `settings`) and one
-file, `<workspace>/Apps/pomade-agents/settings.yaml`. The page lists the **skill folders** — the
+file, `<workspace>/Apps/pomade-agents/settings.yaml`. The gear that opens it is titled **Settings —
+accounts, models, skill folders**. The page holds **Accounts** and **Models by difficulty**
+(`ModelChoice.tsx`, rules in [limits](limits.md#settings)), then the skill folders. It lists the **skill folders** — the
 workspace folders the skills catalog reads, subfolders included — each with its skill count and
 the links that point into it ("5 links from 3 agents"). **Add folder…** goes through Pomade's
 folder picker; **Remove** first warns, naming the agents, when links depend on the folder, and
@@ -196,10 +201,11 @@ keeps the links; every change offers Undo.
   frame takes the catalog its answer carries. The agent page's Skills tab uses the same hook
   ([roster](../roster/index.md)).
 
-Interfaces: [CONTRACTS "Skills"](../../CONTRACTS.md#skills). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.8.
+Interfaces: [CONTRACTS "Skills"](../../CONTRACTS.md#skills) and
+["Model choice"](../../CONTRACTS.md#model-choice). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.8, §3.10.
 
 Tests that touch this page's parts: `routes.test.ts`, `skill-folders.test.ts`,
-`settings-copy.test.ts` (unit); the e2e specs `no-host`, `panel`, `tabs`, `look`, `backend`,
-`settings` ([Testing](testing.md)).
+`settings-copy.test.ts`, `model-settings.test.ts`, `model-choice-copy.test.ts` (unit); the e2e specs
+`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `model-choice` ([Testing](testing.md)).
 
-Tickets: T-002, T-029, T-031, T-032, T-035.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-053.

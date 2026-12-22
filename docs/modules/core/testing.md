@@ -78,7 +78,7 @@ app's data, a wrong key refused.
 
 `createSandbox(appId, { workspaceLink? })` (`harness/sandbox.ts`) makes one throwaway folder under the
 real tmp path holding everything a run may touch: `home/` (copies of `.claude`, `.codex`, `.zshrc` from
-`harness/fixtures/home`), `workspace/` (a copy of `harness/fixtures/workspace`: two projects, the
+`harness/fixtures/home`, and the stand-in `claude` and `codex` below), `workspace/` (a copy of `harness/fixtures/workspace`: two projects, the
 folder agent `claude-libra`, the agent template `Agents/Claude Agent Template` and the shared
 skills in `Agents/_shared/skills`; symlinks are copied as they are, so the template's skill links
 point inside the copy), `ud/` (Pomade's user data: `run/pomade.sock`, `app-keys/<appId>`), and
@@ -86,6 +86,13 @@ three seeded transcripts (`SEEDED_TRANSCRIPTS`: one per kind of store). `backend
 environment a backend gets — `HOME`, a minimal `PATH`, `POMADE_*` — and nothing of the caller's, so a
 test can never read the real stores or the real `Apps/`.
 
+- **Stand-in `claude` and `codex`** (`harness/fixtures/home/bin/`): `.zlogin` puts that folder first on
+  the shell's `PATH`, so a run never reaches an installed one. They answer, agent by agent, from
+  `<sandbox>/claude/` and `<sandbox>/codex/`, which `fakeClaude` (`harness/fake-claude.ts`: signed in with
+  limits, signed out, exact output, slow) and `fakeCodex` (`harness/fake-codex.ts`: the same over
+  `app-server` JSON lines, a refusal, and `rate_limits` records for transcripts) write; each logs its calls.
+  Without its folder a stand-in fails every call, so an agent's sign-in stays unknown. Every name and address
+  in them is made up.
 - `workspaceLink: true` names the workspace through a symlink, as a symlinked Pomade workspace is.
   `workspaceReal` is where the files are.
 - `snapshot(folder)` hashes every file under a folder inside the sandbox; the e2e compare it with
@@ -147,7 +154,8 @@ Core's specs: `no-host` (outside Pomade; a Pomade with a newer Host API), `panel
 no tabs opened, no badge), `tabs` (open, focus, one tab per project, the switch navigating by itself),
 `backend` (broker round trip, absent backend and recovery, `app.info` locations, clean SIGTERM and what is
 written, `POMADE_APP_STATE` handling, reconnect after Pomade goes away), `look` (light surfaces, screenshots).
-Feature specs live with their module's tickets.
+Feature specs live with their module's tickets. The specs of [limits](limits.md) also write screenshots to
+the folder named by `LIMITS_SHOTS` (`limits`, `codex-limits`) or `CHOICE_SHOTS` (`model-choice`).
 
 ## `npm run dev:fake`
 
@@ -194,4 +202,4 @@ Agent tabs there run `STAND_IN_AGENT`, a zsh script mapped onto the fixture fold
 prompt, takes `--resume <id>`, and on the prompt `/show` runs `pomade-agents show --json` into `<store>/show.json`
 and says `AGENT_SHOWED <exit status>`. The specs kill any backend pid still alive in `afterAll`.
 
-Tickets: T-002, T-020, T-027, T-029, T-031, T-032.
+Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-051, T-052, T-053.

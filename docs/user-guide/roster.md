@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/roster.md
 audience: users
-holds: how to use the Roster tab — reading the cards and the list, starting a session, finding an agent's sessions, editing a role line and tags, hiding an agent, cloning, fixing an orphan, Needs login
+holds: how to use the Roster tab — reading the cards and the list, starting a session, finding an agent's sessions, editing a role line and tags, hiding an agent, cloning, fixing an orphan, Needs login, Not signed in, the accounts' limits
 kind: reference
 ---
 
@@ -15,10 +15,11 @@ agent's own page is [Agent page](agent-page.md); making a new one is [New agent]
 ## What you see
 
 The header says `Roster`, `7 agents` and `This week: 11 sessions · ~$9.85` — the work sessions of all agents
-this week (from Monday) and their estimated cost; **work sessions** are every session except those in
+this week (from Monday) and their estimated cost, then your accounts' [limits](#limits); **work sessions** are every session except those in
 **Done–skip/Failed**. `Indexing…` shows while the agents' stores are read for the first time. The two
-buttons at the right switch between **Cards** and **List** (the app remembers your choice on this Mac), and
-**New agent** makes one.
+buttons beside the limits switch between **Cards** and **List** (the app remembers your choice on this Mac), and
+**New agent** makes one. A narrow tab drops parts of the header: the week's sum first,
+then the agent count, then accounts from the end (`+2` says how many are left out).
 
 Agents are in a fixed order: Claude, Codex, then folder agents by name. Agents you hid from the “+” menu are
 in their own section at the end, **Hidden from the “+” menu**; click its title to fold it.
@@ -26,15 +27,40 @@ in their own section at the end, **Hidden from the “+” menu**; click its tit
 An agent shows:
 
 - its **name** (click it to open its page) and chips: `built-in`, `orphan`, `hidden`,
-  `agent.yaml can't be read`, `Needs login`;
+  `agent.yaml can't be read`, `Needs login`, `Not signed in`;
 - the provider and the default model: `Claude Code · opus-4.8 high`, or `provider default` when the
   provider's settings choose none;
 - its **role line** and, on a card, its **tags**;
 - **Connected to**, **Last active** (`5m`, `3h`, `yesterday`, `Nov 3`; `never` for an agent with no work
-  session) and **This week** (`3 sessions · ~$2.10`; the cost is left out when unknown).
+  session) and **This week** (`3 sessions · ~$2.10`; the cost is left out when unknown);
+- on a card, when your agents use two or more Claude accounts, its **Account** and what is left of it (`—` for
+  an agent on no account).
 
 The list drops columns as the tab narrows: provider and model and **This week** first, then **Last active**,
 then **Connected to**.
+
+## Limits
+
+The app shows what each Claude and Codex account has used of its subscription's limits. Agents signed in to one
+account share one entry. It asks your own `claude` and `codex` who is signed in and what has been used, every 5
+minutes; this starts no session and uses no tokens.
+
+In the header each account shows its name over the share **left** and the time to its reset: `23% left · 3 d`.
+That is its longest limit, unless a shorter one is at least 75% used and more used than the longest. `reading…`
+or `unknown` stand where there is no number. Click the block to open **Limits**:
+
+- when the limits were read, and a round-arrow button, **Read the limits now**;
+- a row per account: its name, plan and agents, and every limit (`5 hours`, `Week`, `30 days`, `Fable, week`)
+  with the share **used**, a bar (amber from 75% used, red from 90%) and a note — `resets …`; `runs out …` when
+  at this pace it is gone before the reset; `back …` when it is used up; `not started`;
+- agents on no account, under **Not signed in**, **No subscription** (an API key or a cloud provider, for
+  example) or **Could not ask**.
+
+Click outside or press Esc to close it. A read that fails keeps the last numbers and says `Could not read since
+…`. Numbers more than 30 minutes old show as `unknown`, never as zero.
+
+An account is called `Claude` or `Codex` while it is the only one of its kind, else by its e-mail. You can name
+it in [Settings](settings.md#accounts).
 
 ## Connected to
 
@@ -111,7 +137,14 @@ over the file. Fix the file; the card updates by itself.
 A new agent, until it has had a session, has `Needs login`: its config folder is logged out. The card, and the
 list row's second line, say `Log in with /login in its tab, then paste the setup prompt.` — **Copy setup prompt** copies the sentence
 that has the `creating-claude-agent` skill write the agent's identity. Start a session, run `/login`, paste.
-The chip and notice go as soon as the agent's first session appears.
+The notice goes as soon as the agent's first session appears, and so does the `Needs login` chip.
+
+## Not signed in
+
+Once the app has checked and found that an agent has no login, its card, row and page say `Not signed in`
+instead of `Needs login` (the notice for a new agent stays). Any Claude or Codex agent can show it. Run
+`/login` in the agent; for Codex, run `codex login` in a terminal. The chip goes at the next read of the
+limits: within 5 minutes, or at once with **Read the limits now**.
 
 ## No workspace, no agents yet
 
@@ -125,6 +158,7 @@ Click-driven, with these keys:
 
 - Menus (**Start session ▾**, ⋯, **Re-link ▾**): ↑ ↓ move, Home and End jump, Enter or Space picks, Esc or
   Tab closes.
+- **Limits**: Esc closes it.
 - Role line: Enter saves (or opens the field when the line has focus), Esc drops.
 - Tag field: Enter or `,` adds, Esc closes.
 

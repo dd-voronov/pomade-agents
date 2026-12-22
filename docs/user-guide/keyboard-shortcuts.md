@@ -70,6 +70,15 @@ The row menu, **Move to project**, the filter menus, and the Roster's **Start se
 | Esc in a tag field | Close the field without adding |
 | Enter in the New agent page's name or role field | **Create agent** |
 | Backspace in the New agent page's empty tag field | Remove the last tag |
+| Esc with **Limits** open | Close it |
+
+## Settings fields
+
+| Keys | What it does |
+|---|---|
+| Enter in an account's name field | Save the name |
+| Esc in an account's name field | Keep the old name |
+| Leaving the field | Saves, as Enter |
 
 ## Source
 
@@ -82,3 +91,5 @@ The row menu, **Move to project**, the filter menus, and the Roster's **Start se
 | Menus | `src/ui/core/Menu.tsx:103` |
 | Role line, tag field | `src/ui/roster/profile-edit/RoleLine.tsx:97`, `src/ui/roster/profile-edit/TagList.tsx:98`, `:106` |
 | New agent page's fields | `src/ui/roster/new-agent/NewAgentPage.tsx:154`, `:160` |
+| Limits popover's Esc | `src/ui/limits/LimitsButton.tsx` (`key`) |
+| Account name field | `src/ui/settings/ModelChoice.tsx` (`NameInput`) |

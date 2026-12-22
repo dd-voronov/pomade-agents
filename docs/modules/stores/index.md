@@ -71,7 +71,7 @@ chunk into lines and hands each to the provider's record reader.
 - **A line that is not JSON** is counted (`malformedLines`) and skipped; it never fails a read.
 - **`SessionState`** (`session-state.ts`) is the plain-JSON accumulation per transcript: first
   `cwd` and `gitBranch`, time span, latest model and effort, usage per model and price tier,
-  context, first and last user message, last answer. `summarize` turns it into the `SessionSummary`.
+  context, first and last user message, last answer, and for Codex the last recorded limits. `summarize` turns it into the `SessionSummary`.
   Message texts are trimmed and cut at 4000 characters, ending in "…" (`MESSAGE_MAX_CHARS`).
 - **Claude Code** (`claude.ts`): every record with a `timestamp` widens the time span; sidechain
   records (`isSidechain`) count for time only. One API message is written as several records that
@@ -84,6 +84,11 @@ chunk into lines and hands each to the provider's record reader.
   between consecutive totals, billed at the model in force; a drop in a total means the counters
   restarted and the new total is that turn's share. Tokens before any `turn_context` are counted
   under the model key `unknown`, which is never in the price table.
+- **Codex limits:** a `token_count` record may carry `rate_limits`. The last one of the account's own limit
+  (`limit_id` `codex` or none) that has a window is kept in the state (`codexLimits`: its time, the plan,
+  `primary`, `secondary`). `SessionStore.codexLimits(configDir)` answers the newest among that agent's
+  rollouts, a sub-agent's left out, since it may repeat its parent's old records under new times. It stands in
+  when Codex cannot be asked ([limits](../core/limits.md)).
 - **What counts as the user's message** (`prompts.ts`): not tool results, skill bodies, system
   reminders, command caveats and output, task notifications, interrupt markers, compaction summaries,
   or Pomade's file-context prompt (`Read <file>`). A slash command the user typed is kept as typed.
@@ -150,4 +155,4 @@ read the synthetic transcripts in `harness/fixtures/transcripts/` (invented text
 record structure) through `test-helpers.ts`; the e2e sandbox seeds its stores from the same
 fixtures (`e2e/transcripts.ts`, `harness/sandbox.ts`).
 
-Tickets: T-003.
+Tickets: T-003, T-052.

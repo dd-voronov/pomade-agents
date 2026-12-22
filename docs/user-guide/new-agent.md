@@ -59,8 +59,9 @@ is kept, and the page says so; **Back to the form** keeps what you typed.
 The page says `<name> is ready` and stays. Its tab is open in the first connected project. The agent starts
 **logged out**: in that tab run `/login`, then paste the **setup prompt** — `Use the creating-claude-agent
 skill to set up <name>: role “…”, tags …` — so the skill writes the agent's identity into its `CLAUDE.md`.
-**Copy** copies the prompt. Until the agent's first session, the Roster shows `Needs login` on its card with the
-same prompt ([Roster](roster.md)).
+**Copy** copies the prompt. Until the agent's first session, its card carries the
+same prompt and the chip `Needs login`, or `Not signed in` once the app has checked the login
+([Roster](roster.md#not-signed-in)).
 
 - **Go to its tab** brings the agent's tab to the front, or opens a new one if you closed it.
 - **Open its page** opens the [Agent page](agent-page.md).

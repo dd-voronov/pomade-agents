@@ -13,7 +13,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
 
 | Module | Covers | Where in code |
 |---|---|---|
-| `core` | app shell: manifest, install, backend process, surfaces and routing, settings and app state, test harness | `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/backend/settings/`, `harness/`, `scripts/`, `e2e/` |
+| `core` | app shell: manifest, install, backend process, surfaces and routing, settings and app state, usage limits and model choice, test harness | `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/backend/settings/`, `src/ui/limits/`, `src/backend/limits/`, `harness/`, `scripts/`, `e2e/` |
 | `stores` | reading the agents' session stores — Claude Code (built-in + folder agents) and Codex transcripts: parsing, watching, parse index, messages, tokens, context %, cost, price table | `src/backend/stores/` |
 | `sessions` | session records (names, statuses, notes, attribution, overrides), the Sessions tab, the Live now panel, names = tab names, live state | `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/records/` |
 | `roster` | `agent.yaml`, roster import, the Roster tab and cards, the agent detail page, modes and launch specs, creating agents and their aliases | `src/ui/roster/`, `src/backend/roster/` |
@@ -22,7 +22,8 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
 ## Pages
 
 - [core](core/index.md) — the app shell ([app-shell](core/app-shell.md): manifest, surfaces and
-  routing, the backend's life with Pomade, locations, tokens and theme, shared UI pieces, the app's Settings and skill folders) and how
+  routing, the backend's life with Pomade, locations, tokens and theme, shared UI pieces, the app's Settings and skill folders), the accounts' usage limits and the choice of a model
+  ([limits](core/limits.md): how they are read, ranked, shown and set) and how
   the app is tested ([testing](core/testing.md): the gate, the fake Pomade and its shell, the
   sandbox, Playwright fixtures, `dev:fake`, the Pomade smoke).
 - [stores](stores/index.md) — one page: the Claude Code and Codex store readers, parsing and

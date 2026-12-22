@@ -13,7 +13,7 @@ back. The page remembers its tab: a reload, or restarting Pomade, opens the same
 
 ## The header
 
-The agent's name — `Claude` and `Codex` for the built-ins — with its chips (`Needs login`, `built-in`,
+The agent's name — `Claude` and `Codex` for the built-ins — with its chips (`Needs login` or `Not signed in`, `built-in`,
 `orphan`, `hidden`, `agent.yaml can’t be read`), **Start session ▾** and ⋯. Under the name: the id when it differs from the name (`id claude`), the provider, the
 default model and effort (`provider default` when none), and `launches with <command>` — the shell alias
 Pomade types to start it.
@@ -24,6 +24,8 @@ Pomade types to start it.
   **Open agent.yaml**.
 - A notice appears under the name when the agent is an orphan, its `agent.yaml` can't be read, or it **Needs
   login** (see [Roster](roster.md)); the last has **Copy setup prompt**.
+- `Not signed in` replaces the `Needs login` chip once the app knows the agent has no login
+  ([Roster](roster.md#not-signed-in)).
 
 Toasts at the bottom of the page say what a change did, with **Undo** where it can be taken back.
 

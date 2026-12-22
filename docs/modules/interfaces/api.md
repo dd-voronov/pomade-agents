@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 36 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves 42 methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -18,7 +18,7 @@ what.
   the keys `createApi` returns (`src/backend/interfaces/api.ts`) are the same list in the same order.
   `src/shared/manifest.test.ts` fails when they differ. A method is added in all three, with its
   name constant and shapes in `src/shared/` (one file per family: `api.ts`, `sessions.ts`,
-  `work-sessions.ts`, `live-now.ts`, `roster.ts`, `skills.ts`).
+  `work-sessions.ts`, `live-now.ts`, `roster.ts`, `skills.ts`, `limits.ts`, `model-choice.ts`).
 - **Serving.** On every Pomade connection `startBackend` calls `connected.api.serve(createApi(...))`
   (`core/backend.ts` `onConnect`). `createApi` takes `ApiSources`, narrowed with `Pick` to what the
   handlers use, so a test passes a fake of that size:
@@ -33,6 +33,8 @@ what.
   | `projects` (`ProjectReads`) | Pomade, through this connection (`project.list`, `project.getAgents`) | `roster.projectsFor`, `agentsFor`, `connections` |
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `skills` (`SkillsCatalogService`) | the disk, read on every call | `skills.catalog`, `settings.setSkillFolders`, `skills.link`, `skills.unlink` |
+  | `limits` (`Limits`) | memory: the last reading, never waited for | `limits.*` |
+  | `models` (`Models`) | memory and `settings.yaml` | `models.choose`, `settings.modelChoice`, `setAccount`, `setLevelModel` |
   | `creation` (`AgentCreationSource`) | the disk and a fresh `zsh`; `null` without a workspace, a data folder or a record store | `roster.checkName`, `create`, `checkAlias` |
 
   Only `projects` and `open` are built from the connection; `creation` reaches Pomade through the
@@ -62,6 +64,9 @@ what.
   | `roster.updateProfile` | `checkProfileEdit` (`roster/profile-edit.ts`): `role` one line of at most 200 or `null`; `tags` at most 20, at most 24 characters each, none repeated; `modes` one or more of `normal`, `full-autonomy` mapped to booleans, `normal: false` refused; `hidden` a boolean; at least one key |
   | `roster.setModel` | `model` a name of at most 128 characters (`[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*`) or `null`; `effort` one of `EFFORT_LEVELS` or `null`; at least one |
   | `roster.undoRelink` | `agentText` a non-empty string, `profileText` a string or `null`, each at most `PROFILE_TEXT_MAX` (65 536) |
+  | `models.choose` | `level` one of the four; `agents` a non-empty list of non-empty strings; `model` a model name of at most 128 characters |
+  | `settings.setAccount` | `account` an id; `name` `null` or a name of at most 24 characters, never an e-mail; `automatic` a boolean; at least one of the two |
+  | `settings.setLevelModel` | `level` one of the four; `model` one of `haiku`, `sonnet`, `opus`, `fable` |
   | `sessions.agentCounts` | `weekFrom` and `projectsFrom` ISO 8601 with a zone |
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
 
@@ -146,6 +151,22 @@ names who calls it today.
 | `skills.link` | makes a symlink in an agent's `skills/`; the catalog after the write | the Skills tab |
 | `skills.unlink` | takes a symlink away; the catalog after the write | the Skills tab |
 
+### Limits ([Limits](../../CONTRACTS.md#limits))
+
+| Method | What it answers | Reads |
+|---|---|---|
+| `limits.list` | every account's limits as last read and how each agent stands (`LimitsAnswer`) | the Roster, Live now, the agent page |
+| `limits.refresh` | starts a round of reads and answers at once | **Read the limits now** in the Roster's popover and Live now |
+
+### Model choice ([Model choice](../../CONTRACTS.md#model-choice))
+
+| Method | What it answers | Reads |
+|---|---|---|
+| `models.choose` | an agent and a model for a level or a named model, or a refusal with its reason | for other apps; the app's frames do not call it |
+| `settings.modelChoice` | the levels, the switches, what a start would get for each level, and the limits | the Settings page |
+| `settings.setAccount` | renames an account or turns **Use automatically**; the settings after | the Settings page |
+| `settings.setLevelModel` | sets a level's model; the settings after | the Settings page |
+
 ## Session of a tab
 
 `sessions.ofTab({ tabId })` answers `{ agentTab, session }`: the session bound to the agent tab
@@ -190,6 +211,9 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `agent-name.ts` | the name rules (`nameRuleProblem`, `AGENT_NAME_MAX`, `NEW_AGENT_WORD`) the New agent page and the backend share |
 | `model-choices.ts` | `CLAUDE_MODEL_CHOICES`, `EFFORT_LEVELS`, `isEffortLevel` |
 | `skills.ts` | skill method names, `skills.changed`, the catalog shapes, `DEFAULT_SKILL_FOLDERS`, guards |
+| `limits.ts` | `limits.list`, `limits.refresh`, `limits.changed`, the account, window and agent shapes, `readingKnown`, guards |
+| `limits-pace.ts` | the pace of a window: `windowSignals`, `runsOutAt` |
+| `model-choice.ts` | `models.choose` and the settings methods, `models.changed`, levels, models, `STARTING_MAP`, refusal codes, `modelOf`, `accountNameProblem`, guards |
 | `session-events.ts` | events A, B and C: names, payloads, `STATUS_WINDOW_MS`, guards |
 | `runner-events.ts` | Runner's run events: names, payloads, `readRunStarted` / `readRunFinished` |
 | `test-sessions.ts` | builders for tests |
@@ -208,11 +232,13 @@ Shapes are type aliases, not interfaces. Guards (`isSession`, `isSessionsAnswer`
 ## Tests
 
 `src/backend/interfaces/api.test.ts` (params, answers, the roster API, the skills links API);
+`src/backend/limits/models.test.ts` (the choice and its settings methods);
 `src/shared/manifest.test.ts` (manifest, `API_METHODS` and `createApi` agree, in order);
 `src/shared/api.test.ts`, `sessions.test.ts`, `work-sessions.test.ts`, `roster.test.ts`,
 `agent-name.test.ts`, `runner-events.test.ts` (guards, readers, the work-session rule and the
 counts, the name rules); `src/backend/sessions/for-git.test.ts`, `bound-tabs.test.ts` (`ofTab`).
 End to end through the fake Pomade: `e2e/backend.spec.ts` (`app.info`, the backend's lifecycle),
-`e2e/for-git.spec.ts`, `e2e/for-runner.spec.ts`, `e2e/roster.spec.ts`.
+`e2e/for-git.spec.ts`, `e2e/for-runner.spec.ts`, `e2e/roster.spec.ts`, `e2e/model-choice.spec.ts`
+(another app choosing).
 
-Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035.
+Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035, T-051, T-053.
