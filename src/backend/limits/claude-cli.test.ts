@@ -6,7 +6,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { callEnv, ClaudeCliError, createClaudeCli, NoClaudeError, parseSignIn, parseUsageStream, type ClaudeCli } from "./claude-cli.ts";
+import { callEnv, createClaudeCli, parseSignIn, parseUsageStream, type ClaudeCli } from "./claude-cli.ts";
+import { CliError, NoCliError } from "./user-cli.ts";
 
 const EMAIL = "me@example.com";
 const RATE_LIMITS = { limits: [{ kind: "session", group: "session", percent: 15, resets_at: null, scope: null }] };
@@ -89,7 +90,7 @@ describe("calls", () => {
     await program(`echo "no such org for ${EMAIL}"; echo "${EMAIL}" >&2; exit 3`);
     for (const call of [() => cli().signIn(null), () => cli().usage("/w/a")]) {
       const err = await failure(call());
-      expect(err).toBeInstanceOf(ClaudeCliError);
+      expect(err).toBeInstanceOf(CliError);
       expect(err.message).toContain("exit status 3");
       expect(err.message).not.toContain("example.com");
     }
@@ -104,7 +105,7 @@ describe("calls", () => {
 
   it("find a program installed after the first try", async () => {
     const claude = cli();
-    expect(await failure(claude.signIn(null))).toBeInstanceOf(NoClaudeError);
+    expect(await failure(claude.signIn(null))).toBeInstanceOf(NoCliError);
     await program(`echo '{"loggedIn":false}'`);
     expect(await claude.signIn(null)).toEqual({ state: "signed-out" });
   });

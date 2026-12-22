@@ -96,6 +96,7 @@ import {
 } from "../../shared/sessions.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import type { RealPath } from "../core/real-paths.ts";
+import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
 import type { Models } from "../limits/models.ts";
 import type { BoundTabs } from "../sessions/bound-tabs.ts";
@@ -129,7 +130,7 @@ export interface ApiSources {
   /** What each account has used (`limits.ts`): read in the background, never waited for. */
   limits: Pick<Limits, "answer" | "refresh">;
   /** Choosing a model, and the settings it follows (`models.ts`). */
-  models: Pick<Models, "choose" | "settings" | "setAccount" | "setLevelModel">;
+  models: Pick<Models, "choose" | "options" | "settings" | "setAccount" | "setLevelModel">;
   /** Creating agents (`create-agent.ts`), its progress published as `roster.creating`; absent or
    *  `null` when no profiles are kept (no workspace open). */
   creation?: AgentCreationSource | null;
@@ -295,8 +296,10 @@ function modelChangeOf(params: Params): ModelChange {
 }
 
 function chooseParams(raw: unknown): ChooseParams {
-  const { level, agents, model } = paramsOf(raw);
+  const params = paramsOf(raw);
+  const { level, agents, model } = params;
   const out: ChooseParams = {};
+  if (params.project !== undefined) out.project = nameOf(params, "project", "a project id");
   if (level !== undefined) {
     if (!isLevel(level)) throw new HostError("invalid-params", `"level" must be one of ${LEVELS.join(", ")}`);
     out.level = level;
@@ -409,6 +412,12 @@ export function createApi({ info, sessions, live, tabs, liveNow, realPath, roste
     [ROSTER_AGENTS_FOR_METHOD]: async (raw): Promise<RosterAgentsForResult> => ({
       agents: await agentsFor(nameOf(paramsOf(raw), "project", "a project id"), listedIds(), projects),
     }),
+    [ROSTER_OPTIONS_METHOD]: async (raw): Promise<StartOptions> => {
+      const params = paramsOf(raw);
+      if (params.project === undefined) return models.options(null, listedIds());
+      const project = nameOf(params, "project", "a project id");
+      return models.options(project, await agentsFor(project, listedIds(), projects));
+    },
     [ROSTER_AGENTS_METHOD]: () => roster.answer(),
     [SESSIONS_OF_TAB_METHOD]: (raw): SessionsOfTabResult => {
       const tabId = paramsOf(raw).tabId;
@@ -491,7 +500,10 @@ export function createApi({ info, sessions, live, tabs, liveNow, realPath, roste
     },
     [LIMITS_LIST_METHOD]: () => limits.answer(),
     [LIMITS_REFRESH_METHOD]: () => limits.refresh(),
-    [MODELS_CHOOSE_METHOD]: (raw) => models.choose(chooseParams(raw)),
+    [MODELS_CHOOSE_METHOD]: (raw) => {
+      const params = chooseParams(raw);
+      return params.project === undefined ? models.choose(params) : agentsFor(params.project, listedIds(), projects).then((offered) => models.choose(params, offered));
+    },
     [SETTINGS_MODEL_CHOICE_METHOD]: () => models.settings(),
     [SETTINGS_SET_ACCOUNT_METHOD]: (raw) => models.setAccount(setAccountParams(raw)),
     [SETTINGS_SET_LEVEL_MODEL_METHOD]: (raw) => models.setLevelModel(setLevelModelParams(raw)),

@@ -2,20 +2,15 @@
 // (ARCHITECTURE §3.9): `claude auth status` and `claude -p "/usage"`, which takes no model turn and keeps
 // no session. The app reads no login itself.
 //
-// The program is the one the user's shell finds: an agent's command is an alias of that shell, so it
-// cannot be run directly. Each call gets an environment made from a short list — nothing of the
-// backend's own, whose `CLAUDE*` variables would answer for another agent — and runs in a neutral
-// folder, so no project's settings, hooks or MCP servers take part.
+// How the program is found and run: `user-cli.ts`.
 //
 // What the program prints can name the account: no text of it leaves this file but through the
 // answers, and an error says only what went wrong.
 
-import { mkdir } from "node:fs/promises";
-
 import type { Env } from "../core/locations.ts";
-import { ProgramError, runProgram, type ProgramResult } from "../core/run-program.ts";
-import { findProgram, type FoundProgram } from "../roster/shell.ts";
+import type { ProgramResult } from "../core/run-program.ts";
 import { parseClaudeUsage, type ClaudeUsage } from "./claude-usage.ts";
+import { CliError, createUserCli, programEnv, type UserCliOptions } from "./user-cli.ts";
 
 /** How long `claude auth status` may take. */
 const AUTH_TIMEOUT_MS = 30_000;
@@ -35,33 +30,13 @@ export interface ClaudeIdentity {
 
 export type ClaudeSignIn = { state: "signed-out" } | { state: "no-subscription" } | { state: "signed-in"; identity: ClaudeIdentity };
 
-/** Why an agent or an account could not be asked, in words that name nobody. */
-export class ClaudeCliError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ClaudeCliError";
-  }
-}
-
-/** The user's shell finds no `claude`. */
-export class NoClaudeError extends ClaudeCliError {}
-
 export interface ClaudeCli {
   /** Who the agent of `configDir` is signed in as; `null` is the built-in agent, which has none set.
-   *  Rejects with `ClaudeCliError`. */
+   *  Rejects with `CliError`. */
   signIn(configDir: string | null): Promise<ClaudeSignIn>;
   /** What the account of `configDir`'s agent has used; `null` when Claude reports no limits for it.
-   *  Rejects with `ClaudeCliError`. */
+   *  Rejects with `CliError`. */
   usage(configDir: string | null): Promise<ClaudeUsage | null>;
-}
-
-/** The variables a call takes over from the backend's environment. */
-const PASSED = /^(HOME|USER|LOGNAME|SHELL|LANG|LC_\w+|TMPDIR|TZ|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR))$/;
-
-/** What any provider's program gets: the variables it needs from `env`, and the shell's `PATH`. */
-export function programEnv(env: Env, path: string): Record<string, string> {
-  const passed = Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && PASSED.test(e[0]));
-  return { ...Object.fromEntries(passed), PATH: path };
 }
 
 /** The environment of a call for the agent of `configDir`. */
@@ -113,67 +88,36 @@ export function parseUsageStream(stdout: string): ClaudeUsage | "none" | null {
   return "none";
 }
 
-export interface ClaudeCliOptions {
-  /** The backend's environment: the shell is asked with it whole, a call gets `callEnv`. */
-  env: Env;
-  /** The neutral folder calls run in; made when missing. */
-  folder: string;
-  /** Ends every call under way when it aborts. */
-  signal: AbortSignal;
+export interface ClaudeCliOptions extends UserCliOptions {
   authTimeoutMs?: number;
   usageTimeoutMs?: number;
 }
 
 export function createClaudeCli(options: ClaudeCliOptions): ClaudeCli {
-  const { env, folder, signal } = options;
-  /** The program, looked for once; looked for again after a call that did not answer. */
-  let program: Promise<FoundProgram> | null = null;
-
-  const find = async (): Promise<FoundProgram> => {
-    let found: FoundProgram | null;
-    try {
-      found = await findProgram(env, "claude", { signal });
-    } catch {
-      throw new ClaudeCliError("the shell could not be asked where claude is");
-    }
-    if (found === null) throw new NoClaudeError("the claude command was not found");
-    return found;
-  };
-
-  const call = async (args: readonly string[], configDir: string | null, timeoutMs: number): Promise<ProgramResult> => {
-    const asked = (program ??= find());
-    const again = (): void => {
-      if (program === asked) program = null;
-    };
-    try {
-      const { file, path } = await asked;
-      await mkdir(folder, { recursive: true });
-      const result = await runProgram(file, args, { env: callEnv(env, path, configDir), cwd: folder, timeoutMs, signal });
+  const run = createUserCli("claude", options);
+  const call = (args: readonly string[], configDir: string | null, timeoutMs: number): Promise<ProgramResult> =>
+    run({
+      args,
+      timeoutMs,
+      env: (path) => callEnv(options.env, path, configDir),
       // 126 and 127: a launcher that could not run the real program.
-      if (result.code === 126 || result.code === 127) again();
-      return result;
-    } catch (err) {
-      again();
-      if (err instanceof ClaudeCliError) throw err;
-      if (err instanceof ProgramError) throw new ClaudeCliError(err.kind === "not-started" ? "claude could not be started" : err.message);
-      throw new ClaudeCliError("claude could not be run");
-    }
-  };
+      answered: ({ code }) => code !== 126 && code !== 127,
+    });
 
   return {
     async signIn(configDir) {
       const { code, stdout } = await call(AUTH_ARGS, configDir, options.authTimeoutMs ?? AUTH_TIMEOUT_MS);
       // The exit status follows the sign-in, so only the text tells an answer from a failure.
       const signIn = parseSignIn(stdout);
-      if (signIn === null) throw new ClaudeCliError(`claude auth status gave no readable answer (exit status ${code ?? "none"})`);
+      if (signIn === null) throw new CliError(`claude auth status gave no readable answer (exit status ${code ?? "none"})`);
       return signIn;
     },
     async usage(configDir) {
       const { code, stdout } = await call(USAGE_ARGS, configDir, options.usageTimeoutMs ?? USAGE_TIMEOUT_MS);
       const usage = parseUsageStream(stdout);
-      if (usage === null) throw new ClaudeCliError("claude reported limits in a form this version cannot read");
+      if (usage === null) throw new CliError("claude reported limits in a form this version cannot read");
       if (usage !== "none") return usage;
-      if (code !== 0) throw new ClaudeCliError(`claude gave no usage (exit status ${code ?? "none"})`);
+      if (code !== 0) throw new CliError(`claude gave no usage (exit status ${code ?? "none"})`);
       return null;
     },
   };

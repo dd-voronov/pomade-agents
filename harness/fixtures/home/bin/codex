@@ -25,10 +25,13 @@ while IFS= read -r line; do
     initialized) ready=yes; continue ;;
     account/read) call=account ;;
     account/rateLimits/read) call=limits ;;
+    model/list) call=models ;;
     *) continue ;;
   esac
   [ "$ready" = yes ] || { printf '{"id":%s,"error":{"code":-32600,"message":"Not initialized"}}\n' "$id"; continue; }
   file="$answers/$agent.$call"
+  cursor=$(printf '%s' "$line" | sed -n 's/.*"cursor":"\([^"]*\)".*/\1/p')
+  [ -n "$cursor" ] && file="$file.$cursor"
   [ -f "$file.delay" ] && sleep "$(cat "$file.delay")"
   [ -f "$file" ] || { echo "stand-in codex: no answer" >&2; exit 1; }
   sed "s/@ID@/$id/" "$file"

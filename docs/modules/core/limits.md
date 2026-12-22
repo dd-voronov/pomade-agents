@@ -26,9 +26,13 @@ and ["Backend"](../../CONTRACTS.md#backend). Users: [Roster](../../user-guide/ro
 | Path | Holds |
 |---|---|
 | `src/backend/limits/limits.ts` | the rounds of reads, one entry per account, how each agent stands (`startLimits`) |
+| `src/backend/limits/user-cli.ts` | finding and running the user's `claude` or `codex`, and naming what went wrong |
 | `src/backend/limits/claude-cli.ts`, `claude-usage.ts` | `claude auth status` and `claude -p "/usage"`; the usage report as windows and extra usage |
 | `src/backend/limits/codex-cli.ts`, `codex-usage.ts` | `codex app-server`; its answer, and a transcript's `rate_limits`, as windows |
 | `src/backend/limits/bands.ts`, `choose.ts` | how an account stands for a model; the chooser, a pure function |
+| `src/backend/limits/codex-models.ts` | the models of each Codex account, read after its limits and once an hour |
+| `src/backend/limits/options.ts` | the pool for a start (`roster.options`), each agent and model put to the chooser |
+| `src/shared/model-choices.ts`, `start-options.ts` | Claude Code's models and efforts; the pool's shapes and guard |
 | `src/backend/limits/models.ts` | the chooser fed with roster, limits and settings (`startModels`) |
 | `src/backend/settings/model-keys.ts`, `model-settings.ts` | the `levels` and `accounts` keys of `settings.yaml` |
 | `src/backend/core/run-program.ts`, `src/backend/roster/shell.ts` (`findProgram`) | running a program with a time limit; finding it as the user's shell does |
@@ -97,7 +101,10 @@ Bars and full rows say the share **used**; an account in short says the share **
   included. A limit of one model counts for that model only.
 - **The agent** is the first of the chosen account's candidates in roster order.
 - **A refusal** is an answer with a code and, for used-up limits, the first reset that allows a start.
-- **No e-mail** is in an answer of `models.choose`: a `reason` names an account as the user did, else by the
+- **With a project** only agents it offers are chosen; `not-in-project` when none is left.
+- **The pool** says of each agent and model what the chooser would answer for them, so the two agree
+  ([CONTRACTS](../../CONTRACTS.md#the-pool-for-a-start)).
+- **No e-mail** is in an answer of `models.choose` or `roster.options`: a `reason` names an account as the user did, else by the
   agent's id.
 
 ## Settings
@@ -125,10 +132,11 @@ Bars and full rows say the share **used**; an account in short says the share **
 
 ## Tests
 
-Unit: `claude-cli`, `claude-usage`, `codex-cli`, `codex-usage`, `limits`, `bands`, `choose` and `models`
+Unit: `claude-cli`, `claude-usage`, `codex-cli`, `codex-usage`, `limits`, `bands`, `choose`,
+`options`, `codex-models` and `models`
 (`src/backend/limits/*.test.ts`), `model-settings.test.ts`, `shared/limits.test.ts`, `limits-model.test.ts`,
 `model-choice-copy.test.ts`, `shell.test.ts`, `codex.test.ts`, `session-store.test.ts`. End to end, against
 the stand-in `claude` and `codex` ([testing](testing.md)): `limits.spec.ts`, `codex-limits.spec.ts`,
-`model-choice.spec.ts`.
+`model-choice.spec.ts`, `start-options.spec.ts`.
 
-Tickets: E-009, T-051, T-052, T-053.
+Tickets: E-009, T-051, T-052, T-053, T-055.

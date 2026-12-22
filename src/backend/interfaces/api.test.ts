@@ -119,8 +119,12 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     calls.push(["unlink", agent, name]);
     return Promise.resolve({ ok: false, reason: "stub" });
   } }, models: {
-    choose: (params) => {
-      calls.push(["choose", params]);
+    options: (project, offered) => {
+      calls.push(["options", project, offered]);
+      return { project, reading: false, checkedAt: null, agents: [], accounts: [] };
+    },
+    choose: (params, offered) => {
+      calls.push(offered === undefined ? ["choose", params] : ["choose", params, offered]);
       return REFUSED;
     },
     settings: () => MODEL_SETTINGS,
@@ -187,6 +191,28 @@ describe("the API's params", () => {
       expect(() => run(method, params), JSON.stringify(params)).toThrow(HostError);
     }
     expect(calls).toHaveLength(5);
+  });
+
+  it("puts a project's agents to the choice and the pool, and fails for a project that is not there", async () => {
+    const { handlers, calls } = api();
+    const run = async (method: string, params: unknown): Promise<unknown> => handlers[method]?.(params as never, { from: "pomade-crew" });
+    const [project = "", visible = []] = Object.entries(VISIBLE).find(([, agents]) => agents.length > 0 && !agents.includes("*")) ?? [];
+    const offered = LISTED_AGENTS.filter((id) => visible.includes(id));
+    await run("models.choose", { project, model: "opus" });
+    await run("roster.options", { project });
+    await run("roster.options", { project: "__workspace__" });
+    await run("roster.options", {});
+    expect(calls).toEqual([
+      ["choose", { project, model: "opus" }, offered],
+      ["options", project, offered],
+      ["options", "__workspace__", LISTED_AGENTS],
+      ["options", null, LISTED_AGENTS],
+    ]);
+    for (const method of ["models.choose", "roster.options"]) {
+      await expect(run(method, { project: "nowhere" })).rejects.toMatchObject({ code: "not-found" });
+      for (const bad of ["", null, 3]) await expect(run(method, { project: bad })).rejects.toMatchObject({ code: "invalid-params" });
+    }
+    expect(calls).toHaveLength(4);
   });
 
   it("passes well-formed changes on and answers the changed sessions", async () => {

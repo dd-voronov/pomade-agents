@@ -124,7 +124,7 @@ agent), in two bands.
 
 `ModelTab.tsx`, `model-tab-model.ts`, `useLaunchLines.ts`. **Model** — `roster.modelConfig`:
 
-- Claude Code: **Default model** (a menu: `opus`, `sonnet`, `haiku`, the file's own model when it names
+- Claude Code: **Default model** (a menu: `fable`, `opus`, `sonnet`, `haiku`, the file's own model when it names
   another, then `Provider default`, which removes the key) and **Effort** (`low`, `medium`, `high`,
   `xhigh`; the active level cannot be cleared). A pick calls `roster.setModel`; the toast says what was
   written (`settings.json: "model": "opus".`, `… "effortLevel": "high" — no other key changed.`, `…model

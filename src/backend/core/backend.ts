@@ -22,7 +22,8 @@ import { followPomade } from "../interfaces/platform.ts";
 import { createClaudeCli } from "../limits/claude-cli.ts";
 import { createCodexCli } from "../limits/codex-cli.ts";
 import { readRecorded } from "../limits/codex-usage.ts";
-import { startLimits } from "../limits/limits.ts";
+import { startCodexModels } from "../limits/codex-models.ts";
+import { configDirOf, startLimits } from "../limits/limits.ts";
 import { startModels } from "../limits/models.ts";
 import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
@@ -159,12 +160,13 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
   const limitsFolder = join(locations.stateDir, NEUTRAL_FOLDER);
+  const codex = createCodexCli({ env, folder: limitsFolder, version, signal: limitCalls.signal, now: options.now });
   const limits = startLimits({
     roster,
     home,
     workspace: locations.workspace,
     claude: createClaudeCli({ env, folder: limitsFolder, signal: limitCalls.signal }),
-    codex: createCodexCli({ env, folder: limitsFolder, version, signal: limitCalls.signal, now: options.now }),
+    codex,
     codexRecorded: async (configDir) => {
       await store.indexed;
       const recorded = store.codexLimits(configDir);
@@ -177,7 +179,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   limits.onChange((changed) => {
     host?.events.publish(LIMITS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${LIMITS_CHANGED_EVENT}: ${message(err)}`));
   });
-  const models = startModels({ roster, limits, settings: modelSettings, now: options.now });
+  const codexModels = startCodexModels({ limits, cli: codex, configDirOf: (agent) => configDirOf(roster, agent, home, locations.workspace), now: options.now, log });
+  const models = startModels({ roster, limits, settings: modelSettings, codexModels, now: options.now });
   models.onChange((changed) => {
     host?.events.publish(MODELS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${MODELS_CHANGED_EVENT}: ${message(err)}`));
   });
@@ -293,6 +296,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   return {
     async stop() {
       models.stop();
+      codexModels.stop();
       limits.stop();
       modelSettings.stop();
       limitCalls.abort();

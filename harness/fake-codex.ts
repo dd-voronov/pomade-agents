@@ -1,5 +1,5 @@
 // What the sandbox's stand-in `codex` (`fixtures/home/bin/codex`) answers, agent by agent: who it is signed
-// in as and what its account has used, in the shapes `codex app-server` gives; or a refusal, a slow
+// in as, what its account has used and which models it has, in the shapes `codex app-server` gives; or a refusal, a slow
 // answer, a malformed one. And the limits a Codex session leaves in its transcript. Every name and
 // address is made up. The stand-in keeps a log of its calls.
 
@@ -38,10 +38,25 @@ export function codexLimits(own: Record<string, unknown>, others: Record<string,
 
 export const chatgptAccount = (email: string | null, planType = "go"): Record<string, unknown> => ({ account: { type: "chatgpt", email, planType }, requiresOpenaiAuth: true });
 
-export type CodexCall = "account" | "limits";
+/** One model as `model/list` gives it. */
+export const codexModel = (id: string, displayName: string, efforts = ["low", "medium", "high"], rest: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id,
+  model: id,
+  displayName,
+  hidden: false,
+  isDefault: false,
+  supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort, description: "" })),
+  defaultReasoningEffort: efforts[0] ?? "medium",
+  ...rest,
+});
+
+/** One page of `model/list`; `nextCursor` names the page after it, which `answers(agent, "models.<cursor>", …)` sets. */
+export const codexModels = (data: Record<string, unknown>[], nextCursor: string | null = null): Record<string, unknown> => ({ data, nextCursor });
+
+export type CodexCall = "account" | "limits" | "models" | `models.${string}`;
 
 export interface FakeCodex {
-  /** Signed in, with this answer to the limits question. */
+  /** Signed in, with this answer to the limits question, and one model unless another list is set. */
   signedIn(agent: string, email: string, limits: Record<string, unknown>, plan?: string): Promise<void>;
   signedOut(agent: string): Promise<void>;
   /** What the server answers to the question. */
@@ -78,6 +93,7 @@ export async function fakeCodex(sandbox: Pick<Sandbox, "root">): Promise<FakeCod
     async signedIn(agent, email, limits, plan = "go") {
       await answers(agent, "account", chatgptAccount(email, plan));
       await answers(agent, "limits", limits);
+      if (!(await readFile(join(folder, `${agent}.models`)).then(() => true, () => false))) await answers(agent, "models", codexModels([codexModel("gpt-example", "GPT Example")]));
     },
     async signedOut(agent) {
       await answers(agent, "account", { account: null, requiresOpenaiAuth: true });

@@ -80,7 +80,7 @@ Workspace is not listed: it offers every agent.
 
 **Model** (Claude Code agents):
 
-- **Default model** — a menu of `opus`, `sonnet`, `haiku` (and the file's own model when it names another),
+- **Default model** — a menu of `fable`, `opus`, `sonnet`, `haiku` (and the file's own model when it names another),
   or **Provider default**, which removes the setting.
 - **Effort** — `low`, `medium`, `high`, `xhigh`.
 

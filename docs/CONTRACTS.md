@@ -204,7 +204,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -222,7 +222,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `liveNow.list` | — | `LiveNowAnswer` (the app's own frames) |
 | `limits.list` | — | `LimitsAnswer` |
 | `limits.refresh` | — | `LimitsAnswer`, `reading: true` |
-| `models.choose` | `ChooseParams` `{ level?, agents?: string[], model?: string }` | `ModelChoice` (other apps) |
+| `models.choose` | `ChooseParams` `{ project?: string, level?, agents?: string[], model?: string }` | `ModelChoice` (other apps) |
 | `settings.modelChoice` | — | `ModelSettings` (the app's own frames) |
 | `settings.setAccount` | `SetAccountParams` `{ account, name?: string \| null, automatic?: boolean }` | `ModelSettings` (the app's own frames) |
 | `settings.setLevelModel` | `SetLevelModelParams` `{ level, model }` | `ModelSettings` (the app's own frames) |
@@ -230,6 +230,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
 | `roster.agentsFor` | `RosterAgentsForParams` `{ project }` | `RosterAgentsForResult` `{ agents: string[] }` |
+| `roster.options` | `StartOptionsParams` `{ project?: string }` | `StartOptions` (other apps) |
 | `roster.agents` | — | `RosterAgentsAnswer` (the app's own frames) |
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
 | `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom }` | `AgentCountsAnswer` (the app's own frames) |
@@ -578,6 +579,8 @@ An agent and a model for a start, by difficulty and remaining limits (ARCHITECTU
 
 ```ts
 type ChooseParams = {
+  project?: string;             // a Pomade project id, "__workspace__" for the Workspace project: only
+                                // agents it offers are chosen; absent: no such bound
   level?: "low" | "medium" | "high" | "premium"; // absent: medium; not looked at with `model`
   agents?: string[];            // roster ids to choose among, at least one; absent: every signed-in
                                 // Claude agent that is not hidden
@@ -604,6 +607,7 @@ type ModelChoice =
           | "none-automatic"    // "Allow automatic starts" is off for every account of the candidates
           | "not-signed-in"     // no candidate is signed in to a Claude subscription
           | "not-read-yet"      // who the candidates are signed in as is not known: ask again in a moment
+          | "not-in-project"    // the project offers none of the named agents, or no Claude agent at all
           | "codex-unsupported" // only Codex agents were named
           | "unknown-model"     // the named model is of none of the four families
           | "settings-unusable"; // settings.yaml cannot be read
@@ -614,8 +618,12 @@ type ModelChoice =
 ```
 
 - **A refusal is an answer, not an error.** Errors are for a malformed call: `invalid-params`, and
-  `not-found` for a named agent that is not in the roster or is an orphan.
-- **It never waits** for a read of the limits: the answer is from what was read last. It holds for now; ask
+  `not-found` for a named agent that is not in the roster or is an orphan, and for a project Pomade does not have.
+- **With `project`** the choice is among the agents `roster.agentsFor` answers for it: a hidden agent is offered by
+  none, so it is not chosen even when named. Of several named agents, those outside the project are passed over;
+  `not-in-project` is for when none is left. Without `project` a named agent is taken wherever it is connected.
+- **It never waits** for a read of the limits: the answer is from what was read last. With `project` it asks Pomade
+  which agents that offers. It holds for now; ask
   right before the start.
 - **`band`** — how the account stands for that model: `room` lasts through its resets, `conserve` would run
   out before one at the pace so far, `near-floor` has a tenth or less left, `unknown` has no usable reading
@@ -650,7 +658,88 @@ type ModelSettings = {
 - **Both changes** answer the settings after the write; `not-ready` with `off`'s words while they cannot be
   made, `io-error` when the file cannot be written.
 - **Change notice — `models.changed`** `{ epoch, revision }`: the names, the switches, the map or `off` changed,
-  here or by hand in the file. `now` also changes with the limits (`limits.changed`) and the clock.
+  here or by hand in the file, or a Codex account has other models ("The pool for a start" below). `now` also changes with the limits (`limits.changed`) and the clock.
+
+### The pool for a start
+
+What another app can start in a project: every agent, its models and their efforts, the account it uses with its
+limits, and whether it may be started now. Shapes and the guard `isStartOptions` in `src/shared/start-options.ts`;
+built by `src/backend/limits/options.ts`.
+
+**The two calls.** Read `roster.options` to fill a table of what to start on, and ask `models.choose` with `project`,
+`model` and perhaps `agents` right before each start. The pool puts every agent and model to the chooser, so both
+say the same of an agent at the same moment.
+
+**`roster.options`** — for other apps:
+
+```ts
+type StartOptionsParams = {
+  project?: string;             // a Pomade project id, "__workspace__" for the Workspace project;
+                                // absent: every agent of the workspace
+};
+type StartOptions = {
+  project: string | null;       // the one asked for
+  reading: boolean;             // the limits are being read now
+  checkedAt: string | null;     // ISO 8601: when the last round of reads ended; null before the first has
+  agents: AgentOption[];        // in the roster's order
+  accounts: AccountOption[];    // those the agents above are signed in to, each once
+};
+type AgentOption = {
+  agent: string;                // roster id
+  name: string;
+  provider: "claude" | "codex";
+  account: string | null;       // an id of `accounts`; null: signed in to none, or not known
+  blocked: StartBlock | null;   // null: at least one of its models may be started now
+  models: ModelOption[] | null; // null: not known; never empty
+};
+type ModelOption = {
+  model: string;                // what the provider's `--model` takes: "opus"
+  name: string;                 // for a screen: "Opus"
+  efforts: string[] | null;     // what its effort option takes, lightest first; []: none; null: not known
+  blocked: StartBlock | null;   // null: the agent may be started on it now
+  band: "room" | "conserve" | "near-floor" | "unknown" | null; // as in `models.choose`; null while blocked
+  leftPercent: number | null;   // 0 to 100, unrounded: the share left of the tightest limit;
+                                // null while blocked, or when not known
+};
+type StartBlock = {
+  code: RefusedCode;            // what `models.choose` refuses with for this agent alone
+  resetsAt: string | null;      // ISO 8601, with "used-up": when a start is possible again; null: not known,
+                                // and with every other code
+  reason: string;               // one plain sentence
+};
+type AccountOption = {
+  id: string;                   // opaque, the same as in `limits.list` and `models.choose`
+  provider: "claude" | "codex";
+  name: string | null;          // the name the user gave it; null: none
+  plan: string | null;          // the provider's word: "max", "team", "go"
+  automatic: boolean | null;    // "Allow automatic starts"; null: Codex, which has no such switch, or
+                                // settings.yaml cannot be read
+  state: "pending" | "ok" | "unreadable"; // the latest read; unreadable keeps the windows read before it
+  readAt: string | null;        // ISO 8601: when `windows` were read
+  known: boolean;               // `windows` still tell what is used now: read without failure in the last 30 minutes
+  windows: LimitWindow[];       // as in "Limits"
+};
+```
+
+- **An agent that cannot be started stays,** with why: `not-signed-in`, `none-automatic`, `used-up`, `not-read-yet`,
+  `codex-unsupported` or `settings-unusable`. An agent of another project is not in the answer.
+- **Which agents:** those of `roster.agentsFor` for the project; without one, those of `roster.list`. A hidden agent
+  and an orphan are in neither. An agent whose `agent.yaml` cannot be used is there, under its first-sight values.
+- **An unknown limit does not block:** `band: "unknown"` may be started, as `models.choose` would.
+- **A limit of one model** blocks that model alone. The agent's own `blocked` is set when every model is blocked; with
+  `used-up` its `resetsAt` is then the earliest of theirs.
+- **Claude Code's models** are the aliases `haiku`, `sonnet`, `opus` and `fable`, each the latest of its family. The
+  efforts are those `claude --effort` takes for what the alias stands for with a subscription. An older model
+  named in full may take fewer; Claude Code then runs at the highest one it has below.
+- **Codex's models** are those its account is offered (`model/list`), under the names `codex --model` takes, the
+  hidden ones left out. They are read after the account's limits, once an hour; a failed read keeps the last list.
+  They are `null` before the first read and for an agent on no ChatGPT account. Naming one to `models.choose` is `unknown-model`.
+- **It never waits** for a read, only for Pomade to say which agents the project offers. "Now" is the limits at this
+  moment: the app keeps no hours in which an agent may run.
+- **Errors:** `not-found` for a project Pomade does not have, `invalid-params` for a malformed one.
+- **When to ask again:** on `roster.changed`, `limits.changed` and `models.changed`. No event of this app tells that a
+  project's agents changed, and `known` and `band` also change with the clock.
+- **Privacy** — no e-mail in the answer: an account without a given name has only its `id`.
 
 ### The sessions contract (git)
 
@@ -1106,7 +1195,7 @@ type RosterSetModelParams = { agent: string; model?: string | null; effort?: str
   holding just the keys set. A symlinked file is written through and stays a symlink.
 - `model`: a model name (`[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*`, at most 128); `effort`: one of
   `EFFORT_LEVELS` (`low`, `medium`, `high`, `xhigh`); at least one is required. The page offers
-  `CLAUDE_MODEL_CHOICES` (`opus`, `sonnet`, `haiku`) and the file's own model when it names another
+  `CLAUDE_MODEL_CHOICES` (`fable`, `opus`, `sonnet`, `haiku`) and the file's own model when it names another
   (`src/shared/model-choices.ts`).
 - Writes to one file run one at a time, each from the file as it is on disk then. The roster is read
   again before the call answers, so `roster.changed` carries the new `model` / `effort` of
@@ -1537,8 +1626,11 @@ type AgentRunFinished = AgentRunStarted & {
     '{"disableAllHooks":true}'` (60 s at most) through its first agent; stdin closed. A call past its
     limit is killed with whatever it started.
   - **The calls to Codex** — `codex app-server` (15 s at most), JSON lines over stdin and stdout: `initialize`,
-    `initialized`, then `account/read` per agent or `account/rateLimits/read` per account, and stdin closed. A
+    `initialized`, then `account/read` per agent, `account/rateLimits/read` or `model/list` per account, and stdin closed. `model/list` is
+    asked on through its `nextCursor`, ten pages at most; a longer list is not read at all. A
     server that has not ended a second later is killed, as on a timeout and when the backend stops.
+  - **Codex's models** (`codex-models.ts`) — read once an account's limits have been read or have failed, outside the
+    round, then once an hour, and after a failure with the next round. Neither read touches the other's outcome.
   - **The environment** — `HOME`, `USER`, `LOGNAME`, `SHELL`, the locale, `TMPDIR`, `TZ`, the proxy and
     certificate variables from the backend's own, `PATH` from the shell, `DISABLE_AUTOUPDATER=1`, and
     `CLAUDE_CONFIG_DIR` for a folder agent; for Codex `CODEX_HOME`, and no `DISABLE_AUTOUPDATER`; nothing else. The folder is `<stateDir>/neutral/`, empty.

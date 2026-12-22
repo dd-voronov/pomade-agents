@@ -26,8 +26,9 @@
 // Choosing the agent and the model of a start (ARCHITECTURE §3.10): a pure function of the request, the
 // limits as last read, the settings and the clock.
 //
-// 1. **Accounts** — those the candidates are signed in to and the user lets be used automatically. A
-//    candidate named by the caller is bound by both, like any other.
+// 1. **Accounts** — those the candidates are signed in to and the user lets be used automatically. When
+//    the request names a project, only the agents it offers are candidates. A candidate named by the
+//    caller is bound by all of this, like any other.
 // 2. **Models** — a named one alone; else the level's, then those of the levels it falls back to. No level
 //    falls back to `premium`, so only a request that names it reaches it.
 // 3. **The first model an account has room for** — accounts rank by band, then by the share left. A
@@ -72,6 +73,10 @@ export interface ChoiceFacts {
   roster: readonly Startable[];
   accounts: readonly LimitAccount[];
   agents: readonly LimitAgent[];
+  /** The agents the request's project offers; `null`: it names none. */
+  offered: readonly string[] | null;
+  /** Why the settings, and so which accounts may be used, cannot be read; `null` while they can. */
+  unusable: string | null;
   levels: LevelMap;
   /** The account may be chosen automatically. */
   automatic: (account: string) => boolean;
@@ -116,12 +121,19 @@ function leftText({ band, left }: Extract<Allowance, { spent: false }>): string 
 }
 
 export function chooseModel(params: ChooseParams, facts: ChoiceFacts): ModelChoice {
-  const { roster, accounts, agents, automatic, givenName, now } = facts;
+  const { roster, accounts, agents, offered, unusable, automatic, givenName, now } = facts;
+  if (unusable !== null) return refused("settings-unusable", unusable);
   const tries = triesOf(params, facts.levels);
   if (tries === null) return refused("unknown-model", "The named model is not a Claude model the Agents app knows.");
 
   const { agents: named } = params;
-  const candidates = roster.filter((agent) => (named === undefined ? agent.provider === "claude" : named.includes(agent.id)));
+  const within = offered === null ? roster : roster.filter((agent) => offered.includes(agent.id));
+  const candidates = within.filter((agent) => (named === undefined ? agent.provider === "claude" : named.includes(agent.id)));
+  if (offered !== null && candidates.length === 0) {
+    if (named === undefined) return refused("not-in-project", "The project offers no Claude Code agent.");
+    const hidden = roster.some((agent) => agent.hidden && named.includes(agent.id));
+    return refused("not-in-project", `The project does not offer ${listText(named)}${hidden ? "; a hidden agent is offered by none" : ""}.`);
+  }
   const claude = candidates.filter((agent) => agent.provider === "claude");
   if (candidates.length > 0 && claude.length === 0) return refused("codex-unsupported", "Codex agents cannot be started this way yet, only Claude Code agents.");
 
@@ -132,7 +144,7 @@ export function chooseModel(params: ChooseParams, facts: ChoiceFacts): ModelChoi
     if (signedIn.length > 0) return refused("not-signed-in", "Only hidden agents are signed in to a Claude subscription, and those are used only when named.");
     const unasked = claude.some((agent) => (standing.get(agent.id)?.state ?? "unknown") === "unknown");
     if (unasked) return refused("not-read-yet", "The Agents app does not know yet which accounts the agents are signed in to.");
-    return refused("not-signed-in", `${named === undefined ? "No Claude agent" : "None of the named agents"} is signed in to a Claude subscription.`);
+    return refused("not-signed-in", `${named === undefined ? `No Claude agent${offered === null ? "" : " the project offers"}` : "None of the named agents"} is signed in to a Claude subscription.`);
   }
 
   const own = accounts.flatMap((account) => {
@@ -140,7 +152,7 @@ export function chooseModel(params: ChooseParams, facts: ChoiceFacts): ModelChoi
     return agent === undefined ? [] : [{ account, agent: agent.id, name: givenName(account.id) ?? agent.id }];
   });
   const usable = own.filter(({ account }) => automatic(account.id));
-  if (usable.length === 0) return refused("none-automatic", `“Allow automatic starts” is off in the Agents app’s Settings for ${named === undefined ? "every account" : "the accounts of the named agents"}.`);
+  if (usable.length === 0) return refused("none-automatic", `“Allow automatic starts” is off in the Agents app’s Settings for ${named !== undefined ? "the accounts of the named agents" : offered === null ? "every account" : "the accounts of the project’s agents"}.`);
 
   const backAt: string[] = [];
   for (const { model, family, level } of tries) {

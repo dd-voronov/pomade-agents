@@ -69,7 +69,7 @@ test("setting claude-libra's effort to high changes only effortLevel in its sett
 
   // The default model, from the menu; the header shows it with the effort, without a reload.
   await frame.getByTestId("model-select").click();
-  await expect(frame.getByTestId("model-menu").getByRole("menuitemradio")).toHaveText(["opus", "sonnet", "haiku", "Provider defaultremoves the key"]);
+  await expect(frame.getByTestId("model-menu").getByRole("menuitemradio")).toHaveText(["fable", "opus", "sonnet", "haiku", "Provider defaultremoves the key"]);
   await frame.getByTestId("menu-item-model-sonnet").click();
   await expect(frame.getByTestId("model-select")).toHaveText("sonnet");
   const withModel = withEffort.replace(/\n\}\n$/, ',\n  "model": "sonnet"\n}\n');
@@ -101,7 +101,7 @@ test("the built-in claude's settings.json in the home folder keeps every other k
   await writeFile(homeSettings(sandbox), before.replace('"opus"', '"claude-opus-4-8[1m]"'));
   await expect(frame.getByTestId("model-select")).toHaveText("claude-opus-4-8[1m]", { timeout: 6000 });
   await frame.getByTestId("model-select").click();
-  await expect(frame.getByTestId("model-menu").getByRole("menuitemradio")).toHaveText(["opus", "sonnet", "haiku", "claude-opus-4-8[1m]", "Provider defaultremoves the key"]);
+  await expect(frame.getByTestId("model-menu").getByRole("menuitemradio")).toHaveText(["fable", "opus", "sonnet", "haiku", "claude-opus-4-8[1m]", "Provider defaultremoves the key"]);
   await expect(frame.getByTestId("menu-item-model-claude-opus-4-8[1m]")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
 });

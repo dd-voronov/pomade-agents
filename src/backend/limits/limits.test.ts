@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LimitsChanged } from "../../shared/limits.ts";
 import type { Roster } from "../roster/roster.ts";
-import { ClaudeCliError, NoClaudeError, type ClaudeCli, type ClaudeSignIn } from "./claude-cli.ts";
+import type { ClaudeCli, ClaudeSignIn } from "./claude-cli.ts";
 import type { ClaudeUsage } from "./claude-usage.ts";
-import { CodexCliError, NoCodexError } from "./codex-cli.ts";
 import type { CodexReading } from "./codex-usage.ts";
 import { startLimits, type Limits } from "./limits.ts";
+import { CliError, NoCliError } from "./user-cli.ts";
 
 const ME = "me@example.com";
 const signedIn = (email: string | null, orgId: string | null = "org", plan: string | null = "max"): ClaudeSignIn => ({ state: "signed-in", identity: { email, orgId, plan } });
@@ -28,7 +28,7 @@ function harness(ids: string[], options: Pick<Parameters<typeof startLimits>[0],
   const codexGate = { wait: null as Promise<void> | null };
   const recorded: Record<string, CodexReading> = {};
   const agentOf = (dir: string | null, builtin = "claude"): string => (dir === null ? builtin : dir.slice(3));
-  const give = <T>(answer: Answer<T> | undefined): Promise<T> => (answer === undefined || answer instanceof Error ? Promise.reject(answer ?? new ClaudeCliError("not set")) : Promise.resolve(answer));
+  const give = <T>(answer: Answer<T> | undefined): Promise<T> => (answer === undefined || answer instanceof Error ? Promise.reject(answer ?? new CliError("not set")) : Promise.resolve(answer));
   const claude: ClaudeCli = {
     signIn(dir) {
       calls.push(`auth ${agentOf(dir)}`);
@@ -166,7 +166,7 @@ describe("a read that fails", () => {
     const limits = h.start();
     await done(limits);
     const { readAt } = limits.answer().accounts[0] ?? {};
-    h.usages.claude = new ClaudeCliError("no answer in 60 s");
+    h.usages.claude = new CliError("no answer in 60 s");
     for (let i = 0; i < 2; i++) {
       h.pass(60_000);
       limits.refresh();
@@ -184,7 +184,7 @@ describe("a read that fails", () => {
     const limits = h.start();
     await done(limits);
     expect(limits.answer().agents[1]).toEqual({ agent: "claude-a", state: "unknown", account: null });
-    h.signIns.claude = new ClaudeCliError("no");
+    h.signIns.claude = new CliError("no");
     limits.refresh();
     await done(limits);
     expect(limits.answer().agents[0]?.state).toBe("account");
@@ -193,7 +193,7 @@ describe("a read that fails", () => {
 
   it("because there is no claude says so", async () => {
     const h = harness(["claude"]);
-    h.signIns.claude = new NoClaudeError("the claude command was not found");
+    h.signIns.claude = new NoCliError("the claude command was not found");
     const limits = h.start();
     await done(limits);
     expect(limits.answer().problem).toBe("The claude command was not found in your shell.");
@@ -300,11 +300,11 @@ describe("Codex beside Claude", () => {
     const h = both();
     const limits = h.start();
     await done(limits);
-    h.usages.codex = new CodexCliError("no answer in 15 s");
+    h.usages.codex = new CliError("no answer in 15 s");
     limits.refresh();
     await done(limits);
     expect(limits.answer().accounts).toMatchObject([{ state: "ok" }, { state: "unreadable", windows: [{ usedPercent: 7 }] }]);
-    h.signIns.claude = new NoClaudeError("the claude command was not found");
+    h.signIns.claude = new NoCliError("the claude command was not found");
     h.usages.codex = month(8);
     limits.refresh();
     await done(limits);
@@ -314,7 +314,7 @@ describe("Codex beside Claude", () => {
   it("is not there at all without its command: no agent, no account, no problem", async () => {
     const h = both();
     h.recorded.codex = record("2026-11-23T11:55:00.000Z", 7);
-    h.signIns.codex = new NoCodexError("the codex command was not found");
+    h.signIns.codex = new NoCliError("the codex command was not found");
     const limits = h.start();
     await done(limits);
     expect(limits.answer()).toMatchObject({ problem: null, accounts: [{ provider: "claude" }], agents: [{ agent: "claude" }, { agent: "claude-a" }] });
@@ -325,7 +325,7 @@ describe("Codex beside Claude", () => {
     const limits = h.start();
     await done(limits);
     const { readAt } = limits.answer().accounts[1] ?? {};
-    h.usages.codex = new CodexCliError("no");
+    h.usages.codex = new CliError("no");
     const again = async () => {
       limits.refresh();
       await done(limits);
@@ -341,8 +341,8 @@ describe("Codex beside Claude", () => {
 
   it("shows that record even when it was never told who is signed in; signed out, it shows none", async () => {
     const h = both();
-    h.signIns.codex = new CodexCliError("no");
-    h.usages.codex = new CodexCliError("no");
+    h.signIns.codex = new CliError("no");
+    h.usages.codex = new CliError("no");
     h.recorded.codex = record("2026-11-23T11:00:00.000Z", 5);
     const limits = h.start();
     await done(limits);

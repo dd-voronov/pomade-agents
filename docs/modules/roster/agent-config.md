@@ -42,7 +42,7 @@ digits written as `-`); other folders show their own name (`memory-model.ts`, `f
 
 `{ agent, model?, effort? }`, Claude Code only: `model` a model name (`[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*`,
 at most 128) or `null`, `effort` one of `EFFORT_LEVELS` (`low`, `medium`, `high`, `xhigh`) or `null`; at
-least one is required. The page offers `CLAUDE_MODEL_CHOICES` (`opus`, `sonnet`, `haiku`) and the file's
+least one is required. The page offers `CLAUDE_MODEL_CHOICES` (`fable`, `opus`, `sonnet`, `haiku`) and the file's
 own model when it names another (`src/shared/model-choices.ts`).
 
 - **Only those keys' text changes** (`json-keys.ts`): every other key, the key order, the indentation, the

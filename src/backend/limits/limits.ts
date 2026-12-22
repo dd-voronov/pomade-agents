@@ -15,9 +15,10 @@ import { createHash, randomUUID } from "node:crypto";
 import type { LimitAccount, LimitAgent, LimitsAnswer, LimitsChanged } from "../../shared/limits.ts";
 import type { AgentProvider } from "../../shared/roster.ts";
 import { resolveConfigDir, type Roster } from "../roster/roster.ts";
-import { NoClaudeError, type ClaudeCli, type ClaudeIdentity, type ClaudeSignIn } from "./claude-cli.ts";
-import { namelessOrg, NoCodexError, type CodexCli } from "./codex-cli.ts";
+import type { ClaudeCli, ClaudeIdentity, ClaudeSignIn } from "./claude-cli.ts";
+import { namelessOrg, type CodexCli } from "./codex-cli.ts";
 import type { CodexReading } from "./codex-usage.ts";
+import { NoCliError } from "./user-cli.ts";
 
 /** How often the limits are read. */
 export const ROUND_MS = 5 * 60_000;
@@ -31,7 +32,7 @@ export interface LimitsOptions {
   home: string | null;
   workspace: string | null;
   claude: ClaudeCli;
-  codex: CodexCli;
+  codex: Pick<CodexCli, "signIn" | "usage">;
   /** What the sessions of the Codex agent of `configDir` last recorded of its account's limits; `null`: nothing. */
   codexRecorded: (configDir: string | null) => Promise<CodexReading | null>;
   /** The names the user gave accounts: each stands in place of the automatic one. */
@@ -66,7 +67,7 @@ interface Side {
   provider: AgentProvider;
   /** What an account is called while it is the provider's only one. */
   name: string;
-  cli: ClaudeCli | CodexCli;
+  cli: Pick<ClaudeCli, "signIn" | "usage">;
   /** A reading the provider left on this Mac, for when it cannot be asked. */
   recorded: (configDir: string | null) => Promise<CodexReading | null>;
   /** The agents of the last round, in the roster's order. */
@@ -82,6 +83,14 @@ interface Side {
 export function accountId(identity: ClaudeIdentity, provider: AgentProvider = "claude"): string {
   const key = JSON.stringify([identity.email?.toLowerCase() ?? null, identity.orgId]);
   return `${provider}-${createHash("sha256").update(key).digest("hex").slice(0, 16)}`;
+}
+
+/** The config folder of the agent `id`: `null` is the built-in agent, which has none set; `undefined` one that
+ *  is not in the roster, is an orphan, or whose folder cannot be told. */
+export function configDirOf(roster: Pick<Roster, "agent">, id: string, home: string | null, workspace: string | null): string | null | undefined {
+  const facts = roster.agent(id);
+  if (facts === undefined || facts.orphan) return undefined;
+  return facts.profile.kind === "builtin" ? null : (resolveConfigDir(facts.profile.configDir, home, workspace) ?? undefined);
 }
 
 /** Run `work` over `items`, `AT_ONCE` at a time. */
@@ -180,11 +189,8 @@ export function startLimits(options: LimitsOptions): Limits {
 
   const agentsOf = (provider: AgentProvider): Agent[] =>
     roster.answer().agents.flatMap(({ id }): Agent[] => {
-      const facts = roster.agent(id);
-      if (facts === undefined || facts.orphan || facts.profile.provider !== provider) return [];
-      if (facts.profile.kind === "builtin") return [{ id, configDir: null }];
-      const configDir = resolveConfigDir(facts.profile.configDir, home, workspace);
-      return configDir === null ? [] : [{ id, configDir }];
+      const configDir = configDirOf(roster, id, home, workspace);
+      return configDir === undefined || roster.agent(id)?.profile.provider !== provider ? [] : [{ id, configDir }];
     });
 
   /** The account's reading once it could not be read: the one held, or a newer one its provider left on this Mac. */
@@ -230,8 +236,8 @@ export function startLimits(options: LimitsOptions): Limits {
         seen.set(agent.id, await cli.signIn(agent.configDir));
         note(agent.id, null);
       } catch (err) {
-        if (err instanceof NoClaudeError) missing = "The claude command was not found in your shell.";
-        if (err instanceof NoCodexError) absent.add(agent.id);
+        if (err instanceof NoCliError && provider === "claude") missing = "The claude command was not found in your shell.";
+        if (err instanceof NoCliError && provider === "codex") absent.add(agent.id);
         note(agent.id, `could not ask ${agent.id} who it is signed in as: ${reason(err)}`);
       }
     });

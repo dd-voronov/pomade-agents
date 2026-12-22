@@ -1,28 +1,36 @@
 // The choice of a model as the app's API serves it (`models.choose`) and as the Settings page shows and
-// changes it: the chooser (`choose.ts`) fed with the roster, the limits as last read and the settings.
-// The page's preview is the chooser's own answer for each level.
+// changes it, and the pool it is made from (`roster.options`): the chooser (`choose.ts`) and the pool
+// (`options.ts`) fed with the roster, the limits as last read and the settings. The page's preview is the
+// chooser's own answer for each level.
 
 import { randomUUID } from "node:crypto";
 
 import { HostError } from "pomade-kit/sdk";
 
 import type { ChooseParams, Level, ModelChoice, ModelSettings, ModelsChanged, SetAccountParams, SetLevelModelParams } from "../../shared/model-choice.ts";
+import type { StartOptions } from "../../shared/start-options.ts";
 import type { Roster } from "../roster/roster.ts";
 import type { AccountEntry } from "../settings/model-keys.ts";
 import type { ModelSettingsStore } from "../settings/model-settings.ts";
-import { chooseModel, type Startable } from "./choose.ts";
+import { chooseModel, type ChoiceFacts, type Startable } from "./choose.ts";
+import type { CodexModels } from "./codex-models.ts";
 import type { Limits } from "./limits.ts";
+import { startOptions } from "./options.ts";
 
 export interface ModelsOptions {
   roster: Pick<Roster, "answer" | "agent">;
   limits: Pick<Limits, "answer" | "onChange">;
   settings: ModelSettingsStore;
+  codexModels: Pick<CodexModels, "of" | "onChange">;
   now: () => Date;
 }
 
 export interface Models {
-  /** Rejects with `not-found` when a named agent is not in the roster. */
-  choose(params: ChooseParams): ModelChoice;
+  /** `offered`: the agents the request's project offers; `null` when it names no project. Throws
+   *  `not-found` when a named agent is not in the roster. */
+  choose(params: ChooseParams, offered?: readonly string[] | null): ModelChoice;
+  /** What can be started among `offered`, the agents of `project`, or of the roster's list when that is `null`. */
+  options(project: string | null, offered: readonly string[]): StartOptions;
   settings(): ModelSettings;
   /** Rejects with `HostError`: `not-found` (no such account), `invalid-params` (a switch for an account that has
    *  none), `not-ready` (the settings cannot be changed now), `io-error`. */
@@ -32,8 +40,8 @@ export interface Models {
   stop(): void;
 }
 
-export function startModels(options: ModelsOptions): Models {
-  const { roster, limits, settings, now } = options;
+export function startModels(sources: ModelsOptions): Models {
+  const { roster, limits, settings, codexModels, now } = sources;
   const epoch = randomUUID();
   let revision = 0;
 
@@ -51,23 +59,33 @@ export function startModels(options: ModelsOptions): Models {
       return facts === undefined || facts.orphan ? [] : [{ id, provider: facts.profile.provider, hidden: facts.profile.hidden }];
     });
 
-  const choose = (params: ChooseParams): ModelChoice => {
-    const agents = startable();
-    const missing = params.agents?.find((id) => !agents.some((agent) => agent.id === id));
-    if (missing !== undefined) throw new HostError("not-found", `No agent ${JSON.stringify(missing)} in the roster`);
-    const unusable = settings.unusable();
-    if (unusable !== null) return { chosen: false, code: "settings-unusable", resetsAt: null, reason: unusable };
+  const facts = (offered: readonly string[] | null): ChoiceFacts => {
     const answer = limits.answer();
     const automatic = settings.automatic(answer.accounts);
-    return chooseModel(params, {
-      roster: agents,
+    return {
+      roster: startable(),
       accounts: answer.accounts,
       agents: answer.agents,
+      offered,
+      unusable: settings.unusable(),
       levels: settings.levels(),
       automatic: (account) => automatic.get(account) === true,
       givenName: (account) => settings.givenName(account),
       now: now(),
-    });
+    };
+  };
+
+  const choose = (params: ChooseParams, offered: readonly string[] | null = null): ModelChoice => {
+    const known = facts(offered);
+    const missing = params.agents?.find((id) => !known.roster.some((agent) => agent.id === id));
+    if (missing !== undefined) throw new HostError("not-found", `No agent ${JSON.stringify(missing)} in the roster`);
+    return chooseModel(params, known);
+  };
+
+  const options = (project: string | null, offered: readonly string[]): StartOptions => {
+    const { reading, checkedAt } = limits.answer();
+    const names = new Map(roster.answer().agents.map(({ id, name }) => [id, name]));
+    return { project, reading, checkedAt, ...startOptions({ ...facts(offered), offered, nameOf: (id) => names.get(id) ?? id, codexModels: (account) => codexModels.of(account) }) };
   };
 
   const current = (): ModelSettings => {
@@ -95,6 +113,7 @@ export function startModels(options: ModelsOptions): Models {
 
   return {
     choose,
+    options,
     settings: current,
     setAccount({ account: id, name, automatic }) {
       const { accounts } = limits.answer();
@@ -107,7 +126,13 @@ export function startModels(options: ModelsOptions): Models {
       return write(() => settings.setAccount(id, change, accounts));
     },
     setLevelModel: ({ level, model }) => write(() => settings.setLevelModel(level, model)),
-    onChange: (listener) => settings.onChange(() => listener({ epoch, revision: ++revision })),
+    onChange(listener) {
+      const changed = (): void => listener({ epoch, revision: ++revision });
+      const unsubscribes = [settings.onChange(changed), codexModels.onChange(changed)];
+      return () => {
+        for (const off of unsubscribes) off();
+      };
+    },
     stop() {
       unsubscribe();
     },

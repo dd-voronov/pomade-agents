@@ -8,8 +8,9 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { codexLimit, codexLimits, fakeCodex, month, type FakeCodex } from "../../../harness/fake-codex.ts";
-import { CodexCliError, createCodexCli, NoCodexError, parseCodexAccount, type CodexCli } from "./codex-cli.ts";
+import { codexLimit, codexLimits, codexModel, codexModels, fakeCodex, month, type FakeCodex } from "../../../harness/fake-codex.ts";
+import { createCodexCli, parseCodexAccount, type CodexCli } from "./codex-cli.ts";
+import { CliError, NoCliError } from "./user-cli.ts";
 
 const STAND_IN = fileURLToPath(new URL("../../../harness/fixtures/home/bin/codex", import.meta.url));
 const EMAIL = "me@example.com";
@@ -50,7 +51,7 @@ describe("calls", () => {
       () => null,
       (e: unknown) => e,
     );
-    if (!(err instanceof CodexCliError)) throw new Error(`it did not fail as it should: ${String(err)}`);
+    if (!(err instanceof CliError)) throw new Error(`it did not fail as it should: ${String(err)}`);
     return err;
   };
   const gone = async (pid: number): Promise<void> => {
@@ -97,6 +98,20 @@ describe("calls", () => {
     expect(await cli().usage(null)).toBeNull();
   });
 
+  it("ask for the models page by page, and for none past the tenth", async () => {
+    await codex.signedIn("built-in", EMAIL, codexLimits(codexLimit(month(7))));
+    await codex.answers("built-in", "models", codexModels([codexModel("a", "A")], "p2"));
+    await codex.answers("built-in", "models.p2", codexModels([codexModel("b", "B", ["low", "max"])]));
+    const c = cli();
+    expect(await c.models(null)).toEqual([{ model: "a", name: "A", efforts: ["low", "medium", "high"] }, { model: "b", name: "B", efforts: ["low", "max"] }]);
+    expect((await codex.calls()).filter((line) => line.endsWith("model/list"))).toHaveLength(2);
+    await codex.answers("built-in", "models.p2", codexModels([codexModel("b", "B")], "p2"));
+    expect((await failure(c.models(null))).message).toBe("codex gave more than 10 pages to model/list");
+    expect((await codex.calls()).filter((line) => line.endsWith("model/list"))).toHaveLength(12);
+    await codex.answers("built-in", "models", codexModels([]));
+    expect((await failure(c.models(null))).message).toBe("codex listed its models in a form this version cannot read");
+  });
+
   it("fail in words that name nobody", async () => {
     await codex.refuses("built-in", "account", `no token for ${EMAIL} on Example-Mac`);
     await codex.prints("built-in", "limits", `{"id":@ID@,"result":{"rateLimits":"${EMAIL}"}}\n`);
@@ -112,7 +127,7 @@ describe("calls", () => {
   it("say when there is no codex, and find it once there is", async () => {
     await rm(join(home, "bin", "codex"));
     const c = cli();
-    expect(await failure(c.signIn(null))).toBeInstanceOf(NoCodexError);
+    expect(await failure(c.signIn(null))).toBeInstanceOf(NoCliError);
     await cp(STAND_IN, join(home, "bin", "codex"));
     await codex.signedOut("built-in");
     expect(await c.signIn(null)).toEqual({ state: "signed-out" });

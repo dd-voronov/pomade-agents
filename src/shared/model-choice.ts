@@ -16,7 +16,7 @@ export const SETTINGS_SET_ACCOUNT_METHOD = "settings.setAccount";
 /** Sets the model of a level (`SetLevelModelParams`); answers `ModelSettings`. */
 export const SETTINGS_SET_LEVEL_MODEL_METHOD = "settings.setLevelModel";
 
-/** Published by the backend, unqualified, whenever the settings behind the choice change; payload `ModelsChanged`. */
+/** Published by the backend, unqualified, whenever the settings behind the choice or the models of a Codex account change; payload `ModelsChanged`. */
 export const MODELS_CHANGED_EVENT = "models.changed";
 
 /** How difficult the work is. `premium` is reached only by a request that names it. */
@@ -44,6 +44,8 @@ export const STARTING_MAP: LevelMap = { low: "haiku", medium: "sonnet", high: "o
 export const ACCOUNT_NAME_MAX = 24;
 
 export type ChooseParams = {
+  /** A Pomade project id, or the Workspace project's: only agents it offers are chosen, hidden ones never. Absent: no such bound. */
+  project?: string;
   /** Absent: `DEFAULT_LEVEL`. Not looked at when `model` is given. */
   level?: Level;
   /** Roster ids the choice is made among; absent: every signed-in Claude agent that is not hidden. */
@@ -68,10 +70,11 @@ export type ChosenCode = "level" | "fallback" | "named";
  *  - `none-automatic` — agents are signed in, but none of their accounts may be used automatically
  *  - `not-signed-in` — no candidate is signed in to a Claude subscription
  *  - `not-read-yet` — who the candidates are signed in as is not known (yet)
+ *  - `not-in-project` — the named project offers none of the candidates
  *  - `codex-unsupported` — every candidate is a Codex agent, which cannot be started this way yet
  *  - `unknown-model` — the named model is not a Claude model the app knows
  *  - `settings-unusable` — `settings.yaml` cannot be read, so which accounts may be used is not known */
-export const REFUSED_CODES = ["used-up", "none-automatic", "not-signed-in", "not-read-yet", "codex-unsupported", "unknown-model", "settings-unusable"] as const;
+export const REFUSED_CODES = ["used-up", "none-automatic", "not-signed-in", "not-read-yet", "not-in-project", "codex-unsupported", "unknown-model", "settings-unusable"] as const;
 export type RefusedCode = (typeof REFUSED_CODES)[number];
 
 export type ModelChosen = {
@@ -126,7 +129,7 @@ export type SetAccountParams = {
 
 export type SetLevelModelParams = { level: Level; model: LevelModel };
 
-/** `models.changed` payload: ask `settings.modelChoice` again. */
+/** `models.changed` payload: ask `settings.modelChoice`, or `roster.options`, again. */
 export type ModelsChanged = { epoch: string; revision: number };
 
 export const isLevel = (value: unknown): value is Level => (LEVELS as readonly unknown[]).includes(value);

@@ -72,6 +72,7 @@
     "roster.launchSpec",
     "roster.projectsFor",
     "roster.agentsFor",
+    "roster.options",
     "roster.agents",
     "sessions.ofTab",
     "sessions.agentCounts",

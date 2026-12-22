@@ -597,6 +597,12 @@ the reason (`models.choose`, §5). The bands and the fallback order are Infinita
 - **A spent account serves nothing,** also when it has paid usage past its plan: money is spent only by the user's own hand.
 - **The agent** is one signed in to the chosen account: the built-in one, else the first in the roster's
   order. A hidden agent is chosen only when the caller names it. Codex agents are not chosen.
+- **In a project,** when the request names one, only agents its "+" menu offers are chosen.
+- **The pool** (`roster.options`) shows another app every agent of a project with its models, their efforts and its account,
+  and why one cannot be started now. The chooser decides that for each agent and model, so the pool and the choice
+  never disagree. The Agents app offers, the other app decides, Pomade starts.
+- **Models and efforts:** Claude Code's are one list in the app. Codex's are what `model/list` of `codex app-server`
+  answers for the account, read after its limits and once an hour; unknown until read, never an empty list.
 - **Settings › Accounts** names an account, and has its switch **Allow automatic starts**. The first Claude
   account ever seen starts on, every later one off. The switch binds every choice, also one among agents the
   caller names; it does not touch an agent the user starts. A Codex account has a name only.
@@ -605,7 +611,7 @@ the reason (`models.choose`, §5). The bands and the fallback order are Infinita
   the first reset that would allow a start.
 
 Names, switches and the map are in `settings.yaml` (§4), an account under its opaque id. No e-mail is
-written there, and none is in an answer of `models.choose`: a reason names the account by its given name,
+written there, and none is in an answer of `models.choose` or `roster.options`: a reason names the account by its given name,
 else by the agent's id.
 
 ## 4. Data model and files
@@ -673,7 +679,8 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
-| `models.choose({ level?, agents?, model? })` | the agent and the model to start on, by difficulty and remaining limits, with the reason; or a refusal with the reset that would help (§3.10). From the limits as last read | other apps (Crew's start) |
+| `roster.options({ project? })` | what can be started in a project: its agents with their models, efforts and accounts, the limits as last read, and why an agent or a model cannot be started now (§3.10) | other apps (Crew's table of models) |
+| `models.choose({ project?, level?, agents?, model? })` | the agent and the model to start on, by difficulty and remaining limits, with the reason; or a refusal with the reset that would help (§3.10). From the limits as last read | other apps (Crew's start) |
 | `settings.modelChoice()` | the accounts, their switches, the model of each level and what a start would get now; `models.changed` and `limits.changed` say when they change | the Settings page |
 | `settings.setAccount({ account, name?, automatic? })` · `settings.setLevelModel({ level, model })` | renames an account or turns its switch · sets the model of a level; the settings after the write | the Settings page |
 | `roster.list()` | `{ agents: RosterAgent[] }` (the shape in Pomade's `docs/HOST-API.md` §4 "`apps` — the broker", "Platform reads of app APIs"): id, name, command, provider, config dir, enabled modes with their arguments. Hidden agents and orphans are left out | Pomade "+" menu and agent launches, Runner |

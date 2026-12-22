@@ -33,6 +33,8 @@ function facts(accounts: LimitAccount[], over: Partial<ChoiceFacts> & { extra?: 
     roster: [...ids.map((id): Startable => ({ id, provider: "claude", hidden: hidden.includes(id) })), { id: "codex", provider: "codex", hidden: false }, ...also],
     accounts,
     agents: [...agents, ...extra],
+    offered: null,
+    unusable: null,
     levels: STARTING_MAP,
     automatic: () => true,
     givenName: () => null,
@@ -207,5 +209,27 @@ describe("a refusal", () => {
     expect(choose({}, facts([], { extra: [...out, { agent: "claude-a", state: "unknown", account: null }] }))).toMatchObject({ code: "not-read-yet" });
     expect(choose({}, facts([], { also: [{ id: "claude", provider: "claude", hidden: false }] }))).toMatchObject({ code: "not-read-yet" });
     expect(choose({ agents: ["claude"] }, facts([account("a", ["claude-a"])], { extra: out }))).toMatchObject({ code: "not-signed-in" });
+  });
+});
+
+describe("a project", () => {
+  const two = [account("a", ["claude"]), account("b", ["claude-b"], { week: 50 })];
+
+  it("leaves only the agents it offers to choose among", () => {
+    expect(choose({}, facts(two))).toMatchObject({ agent: "claude" });
+    expect(choose({}, facts(two, { offered: ["claude-b", "codex"] }))).toMatchObject({ agent: "claude-b" });
+    expect(choose({ agents: ["claude", "claude-b"] }, facts(two, { offered: ["claude-b"] }))).toMatchObject({ agent: "claude-b" });
+    expect(choose({}, facts(two, { offered: ["claude-b"], automatic: (id) => id === "a" }))).toMatchObject({ code: "none-automatic", reason: "“Allow automatic starts” is off in the Agents app’s Settings for the accounts of the project’s agents." });
+  });
+
+  it("refuses a named agent it does not offer, a hidden one with why, and Codex only when it offers it", () => {
+    const f = facts(two, { offered: ["claude-b"], hidden: ["claude"] });
+    expect(choose({ agents: ["claude"] }, f)).toEqual({ chosen: false, code: "not-in-project", resetsAt: null, reason: "The project does not offer claude; a hidden agent is offered by none." });
+    expect(choose({ agents: ["codex"] }, f)).toMatchObject({ code: "not-in-project", reason: "The project does not offer codex." });
+    expect(choose({ agents: ["codex"] }, facts(two, { offered: ["codex"] }))).toMatchObject({ code: "codex-unsupported" });
+  });
+
+  it("that offers no Claude agent says so, not that nobody is signed in", () => {
+    for (const offered of [[], ["codex"]]) expect(choose({}, facts(two, { offered }))).toMatchObject({ code: "not-in-project", reason: "The project offers no Claude Code agent." });
   });
 });

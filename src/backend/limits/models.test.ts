@@ -32,6 +32,7 @@ function harness(settings: Partial<ModelSettingsStore> = {}) {
     agents: [{ agent: "claude", state: "account", account: "a" }],
   };
   const heard = new Set<() => void>();
+  const listeners = new Set<() => void>();
   const calls: unknown[][] = [];
   const roster = {
     answer: () => ({ agents: ["claude", "codex", "gone"].map((id) => ({ id })) }),
@@ -56,11 +57,13 @@ function harness(settings: Partial<ModelSettingsStore> = {}) {
       stop: () => undefined,
       ...settings,
     },
+    codexModels: { of: () => null, onChange: (listener) => (listeners.add(listener), () => listeners.delete(listener)) },
     now: () => NOW,
   });
   return {
     models,
     calls,
+    listeners,
     say(next: Partial<LimitsAnswer>) {
       answer = { ...answer, ...next };
       for (const listener of heard) listener();
@@ -98,6 +101,18 @@ describe("the choice", () => {
     const { models } = harness();
     const { now } = models.settings();
     for (const level of ["low", "medium", "high", "premium"] as const) expect(now[level]).toEqual(models.choose({ level }));
+  });
+});
+
+describe("a Codex account's models", () => {
+  it("are told of like a change of the settings", () => {
+    const { models, listeners } = harness();
+    const heard: number[] = [];
+    const off = models.onChange(({ revision }) => heard.push(revision));
+    for (const listener of listeners) listener();
+    expect(heard).toEqual([1]);
+    off();
+    expect(listeners.size).toBe(0);
   });
 });
 
