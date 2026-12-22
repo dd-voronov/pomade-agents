@@ -17,7 +17,7 @@ The accounts your agents are signed in to, each with its plan and e-mail and the
 - **Name it.** Click the pencil (**Rename**), type, then press Enter or click away; Esc keeps the old name. A name
   is one line of up to 24 characters and cannot be an e-mail address. Leave it empty to get the automatic name
   back. The name shows wherever the account does.
-- **Use automatically** (Claude accounts) says whether a choice of a model may use the account. The first
+- **Allow automatic starts** (Claude accounts) says whether an app that asks where to start an agent may be given the account. The first
   Claude account the app sees starts switched on, every later one off. It does not affect an agent you start
   yourself. A Codex account has a name only.
 
@@ -25,7 +25,8 @@ The switches and names are kept when an account signs out. No e-mail is written 
 
 ## Models by difficulty
 
-Work has a difficulty, and each difficulty stands for a model:
+**Not connected yet:** this table has no effect. Nothing in Pomade starts an agent by difficulty from here, and
+Crew has its own levels of difficulty. You can still set it; each difficulty stands for a model:
 
 | Difficulty | For | Model at first | When used up, tries |
 |---|---|---|---|

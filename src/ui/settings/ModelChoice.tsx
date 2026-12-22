@@ -1,6 +1,6 @@
 // Settings › Accounts and Settings › Models by difficulty (ARCHITECTURE §3.10): an account's name and its
-// switch "Use automatically"; the model of each level and what a start would get right now — the
-// answer other apps get from `models.choose`, never worked out here.
+// switch "Allow automatic starts"; the model of each level and what a start would get right now — the
+// answer of `models.choose`, never worked out here. No app asks by level, which the section says.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
 
@@ -31,9 +31,9 @@ export function ModelChoice({ settings, now, onRename, onAutomatic, onLevelModel
       <section className={styles.section} data-testid="accounts">
         <div className={styles.head}>
           <h2>Accounts</h2>
-          <span>Use automatically</span>
+          <span>Allow automatic starts</span>
         </div>
-        <p className={page.hint}>The {only} your agents are signed in to. Crew starts agents only on accounts that are switched on. A new account starts switched off.</p>
+        <p className={page.hint}>The {only} your agents are signed in to. An app that asks where to start an agent gets only accounts that are switched on. The first Claude account starts on, a later one off.</p>
         <div className={page.block}>
           {accounts.length === 0 ? (
             <p className={page.none} data-testid="no-accounts">
@@ -55,10 +55,15 @@ export function ModelChoice({ settings, now, onRename, onAutomatic, onLevelModel
       </section>
       <section className={styles.section} data-testid="levels">
         <div className={styles.head}>
-          <h2>Models by difficulty</h2>
+          <h2>
+            Models by difficulty
+            <span className={styles.chip} data-testid="levels-not-connected">
+              Not connected yet
+            </span>
+          </h2>
           <span>A start right now</span>
         </div>
-        <p className={page.hint}>The model a start gets when only its difficulty is named. When that model has no room, the next difficulty’s is used. Starting an agent yourself is not affected.</p>
+        <p className={page.hint}>This table has no effect: nothing in Pomade starts an agent by difficulty from here. Crew has its own levels of difficulty and decides which model each one gets.</p>
         <div className={page.block}>
           {settings === null ? (
             <p className={page.none}>Reading the settings…</p>
@@ -124,8 +129,8 @@ function AccountRow({ account, automatic, locked, onRename, onAutomatic }: Accou
         <Switch
           on={automatic}
           disabled={locked}
-          title={automatic ? "Crew may start agents on this account" : "Crew never starts agents on this account"}
-          label={`Use ${account.name} automatically`}
+          title={automatic ? "Other apps may start agents on this account" : "Other apps are not offered this account"}
+          label={`Allow automatic starts on ${account.name}`}
           testId="account-automatic"
           onChange={onAutomatic}
         />

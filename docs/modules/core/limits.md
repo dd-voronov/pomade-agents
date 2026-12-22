@@ -87,6 +87,8 @@ Bars and full rows say the share **used**; an account in short says the share **
   another's model only when every account that may be used has nothing left for its own: Simple to Normal then
   Hard, Normal to Hard then Simple, Hard to Normal, On demand to Hard, Normal and Simple. Nothing falls back
   to On demand.
+- **No app asks by level.** Settings marks the table **Not connected yet**; Crew keeps its own levels and names a
+  model.
 - **A named model** is served or refused, never swapped.
 - **Candidates:** the Claude agents signed in to a subscription and not hidden, or the ones the caller names
   (hidden ones too). Codex agents are never chosen. A named agent is bound by its account's limits and switch.
@@ -103,7 +105,7 @@ Bars and full rows say the share **used**; an account in short says the share **
 `settings.yaml` holds `levels` and, by opaque account id, each account's `name` and `automatic`
 ([App shell](app-shell.md#settings) for the page and its file).
 
-- **Use automatically** exists for Claude accounts only and binds every choice. The first Claude account ever
+- **Allow automatic starts** exists for Claude accounts only and binds every choice. The first Claude account ever
   seen starts on, every later one off; `see` writes the switch down when a round ends, so it outlives a restart
   and a sign-out.
 - **A name** is one line of at most 24 characters and never an e-mail.

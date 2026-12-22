@@ -1,5 +1,5 @@
 // The settings behind the choice of a model (ARCHITECTURE §3.10): the model of each level, and each
-// account's given name and its switch "Use automatically". Read from the record store's copy of
+// account's given name and its switch "Allow automatic starts". Read from the record store's copy of
 // `settings.yaml`, which follows the file on disk, and written through it.
 //
 // - **The first account ever seen starts on, every later one off.** `see` writes down each new account

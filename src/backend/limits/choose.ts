@@ -140,7 +140,7 @@ export function chooseModel(params: ChooseParams, facts: ChoiceFacts): ModelChoi
     return agent === undefined ? [] : [{ account, agent: agent.id, name: givenName(account.id) ?? agent.id }];
   });
   const usable = own.filter(({ account }) => automatic(account.id));
-  if (usable.length === 0) return refused("none-automatic", `“Use automatically” is off in the Agents app’s Settings for ${named === undefined ? "every account" : "the accounts of the named agents"}.`);
+  if (usable.length === 0) return refused("none-automatic", `“Allow automatic starts” is off in the Agents app’s Settings for ${named === undefined ? "every account" : "the accounts of the named agents"}.`);
 
   const backAt: string[] = [];
   for (const { model, family, level } of tries) {

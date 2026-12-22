@@ -142,6 +142,8 @@ test.describe("one account", () => {
     await expect(account).toContainText("ClaudeClaude Max · me@example.comclaude, claude-libra");
     await expect(account.getByTestId("account-automatic")).toHaveAttribute("aria-checked", "true");
     await expect(tab.getByTestId("level-now")).toHaveText(["Haiku on Claude", "Sonnet on Claude", "Opus on Claude", "Fable on Claude"]);
+    await expect(tab.getByTestId("accounts")).toContainText("Allow automatic starts");
+    await expect(tab.getByTestId("levels-not-connected")).toHaveText("Not connected yet");
 
     await tab.getByTestId("level-low").getByTestId("level-model").selectOption("Opus");
     await expect(tab.getByTestId("level-low").getByTestId("level-now")).toHaveText("Opus on Claude");

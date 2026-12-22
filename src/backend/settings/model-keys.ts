@@ -21,7 +21,7 @@ const STRINGIFY = { lineWidth: 0 } as const;
 export interface AccountEntry {
   /** The name the user gave it; `null`: its automatic one. */
   name: string | null;
-  /** The switch "Use automatically"; `null`: never set, as for an account that has none. */
+  /** The switch "Allow automatic starts"; `null`: never set, as for an account that has none. */
   automatic: boolean | null;
 }
 

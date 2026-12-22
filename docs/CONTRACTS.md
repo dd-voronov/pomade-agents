@@ -601,7 +601,7 @@ type ModelChoice =
   | {
       chosen: false;
       code: "used-up"           // no account that may be used has anything left for a model that would do
-          | "none-automatic"    // "Use automatically" is off for every account of the candidates
+          | "none-automatic"    // "Allow automatic starts" is off for every account of the candidates
           | "not-signed-in"     // no candidate is signed in to a Claude subscription
           | "not-read-yet"      // who the candidates are signed in as is not known: ask again in a moment
           | "codex-unsupported" // only Codex agents were named
@@ -623,7 +623,9 @@ type ModelChoice =
   Accounts rank in that order, then by `leftPercent`.
 - **`resetsAt`** — an account is back when all its spent limits for the model are; the earliest of these over
   the accounts and models that were tried.
-- **Named agents** are bound by their account's limits and by its switch "Use automatically", as any other. To
+- **Name a `model`** when your app has its own levels of difficulty, as Crew does, and ask again with the next one after
+  `used-up`. `level` follows the Agents app's own table, which no app uses.
+- **Named agents** are bound by their account's limits and by its switch "Allow automatic starts", as any other. To
   start an agent whatever its limits, start it without asking.
 - **Paid usage past the plan** is never counted on: a spent account is spent.
 - **Privacy** — no answer holds an e-mail. `reason` names an account as the user did, else by the

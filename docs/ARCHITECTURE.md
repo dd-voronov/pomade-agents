@@ -586,6 +586,8 @@ the reason (`models.choose`, §5). The bands and the fallback order are Infinita
 
   No level falls back to On demand: only a request that names it reaches it. A level falls back only
   when no account has anything left for its model.
+- **No app asks by level:** the map is kept for one that will, and Settings marks it **Not connected yet**. Crew
+  has its own levels and its own map, and asks for a model by name.
 - **A model named by the caller** is honoured or refused, never swapped for another.
 - **Accounts rank by band,** then by the share left, then by the roster's order. The bands: lasts through
   its resets; would run out first at the pace so far; a tenth or less left; not known. A limit that
@@ -595,7 +597,7 @@ the reason (`models.choose`, §5). The bands and the fallback order are Infinita
 - **A spent account serves nothing,** also when it has paid usage past its plan: money is spent only by the user's own hand.
 - **The agent** is one signed in to the chosen account: the built-in one, else the first in the roster's
   order. A hidden agent is chosen only when the caller names it. Codex agents are not chosen.
-- **Settings › Accounts** names an account, and has its switch **Use automatically**. The first Claude
+- **Settings › Accounts** names an account, and has its switch **Allow automatic starts**. The first Claude
   account ever seen starts on, every later one off. The switch binds every choice, also one among agents the
   caller names; it does not touch an agent the user starts. A Codex account has a name only.
 - **A start right now,** beside each level, is the chooser's own answer.

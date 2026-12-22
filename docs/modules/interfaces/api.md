@@ -164,7 +164,7 @@ names who calls it today.
 |---|---|---|
 | `models.choose` | an agent and a model for a level or a named model, or a refusal with its reason | for other apps; the app's frames do not call it |
 | `settings.modelChoice` | the levels, the switches, what a start would get for each level, and the limits | the Settings page |
-| `settings.setAccount` | renames an account or turns **Use automatically**; the settings after | the Settings page |
+| `settings.setAccount` | renames an account or turns **Allow automatic starts**; the settings after | the Settings page |
 | `settings.setLevelModel` | sets a level's model; the settings after | the Settings page |
 
 ## Session of a tab

@@ -13,13 +13,30 @@
 }
 
 .head h2 {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
   margin: 0;
   font-size: var(--fs-base);
   font-weight: var(--fw-semibold);
 }
 
-.head span {
+.head .chip {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--git-modified);
+  font-size: 10.5px;
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.head > span {
   color: var(--text-faint);
   font-size: var(--fs-xs);
 }
