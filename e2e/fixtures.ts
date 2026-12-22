@@ -2,14 +2,14 @@
 // workspace, temp Pomade user data), its own fake Pomade, and — when it asks for `backend` — the
 // built backend running in that sandbox. Nothing here reads or writes outside the sandbox.
 
-import { test as base, expect, type FrameLocator, type Page } from "@playwright/test";
+import { test as base, expect, type FrameLocator, type Locator, type Page } from "@playwright/test";
 import type { FakeHostOptions } from "pomade-kit/fake-host";
 
 import { BUILT_BACKEND, FIXTURE_PROJECTS, readManifest, type AppManifest } from "../harness/app.ts";
 import { spawnBackend, type BackendProcess } from "../harness/backend-process.ts";
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import { createSandbox, type Sandbox } from "../harness/sandbox.ts";
-import { APP_URL, SHELL_URL } from "./ports.ts";
+import { APP_URL } from "./ports.ts";
 
 export interface Shell {
   /** The Live now panel's frame. */
@@ -40,15 +40,29 @@ interface Fixtures {
   openShell: (page: Page) => Promise<Shell>;
 }
 
-/** The fake Pomade's window, connected to `pomade`, hosting the built app. */
-export function shellUrl(pomade: FakePomade): string {
-  return `${SHELL_URL}?host=${encodeURIComponent(pomade.shellSocketUrl)}&app=${encodeURIComponent(APP_URL)}`;
+/** The frame element of the app's tab in a project's tab strip. */
+export function tabFrameElement(page: Page, projectId: string): Locator {
+  return page.locator(`iframe[data-surface="tab"][data-project-id="${projectId}"]`);
 }
 
-export function shellOf(page: Page): Shell {
+/** The app's tab frame in a project's tab strip. */
+export function tabFrameOf(page: Page, projectId: string): FrameLocator {
+  return tabFrameElement(page, projectId).contentFrame();
+}
+
+/** The app's tab in a project's tab strip: what the user clicks to show it. */
+export function tabButton(page: Page, pomade: FakePomade, projectId: string): Locator {
+  const tab = pomade.fake.appTabs.find((t) => t.projectId === projectId);
+  if (tab === undefined) throw new Error(`the app has no tab open in ${projectId}`);
+  return page.getByTestId(`tab-${tab.tabId}`);
+}
+
+/** Open `pomade`'s window, hosting the built app, in `page`. */
+export async function openWindow(page: Page, pomade: FakePomade): Promise<Shell> {
+  await page.goto(await pomade.serveWindow(APP_URL));
   return {
-    panel: page.frameLocator('[data-testid="panel-frame"]'),
-    tabFrame: (projectId) => page.frameLocator(`[data-testid="tab-frame-${projectId}"]`),
+    panel: page.frameLocator('[data-testid="panel-frame-agents"]'),
+    tabFrame: (projectId) => tabFrameOf(page, projectId),
   };
 }
 
@@ -82,10 +96,7 @@ export const test = base.extend<Fixtures>({
     await backend.stop();
   },
   openShell: async ({ pomade }, use) => {
-    await use(async (page) => {
-      await page.goto(shellUrl(pomade));
-      return shellOf(page);
-    });
+    await use((page) => openWindow(page, pomade));
   },
 });
 

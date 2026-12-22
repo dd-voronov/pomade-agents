@@ -371,6 +371,8 @@ describe("the roster API", () => {
     });
     expect(await spec({ agent: "codex", mode: "normal", sessionId: id })).toMatchObject({ args: [], sessionId: null });
     expect(await spec({ agent: "quiet", mode: "normal" })).toMatchObject({ command: "quiet" });
+    expect(await spec({ agent: "claude", mode: "normal", model: " opus ", effort: "high" })).toMatchObject({ line: "claude --model opus --effort high" });
+    expect(await spec({ agent: "codex", mode: "normal", model: "gpt-5.5", effort: "high" })).toMatchObject({ line: "codex --model gpt-5.5 -c model_reasoning_effort=high" });
   });
 
   it.each<[string, unknown]>([
@@ -384,6 +386,9 @@ describe("the roster API", () => {
     ["a resume id with a space", { agent: "claude", mode: "normal", resume: "a b" }],
     ["an empty prompt", { agent: "claude", mode: "normal", prompt: "  " }],
     ["a prompt with a NUL", { agent: "claude", mode: "normal", prompt: "a\0b" }],
+    ...["model", "effort"].flatMap((key) =>
+      [" ", "two words", "a\nb", "a\x07b", "-x", 5, null].map((value): [string, unknown] => [`${key} ${JSON.stringify(value)}`, { agent: "claude", mode: "normal", [key]: value }]),
+    ),
     ["a prompt too long", { agent: "claude", mode: "normal", prompt: "x".repeat(16385) }],
   ])("refuses a launch spec with %s as invalid-params", async (_, params) => {
     await expect(Promise.resolve().then(() => spec(params))).rejects.toMatchObject({ code: "invalid-params" });

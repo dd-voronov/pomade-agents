@@ -16,7 +16,7 @@ import type { Sandbox } from "../harness/sandbox.ts";
 import { ROSTER_AGENTS_METHOD, claudeFolderName, isRosterAgentsAnswer } from "../src/shared/roster.ts";
 import { agentRoute, type AgentTab } from "../src/ui/core/routes.ts";
 import { agentName } from "../src/backend/roster/first-sight.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { expect, type Shell, tabFrameElement, tabFrameOf, test } from "./fixtures.ts";
 import { answer, projectFolder, prompt, seedIntoProject } from "./transcripts.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
@@ -70,7 +70,7 @@ async function openPage(page: Page, openShell: (page: Page) => Promise<Shell>, p
   return frame.locator("html");
 }
 
-const frameOf = (page: Page) => page.frameLocator('[data-testid="tab-frame-alpha"]');
+const frameOf = (page: Page) => tabFrameOf(page, "alpha");
 const tabRoute = (pomade: { fake: { appTabs: { projectId: string; route: string }[] } }): string | undefined => pomade.fake.appTabs.find((t) => t.projectId === "alpha")?.route;
 
 test("the folder agent's page shows each tab from its folder's files, and a reload stays on the tab", async ({ page, openShell, pomade, backend }) => {
@@ -109,7 +109,7 @@ test("the folder agent's page shows each tab from its folder's files, and a relo
   await expect(body.locator(`[data-session-id="${OTHER_AGENT_SESSION}"]`)).toHaveCount(0);
 
   // A reload of the frame opens at the route the tab last recorded: the Sessions tab.
-  await page.locator('[data-testid="tab-frame-alpha"]').evaluate((el: HTMLIFrameElement) => {
+  await tabFrameElement(page, "alpha").evaluate((el: HTMLIFrameElement) => {
     el.src = el.src;
   });
   await expect(frame.getByTestId("agent-page")).toHaveAttribute("data-tab", "sessions");
@@ -143,7 +143,7 @@ test("the Sessions tab filters by project, and Open in Sessions opens the Worksp
   await frame.getByTestId("open-in-sessions").click();
   await expect.poll(() => pomade.fake.openedTabs.length).toBe(before + 1);
   expect(pomade.fake.openedTabs.at(-1)).toEqual({ kind: "app", projectId: "__workspace__", route: "sessions?agent=claude-libra&project=beta" });
-  const workspace = page.frameLocator('[data-testid="tab-frame-__workspace__"]');
+  const workspace = tabFrameOf(page, "__workspace__");
   await expect(workspace.getByTestId("view-sessions")).toHaveAttribute("aria-current", "page");
   await expect(workspace.getByTestId("session-row")).toHaveCount(1);
   await expect(workspace.getByTestId("session-name")).toHaveText("Tidy Beta's wiki links");
@@ -154,7 +154,7 @@ test("Open in Sessions with no project names only the agent", async ({ page, ope
   const frame = frameOf(page);
   await frame.getByTestId("open-in-sessions").click();
   await expect.poll(() => pomade.fake.openedTabs.at(-1)).toEqual({ kind: "app", projectId: "__workspace__", route: "sessions?agent=claude-libra" });
-  const workspace = page.frameLocator('[data-testid="tab-frame-__workspace__"]');
+  const workspace = tabFrameOf(page, "__workspace__");
   await expect(workspace.getByTestId("session-row")).toHaveCount(3);
 });
 
@@ -235,7 +235,7 @@ test("role and tags are edited in place into agent.yaml, and hovering or editing
   await expect(tags.getByTestId("agent-tags-tag")).toHaveText(["ops"]);
   await expect.poll(() => readFile(profileOf(sandbox, LIBRA), "utf8")).toMatch(/tags:\n {2}- ops\n/);
   // The roster follows the file: a reload shows the same.
-  await page.locator('[data-testid="tab-frame-alpha"]').evaluate((el: HTMLIFrameElement) => {
+  await tabFrameElement(page, "alpha").evaluate((el: HTMLIFrameElement) => {
     el.src = el.src;
   });
   await expect(tags.getByTestId("agent-tags-tag")).toHaveText(["ops"]);

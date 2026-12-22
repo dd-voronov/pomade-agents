@@ -15,7 +15,7 @@ import type { FakePomade } from "../harness/fake-pomade.ts";
 import { ROSTER_SET_MODEL_METHOD } from "../src/shared/roster.ts";
 import { SESSIONS_LIST_METHOD, SESSIONS_MOVE_METHOD, SESSIONS_SET_STATUS_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
 import { rosterWindows } from "../src/ui/roster/agent-counts-model.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { expect, type Shell, tabFrameElement, test } from "./fixtures.ts";
 import { LONG_ID, ROSTER_PROJECTS, agentSession, planned, seedRoster } from "./roster-fixtures.ts";
 
 const SHOTS = process.env.ROSTER_SHOTS;
@@ -287,7 +287,7 @@ test.describe("the Roster with a full roster", () => {
     await expect(tab.getByTestId("roster-view-cards")).toHaveAttribute("aria-pressed", "false");
 
     const reload = (): Promise<void> =>
-      page.locator('[data-testid="tab-frame-agents"]').evaluate((frame: HTMLIFrameElement) => {
+      tabFrameElement(page, "agents").evaluate((frame: HTMLIFrameElement) => {
         frame.src = frame.src;
       });
     await reload();

@@ -1,14 +1,12 @@
 // A fake Pomade for an app with a backend: pomade-kit's in-memory fake host, reachable the two
 // ways the real Pomade is — the kit's socket side (`serveFakeHost`, HOST-API §3 "Socket") for the
-// app's backend and, through the shell page's relay (`shell/relay.ts`), postMessage for its
+// app's backend and, through the kit's frame relay (`serveFrameRelay`), a window holding its
 // frames. One fake host answers both: the broker, events, `project.*`, `agentTabs.*` and the app's
 // tabs are all the kit's.
 
 import { createFakeHost, type FakeHost, type FakeHostOptions } from "pomade-kit/fake-host";
-import { serveFakeHost } from "pomade-kit/fake-host/node";
+import { serveFakeHost, serveFrameRelay, type FrameRelay } from "pomade-kit/fake-host/node";
 import { parseManifest, type ClientRole } from "pomade-kit/protocol";
-
-import { startFrameRelay } from "./shell/relay.ts";
 
 /** Where Pomade keeps its socket, relative to its user data. */
 const SOCKET_FILE = "/run/pomade.sock";
@@ -28,8 +26,9 @@ export interface FakePomadeOptions {
 export interface FakePomade {
   /** The fake host: its records (`openedTabs`, `badges`, …) and test controls. */
   readonly fake: FakeHost;
-  /** The WebSocket a shell page connects to. */
-  readonly shellSocketUrl: string;
+  /** Serve this Pomade's window — a page with the app's strip icon, its side panel and its tabs, whose
+   *  frames load the app from `appUrl` — and answer its address. `port`: a free one by default. */
+  serveWindow(appUrl: string, port?: number): Promise<string>;
   /** The environment this Pomade gives the app's backend (`"backend"`) or a command. */
   env(role?: ClientRole): Record<string, string>;
   /** How many backends are connected and welcomed now. */
@@ -50,15 +49,19 @@ export async function startFakePomade(options: FakePomadeOptions): Promise<FakeP
     await socket.close();
     throw new Error(`fake Pomade: the key at ${socket.keyFile} is not the app's key`);
   }
-  const relay = await startFrameRelay(fake, parsed.manifest);
+  const windows: FrameRelay[] = [];
 
   return {
     fake,
-    shellSocketUrl: relay.url,
+    async serveWindow(app, port) {
+      const relay = await serveFrameRelay(fake, { app, ...(port === undefined ? {} : { port }) });
+      windows.push(relay);
+      return relay.url;
+    },
     env: (role) => socket.env(role),
     backendCount: () => socket.clients().filter((client) => client.role === "backend").length,
     async close() {
-      await Promise.all([relay.close(), socket.close()]);
+      await Promise.all([...windows.map((relay) => relay.close()), socket.close()]);
     },
   };
 }

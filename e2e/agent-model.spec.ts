@@ -19,7 +19,7 @@ import type { Sandbox } from "../harness/sandbox.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_LAUNCH_SPEC_METHOD, ROSTER_LIST_METHOD, isRosterChanged } from "../src/shared/roster.ts";
 import { agentRoute } from "../src/ui/core/routes.ts";
 import { agentName } from "../src/backend/roster/first-sight.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { expect, type Shell, tabFrameOf, test } from "./fixtures.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -31,7 +31,7 @@ const RUNNER = { from: "pomade-runner" };
 const libraSettings = (sandbox: Sandbox): string => join(sandbox.workspace, "Agents", LIBRA, "settings.json");
 const homeSettings = (sandbox: Sandbox): string => join(sandbox.home, ".claude", "settings.json");
 const profileOf = (sandbox: Sandbox, id: string): string => join(sandbox.workspace, "Apps", "pomade-agents", "agents", id, "agent.yaml");
-const frameOf = (page: Page) => page.frameLocator('[data-testid="tab-frame-alpha"]');
+const frameOf = (page: Page) => tabFrameOf(page, "alpha");
 
 test.use({ viewport: { width: 1280, height: 800 } });
 

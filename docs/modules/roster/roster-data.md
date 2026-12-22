@@ -144,15 +144,21 @@ Projects panel's order; no workspace open: every entry `[]`. Both are asked toge
 
 ## Launch specs (`launch-spec.ts`)
 
-`roster.launchSpec { agent, mode, resume?, sessionId?, prompt? }` answers the command line that starts the
+`roster.launchSpec { agent, mode, resume?, sessionId?, model?, effort?, prompt? }` answers the command line that starts the
 agent in that mode: `command`, `args`, `line`, the session id the launch will have and `exit`. Pomade's
 "+" menu and Runner both launch from it; the agent page's launch lines ([agent-page](agent-page.md))
 and **Start session** go through it too.
 
-- Forms follow the CLIs and Pomade's `buildAgentCommand`: command, the mode's arguments, then the resume
-  arguments, then the prompt. Claude: `--resume <id>` or `--session-id <uuid>`. Codex: `resume <id>`; it
+- Forms follow the CLIs and Pomade's `buildAgentCommand`: command, the mode's arguments, the resume
+  arguments, the model, the effort, then the prompt. Claude: `--resume <id>` or `--session-id <uuid>`. Codex: `resume <id>`; it
   cannot pre-assign an id, so `sessionId` is `null` and the session is found afterwards with
   `sessions.find`.
+- **A named model and effort** (the choice of `models.choose`, or a caller's own): `--model <model>` for both
+  CLIs; `--effort <effort>` for Claude, `-c model_reasoning_effort=<effort>` for Codex. They match what Pomade
+  adds to an `agentTabs.launch` that names them; `e2e/pomade/start-on-model.spec.ts` holds the two against
+  each other. A model flag in the mode's arguments is left out (`withoutModelFlag`); a Codex command that
+  names a model refuses another, since Codex takes the flag once. Neither is checked against what the CLI
+  knows. Without them the spec is as if they did not exist.
 - A prompt that starts with `-` follows `--`, so a CLI never reads it as an option.
 - **`line` is one printable line a shell reads back to exactly `args`.** `shellWord` leaves plain arguments
   as they are, single-quotes the rest, and ANSI-C quotes (`$'…'`) any argument with a control character,
@@ -161,7 +167,7 @@ and **Start session** go through it too.
 - The command is the agent's alias, typed as is into an interactive shell: never resolved or run by the
   backend.
 - Errors: `invalid-params` for a bad id, `resume` with `sessionId`, an unknown mode or one the profile does
-  not enable; `not-found` for an agent the roster does not hold or an orphan. A hidden agent gets its spec.
+  not enable, a `model` or `effort` that is not one word or starts with `-`; `not-found` for an agent the roster does not hold or an orphan. A hidden agent gets its spec.
 
 ## Project connections (`connections.ts`)
 

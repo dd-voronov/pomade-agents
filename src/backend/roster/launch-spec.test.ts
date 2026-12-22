@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchSpec, shellLine, shellWord, type LaunchAgent } from "./launch-spec.ts";
+import { launchSpec, shellLine, shellWord, withoutModelFlag, type LaunchAgent } from "./launch-spec.ts";
 
 const CLAUDE: LaunchAgent = { command: "claude-libra", provider: "claude", modes: ["normal", "full-autonomy"] };
 const CODEX: LaunchAgent = { command: "codex", provider: "codex", modes: ["normal", "full-autonomy"] };
@@ -31,6 +31,30 @@ describe("a launch spec", () => {
   it("puts a prompt that starts with a dash after --", () => {
     expect(argsOf(CLAUDE, { mode: "normal", prompt: "-h means help" })).toEqual(["--", "-h means help"]);
     expect(argsOf(CODEX, { mode: "normal", resume: "s1", prompt: "--version?" })).toEqual(["resume", "s1", "--", "--version?"]);
+  });
+
+  it("puts a named model, then the effort, after the session's arguments and before the prompt, in each CLI's form", () => {
+    expect(argsOf(CLAUDE, { mode: "normal", model: "opus" })).toEqual(["--model", "opus"]);
+    expect(argsOf(CLAUDE, { mode: "normal", effort: "high" })).toEqual(["--effort", "high"]);
+    expect(argsOf(CLAUDE, { mode: "full-autonomy", sessionId: ID, model: "opus", effort: "high", prompt: "-h" })).toEqual(["--dangerously-skip-permissions", "--session-id", ID, "--model", "opus", "--effort", "high", "--", "-h"]);
+    expect(argsOf(CLAUDE, { mode: "normal", resume: "s1", model: "opus", effort: "high" })).toEqual(["--resume", "s1", "--model", "opus", "--effort", "high"]);
+    expect(argsOf(CODEX, { mode: "full-autonomy", model: "gpt-5.5", effort: "high", prompt: "Hi" })).toEqual(["--dangerously-bypass-approvals-and-sandbox", "--model", "gpt-5.5", "-c", "model_reasoning_effort=high", "Hi"]);
+    expect(argsOf(CODEX, { mode: "normal", resume: "s1", model: "gpt-5.5", effort: "low" })).toEqual(["resume", "s1", "--model", "gpt-5.5", "-c", "model_reasoning_effort=low"]);
+    expect(launchSpec(CLAUDE, { agent: "a", mode: "normal", model: "opus[1m]" })).toMatchObject({ ok: true, spec: { line: "claude-libra --model 'opus[1m]'" } });
+  });
+
+  it("leaves a model flag out of arguments in every form the provider's CLI takes", () => {
+    expect(withoutModelFlag("claude", ["--model", "sonnet", "--verbose", "--model=haiku", "-m", "x"])).toEqual(["--verbose", "-m", "x"]);
+    expect(withoutModelFlag("codex", ["-m", "a", "--search", "-mb", "--model", "c", "-c", "x=1", "--model=d"])).toEqual(["--search", "-c", "x=1"]);
+    expect(withoutModelFlag("codex", ["--search", "--model"])).toEqual(["--search"]);
+  });
+
+  it("refuses a named model for a Codex agent whose command names one; without it, or for Claude, the command stays as it is", () => {
+    for (const command of ["codex --model gpt-5", "codex -m gpt-5", "codex --model=gpt-5"]) {
+      expect(launchSpec({ ...CODEX, command }, { agent: "a", mode: "normal", model: "gpt-5.5" })).toMatchObject({ ok: false, problem: expect.stringContaining("names a model") as unknown });
+      expect(launchSpec({ ...CODEX, command }, { agent: "a", mode: "normal", effort: "high" })).toMatchObject({ ok: true, spec: { args: ["-c", "model_reasoning_effort=high"] } });
+    }
+    expect(launchSpec({ ...CLAUDE, command: "claude --model haiku" }, { agent: "a", mode: "normal", model: "opus" })).toMatchObject({ ok: true, spec: { line: "claude --model haiku --model opus" } });
   });
 
   it("answers the session id the launch will have: the caller's, the resumed one, none for Codex", () => {

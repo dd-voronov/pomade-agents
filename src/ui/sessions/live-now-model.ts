@@ -55,12 +55,6 @@ export function headerCount(rows: readonly LiveRow[]): string {
   return needs === 0 ? `${rows.length} running` : `${rows.length} running · ${needs} ${needs === 1 ? "needs" : "need"} you`;
 }
 
-/** What a group header's click opens to switch to its project: its first agent tab, else its first
- *  run that has a terminal to open; `null` when it has neither. */
-export function groupTarget(group: LiveGroup): LiveRow | null {
-  return group.rows.find((row) => row.kind === "tab") ?? group.rows.find((row) => row.kind === "run" && row.terminal !== null) ?? null;
-}
-
 /** A row's first line: a run's job name; a tab's session's name; unnamed, its first message in grey; no session or no message yet, the agent's name. */
 export function rowTitle(row: LiveRow): { text: string; unnamed: boolean } {
   if (row.kind === "run") return { text: row.name, unnamed: false };

@@ -12,7 +12,7 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { AgentTabChange, AgentTabExitedPayload, AgentTabInfo, ProjectInfo } from "pomade-kit/protocol";
+import type { AgentTabChange, AgentTabExitedPayload, AgentTabInfo, AgentTabSessionChange, ProjectInfo } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT } from "../../shared/runner-events.ts";
@@ -24,8 +24,9 @@ export interface PlatformFacts {
   bind(sessionId: string, projectId: string): void;
   /** Every agent tab, as Pomade lists them now. */
   listTabs(tabs: readonly AgentTabInfo[]): void;
-  /** One agent tab as it is now, and what changed (`closed`: it left the list). */
-  tabChanged(tab: AgentTabInfo, changes: readonly AgentTabChange[]): void;
+  /** One agent tab as it is now, and what changed (`closed`: it left the list); `session`: why its
+   *  session changed, with a `session` change. */
+  tabChanged(tab: AgentTabInfo, changes: readonly AgentTabChange[], session: AgentTabSessionChange | undefined): void;
   /** An agent process in a tab ended. */
   tabExited(exited: AgentTabExitedPayload): void;
   /** Runner's run started, its payload as it crossed the bus. */
@@ -85,9 +86,9 @@ export function followPomade(host: HostClient, facts: PlatformFacts, { workspace
       host.events.subscribe("project.created", () => run("list the projects", loadProjects)),
       host.events.subscribe("project.renamed", () => run("list the projects", loadProjects)),
       host.events.subscribe("project.removed", () => run("list the projects", loadProjects)),
-      host.events.subscribe("agentTab.changed", ({ tab, changes }) => {
+      host.events.subscribe("agentTab.changed", ({ tab, changes, session }) => {
         bindTab(tab);
-        facts.tabChanged(tab, changes);
+        facts.tabChanged(tab, changes, session);
       }),
       host.events.subscribe("agentTab.exited", (exited) => facts.tabExited(exited)),
       host.events.subscribe(RUN_STARTED_EVENT, (payload) => facts.runStarted(payload)),

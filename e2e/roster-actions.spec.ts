@@ -14,7 +14,7 @@ import { providerModes, type RosterAgent } from "pomade-kit/protocol";
 
 import type { Sandbox } from "../harness/sandbox.ts";
 import { ROSTER_LIST_METHOD } from "../src/shared/roster.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { expect, type Shell, tabButton, test } from "./fixtures.ts";
 import { LONG_ID, ROSTER_PROJECTS, seedRoster } from "./roster-fixtures.ts";
 
 const SHOTS = process.env.ROSTER_ACTION_SHOTS;
@@ -76,7 +76,7 @@ test("Start session â–¾ offers the enabled modes, then the connected projects, t
   await expect(menu).toHaveCount(0);
   await expect.poll(() => pomade.fake.openedAgentTabs.at(-1)).toMatchObject({ agentId: "claude-coder", projectId: "tax", mode: "full-autonomy" });
   // Pomade switched to the new tab's project; back to the Roster's.
-  await page.getByTestId("tab-agents").click();
+  await tabButton(page, pomade, "agents").click();
 
   // Only Normal enabled: no mode to pick.
   await tab.getByTestId("agent-start-claude-personal").click();
@@ -85,7 +85,7 @@ test("Start session â–¾ offers the enabled modes, then the connected projects, t
   await shoot(page, "start-menu-normal-only");
   await menu.getByTestId("menu-item-launch-budget").click();
   await expect.poll(() => pomade.fake.openedAgentTabs.at(-1)).toMatchObject({ agentId: "claude-personal", projectId: "budget", mode: "normal" });
-  await page.getByTestId("tab-agents").click();
+  await tabButton(page, pomade, "agents").click();
 
   await tab.getByTestId("roster-view-list").click();
   await tab.getByTestId("agent-start-claude-coder").click();
@@ -111,7 +111,7 @@ test("Sessions opens the Workspace's Sessions tab with the Agent filter; Open â€
 
   await tab.getByTestId("agent-sessions-claude-libra").click();
   await expect.poll(apps).toEqual([expect.objectContaining({ projectId: "__workspace__", route: "sessions?agent=claude-libra" })]);
-  await page.getByTestId("tab-agents").click();
+  await tabButton(page, pomade, "agents").click();
 
   await tab.getByTestId("roster-view-list").click();
   await tab.getByTestId("agent-more-claude-pm").click();
@@ -121,7 +121,7 @@ test("Sessions opens the Workspace's Sessions tab with the Agent filter; Open â€
   await menu.getByTestId("menu-item-sessions").click();
   await expect.poll(apps).toHaveLength(2);
   expect(apps()[1]).toMatchObject({ projectId: "__workspace__", route: "sessions?agent=claude-pm" });
-  await page.getByTestId("tab-agents").click();
+  await tabButton(page, pomade, "agents").click();
 
   await tab.getByTestId("agent-more-claude-pm").click();
   await menu.getByTestId("menu-item-open-agent").click();

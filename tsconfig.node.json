@@ -15,6 +15,5 @@
     "vite.backend.config.ts",
     "vite.command.config.ts",
     "vitest.config.ts"
-  ],
-  "exclude": ["harness/shell/shell.ts"]
+  ]
 }

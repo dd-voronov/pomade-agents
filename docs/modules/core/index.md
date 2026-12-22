@@ -32,7 +32,7 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
   signed in; choosing an agent and a model by difficulty (`models.choose`), the switch Use
   automatically and the levels.
 - [Testing](testing.md) — the test pyramid and the gate command; unit tests; the fake Pomade
-  (`harness/fake-pomade.ts` on the kit's `serveFakeHost`, with its shell page and frame relay); the
+  (`harness/fake-pomade.ts` on the kit's `serveFakeHost`, with its window on the kit's `serveFrameRelay`); the
   sandbox that keeps every run off the real home and `Apps/`; the Playwright fixtures and options
   (`seed`, `workspaceLink`, `pomadeSeed`, `AGENTS_E2E_PORT_BASE`); `dev:fake`; the smoke inside a real
   Pomade (`e2e/pomade/`, `POMADE_REPO`).

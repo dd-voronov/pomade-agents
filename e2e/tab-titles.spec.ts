@@ -1,8 +1,9 @@
 // Session names are tab names, both ways, through the built backend and the fake Pomade's agent
 // tabs: a name set in the app is the tab's title within a second; the user renaming the tab renames
 // the session, in its record and its row; `/clear` marks the tab unnamed and leaves the old session
-// its name; an in-session `/resume` gives the tab the resumed session's name; a tab the user named
-// before its first session names that session; and a restored tab shows its session's name.
+// its name; a fork is named after the session its tab was on, and its record says which one that was;
+// an in-session `/resume` gives the tab the resumed session's name; a tab the user named before its
+// first session names that session; and a restored tab shows its session's name.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,13 +15,15 @@ import { spawnBackend, type BackendProcess } from "../harness/backend-process.ts
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { SESSIONS_LIST_METHOD, SESSIONS_RENAME_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
-import { expect, shellOf, shellUrl, test } from "./fixtures.ts";
+import { expect, openWindow, test } from "./fixtures.ts";
 import { claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 /** The epic's bound for a name to reach the tab. */
 const WITHIN_MS = 1000;
 const NAMED = "6c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
 const CLEARED = "7d2e3f4a-5b6c-4d7e-8f0a-1b2c3d4e5f6a";
+const FORK = "9f4a5b6c-7d8e-4f9a-8b2c-3d4e5f6a7b8c";
+const FORK_OF_UNNAMED = "0a5b6c7d-8e9f-4a0b-9c3d-4e5f6a7b8c9d";
 const FIRST = "8e3f4a5b-6c7d-4e8f-9a1b-2c3d4e5f6a7b";
 
 /** A moment after now: a session started after the first run. */
@@ -80,8 +83,7 @@ test("a name set in the app is the tab's title; the user's tab rename renames th
     expect(Date.now() - asked).toBeLessThan(WITHIN_MS);
 
     // The user renames the tab → the session, its record and its row.
-    await page.goto(shellUrl(pomade));
-    const shell = shellOf(page);
+    const shell = await openWindow(page, pomade);
     await shell.panel.getByTestId("open-sessions").click();
     const row = shell.tabFrame("alpha").locator(`[data-testid="session-row"][data-session-id="${NAMED}"]`);
     await expect(row).toContainText("G4 agents grill");
@@ -93,7 +95,7 @@ test("a name set in the app is the tab's title; the user's tab rename renames th
 
     // /clear: a new session in the same tab — unnamed and Active, the tab marked unnamed; the old one keeps its name.
     await claudeSession(sandbox, CLEARED, prompt("Start over", soon(), alpha));
-    pomade.fake.updateAgentTab("tab-a", { sessionId: CLEARED });
+    pomade.fake.updateAgentTab("tab-a", { sessionId: CLEARED }, "clear");
     await expect.poll(() => tabOf(pomade, "tab-a")).toEqual({ title: "Claude", titleSource: "default", unnamed: true });
     expect(await sessionOf(pomade, CLEARED)).toMatchObject({ record: { status: "active" } });
     expect(await nameOf(pomade, CLEARED)).toBeNull();
@@ -103,7 +105,7 @@ test("a name set in the app is the tab's title; the user's tab rename renames th
     await expect(row).toContainText("G4 tickets");
 
     // An in-session /resume of the named session: the tab shows its name.
-    pomade.fake.updateAgentTab("tab-a", { sessionId: NAMED });
+    pomade.fake.updateAgentTab("tab-a", { sessionId: NAMED }, "resume");
     await expect.poll(() => tabOf(pomade, "tab-a")).toEqual({ title: "G4 tickets", titleSource: "app", unnamed: false });
 
     // Pomade restarts: the restored tab, at its default title, shows the session's name again.
@@ -119,6 +121,39 @@ test("a name set in the app is the tab's title; the user's tab rename renames th
   }
 });
 
+test("a fork is named after the session its tab was on, in its tab, its record and its row; a fork of an unnamed session is unnamed", async ({ page, sandbox, manifest }) => {
+  const alpha = projectFolder(sandbox, "alpha");
+  await claudeSession(sandbox, NAMED, prompt("Grill the G4 agents design", soon(), alpha));
+  const pomade = await fakePomade(sandbox, manifest, [{ tabId: "tab-a", sessionId: NAMED }]);
+  const backend = await connected(pomade, sandbox);
+  const recordOf = (id: string): Promise<string> => readFile(join(sandbox.workspace, "Apps", manifest.id, "sessions", `${id}.yaml`), "utf8").catch(() => "");
+  try {
+    await expect.poll(() => nameOf(pomade, NAMED), { message: backend.output() }).toBeNull();
+    await claudeSession(sandbox, FORK_OF_UNNAMED, prompt("Try it another way", soon(), alpha));
+    pomade.fake.updateAgentTab("tab-a", { sessionId: FORK_OF_UNNAMED }, "fork");
+    await expect.poll(() => recordOf(FORK_OF_UNNAMED)).toContain(`forkedFrom: ${NAMED}\n`);
+    expect(await nameOf(pomade, FORK_OF_UNNAMED)).toBeNull();
+    await expect.poll(() => tabOf(pomade, "tab-a")).toEqual({ title: "Claude", titleSource: "default", unnamed: true });
+
+    pomade.fake.updateAgentTab("tab-a", { sessionId: NAMED }, "resume");
+    await rename(pomade, NAMED, "G4 agents grill");
+    await expect.poll(() => tabOf(pomade, "tab-a")?.title).toBe("G4 agents grill");
+    await claudeSession(sandbox, FORK, prompt("Grill the G4 agents design", soon(), alpha));
+    pomade.fake.updateAgentTab("tab-a", { sessionId: FORK }, "fork");
+    await expect.poll(() => tabOf(pomade, "tab-a")).toEqual({ title: "G4 agents grill (fork)", titleSource: "app", unnamed: false });
+    expect(await recordOf(FORK)).toContain("name: G4 agents grill (fork)\n");
+    expect(await recordOf(FORK)).toContain(`forkedFrom: ${NAMED}\n`);
+    expect(await nameOf(pomade, NAMED)).toBe("G4 agents grill");
+
+    const shell = await openWindow(page, pomade);
+    await shell.panel.getByTestId("open-sessions").click();
+    await expect(shell.tabFrame("alpha").locator(`[data-testid="session-row"][data-session-id="${FORK}"]`)).toContainText("G4 agents grill (fork)");
+  } finally {
+    await backend.stop();
+    await pomade.close();
+  }
+});
+
 test("a tab the user named before its first session names that session; removing a name marks the tab unnamed", async ({ sandbox, manifest }) => {
   const pomade = await fakePomade(sandbox, manifest, [{ tabId: "tab-b" }]);
   const backend = await connected(pomade, sandbox);
@@ -126,7 +161,7 @@ test("a tab the user named before its first session names that session; removing
     await expect.poll(() => pomade.fake.subscriptions, { message: backend.output() }).toContain("agentTab.changed");
     pomade.fake.renameAgentTab("tab-b", "Spike");
     await claudeSession(sandbox, FIRST, prompt("Try the idea", soon(), projectFolder(sandbox, "alpha")));
-    pomade.fake.updateAgentTab("tab-b", { sessionId: FIRST });
+    pomade.fake.updateAgentTab("tab-b", { sessionId: FIRST }, "first");
     await expect.poll(() => nameOf(pomade, FIRST), { message: backend.output() }).toBe("Spike");
     expect(tabOf(pomade, "tab-b")).toEqual({ title: "Spike", titleSource: "user", unnamed: false });
 

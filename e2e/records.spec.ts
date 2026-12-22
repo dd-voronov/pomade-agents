@@ -22,7 +22,7 @@ import {
   type Session,
   type SessionsUpdated,
 } from "../src/shared/sessions.ts";
-import { expect, shellOf, shellUrl, test } from "./fixtures.ts";
+import { expect, openWindow, test } from "./fixtures.ts";
 import { claudeSession, prompt } from "./transcripts.ts";
 
 /** The ticket's bound for a new transcript to show. */
@@ -168,8 +168,7 @@ test("a removed project leaves the Sessions tab at once and its sessions fall to
     await expect.poll(async () => (await sessionOf(pomade, NEW_ID))?.attribution).toEqual({ projects: ["twin"], by: "launched", sharedFolder: false });
     await expect.poll(async () => (await sessionOf(pomade, SECOND_ID))?.attribution).toEqual({ projects: ["alpha", "twin"], by: "folder", sharedFolder: true });
 
-    await page.goto(shellUrl(pomade));
-    const { panel, tabFrame } = shellOf(page);
+    const { panel, tabFrame } = await openWindow(page, pomade);
     await panel.getByTestId("open-sessions").click();
     const tab = tabFrame("__workspace__");
     const projectCell = (id: string) => tab.locator(`[data-testid="session-row"][data-session-id="${id}"]`).getByTestId("cell-project");

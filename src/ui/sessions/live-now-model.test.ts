@@ -2,7 +2,7 @@ import type { ProjectRef } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
 import type { LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
-import { groupRows, groupTarget, headerCount, rowAgent, rowTitle, rowTooltip } from "./live-now-model.ts";
+import { groupRows, headerCount, rowAgent, rowTitle, rowTooltip } from "./live-now-model.ts";
 
 const row = (tabId: string, patch: Partial<LiveTabRow> = {}): LiveTabRow => ({
   kind: "tab",
@@ -64,15 +64,6 @@ describe("Live now's groups", () => {
   it("places a run among the Working rows by its start", () => {
     const rows = [row("idle"), run("r-new", { since: "2026-11-24T10:03:00.000Z" }), row("needs", { state: "needs-you" }), row("working", { state: "working", since: "2026-11-24T10:02:00.000Z" })];
     expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => (r.kind === "tab" ? r.tabId : r.run))).toEqual(["needs", "r-new", "working", "idle"]);
-  });
-
-  it("switches to a group's project through its first tab, else its first run with a terminal, else nothing", () => {
-    const [mixed] = groupRows([run("r1"), row("idle")], "alpha", PROJECTS);
-    expect(mixed && groupTarget(mixed)).toMatchObject({ kind: "tab", tabId: "idle" });
-    const [runs] = groupRows([run("r1", { terminal: null }), run("r2", { since: "2026-11-24T09:00:00.000Z" })], "alpha", PROJECTS);
-    expect(runs && groupTarget(runs)).toMatchObject({ kind: "run", run: "r2" });
-    const [none] = groupRows([run("r1", { terminal: null })], "alpha", PROJECTS);
-    expect(none && groupTarget(none)).toBeNull();
   });
 });
 

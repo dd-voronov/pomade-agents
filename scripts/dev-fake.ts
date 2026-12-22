@@ -14,7 +14,7 @@ import { createSandbox } from "../harness/sandbox.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const APP_PORT = 5327;
-const SHELL_PORT = 5328;
+const WINDOW_PORT = 5328;
 
 const manifest = readManifest();
 const sandbox = await createSandbox(manifest.id);
@@ -26,12 +26,11 @@ const pomade = await startFakePomade({
 });
 const backend = spawnBackend(sandbox, { entry: SOURCE_BACKEND, nodeArgs: ["--watch"], echo: true, pomade });
 const app = await createServer({ root: ROOT, server: { port: APP_PORT, strictPort: true } });
-const shell = await createServer({ configFile: `${ROOT}harness/shell/vite.config.ts`, server: { port: SHELL_PORT, strictPort: true } });
 await app.listen();
-await shell.listen();
 
 const appUrl = `http://localhost:${APP_PORT}/`;
-console.log(`\nAgents in the fake Pomade:  http://localhost:${SHELL_PORT}/index.html?host=${encodeURIComponent(pomade.shellSocketUrl)}&app=${encodeURIComponent(appUrl)}`);
+const windowUrl = await pomade.serveWindow(appUrl, WINDOW_PORT);
+console.log(`\nAgents in the fake Pomade:  ${windowUrl}`);
 console.log(`Standalone (no host):       ${appUrl}`);
 console.log(`Sandbox:                    ${sandbox.root}\n`);
 
@@ -42,7 +41,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     closing = true;
     void (async () => {
       await backend.stop();
-      await Promise.all([app.close(), shell.close(), pomade.close()]);
+      await Promise.all([app.close(), pomade.close()]);
       await sandbox.cleanup();
     })();
   });

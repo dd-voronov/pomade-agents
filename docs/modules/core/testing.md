@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/testing.md
 audience: engineers, product
-holds: how the app is tested — the gate, unit tests, the fake Pomade and its shell, the sandbox, the command process harness, the Playwright fixtures, dev:fake, and the smoke inside a real Pomade
+holds: how the app is tested — the gate, unit tests, the fake Pomade and its window, the sandbox, the command process harness, the Playwright fixtures, dev:fake, and the smoke inside a real Pomade
 kind: reference
 ---
 
@@ -25,7 +25,7 @@ checkout and runs one Electron app at a time.
   exhaustive switches, unused bindings), the React hooks rules for the UI and Playwright's
   missing-await rules for the e2e; `--max-warnings 0`. Each glob is checked against exactly one tsconfig
   (`eslint.config.mjs`).
-- **Typecheck** — three programs: `tsconfig.ui.json` (`src/ui`, `src/shared`, the shell page),
+- **Typecheck** — three programs: `tsconfig.ui.json` (`src/ui`, `src/shared`),
   `tsconfig.node.json` (backend, shared, unit tests, `harness/`, `scripts/`, configs) and
   `tsconfig.e2e.json` (`e2e/`, the Playwright configs). `src/shared` is in both UI and node programs: keep it free of
   Node and DOM APIs.
@@ -54,20 +54,17 @@ app's data, a wrong key refused.
   checks the app key at `<userData>/app-keys/<appId>`; the backend connects as it does to Pomade
   (`stayConnected`). `pomade.env()` is the environment the kit gives a backend; `backendCount()` is how
   many are connected and welcomed.
-- **Frames** — the **shell page** and its **frame relay**. `harness/shell/` is a small page standing in
-  for Pomade's window: a strip with the Agents icon, a side panel with one frame (`panel-frame`), and a
-  tab area where each app tab the host opens gets a button (`tab-<projectId>`) and a frame
-  (`tab-frame-<projectId>`). It is opened with `?host=<relay ws url>&app=<app url>`. The shell only hosts
-  iframes and forwards their `postMessage` traffic over a WebSocket (`protocol.ts`) to `relay.ts` in Node,
-  which attaches each frame to the fake host (`fake.attach`). One fake host therefore answers both the
-  backend's socket and the frames, so a frame's `apps.call` reaches the backend that called `api.serve`.
+- **Frames** — the kit's **frame relay** (`serveFrameRelay`), started by `pomade.serveWindow(appUrl, port?)`,
+  which answers the address of a page standing in for Pomade's window: a strip with the Agents icon, a
+  side panel with its frame (`panel-frame-agents`), and a tab area where each app tab the host opens gets
+  a button (`tab-<tabId>`) and a frame (`tab-frame-<tabId>`, with `data-project-id`). The relay attaches
+  each frame to the fake host. One fake host therefore answers both the backend's socket and the frames,
+  so a frame's `apps.call` reaches the backend that called `api.serve`. The frames are not sandboxed.
 - **Tabs** are the fake host's: `tabs.openApp` opens, focuses or navigates, `tabs.setRoute` records a
   route; `fake.openedTabs` (every call), `fake.appTabs` (open tabs with their routes), `fake.badges`
   and `fake.callApi` are what specs assert on. A frame reloaded in a tab opens at that tab's recorded
   route, as in Pomade.
-- The shell and the app are served on **different origins**, as Pomade serves an app on its own origin.
-  The shell's Vite has its own dependency cache (`node_modules/.vite-shell`): sharing one with the
-  app's dev server makes each optimizer outdate the other's.
+- The window and the app are served on **different origins**, as Pomade serves an app on its own origin.
 
 `FakeHostOptions` pass through `host`: `projects`, `activeProject`, `workspaceRoot`, `pomadeVersion`,
 `hostApi` (a newer one shows the "needs an update" state), `agentTabs`, `sessions` (what
@@ -117,14 +114,16 @@ through `host.json`.
 
 ## Playwright e2e
 
-`playwright.config.ts`: `e2e/` minus `e2e/pomade/`, fully parallel, no retries, `forbidOnly`. Two web
-servers: the built app (`npm run build && vite preview`) and the shell page. Ports come from
-`e2e/ports.ts`: the app on 4337 and the shell on 4338; `AGENTS_E2E_PORT_BASE` moves the pair (the
-other family repos have their own pairs), so two worktrees can run suites at once.
+`playwright.config.ts`: `e2e/` minus `e2e/pomade/`, fully parallel, no retries, `forbidOnly`. One web
+server: the built app (`npm run build && vite preview`), on 4337 (`e2e/ports.ts`); each fake Pomade's
+window takes a free port. `AGENTS_E2E_PORT_BASE` moves the app's port (the other family repos have their
+own), so two worktrees can run suites at once.
 
 Each test starts its **own** sandbox, fake Pomade and, when it asks for `backend`, built backend
 (`e2e/fixtures.ts`), so tests share nothing. Fixtures: `manifest`, `sandbox`, `pomade`, `backend`
-(waits until it is connected), `openShell(page)` (returns `{ panel, tabFrame(projectId) }`). Options,
+(waits until it is connected), `openShell(page)` (returns `{ panel, tabFrame(projectId) }`; `openWindow(page, pomade)` does it for a
+fake Pomade the spec started itself). `tabFrameOf`, `tabFrameElement` and `tabButton` find a project's app
+tab. Options,
 set with `test.use`:
 
 | Option | Default | Effect |
@@ -160,8 +159,8 @@ the folder named by `LIMITS_SHOTS` (`limits`, `codex-limits`) or `CHOICE_SHOTS` 
 ## `npm run dev:fake`
 
 `scripts/dev-fake.ts` is the app without Pomade for development: a sandbox, a fake Pomade, the backend
-from source under `node --watch` with its output echoed, and two Vite dev servers (app on 5327, shell
-on 5328). It prints the shell URL (`?host=…&app=…`), the standalone app URL (the no-host state) and the
+from source under `node --watch` with its output echoed, a Vite dev server for the app
+(5327) and the fake Pomade's window (5328). It prints the window's URL, the standalone app URL (the no-host state) and the
 sandbox path. Nothing touches the real home or `Apps/`; the sandbox is removed on Ctrl-C.
 `npm run dev` is the other kind: it builds, dev-links `dist/` into a **real** Pomade
 (`pomade apps link dist`) and rebuilds on change (`scripts/pomade.ts` finds the command: `POMADE_BIN`,
@@ -174,7 +173,8 @@ sandbox path. Nothing touches the real home or `Apps/`; the sandbox is removed o
 (default `../Pomade`); it is only read — its `out/main/index.js`, Electron binary and `bin/pomade` —
 and a missing piece fails with "point POMADE_REPO at a built Pomade checkout". `launchPomade`
 (`e2e/pomade/pomade.ts`) isolates it completely: `HOME`, `POMADE_USER_DATA` and `POMADE_WORKSPACE` are the
-sandbox's, `NODE_ENV=test` keeps Pomade's own home folder and shell-profile line off, every inherited
+sandbox's, `NODE_ENV=test` keeps Pomade's own home folder and shell-profile line off and its window off the screen
+(transparent, at the display's edge, never active, no Dock icon), every inherited
 `POMADE_*` and `ELECTRON_*` variable is dropped, and `POMADE_DEV_APPS` dev-links the build folder. Its
 third argument, `pomadeHome`, sets `POMADE_HOME` and so turns Pomade's commands on (they are off without
 it): Pomade writes its shims into `<pomadeHome>/bin` and puts that folder first on its terminals' `PATH`.
@@ -196,10 +196,15 @@ The specs cover what a fake cannot:
 - `command` — an agent in a real agent tab runs `pomade-agents show --json` off its terminal's `PATH`
   (the shim, `POMADE_TAB_ID`, the socket and the broker are Pomade's) and gets the session that tab is
   bound to; run with a `pomadeHome`.
+- `start-on-model` — another app (a dev-linked stand-in with a command of its own) launches agents with
+  `agentTabs.launch` on a named model and effort: the agent gets exactly the arguments `roster.launchSpec`
+  answers for them, Claude Code's and Codex's forms, and the Agents app shows the session on that model; a
+  launch without them passes nothing.
 
 Agent tabs there run `STAND_IN_AGENT`, a zsh script mapped onto the fixture folder agent
-(`.pomade/agents.json`): ready at once, echoes every prompt, writes a Claude-shaped transcript on its first
-prompt, takes `--resume <id>`, and on the prompt `/show` runs `pomade-agents show --json` into `<store>/show.json`
+(`.pomade/agents.json`; one script per agent, since Pomade tells the agent in a tab by its command): ready at
+once, says what it was started with (`AGENT_ARGS[…]`), echoes every prompt, writes a Claude-shaped transcript
+on its first prompt (with an answer on its `--model` and `--effort`, when given), takes `--resume <id>`, and on the prompt `/show` runs `pomade-agents show --json` into `<store>/show.json`
 and says `AGENT_SHOWED <exit status>`. The specs kill any backend pid still alive in `afterAll`.
 
-Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-051, T-052, T-053.
+Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054.

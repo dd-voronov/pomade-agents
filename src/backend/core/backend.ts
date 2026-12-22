@@ -218,10 +218,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
               bound.list(list);
               titles.list(list);
             },
-            tabChanged: (tab, changes) => {
+            tabChanged: (tab, changes, session) => {
               tabs.changed(tab, changes.includes("closed"));
               bound.changed(tab, changes.includes("closed"));
-              titles.changed(tab, changes);
+              titles.changed(tab, changes, session);
             },
             tabExited: (exited) => events.tabExited(exited),
             runStarted: (payload) => runs.started(payload),

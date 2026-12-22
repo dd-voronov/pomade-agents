@@ -37,7 +37,7 @@ function typeAware(project, extra = {}) {
   };
 }
 
-const UI_FILES = ["src/ui/**/*.{ts,tsx}", "harness/shell/shell.ts"];
+const UI_FILES = ["src/ui/**/*.{ts,tsx}"];
 const UI_TESTS = ["src/ui/**/*.test.ts"];
 
 export default tseslint.config(
@@ -56,7 +56,6 @@ export default tseslint.config(
   {
     name: "pomade-agents/node",
     files: ["src/backend/**/*.ts", "src/command/**/*.ts", "src/shared/**/*.ts", ...UI_TESTS, "harness/**/*.ts", "scripts/**/*.ts", "vite.config.ts", "vite.backend.config.ts", "vite.command.config.ts", "vitest.config.ts"],
-    ignores: ["harness/shell/shell.ts"],
     ...typeAware("tsconfig.node.json"),
   },
   {

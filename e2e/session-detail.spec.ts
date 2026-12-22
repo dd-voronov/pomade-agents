@@ -18,7 +18,7 @@ import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { SESSIONS_LIST_METHOD, SESSIONS_SET_STATUS_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
 import { formatMoney } from "../src/ui/sessions/table-model.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { expect, type Shell, tabFrameElement, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt, seedIntoProject } from "./transcripts.ts";
 
 const SEEDED = { claude: "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13", folderAgent: "c41f7e2a-9b3d-4e60-8d15-3a7b9c2e1f04", codex: "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d" };
@@ -189,7 +189,7 @@ test.describe("the session detail", () => {
     await expect.poll(async () => (await sessionOf(pomade, DOCS))?.record).toMatchObject({ status: "on-hold", note: "Waiting for the review" });
 
     // A reload of the frame opens at the tab's route: the same session, as it was.
-    await page.locator('[data-testid="tab-frame-alpha"]').evaluate((frame: HTMLIFrameElement) => {
+    await tabFrameElement(page, "alpha").evaluate((frame: HTMLIFrameElement) => {
       frame.src = frame.src;
     });
     await expect(alpha.getByTestId("detail-panel")).toHaveAttribute("data-session-id", DOCS);

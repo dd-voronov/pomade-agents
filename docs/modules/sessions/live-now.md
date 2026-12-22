@@ -46,8 +46,9 @@ The answer is unordered; the panel orders it.
   mark's own title is the state word.
 - **Clicks** — tab row: `agentTabs.focus` (Pomade switches to the tab's project). Run row:
   `tabs.openAttached({ session: { app: "pomade-runner", session: terminal }, title, projectId })`; a run
-  without a known terminal is disabled. Group header: the first tab row's click, else the first run row
-  with a terminal (`groupTarget`); nothing when it has neither.
+  without a known terminal is disabled. Group header: `project.activate` of the group's project — it
+  comes to the front with its own active tab, and no tab is focused; a project Pomade no longer has changes
+  nothing.
 - **Empty** — "No agents running — Sessions with an open agent tab and unattended runs show up here."
 - **Limits** — `LimitsFooter` (`src/ui/limits/`), a section under the list: below.
 - **Footer** — `BackendStatus`: "Background: running" with the version, or "not answering" with Pomade's reason.
@@ -81,4 +82,4 @@ clearing, empty, a tab coming alive, an unattended run and its terminal), `panel
 `runner-runs.spec.ts`, `limits.spec.ts`, `codex-limits.spec.ts`, `hidden-sessions.spec.ts` ("a hidden session with an agent tab": Live now lists its
 tab), `look.spec.ts`.
 
-Tickets: T-014, T-015, T-051, T-052.
+Tickets: T-014, T-015, T-048, T-051, T-052.

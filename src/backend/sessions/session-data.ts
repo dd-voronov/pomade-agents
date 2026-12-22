@@ -13,7 +13,8 @@
 //   is there and holds it.
 // - **Changes in.** Status, note, name and Move to project go to the record file and nowhere else;
 //   every status change goes through `changeStatus`, which tells its listeners each session whose
-//   status it changed, and every name change through `rename`, which tells its listeners the name.
+//   status it changed, and every name change through `rename` — a fork's first name through
+//   `recordFork` — which tells its listeners the name.
 // - **Changes out.** Each session carries a revision; the API answers the changes since a
 //   caller's revision, and a change notice goes out at most every `NOTIFY_MS`.
 //
@@ -100,7 +101,9 @@ export interface SessionData {
   onStatusChange(listener: (change: StatusChange) => void): () => void;
   /** Name a session; `null`: unnamed. */
   rename(id: string, name: string | null): Promise<Session>;
-  /** Called after `rename` wrote a session's name (`null`: unnamed); returns an unsubscribe function. */
+  /** Session `id` is a fork of `parent`: its record gets `forkedFrom` and, when it has no name, `name` (`null`: none). */
+  recordFork(id: string, parent: string, name: string | null): Promise<Session>;
+  /** Called after `rename` or `recordFork` wrote a session's name (`null`: unnamed); returns an unsubscribe function. */
   onNameChange(listener: (id: string, name: string | null) => void): () => void;
   /** Move a session to a project, to the Workspace (`"__workspace__"`), or back to its automatic project (`null`). */
   moveToProject(id: string, project: string | null): Promise<Session>;
@@ -392,6 +395,12 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     return next;
   };
 
+  /** Tell the name listeners what the session is named now. */
+  const named = (session: Session): Session => {
+    for (const listener of nameListeners) listener(session.id, session.record?.name ?? null);
+    return session;
+  };
+
   /** Re-attribute after a change that can move the session. */
   const refreshed = (record: SessionRecord): SessionRecord => {
     const summary = latest(record.id);
@@ -486,10 +495,12 @@ export function startSessionData(options: SessionDataOptions): SessionData {
 
     async rename(id, name) {
       requireRecord(id);
-      const session = await change(id, (record) => withText(record, "name", name));
-      const named = session.record?.name ?? null;
-      for (const listener of nameListeners) listener(id, named);
-      return session;
+      return named(await change(id, (record) => withText(record, "name", name)));
+    },
+
+    async recordFork(id, parent, name) {
+      requireRecord(id);
+      return named(await change(id, (record) => withText({ ...record, forkedFrom: parent }, "name", record.name ?? name)));
     },
 
     onNameChange(listener) {

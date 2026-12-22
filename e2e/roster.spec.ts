@@ -160,6 +160,17 @@ test("renaming an agent's folder makes its profile an orphan, out of the list, a
   await expect(launch(pomade, { agent: LIBRA, mode: "normal" })).rejects.toMatchObject({ code: "not-found" });
 });
 
+test("a launch spec with a model and an effort carries them in the CLI's own form; a word that is none is refused", async ({ pomade, backend }) => {
+  await profiled(pomade, backend.output());
+  expect(await launch(pomade, { agent: LIBRA, mode: "full-autonomy", model: "opus", effort: "high", prompt: "Hi" })).toMatchObject({
+    args: ["--dangerously-skip-permissions", "--model", "opus", "--effort", "high", "Hi"],
+    line: `${LIBRA} --dangerously-skip-permissions --model opus --effort high Hi`,
+  });
+  expect(await launch(pomade, { agent: "codex", mode: "normal", model: "gpt-5.5", effort: "low" })).toMatchObject({ line: "codex --model gpt-5.5 -c model_reasoning_effort=low" });
+  await expect(launch(pomade, { agent: LIBRA, mode: "normal", model: "--resume" })).rejects.toMatchObject({ code: "invalid-params" });
+  await expect(launch(pomade, { agent: LIBRA, mode: "normal", effort: "very high" })).rejects.toMatchObject({ code: "invalid-params" });
+});
+
 test("the project ↔ agent connection is each project's visible agents, the Workspace offering every agent", async ({ pomade, backend }) => {
   await profiled(pomade, backend.output());
   pomade.fake.updateProject("beta", { visibleAgents: [LIBRA, "ghost"] });

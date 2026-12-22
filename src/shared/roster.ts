@@ -100,6 +100,10 @@ export type LaunchSpecParams = {
   resume?: string;
   /** A new session with this id (a UUID); not with `resume`. */
   sessionId?: string;
+  /** The model to run on, as the agent's CLI names it: one word. Absent: the agent's own. */
+  model?: string;
+  /** The effort level to run at, as the agent's CLI names it: one word. Absent: the agent's own. */
+  effort?: string;
   /** The first prompt. */
   prompt?: string;
 };

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { AgentTabChange, AgentTabInfo } from "pomade-kit/protocol";
+import type { AgentTabChange, AgentTabInfo, AgentTabSessionChange } from "pomade-kit/protocol";
 
-import type { Session, SessionRecord, SessionsChanged } from "../../shared/sessions.ts";
-import { startTabTitles, type TabTitlesOptions } from "./tab-titles.ts";
+import { SESSION_NAME_MAX, type Session, type SessionRecord, type SessionsChanged } from "../../shared/sessions.ts";
+import { forkName, startTabTitles, type TabTitlesOptions } from "./tab-titles.ts";
 
 type Sessions = TabTitlesOptions["sessions"];
 
@@ -13,6 +13,7 @@ function fakeSessions(initial: Record<string, { name?: string } | null | string>
   const changeListeners = new Set<(changed: SessionsChanged) => void>();
   const nameListeners = new Set<(id: string, name: string | null) => void>();
   const renamed: [string, string | null][] = [];
+  const forks: [id: string, parent: string, name: string | null][] = [];
   const sessions: Sessions = {
     get(id) {
       if (!known.has(id)) return undefined;
@@ -22,6 +23,12 @@ function fakeSessions(initial: Record<string, { name?: string } | null | string>
     },
     async rename(id, name) {
       renamed.push([id, name]);
+      known.set(id, name === null ? {} : { name });
+      for (const listener of nameListeners) listener(id, name);
+      return sessions.get(id) as Session;
+    },
+    async recordFork(id, parent, name) {
+      forks.push([id, parent, name]);
       known.set(id, name === null ? {} : { name });
       for (const listener of nameListeners) listener(id, name);
       return sessions.get(id) as Session;
@@ -38,6 +45,7 @@ function fakeSessions(initial: Record<string, { name?: string } | null | string>
   return {
     sessions,
     renamed,
+    forks,
     /** A session gets (or changes) its record; the sessions tell their listeners. */
     set(id: string, value: { name?: string } | null | string) {
       known.set(id, value);
@@ -58,7 +66,9 @@ function setup(initial: Parameters<typeof fakeSessions>[0]) {
     titled.push([tabId, title]);
   });
   const change = (t: AgentTabInfo, ...changes: AgentTabChange[]): void => titles.changed(t, changes);
-  return { ...fake, titles, titled, change };
+  /** The tab moved to another session, and Pomade said why. */
+  const moved = (t: AgentTabInfo, cause: AgentTabSessionChange["cause"], previousSessionId: string | null): void => titles.changed(t, ["session"], { cause, previousSessionId });
+  return { ...fake, titles, titled, change, moved };
 }
 
 describe("tab titles", () => {
@@ -109,6 +119,54 @@ describe("tab titles", () => {
       ["t", "Release notes"],
       ["r", "Release notes"],
     ]);
+  });
+
+  it("names a fork after the session its tab was on, once it has its record, and records which one that was", () => {
+    const { titles, moved, titled, renamed, forks, set } = setup({ old: { name: "G4 tickets" } });
+    titles.list([tab("t", { sessionId: "old", title: "G4 tickets", titleSource: "user" })]);
+    moved(tab("t", { sessionId: "new", title: "G4 tickets", titleSource: "user" }), "fork", "old");
+    set("new", null);
+    expect(forks).toEqual([]);
+    set("new", {});
+    expect(forks).toEqual([["new", "old", "G4 tickets (fork)"]]);
+    expect(titled).toEqual([["t", "G4 tickets (fork)"]]);
+    expect(renamed).toEqual([]);
+  });
+
+  it("leaves a fork of an unnamed session unnamed, and names one after the title the user gave its tab before it had a record", () => {
+    const { moved, change, titled, forks, set } = setup({ plain: {} });
+    moved(tab("t", { sessionId: "a" }), "fork", "plain");
+    set("a", {});
+    moved(tab("u", { sessionId: "b" }), "fork", "plain");
+    change(tab("u", { sessionId: "b", title: "Second try", titleSource: "user" }), "title");
+    set("b", {});
+    expect(forks).toEqual([
+      ["a", "plain", null],
+      ["b", "plain", "Second try"],
+    ]);
+    expect(titled).toEqual([["t", null]]);
+  });
+
+  it("keeps a fork's name within the longest a session can have", () => {
+    expect(forkName("x".repeat(SESSION_NAME_MAX - 7))).toHaveLength(SESSION_NAME_MAX);
+    expect(forkName("x".repeat(SESSION_NAME_MAX))).toBe(`${"x".repeat(SESSION_NAME_MAX - 7)} (fork)`);
+    expect(forkName(`${"x".repeat(SESSION_NAME_MAX - 8)}🙂🙂`)).toBe(`${"x".repeat(SESSION_NAME_MAX - 8)} (fork)`);
+  });
+
+  it("marks a cleared session's tab unnamed even when it did not know the session before; a resume, a first and an unknown change go as without a cause", () => {
+    const hand = { title: "By hand", titleSource: "user" } as const;
+    const { moved, titled, renamed, forks } = setup({ cleared: {}, first: {}, named: { name: "Release notes" }, unsure: {} });
+    moved(tab("t1", { sessionId: "cleared", ...hand }), "clear", null);
+    moved(tab("t2", { sessionId: "first", ...hand }), "first", null);
+    moved(tab("t3", { sessionId: "named", ...hand }), "resume", null);
+    moved(tab("t4", { sessionId: "unsure" }), "unknown", "named");
+    expect(titled).toEqual([
+      ["t1", null],
+      ["t3", "Release notes"],
+      ["t4", null],
+    ]);
+    expect(renamed).toEqual([["first", "By hand"]]);
+    expect(forks).toEqual([]);
   });
 
   it("names a session after the title the user gave its tab before its first session", () => {

@@ -66,28 +66,40 @@ export function pomadeApps(sandbox: Sandbox, ...args: string[]): string {
   return execFileSync(POMADE_BIN, ["apps", ...args], { env: isolatedEnv(sandbox, {}), encoding: "utf8" });
 }
 
-/** Pomade's own client (the platform key) on the sandbox's Pomade: it calls the app's API. */
-export async function platformClient(sandbox: Sandbox): Promise<HostClient> {
+/** A client of the sandbox's Pomade as the command of app `appId`, with the key Pomade issued for it. */
+export async function appClient(sandbox: Sandbox, appId: string): Promise<HostClient> {
   const connected = await connectSocket({
     socketPath: sandbox.socketPath,
-    appId: "pomade",
-    keyFile: join(sandbox.userData, "app-keys", "pomade"),
+    appId,
+    keyFile: join(sandbox.userData, "app-keys", appId),
     role: "command",
     env: {},
   });
-  if (connected.status !== "connected") throw new Error(`could not reach Pomade as its platform client: ${connected.status}`);
+  if (connected.status !== "connected") throw new Error(`could not reach Pomade as ${appId}: ${connected.status}`);
   return connected.host;
 }
 
-/** A Claude-shaped stand-in agent writing into the store `store`: ready at once; started with
- *  `--resume <id>` it says `AGENT_RESUMED <id>` and goes on in that session; otherwise its first
- *  prompt starts a session. Every prompt it gets is echoed as `AGENT_GOT: <prompt>`. The prompt
+/** Pomade's own client (the platform key) on the sandbox's Pomade: it calls the app's API. */
+export const platformClient = (sandbox: Sandbox): Promise<HostClient> => appClient(sandbox, "pomade");
+
+/** A Claude-shaped stand-in agent writing into the store `store`: ready at once, saying what it was
+ *  started with (`AGENT_ARGS[<args>]`); started with `--resume <id>` it says `AGENT_RESUMED <id>` and
+ *  goes on in that session; otherwise its first prompt starts a session. Started with `--model`, it
+ *  answers that prompt on the model, at the effort `--effort` names. Every prompt it gets is echoed as
+ *  `AGENT_GOT: <prompt>`. The prompt
  *  `/show` runs `pomade-agents show --json` as an agent would — from its terminal's `PATH` — into
  *  `<store>/show.json`, and says `AGENT_SHOWED <exit status>`. */
 export const STAND_IN_AGENT = (store: string): string => `#!/bin/zsh
 current=""
 dir="${store}/projects/\${\${PWD:A}//[^a-zA-Z0-9]/-}"
 printf '\\e]0;✳ Claude\\a'
+echo "AGENT_ARGS[$*]"
+model=""
+effort=""
+for (( i = 1; i < $#; i++ )); do
+  if [[ "\${@[i]}" == "--model" ]]; then model="\${@[i+1]}"; fi
+  if [[ "\${@[i]}" == "--effort" ]]; then effort="\${@[i+1]}"; fi
+done
 if [[ "$1" == "--resume" ]]; then
   current="$2"
   echo "AGENT_RESUMED $current"
@@ -104,6 +116,9 @@ while IFS= read -r line; do
     current="$(uuidgen | tr A-Z a-z)"
     mkdir -p "$dir"
     print -r -- "{\\"type\\":\\"user\\",\\"message\\":{\\"role\\":\\"user\\",\\"content\\":\\"$line\\"},\\"origin\\":{\\"kind\\":\\"human\\"},\\"promptSource\\":\\"typed\\",\\"timestamp\\":\\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\\",\\"cwd\\":\\"\${PWD:A}\\",\\"sessionId\\":\\"$current\\"}" >> "$dir/$current.jsonl"
+    if [[ -n "$model" ]]; then
+      print -r -- "{\\"type\\":\\"assistant\\",\\"effort\\":\\"$effort\\",\\"message\\":{\\"id\\":\\"msg_01\\",\\"model\\":\\"$model\\",\\"role\\":\\"assistant\\",\\"content\\":[{\\"type\\":\\"text\\",\\"text\\":\\"On it.\\"}],\\"usage\\":{\\"input_tokens\\":10,\\"output_tokens\\":5}},\\"timestamp\\":\\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\\",\\"cwd\\":\\"\${PWD:A}\\",\\"sessionId\\":\\"$current\\"}" >> "$dir/$current.jsonl"
+    fi
   fi
   echo "AGENT_GOT: $line"
 done

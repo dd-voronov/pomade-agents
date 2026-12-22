@@ -1,6 +1,7 @@
 // The Live now panel (ARCHITECTURE §2.8): every agent tab that runs an agent, across projects, grouped by
 // project with the active one first and tagged "current"; two-line rows ordered Needs you →
-// Working → Idle; a click focuses the tab and Pomade switches to its project. The Agents icon's
+// Working → Idle; a click focuses the tab and Pomade switches to its project; a group header's click
+// switches to the project and focuses no tab. The Agents icon's
 // badge counts the Needs you rows — set by the backend, so it is right before the panel was ever
 // opened — and clears when none is left. A Runner agent run is a ⏱ row with its job's name from its
 // run started to its run finished; a click opens its attached terminal tab in its project.
@@ -75,7 +76,7 @@ test.describe("with agents running in two projects and the Workspace", () => {
     await expect(panel.getByTestId("live-now-count")).toHaveText("5 running · 1 needs you");
   });
 
-  test("a row's click focuses its tab and Pomade switches to its project; a group header's focuses that group's first tab", async ({ page, openShell, pomade, backend }) => {
+  test("a row's click focuses its tab and Pomade switches to its project; a group header's switches to its project and focuses no tab", async ({ page, openShell, pomade, backend }) => {
     const { panel } = await openShell(page);
     await expect(panel.getByTestId("live-row"), backend.output()).toHaveCount(5);
 
@@ -86,8 +87,11 @@ test.describe("with agents running in two projects and the Workspace", () => {
     await expect(panel.locator('[data-testid="live-group"][data-project="__workspace__"]').getByTestId("live-group-current")).toBeVisible();
 
     await panel.locator('[data-testid="live-group"][data-project="alpha"]').getByTestId("live-group-head").click();
-    await expect.poll(() => pomade.fake.focusedAgentTabs).toEqual(["tab-ws", "tab-named"]);
-    expect(pomade.fake.activeProject.id).toBe("alpha");
+    await expect.poll(() => pomade.fake.activeProject.id).toBe("alpha");
+    await expect(panel.locator('[data-testid="live-group"][data-project="alpha"]').getByTestId("live-group-current")).toBeVisible();
+    await panel.locator('[data-testid="live-group"][data-project="__workspace__"]').getByTestId("live-group-head").click();
+    await expect.poll(() => pomade.fake.activeProject.id).toBe("__workspace__");
+    expect(pomade.fake.focusedAgentTabs).toEqual(["tab-ws"]);
     expect(pomade.fake.openedTabs).toEqual([]);
   });
 });
@@ -179,6 +183,17 @@ test.describe("an unattended run", () => {
     pomade.fake.emitEvent(RUN_FINISHED_EVENT, { ...run, result: "done", exitCode: 0 } as JsonValue);
     await expect(row).toHaveCount(0);
     await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 1 needs you");
+
+    // Its group's header still switches to the project; one of a project Pomade no longer has changes nothing.
+    const head = (project: string) => panel.locator(`[data-testid="live-group"][data-project="${project}"]`).getByTestId("live-group-head");
+    pomade.fake.emitEvent(RUN_STARTED_EVENT, { ...bareRun, run: "20261124-050000-e5f6a7", project: "gone" } as JsonValue);
+    pomade.fake.setActiveProject("alpha");
+    await head("beta").click();
+    await expect.poll(() => pomade.fake.activeProject.id).toBe("beta");
+    await head("gone").click();
+    await expect(panel.getByTestId("live-group-head")).toHaveText(["Betacurrent1", "Alpha1", "gone1"]);
+    expect(pomade.fake.activeProject.id).toBe("beta");
+    expect(pomade.fake.focusedAgentTabs).toEqual([]);
     expect(pomade.fake.openedTabs).toHaveLength(1);
   });
 });

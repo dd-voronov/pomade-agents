@@ -87,7 +87,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
-| `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host and its socket side) and its shell page, fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
+| `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade | `core` |
 | `scripts/` | `dev`, `dev:fake` and the `pomade` command runner | `core` |
 
@@ -134,11 +134,13 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
   - `/compact` and resume (`claude --resume`, `codex resume`, Pomade's Resume) keep the id, so
     they keep the session.
   - `/clear` creates a new id, so it's a new session: unnamed and Active.
-  - `/fork` creates a new session named "<name> (fork)", with `forkedFrom` recorded.
+  - A fork (Claude's `/branch`, Codex's `/fork`) creates a new session named "<name> (fork)", with
+    `forkedFrom` recorded; a fork of an unnamed session is unnamed. Claude's `/fork` copies in the
+    background and leaves the tab on its session, so its copy is a session like any other.
 - **A tab's session changes over time.**
-  - In-session `/resume` switches the tab to an existing session. `/clear` and `/fork` move the
+  - In-session `/resume` switches the tab to an existing session. `/clear` and a fork move the
     tab to a new one.
-  - The platform reports every binding change (`pomade:E-033`). The app records which project's
+  - The platform reports every binding change and its cause (`pomade:E-033`). The app records which project's
     tab first ran each session (`launchedFrom`).
 - **Open / Resume:**
   - If the session is bound to an open tab, that tab is focused.
@@ -470,10 +472,14 @@ project's own settings.
 - **The modes come from the provider and are listed in `agent.yaml`**, each with its own
   arguments — the shape Pomade's "+" menu reads from `roster.list`, with no translation.
 - A disabled mode is offered nowhere: not in the "+" menu, not by Runner.
-- **A launch spec** = the command line for an (agent, mode, resume id or new session id?, prompt?)
+- **A launch spec** = the command line for an (agent, mode, resume id or new session id?, model?, effort?, prompt?)
   combination, with the id the session will have and what to type to end the agent. Pomade's "+"
   menu and Runner both build their launches from it. Claude Code takes a new session's id
   (`--session-id`); Codex cannot, so a caller finds that session with `sessions.find`.
+- **A named model and effort** go in as each CLI takes them — `--model`, with `--effort` for Claude
+  Code and `-c model_reasoning_effort=` for Codex — the forms Pomade gives an `agentTabs.launch` that
+  names them. The named model wins over one in the mode's arguments. Without them the agent runs on
+  its own settings.
 - Custom modes are not in the app (§10).
 
 ### 3.6 Creating an agent
@@ -684,7 +690,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `settings.modelChoice()` | the accounts, their switches, the model of each level and what a start would get now; `models.changed` and `limits.changed` say when they change | the Settings page |
 | `settings.setAccount({ account, name?, automatic? })` · `settings.setLevelModel({ level, model })` | renames an account or turns its switch · sets the model of a level; the settings after the write | the Settings page |
 | `roster.list()` | `{ agents: RosterAgent[] }` (the shape in Pomade's `docs/HOST-API.md` §4 "`apps` — the broker", "Platform reads of app APIs"): id, name, command, provider, config dir, enabled modes with their arguments. Hidden agents and orphans are left out | Pomade "+" menu and agent launches, Runner |
-| `roster.launchSpec({ agent, mode, resume?, sessionId?, prompt? })` | `{ command, args, line, sessionId, exit }`: the agent's command, the arguments, both as one shell line; the session's id (`null` when the provider cannot pre-assign it); what ends the agent. A disabled or unknown mode is refused | Pomade "+" menu, Runner, the agent page |
+| `roster.launchSpec({ agent, mode, resume?, sessionId?, model?, effort?, prompt? })` | `{ command, args, line, sessionId, exit }`: the agent's command, the arguments, both as one shell line; the session's id (`null` when the provider cannot pre-assign it); what ends the agent. A disabled or unknown mode is refused | Pomade "+" menu, Runner, the agent page |
 | `roster.projectsFor({ agent })` · `roster.agentsFor({ project })` | `{ projects }` stable project ids · `{ agents }` roster ids: the connection, read from each project's visible agents (`["*"]` = every agent; the Workspace offers every agent) | Runner (job form) |
 | `roster.agents()` | every agent with its profile, hidden ones and orphans included, its default model and effort; `roster.changed` says when it changes | the app's own frames |
 | `roster.connections()` | every agent's connected projects in one read | the Roster's frames |

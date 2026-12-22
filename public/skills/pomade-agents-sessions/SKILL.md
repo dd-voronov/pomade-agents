@@ -68,7 +68,7 @@ updated: 2026-11-09T14:32:00.000Z
 | `projectRoot` | no | that project's folder, relative to the workspace | no project |
 | `projectOverride` | no | `true`: the user chose `project` (Move to project) | the app placed it |
 | `launchedFrom` | no | the project of the Pomade tab the session was first seen in; `__workspace__` for a tab in the Workspace | never seen in a Pomade tab |
-| `forkedFrom` | no | the id of the session it was forked from; the app does not fill it yet | — |
+| `forkedFrom` | no | the id of the session it was forked from; the app writes it when an agent tab moves to a fork | — |
 | `startedByRunner` | no | `{ job: <job name> }`: started by a Pomade Runner job | started by the user |
 | `outsidePomade` | no | `true`: started outside Pomade and never bound to a Pomade tab | — |
 | `transcript` | no | the transcript file, absolute | — |

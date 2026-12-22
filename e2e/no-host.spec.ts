@@ -1,5 +1,5 @@
 import { startFakePomade } from "../harness/fake-pomade.ts";
-import { expect, shellOf, shellUrl, test } from "./fixtures.ts";
+import { expect, openWindow, test } from "./fixtures.ts";
 import { APP_URL } from "./ports.ts";
 
 test("opened outside Pomade, the app shows the no-host state", async ({ page }) => {
@@ -13,9 +13,9 @@ test("opened outside Pomade, the app shows the no-host state", async ({ page }) 
 test("in a Pomade that speaks a newer Host API, the app says it needs an update", async ({ page, manifest, sandbox }) => {
   const newer = await startFakePomade({ manifest, socketPath: sandbox.socketPath, appKey: sandbox.appKey, host: { hostApi: 1 } });
   try {
-    await page.goto(shellUrl(newer));
-    await expect(shellOf(page).panel.getByRole("heading", { name: "Agents needs an update" })).toBeVisible();
-    await expect(shellOf(page).panel.getByTestId("live-now-panel")).toHaveCount(0);
+    const { panel } = await openWindow(page, newer);
+    await expect(panel.getByRole("heading", { name: "Agents needs an update" })).toBeVisible();
+    await expect(panel.getByTestId("live-now-panel")).toHaveCount(0);
   } finally {
     await newer.close();
   }

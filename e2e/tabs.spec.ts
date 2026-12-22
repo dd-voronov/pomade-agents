@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures.ts";
+import { expect, tabButton, tabFrameElement, test } from "./fixtures.ts";
 
 test("Sessions opens the app's tab at Sessions; a second click focuses it instead of opening another", async ({ page, openShell, pomade }) => {
   const { panel, tabFrame } = await openShell(page);
@@ -14,8 +14,8 @@ test("Sessions opens the app's tab at Sessions; a second click focuses it instea
   await panel.getByTestId("open-sessions").click();
   await expect.poll(() => pomade.fake.openedTabs.length).toBe(2);
   await expect(page.getByRole("tab")).toHaveCount(1);
-  await expect(page.locator('iframe[data-testid^="tab-frame-"]')).toHaveCount(1);
-  await expect(page.getByTestId("tab-alpha")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('iframe[data-surface="tab"]')).toHaveCount(1);
+  await expect(tabButton(page, pomade, "alpha")).toHaveAttribute("aria-selected", "true");
   await expect(tab.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();
 });
 
@@ -30,7 +30,7 @@ test("Roster opens the tab at the Roster; a second click focuses it", async ({ p
 
   await panel.getByTestId("open-roster").click();
   await expect.poll(() => pomade.fake.openedTabs.length).toBe(2);
-  await expect(page.locator('iframe[data-testid^="tab-frame-"]')).toHaveCount(1);
+  await expect(page.locator('iframe[data-surface="tab"]')).toHaveCount(1);
   await expect(tab.getByRole("heading", { name: "Roster" })).toBeVisible();
 });
 
@@ -43,7 +43,7 @@ test("Sessions and Roster share the project's one tab: Pomade navigates it, the 
 
   await panel.getByTestId("open-roster").click();
   await expect(tab.getByRole("heading", { name: "Roster" })).toBeVisible();
-  await expect(page.locator('iframe[data-testid^="tab-frame-"]')).toHaveCount(1);
+  await expect(page.locator('iframe[data-surface="tab"]')).toHaveCount(1);
   await expect(tab.locator("body")).toHaveAttribute("data-kept", "yes");
 });
 
@@ -71,7 +71,7 @@ test("the Sessions | Roster switch moves the tab by itself: the route is recorde
   // The route stands: a reload of the frame opens it at the Roster.
   await tab.getByTestId("view-roster").click();
   await expect.poll(tabRoute).toBe("roster");
-  await page.locator('[data-testid="tab-frame-alpha"]').evaluate((frame: HTMLIFrameElement) => {
+  await tabFrameElement(page, "alpha").evaluate((frame: HTMLIFrameElement) => {
     frame.src = frame.src;
   });
   await expect(tab.getByRole("heading", { name: "Roster" })).toBeVisible();
@@ -87,6 +87,6 @@ test("each project gets its own tab", async ({ page, openShell, pomade }) => {
   await panel.getByTestId("open-roster").click();
   await expect(tabFrame("beta").getByRole("heading", { name: "Roster" })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(2);
-  await expect(page.getByTestId("tab-beta")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("tab-alpha")).toHaveAttribute("aria-selected", "false");
+  await expect(tabButton(page, pomade, "beta")).toHaveAttribute("aria-selected", "true");
+  await expect(tabButton(page, pomade, "alpha")).toHaveAttribute("aria-selected", "false");
 });

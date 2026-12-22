@@ -213,6 +213,17 @@ describe("the session data", () => {
       ["a", null],
     ]);
 
+    // A fork: its parent, and a name unless it has one already.
+    expect((await d.recordFork("a", "b", "Grill (fork)")).record).toMatchObject({ name: "Grill (fork)", forkedFrom: "b" });
+    expect(await readFile(fileOf("a"), "utf8")).toContain("forkedFrom: b\n");
+    expect((await d.recordFork("a", "c", "Other (fork)")).record).toMatchObject({ name: "Grill (fork)", forkedFrom: "c" });
+    expect((await d.recordFork("b", "c", null)).record?.name).toBeUndefined();
+    expect(named.slice(2)).toEqual([
+      ["a", "Grill (fork)"],
+      ["a", "Grill (fork)"],
+      ["b", null],
+    ]);
+
     expect((await d.moveToProject("c", "beta")).attribution).toEqual({ projects: ["beta"], by: "override", sharedFolder: false });
     expect(await readFile(fileOf("c"), "utf8")).toMatch(/project: beta\nprojectRoot: Projects\/beta\n(.*\n)*projectOverride: true\n/);
     expect((await d.moveToProject("c", "__workspace__")).attribution).toEqual({ projects: [], by: "override", sharedFolder: false });

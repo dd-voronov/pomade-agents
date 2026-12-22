@@ -42,8 +42,8 @@ API, so records are kept whether or not Pomade's socket is up.
 `note`, `projectOverride` with `project` (Move to project). The app keeps current (`refreshRecord`,
 `rules.ts`): `transcript`, `cwd`, `launchedFrom` (the project of the first tab seen bound to it;
 `"__workspace__"` for a Workspace-scope tab), `startedByRunner: { job }`, `outsidePomade`, and the
-effective `project` with its `projectRoot` (as Pomade names it now). `forkedFrom` is read, never written
-by the app.
+effective `project` with its `projectRoot` (as Pomade names it now). `forkedFrom`, the session a fork
+was made from, is written once, when Pomade says a tab moved to a fork ("Names are tab names" below).
 
 ## First sight and the first run
 
@@ -104,7 +104,7 @@ Tickets: T-030.
 Status, note, name and Move to project go to the record file and nowhere else (`change` → `records.update`
 → reconcile → the answer is the session as it is now). `changeStatus` is the one way a status changes
 and tells its listeners each session whose status actually changed (event C's source); `rename` tells
-its listeners the name (tab titles). Name and note are trimmed, one line, empty removes the key.
+its listeners the name (tab titles), as does `recordFork`, which writes a fork's `forkedFrom` and first name. Name and note are trimmed, one line, empty removes the key.
 Errors: no record file yet → `not-ready`; unknown session → `not-found`; unreadable file → `io-error`.
 
 ## Live state and bound tabs
@@ -130,12 +130,16 @@ target uses it ([CONTRACTS "Session of a tab"](../../CONTRACTS.md#session-of-a-t
 `tab-titles.ts`, [CONTRACTS "Sessions"](../../CONTRACTS.md#sessions) "Tab titles". A rename retitles every tab bound to
 the session (`agentTabs.setTitle`; `null` marks it unnamed: Pomade draws the agent's name in italics with the
 unnamed dot). A tab the user renamed (`titleSource: "user"`) renames its session. A tab that gets bound to
-a session — first session, after `/clear` or `/fork`, an in-session `/resume`, a resume in a new tab, a tab
+a session — first session, after `/clear`, an in-session `/resume`, a resume in a new tab, a tab
 restored at Pomade's start — takes the session's name or the unnamed mark. Two cases keep the user's title
 and name the session with it (`adopt`): a tab the user named before its first session, and a listed tab
-with the user's title bound to an unnamed session. A tab waits for its session's record before either
+with the user's title bound to an unnamed session. `agentTab.changed` says why a tab's
+session changed (`session: { cause, previousSessionId }`): `fork` names the new session `<name> (fork)` after
+the previous one (`forkName`; unnamed after an unnamed one) and records `forkedFrom`, unless the user titled
+the tab meanwhile, and that title is the name; `clear` never adopts the user's title; `first`, `resume` and
+`unknown` follow the rules above. Claude's `/fork` moves no tab and gives no event. A tab waits for its session's record before either
 way is applied, and one that already shows what it should is left alone. Specs: `tab-titles.spec.ts`,
-`pomade/tab-titles.spec.ts`. Tickets: T-013.
+`pomade/tab-titles.spec.ts`. Tickets: T-013, T-048.
 
 ## Work-session rule
 

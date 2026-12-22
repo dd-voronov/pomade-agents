@@ -4,6 +4,7 @@
 
 import {
   AGENT_PROMPT_MAX,
+  parseAgentTabsParams,
   SESSIONS_FOR_REPO_METHOD,
   SESSIONS_LIVE_IN_METHOD,
   type JsonValue,
@@ -227,7 +228,7 @@ function nameOf(params: Params, key: string, what: string): string {
 function launchSpecParams(raw: unknown): LaunchSpecParams {
   const params = paramsOf(raw);
   const out: LaunchSpecParams = { agent: nameOf(params, "agent", "a roster id"), mode: nameOf(params, "mode", "a mode id") };
-  const { resume, sessionId, prompt } = params;
+  const { resume, sessionId, model, effort, prompt } = params;
   if (resume !== undefined) {
     if (typeof resume !== "string" || !SESSION_ID.test(resume)) throw new HostError("invalid-params", '"resume" must be a session id');
     out.resume = resume;
@@ -237,6 +238,11 @@ function launchSpecParams(raw: unknown): LaunchSpecParams {
     if (out.resume !== undefined) throw new HostError("invalid-params", '"resume" and "sessionId" cannot go together');
     out.sessionId = sessionId;
   }
+  // The rule for a model and an effort is the kit's, the one `agentTabs.launch` applies.
+  const start = parseAgentTabsParams("agentTabs.launch", { agentId: out.agent, model, effort });
+  if (!start.ok) throw new HostError(start.error.code, start.error.message);
+  if (start.params.model !== undefined) out.model = start.params.model;
+  if (start.params.effort !== undefined) out.effort = start.params.effort;
   if (prompt !== undefined) {
     if (typeof prompt !== "string" || prompt.trim() === "" || prompt.length > AGENT_PROMPT_MAX || prompt.includes("\0")) {
       throw new HostError("invalid-params", `"prompt" must be a non-empty text of at most ${AGENT_PROMPT_MAX} characters`);

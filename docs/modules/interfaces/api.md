@@ -58,7 +58,7 @@ what.
   | `sessions.rename` | `name` required: a one-line text of at most 200 characters (trimmed) or `null` |
   | `sessions.moveToProject` | `project` required: a non-empty string or `null` |
   | `sessions.forRepo`, `liveIn`, `find` | `folder` / `cwd` absolute, no line break or NUL; `branch` and `agent` non-empty when given; `startedFrom` / `startedTo` ISO 8601 with a zone, in order |
-  | `roster.launchSpec` | `resume` `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`; `sessionId` a UUID and not with `resume`; `prompt` non-blank, at most `AGENT_PROMPT_MAX` (16 384), no NUL; then `launchSpec` refuses an unknown or disabled mode |
+  | `roster.launchSpec` | `resume` `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`; `sessionId` a UUID and not with `resume`; `model` and `effort` by the kit's rule for `agentTabs.launch` (`parseAgentTabsParams`): trimmed, one word, no leading `-`; `prompt` non-blank, at most `AGENT_PROMPT_MAX` (16 384), no NUL; then `launchSpec` refuses an unknown or disabled mode |
   | `roster.checkName` | `name` a string of at most 256 characters; the name rules run in the service |
   | `roster.create` | `name` at most 256; `role` one line, at most 200; `tags` at most 20, one line, at most 40 each, trimmed and each once; `projects` at most 200 non-empty ids; `createId` at most 128; `clone` a non-empty id of at most 256 |
   | `roster.updateProfile` | `checkProfileEdit` (`roster/profile-edit.ts`): `role` one line of at most 200 or `null`; `tags` at most 20, at most 24 characters each, none repeated; `modes` one or more of `normal`, `full-autonomy` mapped to booleans, `normal: false` refused; `hidden` a boolean; at least one key |

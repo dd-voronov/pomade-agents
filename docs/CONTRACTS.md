@@ -169,8 +169,9 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   — what follows " — " in its message (Pomade's own words) shows on hover only.
 - **Live now** (the panel) follows the project in front — `welcome.project`, then each
   `project.changed` — for its group order and "current" tag. A row's click is `agentTabs.focus` of
-  its tab (Pomade switches to the tab's project); a group header's is `agentTabs.focus` of the
-  group's first row, since the Host API has no call that only switches project. Its rows come from
+  its tab (Pomade switches to the tab's project); a group header's is `project.activate` of
+  the group's project, which focuses no tab; a refusal (`not-found`: Pomade no longer has the project)
+  leaves the panel as it is. Its rows come from
   `liveNow.list` ("Live now" below).
 - **`roster/new` wins over `roster/<agent>`**: no agent is ever named `new` (the name rules refuse
   it, "Creating an agent" below). The page's Roster crumb, Cancel and Back to Roster go to `roster`;
@@ -227,7 +228,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `settings.setAccount` | `SetAccountParams` `{ account, name?: string \| null, automatic?: boolean }` | `ModelSettings` (the app's own frames) |
 | `settings.setLevelModel` | `SetLevelModelParams` `{ level, model }` | `ModelSettings` (the app's own frames) |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
-| `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
+| `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, model?, effort?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
 | `roster.agentsFor` | `RosterAgentsForParams` `{ project }` | `RosterAgentsForResult` `{ agents: string[] }` |
 | `roster.options` | `StartOptionsParams` `{ project?: string }` | `StartOptions` (other apps) |
@@ -430,10 +431,17 @@ both ways (ARCHITECTURE §2.5). The backend keeps every agent tab as Pomade last
   `agentTabs.setTitle(tabId, name)` for every tab bound to the session; `null` for an unnamed one
   (Pomade shows the agent's name in italics with the unnamed dot).
 - **The user renaming a tab** (`agentTab.changed` with `titleSource: "user"`) renames its session.
-- **A tab bound to a session** — its first session, a new one after `/clear` or `/fork`, the one an
+- **A fork** (`agentTab.changed` with `session: { cause: "fork", previousSessionId }`: Claude's
+  `/branch`, Codex's `/fork`) — `SessionData.recordFork` writes `forkedFrom` (`previousSessionId`) into
+  the new session's record and, when it has no name, `<name> (fork)` after the session it was forked
+  from, cut to the longest name a session can have; a fork of an unnamed session is unnamed. The tab
+  shows the result. Claude's `/fork` copies in the background and changes no tab's session, so its copy
+  gets neither.
+- **A tab bound to a session** — its first session, a new one after `/clear`, the one an
   in-session `/resume` adopts, a tab a resume opens, and every listed tab the backend did not know
   (the tabs Pomade restored) — gets the session's name, or the unnamed mark. The user's title
-  names the session instead when the user titled the tab before its first session, or when a listed
+  names the session instead when the user titled the tab before its first session (never one the
+  cause says a `/clear` started), or when a listed
   tab carries a title of the user's and its session is unnamed.
 - A tab waits for its session's record before either way applies; a tab already showing the name
   (or the mark) is left alone; the tabs are forgotten when the connection ends, and listed afresh
@@ -504,8 +512,7 @@ type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // e
   (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and never in Needs you.
 - **Clicks** — a tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
   "pomade-runner", session: terminal }, title: name, projectId: project })`; a run whose `terminal`
-  is `null` is not clickable. A group header: its first tab row's click, else its first run row with
-  a terminal.
+  is `null` is not clickable. A group header: `project.activate` of its project.
 - **Change notice — `liveNow.changed`** `{ epoch, revision }`: the rows are built again whenever the
   live entries, the sessions (`sessions.changed`) or the roster change; an answer that differs is a
   new revision, published at once. A frame behind it asks `liveNow.list` again; it asks once its
@@ -894,6 +901,8 @@ type LaunchSpecParams = {
   mode: string;                   // "normal" | "full-autonomy"
   resume?: string;                // a session id: [A-Za-z0-9][A-Za-z0-9._:-]*, at most 128
   sessionId?: string;             // a UUID: the new session's id; not with resume
+  model?: string;                 // as the CLI names it: one word, no leading "-"; trimmed
+  effort?: string;                // the same form
   prompt?: string;                // not blank, at most 16384 characters, no NUL
 };
 type LaunchSpec = {
@@ -910,11 +919,18 @@ type LaunchSpec = {
 | — | `<mode args>` | `<mode args>` | `null` |
 | `sessionId` | `<mode args> --session-id <uuid>` | `<mode args>` (Codex cannot pre-assign one) | Claude: the uuid · Codex: `null` (find it with `sessions.find`) |
 | `resume` | `<mode args> --resume <id>` | `<mode args> resume <id>` | the resumed id |
+| `model` | then `--model <model>` | same | as above |
+| `effort` | then `--effort <effort>` | then `-c model_reasoning_effort=<effort>` | as above |
 | `prompt` | then `<prompt>` as the last argument — `-- <prompt>` when it starts with `-` | same | as above |
 
 - `<mode args>`: the mode's arguments as `roster.list` gives them. The forms are the CLIs' own
   (`claude --help`, `codex --help`, `codex resume --help`) and Pomade's (`buildAgentCommand`:
-  command, mode arguments, then the resume arguments).
+  command, mode arguments, the resume arguments, then the model and the effort).
+- **`model` and `effort`** are what `agentTabs.launch` takes, checked by the same rule of the kit's and
+  never against what the CLI knows. Absent, the agent runs on its own and the answer has no trace of
+  them. A named model wins: a model flag in the mode's arguments (`--model`, Codex's `-m` too) is left
+  out, and a Claude command's own comes first, so the later one counts. Codex refuses the flag twice:
+  a Codex agent whose command names a model is `invalid-params` with a `model`.
 - `line`: `command` as is (the alias, never resolved or run here), then each argument: as is when
   it is only `A-Za-z0-9_@%+=:,./-`; ANSI-C quoted `$'…'` when it holds a control character (line
   break, tab, …), with `\`, `'`, `!` and every control character escaped (`\n`, `\t`, `\r`,
@@ -922,7 +938,7 @@ type LaunchSpec = {
   and `zsh -c` read it back to exactly `args`, and typed into an interactive shell it meets no line
   break, tab completion or history expansion.
 - Errors: `invalid-params` for malformed params, `resume` with `sessionId`, an unknown mode or one
-  the profile does not enable; `not-found` for an agent the roster does not hold, or an orphan. A
+  the profile does not enable, a `model` for a Codex command that names one; `not-found` for an agent the roster does not hold, or an orphan. A
   hidden agent gets its spec.
 
 **`roster.projectsFor` · `roster.agentsFor`** — the project ↔ agent connection (pomade:E-030),
@@ -1678,13 +1694,13 @@ type AgentRunFinished = AgentRunStarted & {
   `fakeClaude(sandbox)` (`harness/fake-claude.ts`) sets what it answers per agent — `signedIn`,
   `signedOut`, `prints` (any text and exit status), `slow` — and `calls()` reads what it was run with.
 - `startFakePomade({ manifest, socketPath, appKey, host })` (`harness/fake-pomade.ts`) —
-  `{ fake, shellSocketUrl, env(role?), backendCount(), close() }`: pomade-kit's fake host, reached
+  `{ fake, serveWindow(appUrl, port?), env(role?), backendCount(), close() }`: pomade-kit's fake host, reached
   by the backend over the kit's socket side (`serveFakeHost` from `pomade-kit/fake-host/node`, at
-  the sandbox's `socketPath` with its `appKey`) and by frames through the shell page
-  (`harness/shell/`) and its WebSocket relay (`harness/shell/relay.ts`). `env()` is the
+  the sandbox's `socketPath` with its `appKey`) and by frames through the kit's
+  frame relay (`serveFrameRelay`), whose page `serveWindow` serves and answers the address of. `env()` is the
   environment the kit gives a backend. The app's tabs are the fake host's own (`fake.appTabs`,
   `fake.onAppTab`): `tabs.openApp` opens, focuses or navigates them, `tabs.setRoute` records a
-  tab's route; the shell shows each open tab with a frame attached to it (`{ tabId }`), so a frame
+  tab's route; the page shows each open tab with a frame attached to it (`{ tabId }`), so a frame
   reload opens at the tab's recorded route.
 - `spawnBackend(sandbox, { entry, nodeArgs?, echo?, pomade?, env? })` (`harness/backend-process.ts`) —
   `{ pid, output(), running(), stop() }`. It runs with `sandbox.backendEnv()` — Pomade's backend
@@ -1698,7 +1714,9 @@ type AgentRunFinished = AgentRunStarted & {
   `terminal` `{ tabId, projectId }`, a Pomade terminal's (`POMADE_WORKSPACE`, `POMADE_TAB_ID`,
   `POMADE_PROJECT_ID`) — no `POMADE_SOCKET`, as with the real shim; `runCommand` resolves
   `{ code, stdout, stderr }`.
-- Playwright fixtures (`e2e/fixtures.ts`): `manifest`, `sandbox`, `pomade`, `backend`, `openShell`, and
+- Playwright fixtures (`e2e/fixtures.ts`): `manifest`, `sandbox`, `pomade`, `backend`, `openShell`
+  (`openWindow(page, pomade)` for a fake Pomade of the spec's own), the finders `tabFrameOf`,
+  `tabFrameElement` and `tabButton` by project, and
   the options `seed` — `test.use({ seed: { into(sandbox) } })` writes into the sandbox before the
   backend starts (`null` by default) — `workspaceLink` (`false` by default) and `pomadeSeed` — what
   the fake Pomade has at start besides the fixture projects: its agent tabs, the sessions
@@ -1707,8 +1725,9 @@ type AgentRunFinished = AgentRunStarted & {
 - The Pomade smoke (`e2e/pomade/`, `npm run e2e:pomade`): `e2e/pomade/pomade.ts` launches a built
   Pomade on a sandbox (`launchPomade(sandbox, devApps?, pomadeHome?)` — with `pomadeHome` its
   commands are on: shims in `<pomadeHome>/bin`, first on its terminals' `PATH`; `pomadeApps`), connects Pomade's own client
-  (`platformClient`) and holds the stand-in agent (`STAND_IN_AGENT`): a zsh script mapped onto the
-  fixture folder agent that writes a Claude-shaped transcript on its first prompt, takes
+  (`platformClient`) or an app's (`appClient(sandbox, appId)`) and holds the stand-in agent (`STAND_IN_AGENT`): a zsh script mapped onto the
+  fixture folder agent that says what it was started with (`AGENT_ARGS[…]`), writes a Claude-shaped transcript on its first
+  prompt — with an answer on the model and at the effort it was started with, when it was —, takes
   `--resume <id>` as Pomade's resume starts it, and on the prompt `/show` runs
   `pomade-agents show --json` from its `PATH` into `<store>/show.json`.
 - Fixture files the agent page reads (`harness/fixtures/`): the folder agent's `settings.json` (permissions, an
