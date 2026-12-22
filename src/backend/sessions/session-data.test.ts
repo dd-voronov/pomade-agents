@@ -224,6 +224,14 @@ describe("the session data", () => {
       ["b", null],
     ]);
 
+    // A name for an unnamed session: one with a name keeps it, and the listeners hear which it is.
+    expect((await d.nameUnnamed("b", " T-7 Search ")).record?.name).toBe("T-7 Search");
+    expect((await d.nameUnnamed("b", "Other")).record?.name).toBe("T-7 Search");
+    expect(named.slice(5)).toEqual([
+      ["b", "T-7 Search"],
+      ["b", "T-7 Search"],
+    ]);
+
     expect((await d.moveToProject("c", "beta")).attribution).toEqual({ projects: ["beta"], by: "override", sharedFolder: false });
     expect(await readFile(fileOf("c"), "utf8")).toMatch(/project: beta\nprojectRoot: Projects\/beta\n(.*\n)*projectOverride: true\n/);
     expect((await d.moveToProject("c", "__workspace__")).attribution).toEqual({ projects: [], by: "override", sharedFolder: false });

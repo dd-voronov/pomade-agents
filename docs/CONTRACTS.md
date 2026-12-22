@@ -431,6 +431,11 @@ both ways (ARCHITECTURE §2.5). The backend keeps every agent tab as Pomade last
   `agentTabs.setTitle(tabId, name)` for every tab bound to the session; `null` for an unnamed one
   (Pomade shows the agent's name in italics with the unnamed dot).
 - **The user renaming a tab** (`agentTab.changed` with `titleSource: "user"`) renames its session.
+- **Another app titling a tab** (`agentTab.changed` with `titleSource: "app"`, a title the backend did
+  not send) names the tab's session when it has no name (`SessionData.nameUnnamed`): the title may
+  come before the first session, before the session's record, or later. A session with a name keeps
+  it, and the tab shows the app's title until the backend next titles it (a rename, a new connection). A
+  title the user gave while the record is awaited wins over an app's.
 - **A fork** (`agentTab.changed` with `session: { cause: "fork", previousSessionId }`: Claude's
   `/branch`, Codex's `/fork`) — `SessionData.recordFork` writes `forkedFrom` (`previousSessionId`) into
   the new session's record and, when it has no name, `<name> (fork)` after the session it was forked
@@ -442,7 +447,10 @@ both ways (ARCHITECTURE §2.5). The backend keeps every agent tab as Pomade last
   (the tabs Pomade restored) — gets the session's name, or the unnamed mark. The user's title
   names the session instead when the user titled the tab before its first session (never one the
   cause says a `/clear` started), or when a listed
-  tab carries a title of the user's and its session is unnamed.
+  tab carries a title of the user's and its session is unnamed. A title another app gave before the
+  tab's first session (cause `first`) names it the same way. An app's title on a listed tab whose session
+  is unnamed does not: Pomade does not say which app gave it, and it may be an old name of the
+  backend's own, so the tab gets the unnamed mark.
 - A tab waits for its session's record before either way applies; a tab already showing the name
   (or the mark) is left alone; the tabs are forgotten when the connection ends, and listed afresh
   on the next one.

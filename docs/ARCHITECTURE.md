@@ -204,6 +204,8 @@ Two separate columns:
 - **A session's name is its tab's name, in both directions.**
   - Renaming in the app changes the tab title.
   - Double-click-renaming an agent tab renames the session.
+  - A title another app gives an agent tab names its session when the session has no name; it never
+    replaces a name.
   - Restored tabs show their session's name.
 - **There are no automatic names.** Claude's `aiTitle` is ignored.
 - **An unnamed session:**

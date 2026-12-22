@@ -3,12 +3,15 @@
 // the session, in its record and its row; `/clear` marks the tab unnamed and leaves the old session
 // its name; a fork is named after the session its tab was on, and its record says which one that was;
 // an in-session `/resume` gives the tab the resumed session's name; a tab the user named before its
-// first session names that session; and a restored tab shows its session's name.
+// first session names that session, and so does a title another app gave the tab, before the session
+// or after; and a restored tab shows its session's name.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { connectSocket } from "pomade-kit/node";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
+import type { HostClient } from "pomade-kit/sdk";
 
 import { BUILT_BACKEND, FIXTURE_PROJECTS, type AppManifest } from "../harness/app.ts";
 import { spawnBackend, type BackendProcess } from "../harness/backend-process.ts";
@@ -25,6 +28,7 @@ const CLEARED = "7d2e3f4a-5b6c-4d7e-8f0a-1b2c3d4e5f6a";
 const FORK = "9f4a5b6c-7d8e-4f9a-8b2c-3d4e5f6a7b8c";
 const FORK_OF_UNNAMED = "0a5b6c7d-8e9f-4a0b-9c3d-4e5f6a7b8c9d";
 const FIRST = "8e3f4a5b-6c7d-4e8f-9a1b-2c3d4e5f6a7b";
+const SECOND = "1b6c7d8e-9f0a-4b1c-8d4e-5f6a7b8c9d0e";
 
 /** A moment after now: a session started after the first run. */
 const soon = (): string => new Date(Date.now() + 1000).toISOString();
@@ -64,6 +68,14 @@ async function connected(pomade: FakePomade, sandbox: Sandbox): Promise<BackendP
   const backend = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade });
   await expect.poll(() => pomade.backendCount(), { message: backend.output() }).toBe(1);
   return backend;
+}
+
+/** Another app of Pomade's. The fake Pomade hosts one app, so a second client of it stands in: the
+ *  backend hears of its titles as in Pomade — `titleSource: "app"`, and nothing it sent itself. */
+async function otherApp(pomade: FakePomade): Promise<HostClient> {
+  const connection = await connectSocket({ env: pomade.env("command"), role: "command" });
+  if (connection.status !== "connected") throw new Error(`could not reach the fake Pomade: ${connection.status}`);
+  return connection.host;
 }
 
 test("a name set in the app is the tab's title; the user's tab rename renames the session; /clear marks the tab unnamed; /resume and a restored tab show the name", async ({ page, sandbox, manifest }) => {
@@ -168,6 +180,49 @@ test("a tab the user named before its first session names that session; removing
     await rename(pomade, FIRST, null);
     await expect.poll(() => tabOf(pomade, "tab-b"), { timeout: WITHIN_MS }).toEqual({ title: "Claude", titleSource: "default", unnamed: true });
   } finally {
+    await backend.stop();
+    await pomade.close();
+  }
+});
+
+test("a title another app gives a tab names its unnamed session, before the session or after it, and never replaces a name; /clear leaves it behind", async ({ sandbox, manifest }) => {
+  const alpha = projectFolder(sandbox, "alpha");
+  const pomade = await fakePomade(sandbox, manifest, [{ tabId: "tab-a" }, { tabId: "tab-b" }]);
+  const backend = await connected(pomade, sandbox);
+  const other = await otherApp(pomade);
+  const titleByAnotherApp = (tabId: string, title: string): Promise<void> => other.agentTabs.setTitle(tabId, title);
+  try {
+    await expect.poll(() => pomade.fake.subscriptions, { message: backend.output() }).toContain("agentTab.changed");
+
+    // Titled before its first session, as an app does right after it launches an agent.
+    await titleByAnotherApp("tab-a", "T-7 Search");
+    await claudeSession(sandbox, FIRST, prompt("Build the search", soon(), alpha));
+    pomade.fake.updateAgentTab("tab-a", { sessionId: FIRST }, "first");
+    await expect.poll(() => nameOf(pomade, FIRST), { message: backend.output() }).toBe("T-7 Search");
+    expect(tabOf(pomade, "tab-a")).toEqual({ title: "T-7 Search", titleSource: "app", unnamed: false });
+
+    // Titled once its session is there and shown as unnamed.
+    await claudeSession(sandbox, SECOND, prompt("Fix the header", soon(), alpha));
+    pomade.fake.updateAgentTab("tab-b", { sessionId: SECOND }, "first");
+    await expect.poll(() => tabOf(pomade, "tab-b")).toEqual({ title: "Claude", titleSource: "default", unnamed: true });
+    await titleByAnotherApp("tab-b", "T-8 Header");
+    await expect.poll(() => nameOf(pomade, SECOND)).toBe("T-8 Header");
+    expect(tabOf(pomade, "tab-b")).toEqual({ title: "T-8 Header", titleSource: "app", unnamed: false });
+
+    // The user's name stays when the app titles the tab again.
+    await rename(pomade, SECOND, "Header fix");
+    await expect.poll(() => tabOf(pomade, "tab-b")?.title).toBe("Header fix");
+    await titleByAnotherApp("tab-b", "T-8 Header");
+
+    // /clear: the title belongs to the session it left.
+    await claudeSession(sandbox, CLEARED, prompt("Start over", soon(), alpha));
+    pomade.fake.updateAgentTab("tab-a", { sessionId: CLEARED }, "clear");
+    await expect.poll(() => tabOf(pomade, "tab-a")).toEqual({ title: "Claude", titleSource: "default", unnamed: true });
+    expect(await nameOf(pomade, CLEARED)).toBeNull();
+    expect(await nameOf(pomade, FIRST)).toBe("T-7 Search");
+    expect(await nameOf(pomade, SECOND)).toBe("Header fix");
+  } finally {
+    other.close();
     await backend.stop();
     await pomade.close();
   }

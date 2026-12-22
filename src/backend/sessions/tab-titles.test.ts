@@ -27,6 +27,11 @@ function fakeSessions(initial: Record<string, { name?: string } | null | string>
       for (const listener of nameListeners) listener(id, name);
       return sessions.get(id) as Session;
     },
+    async nameUnnamed(id, name) {
+      if (sessions.get(id)?.record?.name === undefined) return sessions.rename(id, name);
+      for (const listener of nameListeners) listener(id, sessions.get(id)?.record?.name ?? null);
+      return sessions.get(id) as Session;
+    },
     async recordFork(id, parent, name) {
       forks.push([id, parent, name]);
       known.set(id, name === null ? {} : { name });
@@ -177,6 +182,126 @@ describe("tab titles", () => {
     set("s", {});
     expect(renamed).toEqual([["s", "Spike"]]);
     expect(titled).toEqual([]);
+  });
+
+  describe("a title another app gives", () => {
+    const TITLE = "T-7 Search";
+    const byApp = { title: TITLE, titleSource: "app" } as const;
+
+    it("names the tab's first session when the tab had it before the session", () => {
+      const { change, moved, renamed, titled, set } = setup({});
+      change(tab("t"), "opened");
+      change(tab("t", byApp), "title");
+      change(tab("t", { ...byApp, state: "working" }), "state");
+      moved(tab("t", { ...byApp, sessionId: "s" }), "first", null);
+      set("s", null);
+      expect(renamed).toEqual([]);
+      set("s", {});
+      expect(renamed).toEqual([["s", TITLE]]);
+      expect(titled).toEqual([]);
+    });
+
+    it("names the first session of a tab listed with it, running and without a session yet, but not of one restored from an earlier run", () => {
+      const { titles, moved, renamed, titled } = setup({ a: {}, b: {} });
+      titles.list([tab("t", byApp), tab("old", { ...byApp, state: "exited" })]);
+      moved(tab("t", { ...byApp, sessionId: "a" }), "first", null);
+      moved(tab("old", { ...byApp, sessionId: "b" }), "first", null);
+      expect(renamed).toEqual([["a", TITLE]]);
+      expect(titled).toEqual([["old", null]]);
+    });
+
+    it("names the session it is bound to, before the session has its record and after", () => {
+      const { change, moved, renamed, titled, set } = setup({ known: {} });
+      change(tab("t"), "opened");
+      moved(tab("t", { sessionId: "s" }), "first", null);
+      change(tab("t", { ...byApp, sessionId: "s" }), "title");
+      set("s", {});
+      expect(titled).toEqual([]);
+
+      moved(tab("u", { sessionId: "known" }), "first", null);
+      expect(titled).toEqual([["u", null]]);
+      change(tab("u", { ...byApp, sessionId: "known" }), "title");
+      expect(renamed).toEqual([
+        ["s", TITLE],
+        ["known", TITLE],
+      ]);
+    });
+
+    it("comes back on the tab when the unnamed mark reached Pomade after it", async () => {
+      const { change, moved, titled } = setup({ s: {} });
+      moved(tab("t", { sessionId: "s" }), "first", null);
+      change(tab("t", { ...byApp, sessionId: "s" }), "title");
+      change(tab("t", { sessionId: "s", unnamed: true }), "title");
+      expect(titled).toEqual([
+        ["t", null],
+        ["t", TITLE],
+      ]);
+    });
+
+    it("never replaces a name, nor a title the user gave while the record is awaited", () => {
+      const { titles, change, moved, renamed, titled, set } = setup({ named: { name: "Mine" } });
+      titles.list([tab("n", { sessionId: "named", title: "Mine", titleSource: "user" })]);
+      change(tab("n", { ...byApp, sessionId: "named" }), "title");
+      expect(renamed).toEqual([]);
+
+      moved(tab("t", { sessionId: "s" }), "first", null);
+      change(tab("t", { sessionId: "s", title: "By hand", titleSource: "user" }), "title");
+      change(tab("t", { ...byApp, sessionId: "s" }), "title");
+      set("s", {});
+      expect(renamed).toEqual([["s", "By hand"]]);
+      expect(titled).toEqual([["t", "By hand"]]);
+    });
+
+    it("stays with the session it was given to: /clear, a later session and a restored tab do not take it", () => {
+      const { titles, change, moved, renamed, titled } = setup({ s: {}, cleared: {}, later: {}, plain: {} });
+      moved(tab("t", { sessionId: "s" }), "first", null);
+      change(tab("t", { ...byApp, sessionId: "s" }), "title");
+      moved(tab("t", { ...byApp, sessionId: "cleared" }), "clear", "s");
+      change(tab("t", { ...byApp, sessionId: null }), "session");
+      moved(tab("t", { ...byApp, sessionId: "later" }), "first", null);
+      expect(renamed).toEqual([["s", TITLE]]);
+      titles.list([tab("r", { ...byApp, sessionId: "plain" })]);
+      expect(renamed).toEqual([["s", TITLE]]);
+      expect(titled).toEqual([
+        ["t", null],
+        ["t", null],
+        ["t", null],
+        ["r", null],
+      ]);
+    });
+
+    it("names a fork that has no record yet; a fork made after it is named after the session", () => {
+      const { change, moved, forks, set } = setup({ s: {} });
+      moved(tab("t", { sessionId: "s" }), "first", null);
+      change(tab("t", { ...byApp, sessionId: "s" }), "title");
+      moved(tab("t", { ...byApp, sessionId: "f1" }), "fork", "s");
+      set("f1", {});
+      moved(tab("t", { sessionId: "f2" }), "fork", "s");
+      change(tab("t", { sessionId: "f2", title: "Second try", titleSource: "app" }), "title");
+      set("f2", {});
+      expect(forks).toEqual([
+        ["f1", "s", `${TITLE} (fork)`],
+        ["f2", "s", "Second try"],
+      ]);
+    });
+
+    it("is not the backend's own, which comes back late on a tab that has moved to a new session", async () => {
+      const { titles, change, moved, sessions, renamed, titled, set } = setup({ s: {} });
+      titles.list([tab("t", { sessionId: "s", unnamed: true })]);
+      await sessions.rename("s", "Mine");
+      moved(tab("t", { sessionId: "new", unnamed: true }), "clear", "s");
+      change(tab("t", { sessionId: "new", title: "Mine", titleSource: "app" }), "title");
+      set("new", {});
+      expect(renamed).toEqual([["s", "Mine"]]);
+      expect(titled).toEqual([
+        ["t", "Mine"],
+        ["t", null],
+      ]);
+
+      // Once it came back, the same title is another app's.
+      change(tab("t", { sessionId: "new", title: "Mine", titleSource: "app" }), "title");
+      expect(renamed.slice(1)).toEqual([["new", "Mine"]]);
+    });
   });
 
   it("gives restored tabs their session's name; a listed tab the user titled names an unnamed session", () => {
