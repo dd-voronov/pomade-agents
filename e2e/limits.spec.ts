@@ -355,7 +355,8 @@ test.describe("answers that are no answer", () => {
     await expect(tab.getByTestId("limit-window").first()).toHaveAttribute("data-tone", "off");
     await shoot(page, "stale-popover");
     await panel.getByTestId("limits-account-toggle").click();
-    await expect(panel.getByTestId("limits-plan")).toHaveText(/^last read \d\d:\d\d$/);
+    // With its day when the 31 minutes ran past midnight.
+    await expect(panel.getByTestId("limits-plan")).toHaveText(/^last read (\w{3} \d+ \w{3}, )?\d\d:\d\d$/);
     await expect(panel.getByTestId("limit-window").first()).toHaveText("5 h15% usedunknown");
     await shoot(page, "stale-open");
   });
