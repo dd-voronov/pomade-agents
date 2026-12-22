@@ -137,7 +137,8 @@ with the user's title bound to an unnamed session. `agentTab.changed` says why a
 session changed (`session: { cause, previousSessionId }`): `fork` names the new session `<name> (fork)` after
 the previous one (`forkName`; unnamed after an unnamed one) and records `forkedFrom`, unless the user titled
 the tab meanwhile, and that title is the name; `clear` never adopts the user's title; `first`, `resume` and
-`unknown` follow the rules above. Claude's `/fork` moves no tab and gives no event. A tab waits for its session's record before either
+`unknown` follow the rules above. A title another app gives a tab (`titleSource: "app"`) names the
+session only while it has no name (`nameUnnamed`), and never replaces one. Claude's `/fork` moves no tab and gives no event. A tab waits for its session's record before either
 way is applied, and one that already shows what it should is left alone. Specs: `tab-titles.spec.ts`,
 `pomade/tab-titles.spec.ts`. Tickets: T-013, T-048.
 
@@ -151,7 +152,8 @@ Every count and sum reads the field: the Sessions tab's header and group sums
 ([sessions-tab](sessions-tab.md) "Scope, groups, counts"), the command's `work session` line
 (`src/command/session-text.ts`), and `sessions.agentCounts` ([CONTRACTS "Agent counts"](../../CONTRACTS.md#agent-counts)).
 `agentCounts` (same file) tallies per agent, from the whole session list: last activity, work sessions
-and known ~$ within the caller's week, and per project (`attribution.projects`, `[]` → the Workspace
+and the known ~$ spent within the caller's week (sub-agents' included, whenever the session began, so an
+agent may have a cost and no session), and per project (`attribution.projects`, `[]` → the Workspace
 bucket; a shared-folder session counts in each) the sessions within the caller's window and the last
 activity ever; `agentsWithSessions` lists every agent with a session of any status, which is how the
 Roster knows an agent never ran. The windows are the caller's, never the rule's. A hidden session is a

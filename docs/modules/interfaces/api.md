@@ -68,6 +68,7 @@ what.
   | `settings.setAccount` | `account` an id; `name` `null` or a name of at most 24 characters, never an e-mail; `automatic` a boolean; at least one of the two |
   | `settings.setLevelModel` | `level` one of the four; `model` one of `haiku`, `sonnet`, `opus`, `fable` |
   | `sessions.agentCounts` | `weekFrom` and `projectsFrom` ISO 8601 with a zone |
+  | `sessions.usageByDay` | `ids` a non-empty list of session ids, each taken once, unknown ones left out of the answer; `timeZone` an IANA name |
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
 
   `roster.checkAlias` resolves the folder itself: the agent must be a non-orphan folder agent the

@@ -1,6 +1,6 @@
 {
   "name": "pomade-agents",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pomade app: the agent roster and session data",
   "private": true,
   "license": "MIT",

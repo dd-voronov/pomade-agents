@@ -19,7 +19,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 8px 12px minmax(0, 1fr) 144px 168px 64px 56px;
+  grid-template-columns: 8px 12px minmax(0, 1fr) 144px 168px 76px 56px;
   align-items: center;
   column-gap: var(--space-2);
   height: 28px;
@@ -93,7 +93,7 @@
 /* What does not fit goes in this order: the model, then the project and the cost. */
 @container (max-width: 700px) {
   .row {
-    grid-template-columns: 8px 12px minmax(0, 1fr) 144px 64px 56px;
+    grid-template-columns: 8px 12px minmax(0, 1fr) 144px 76px 56px;
   }
 
   .model {

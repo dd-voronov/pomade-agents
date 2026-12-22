@@ -37,7 +37,8 @@ Name and Last active always stay.
 - **Live mark** before the name — a spinner while the agent is Working, a red dot when it Needs you, a
   grey dot when it is Idle, nothing when it is Closed. Hover for "Working since 09:05".
 - **Context** — how full the model's context window was at its last turn; amber from 75 %, red from 90 %.
-- **~$ est.** — the cost estimated from tokens. `—` means unknown; hover for why (no answer yet, or the
+- **~$ est.** — the estimated cost, with that of the sub-agents the session started. Once a Claude Code
+  session exits, it is Claude Code's own total. `—` means unknown; hover for why (no answer yet, or the
   model is not in the price table). A Done–skip/Failed session's cost is not counted in the header or in
   any group's cost; its panel says `not counted in totals`.
 - **Last active** — `now`, `5m`, `3h`, `yesterday`, `4d`, `Nov 3`, `Nov 2025`; hover for the exact time.
@@ -60,7 +61,8 @@ opens on the selected session's status. The panel shows:
 - notes about how it started: an unattended run, a fork (a link to the parent), a shared folder, outside Pomade;
 - **Status**: four buttons and a note field;
 - facts: **Project**, **Started in** (the start folder relative to the project, `./` for its root, with the
-  branch), **Started**, **Last active**, **Agent**, **Model**, **Context**, **~$ est.**;
+  branch), **Started**, **Last active**, **Agent**, **Model**, **Context**, **~$ est.** (`~$42.00 · sub-agents ~$31.00` when
+  sub-agents spent a part of it);
 - **First message**, **Last message**, **Last agent answer**. Long texts are cut; **Show more** / **Show less**.
 
 ↑ ↓ move to the previous and next session; Esc returns to the table with the row in view.

@@ -32,9 +32,10 @@ folder. Keep it so: a change that needs a transcript edited is a change to the p
   no "template" in its name (`folderAgentNames`). The roster takes its folder agents from the same
   function, so the two never disagree. Which agent a store's sessions belong to is the roster's
   answer, not the folder's name ([session-data](../sessions/session-data.md) "A session's agent").
-- Only regular `.jsonl` files at exactly those depths count. Claude's `memory/`, per-session folders
-  and `<sessionId>/subagents/*.jsonl` sit one level deeper and are skipped; a Codex rollout whose
-  `session_meta.source` names a `subagent` is excluded too (it is not a session of its own).
+- Only regular `.jsonl` files at exactly those depths count. Claude's `memory/` is skipped.
+- **Sub-agents' transcripts** are read for what they spent and are no sessions of their own
+  (`state.excluded`): Claude Code's in the session's folder (`<sessionId>/subagents/`), and a Codex
+  rollout whose `session_meta.source` names a `subagent` ("Sub-agents" below).
 - The session's id is the file name's (Claude: the whole name; Codex: the trailing UUID) unless the
   Codex `session_meta` carries an `id`.
 
@@ -50,13 +51,16 @@ folder. Keep it so: a change that needs a transcript edited is a change to the p
 - **2 s tick** (`TICK_MS`). Checks roots that do not exist yet (an agent that never ran, no
   Codex), roots that went away, and roster changes (a folder agent added or removed): the set of
   roots is recomputed each tick and the store follows it.
-- **Reads** run four at a time (`CONCURRENCY`), events gather 40 ms before they are read
-  (`SETTLE_MS`).
+- **Reads** run four at a time (`CONCURRENCY`), at most two of them Claude Code sub-agents'
+  (`SUBAGENT_CONCURRENCY`); events gather 40 ms before they are read (`SETTLE_MS`).
+- **The first fill.** Sessions are parsed first and listed at once; then the sub-agents' transcripts are
+  read, and the sessions' sums move at most once a second (`FILL_MS`) until `filled` resolves.
 - **Revisions.** Every change bumps a revision. `answer(since)` returns the summaries that changed
   after `since.revision` plus the transcripts gone since, or everything when `since` is missing, from
   another `epoch` (one store run) or ahead of the store. `onChange` notices are coalesced to one per
   150 ms (`NOTIFY_MS`). `indexing` is true until the first walk of every root is parsed; `indexed` resolves then.
-- **Startup log.** One line: sessions, transcripts, milliseconds, malformed lines.
+- **Startup log.** One line: sessions, transcripts, milliseconds, malformed lines; a second one when the
+  sub-agents' transcripts are counted.
 
 ## Parsing
 
@@ -70,13 +74,16 @@ chunk into lines and hands each to the provider's record reader.
   another file at the same path and is parsed from the start.
 - **A line that is not JSON** is counted (`malformedLines`) and skipped; it never fails a read.
 - **`SessionState`** (`session-state.ts`) is the plain-JSON accumulation per transcript: first
-  `cwd` and `gitBranch`, time span, latest model and effort, usage per model and price tier,
-  context, first and last user message, last answer, and for Codex the last recorded limits. `summarize` turns it into the `SessionSummary`.
+  `cwd` and `gitBranch`, time span, latest model and effort, the timeline of what was spent when, the usage records counted,
+  Claude Code's own totals, context, first and last user message, last answer, and for Codex the last recorded limits. `summarize` turns it into the `SessionSummary`.
   Message texts are trimmed and cut at 4000 characters, ending in "…" (`MESSAGE_MAX_CHARS`).
 - **Claude Code** (`claude.ts`): every record with a `timestamp` widens the time span; sidechain
-  records (`isSidechain`) count for time only. One API message is written as several records that
-  repeat `message.id` and its usage, so usage counts once per consecutive id. `<synthetic>` and
-  API-error records are no turn. The last text block of an assistant record is the last answer.
+  records (`isSidechain`) in a session's own transcript count for time only. One API message is written as
+  several records that repeat `message.id`, so its usage counts once, at the first record's time; older
+  models' first records hold only a part of the output tokens, and what a later one has more is added
+  there (the last four messages stay open for it, `OPEN_MESSAGES`). A record with `forkedFrom` is a copy:
+  the session it came from counts it. `cost-state` records are Claude Code's own totals ("Cost" below).
+  `<synthetic>` and API-error records are no turn. The last text block of an assistant record is the last answer.
 - **Codex** (`codex.ts`): `session_meta` on line 0 gives id, `cwd`, branch and whether it is a
   sub-agent; later `session_meta` lines are not this session's (a sub-agent repeats its parent's, a
   resume in the desktop app writes it again). `turn_context` gives the model and effort of the
@@ -97,7 +104,29 @@ chunk into lines and hands each to the provider's record reader.
   none (seen from codex-tui 0.147 to 0.153) fall back to the user `response_item`s that are not
   Codex's own context, and the first `user_message` event drops what the items gave.
 
-## Tokens, context %, cost (`usage.ts`, `prices.ts`)
+## When it was spent (`timeline.ts`)
+
+A state keeps its usage per quarter of an hour, counted from the UTC epoch, so the days of any time zone
+are sums of whole quarters and the index holds no zone. A quarter is there when the session wrote any
+record in it, spent or not: the quarters are also when it was active. Usage without a time counts at the
+latest time before it, or as `undated`. `usageByDay` answers `sessions.usageByDay`; `costSince` gives
+`sessions.agentCounts` the cost of a week: only what was spent in it, whenever the session began.
+
+## Sub-agents (`families.ts`, `counted.ts`)
+
+What a session's sub-agents spent is part of its tokens, cost and days, at the time they spent it. The
+summary's `subAgents` says how much of the two sums it is.
+
+- **Whose they are.** Claude Code: the session whose folder holds the transcript. Codex: the thread that
+  `subagent.thread_spawn.parent_thread_id` names, up the chain to a session; a chain that ends nowhere
+  counts to none.
+- **Once per session.** A sub-agent's transcript may repeat its parent's records. Each counted record
+  leaves an 8-character key in the state (`counted`), and a record another transcript of the session
+  counts is skipped: the session's own transcript comes first. When a session's transcript turns out later
+  to hold what a sub-agent's has counted, the sub-agent's is read again.
+- **Not included:** messages, model, context and last activity are the session's own.
+
+## Tokens, context %, cost (`usage.ts`, `prices.ts`, `recorded.ts`)
 
 - **Tokens** are kept per model and price tier, in five kinds: uncached input, output, cache read,
   cache write (5 min), cache write long (1 h). The summary's `tokens` sums them (`input` is uncached
@@ -110,6 +139,12 @@ chunk into lines and hands each to the provider's record reader.
 - **Cost** (`costOf`): dollars per million tokens by model, tier and kind, summed turn by turn, so a
   session that switched models or crossed a threshold is billed at what each turn ran at. It is
   `null` (shown "—") when any tokens ran on a model, tier or kind the table has no rate for.
+- **Claude Code's own total** (`recorded.ts`). As it exits, Claude Code writes what the whole session cost
+  (`cost-state`, `totalCostUSD`), with its sub-agents and calls no transcript holds. What a total has above
+  the turns up to its record is dollars without tokens, counted at the latest time before the record. Turns
+  after the record add to it. A total is ignored when it is below the turns, not above the one before it,
+  unreadable, of another session or a fork, has `hasUnknownModelCost`, or follows a turn without a price. A
+  running session shows its turns alone until it exits.
 - **Tiers.** `standard`; `long` when a request's whole prompt (all input, cached or not) exceeds the
   model's `longPrompt.above`; `fast` when the Claude record says `speed: "fast"`, every rate times
   `fastMultiplier` (a model without it has no fast rate, so no cost).
@@ -130,8 +165,8 @@ and rebuildable: a missing, corrupt or stale file is a cold start, never an erro
   the whole `PRICE_TABLE`. **Bump `PARSER_VERSION` on any change to `SessionState` or to how a
   record is read**; any edit to the price table invalidates the index by itself.
 - Each entry is checked (`isSessionState`) before it is taken over; a file's first read takes its
-  carried entry as the previous state and drops it from the carried set. The set is cleared once the
-  first walk ends.
+  carried entry as the previous state and drops it from the carried set. What is left of the set is dropped
+  once the first fill ends. A state is written without the fields that are as in a new one.
 - Saved atomically (temp file, rename) at most every 5 s while summaries change (`SAVE_MS`), and on
   stop; it stays when the backend stops.
 
@@ -140,7 +175,9 @@ and rebuildable: a missing, corrupt or stale file is a cold start, never an erro
 - Read-only on every store (above); the only write is the index.
 - Offsets are always just after a newline; a half-written line is never parsed.
 - No descriptor stays open between reads.
-- A transcript that is not a session (`excluded`) keeps its parse state but has no summary.
+- A sub-agent's transcript (`excluded`) keeps its parse state but has no summary.
+- A usage record counts once in a session, whichever transcripts repeat it.
+- The days and `undated` of a session sum to its cost and tokens. Claude Code's total never lowers a cost.
 - A model or tier missing from the price table gives no cost and no context, never an estimate.
 - A change that alters what a state holds bumps `PARSER_VERSION`.
 
@@ -149,10 +186,11 @@ and rebuildable: a missing, corrupt or stale file is a cold start, never an erro
 Unit tests beside each file: `claude.test.ts`, `codex.test.ts`, `parser.test.ts`,
 `transcript-file.test.ts` (appends, shrunk or replaced files, long lines, gone files),
 `index-file.test.ts` (missing, corrupt and foreign indexes),
-`prices.test.ts`, `roots.test.ts`, `session-store.test.ts` (first walk, growth and half-written lines, stores that appear or go away, warm and
+`prices.test.ts`, `roots.test.ts`, `timeline.test.ts` (days, zones, weeks), `sub-agents.test.ts`,
+`recorded.test.ts` (Claude Code's own totals), `session-store.test.ts` (first walk, growth and half-written lines, stores that appear or go away, warm and
 corrupt-index starts). They
 read the synthetic transcripts in `harness/fixtures/transcripts/` (invented text, the real stores'
 record structure) through `test-helpers.ts`; the e2e sandbox seeds its stores from the same
 fixtures (`e2e/transcripts.ts`, `harness/sandbox.ts`).
 
-Tickets: T-003, T-052.
+Tickets: T-003, T-052, T-057, T-058, T-059.

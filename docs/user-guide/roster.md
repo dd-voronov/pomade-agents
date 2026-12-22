@@ -32,7 +32,8 @@ An agent shows:
   provider's settings choose none;
 - its **role line** and, on a card, its **tags**;
 - **Connected to**, **Last active** (`5m`, `3h`, `yesterday`, `Nov 3`; `never` for an agent with no work
-  session) and **This week** (`3 sessions · ~$2.10`; the cost is left out when unknown);
+  session) and **This week** (`3 sessions · ~$2.10`; the cost is what was spent this week, also by sessions that
+  began earlier, and is left out when unknown);
 - on a card, when your agents use two or more Claude accounts, its **Account** and what is left of it (`—` for
   an agent on no account).
 
