@@ -19,6 +19,8 @@ import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts"
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade } from "../interfaces/platform.ts";
 import { createClaudeCli } from "../limits/claude-cli.ts";
+import { createCodexCli } from "../limits/codex-cli.ts";
+import { readRecorded } from "../limits/codex-usage.ts";
 import { startLimits } from "../limits/limits.ts";
 import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
@@ -56,7 +58,7 @@ export interface Backend {
   stop(): Promise<void>;
 }
 
-/** The empty folder under the state folder in which the app runs Claude Code to read the limits. */
+/** The empty folder under the state folder in which the app runs Claude Code and Codex to read the limits. */
 const NEUTRAL_FOLDER = "neutral";
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -148,12 +150,19 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   skills.onChange((changed) => {
     host?.events.publish(SKILLS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SKILLS_CHANGED_EVENT}: ${message(err)}`));
   });
-  const claudeCalls = new AbortController();
+  const limitCalls = new AbortController();
+  const limitsFolder = join(locations.stateDir, NEUTRAL_FOLDER);
   const limits = startLimits({
     roster,
     home,
     workspace: locations.workspace,
-    claude: createClaudeCli({ env, folder: join(locations.stateDir, NEUTRAL_FOLDER), signal: claudeCalls.signal }),
+    claude: createClaudeCli({ env, folder: limitsFolder, signal: limitCalls.signal }),
+    codex: createCodexCli({ env, folder: limitsFolder, version, signal: limitCalls.signal, now: options.now }),
+    codexRecorded: async (configDir) => {
+      await store.indexed;
+      const recorded = store.codexLimits(configDir);
+      return recorded === null ? null : readRecorded(recorded);
+    },
     now: options.now,
     log,
   });
@@ -272,7 +281,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   return {
     async stop() {
       limits.stop();
-      claudeCalls.abort();
+      limitCalls.abort();
       runs.stop();
       titles.stop();
       skills.stop();

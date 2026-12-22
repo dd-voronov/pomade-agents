@@ -45,6 +45,21 @@ describe("a Codex rollout", () => {
     expect(summary.costUsd).toBeCloseTo(0.1264, 9);
   });
 
+  it("keeps the last limits it recorded of the account's own, with their time; an empty record changes nothing", () => {
+    const at = (minute: number, limits: unknown): string => `${JSON.stringify({ timestamp: `2026-11-12T10:0${minute}:00.000Z`, type: "event_msg", payload: { type: "token_count", info: null, rate_limits: limits } })}\n`;
+    const primary = { used_percent: 7, window_minutes: 43_200, resets_at: 1_796_000_000 };
+    const state = parse(
+      "codex",
+      [
+        at(0, { limit_id: "codex", primary: { ...primary, used_percent: 6 }, secondary: null, plan_type: "go" }),
+        at(1, { primary, secondary: null, plan_type: "go" }),
+        at(2, { limit_id: "codex_other", primary: { ...primary, used_percent: 90 }, secondary: null }),
+        at(3, { limit_id: "codex", primary: null, secondary: null }),
+      ].join(""),
+    );
+    expect(state.codexLimits).toEqual({ at: "2026-11-12T10:01:00.000Z", plan: "go", primary, secondary: null });
+  });
+
   it("bills a request over 272K prompt tokens at the long-context rates", () => {
     const big = {
       timestamp: "2026-11-12T10:00:00.000Z",

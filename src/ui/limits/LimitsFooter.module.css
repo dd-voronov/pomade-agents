@@ -98,7 +98,7 @@
 /* A narrow side panel: the numbers keep to their own width, so the bar stays one. */
 @container (max-width: 270px) {
   .window {
-    grid-template-columns: 34px minmax(0, 1fr) 54px 57px;
+    grid-template-columns: 34px minmax(0, 1fr) 54px 60px;
     gap: var(--space-1);
   }
 }

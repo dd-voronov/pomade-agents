@@ -24,7 +24,7 @@ function storedOpen(): boolean {
 }
 
 function WindowLine({ window, known, now }: { window: LimitWindow; known: boolean; now: Date }): ReactElement {
-  const left = !known ? "unknown" : window.resetsAt === null ? "" : timeLeft(window.resetsAt, now);
+  const left = !known ? "unknown" : window.resetsAt === null ? (window.usedPercent > 0 ? "" : "not started") : timeLeft(window.resetsAt, now);
   return (
     <div className={styles.window} data-tone={known ? toneOf(window) : "off"} title={known ? windowTip(window, now) : undefined} data-testid="limit-window" data-window={window.id}>
       <span className={styles.label}>{windowShort(window)}</span>

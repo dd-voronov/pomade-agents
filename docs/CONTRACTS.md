@@ -522,24 +522,24 @@ type LimitsAnswer = {
   epoch: string; revision: number;
   reading: boolean;             // a round of reads is under way
   checkedAt: string | null;     // ISO 8601: when the last round ended; null before the first has
-  problem: string | null;       // why no agent could be asked at all (no `claude` found), one sentence
-  accounts: LimitAccount[];     // in the roster's order of their first agent
-  agents: LimitAgent[];         // every agent whose provider is read: Claude Code agents, no orphan
+  problem: string | null;       // why no Claude Code agent could be asked (no `claude` found), one sentence
+  accounts: LimitAccount[];     // Claude's, then Codex's; each in the roster's order of their first agent
+  agents: LimitAgent[];         // Claude Code's, then Codex's, no orphan; no Codex agent without a `codex` command
 };
 type LimitAccount = {
   id: string;                   // opaque, the same across restarts
-  provider: "claude" | "codex"; // accounts of `claude` only
+  provider: "claude" | "codex";
   name: string;                 // the provider's while it is its only account, else the e-mail
   email: string | null;
-  plan: string | null;          // the provider's word: "max", "team"
+  plan: string | null;          // the provider's word: "max", "team", "go"
   agents: string[];             // roster ids, in the roster's order
   state: "pending" | "ok" | "unreadable"; // the latest try; unreadable keeps the windows read before it
   readAt: string | null;        // ISO 8601: when `windows` were read
   windows: LimitWindow[];       // the whole account's first, shortest first; then the scoped ones
-  extraUsage: { state: "off" | "available" | "spent"; usedPercent: number | null } | null; // null: not told
+  extraUsage: { state: "off" | "available" | "spent"; usedPercent: number | null } | null; // null: not told, as for Codex
 };
 type LimitWindow = {
-  id: string;                   // unique in its account, the same from read to read: "session", "weekly_scoped:fable"
+  id: string;                   // unique in its account, the same from read to read: "session", "weekly_scoped:fable", "primary"
   seconds: number | null;       // its length, any; null: not told
   scope: { kind: "model" | "surface"; name: string } | null; // null: the whole account
   usedPercent: number;          // 0 to 100, unrounded
@@ -554,7 +554,10 @@ type LimitAgent = {
 
 - **Age** — a reading is worth something for 30 minutes (`READING_KNOWN_MS`); past that a reader shows
   its numbers as unknown (`readingKnown(account, now)`). The answer does not say it: it depends on the clock.
-- **An account** is one e-mail and organisation, as `claude auth status` gives them.
+- **An account** is one e-mail and organisation, as `claude auth status` gives them; for Codex, the e-mail
+  `account/read` gives. The same e-mail at both providers is two accounts.
+- **A Codex account that is `unreadable`** may hold the last reading its sessions recorded; `readAt` is then the
+  record's time, and `email` is `null` if Codex never said who is signed in.
 - **`limits.refresh`** starts a round, or joins the one under way, and answers at once.
 - **Change notice — `limits.changed`** `{ epoch, revision }`: published when `limits.list` answers
   differently — a round began or ended, an account was read. It names no account.
@@ -1432,20 +1435,27 @@ type AgentRunFinished = AgentRunStarted & {
   The backend reads the roster once before it connects, so Pomade's first `roster.list` is whole,
   then again on every profile change and every 2 s; each change publishes `roster.changed`.
 - **Limits** (`src/backend/limits/`) — a round at start, every 5 minutes (looked for every 15 s, so a Mac
-  that slept past one reads soon after it wakes) and on `limits.refresh`; up to three programs at once;
-  everything in memory only.
-  - **The program** — `claude` as a fresh interactive zsh finds it (`findProgram`,
+  that slept past one reads soon after it wakes) and on `limits.refresh`; Claude's
+  and Codex's agents side by side, up to three programs of each at once; everything in memory only.
+  - **The program** — `claude`, `codex` as a fresh interactive zsh finds it (`findProgram`,
     `src/backend/roster/shell.ts`): on its `PATH`, else through an alias that is only a path. Looked for
     once, and again after a call that did not answer.
   - **The calls** — `claude auth status` (30 s at most) per agent, then per account `claude -p "/usage"
     --output-format stream-json --verbose --no-session-persistence --strict-mcp-config --settings
     '{"disableAllHooks":true}'` (60 s at most) through its first agent; stdin closed. A call past its
     limit is killed with whatever it started.
+  - **The calls to Codex** — `codex app-server` (15 s at most), JSON lines over stdin and stdout: `initialize`,
+    `initialized`, then `account/read` per agent or `account/rateLimits/read` per account, and stdin closed. A
+    server that has not ended a second later is killed, as on a timeout and when the backend stops.
   - **The environment** — `HOME`, `USER`, `LOGNAME`, `SHELL`, the locale, `TMPDIR`, `TZ`, the proxy and
     certificate variables from the backend's own, `PATH` from the shell, `DISABLE_AUTOUPDATER=1`, and
-    `CLAUDE_CONFIG_DIR` for a folder agent; nothing else. The folder is `<stateDir>/neutral/`, empty.
+    `CLAUDE_CONFIG_DIR` for a folder agent; for Codex `CODEX_HOME`, and no `DISABLE_AUTOUPDATER`; nothing else. The folder is `<stateDir>/neutral/`, empty.
   - **The answers** — `loggedIn: false` is signed out, whatever the exit status. A report without an
-    account-wide limit, or with one that cannot be read, fails whole rather than showing part.
+    account-wide limit, or with one that cannot be read, fails whole rather than showing part. Codex: no `account` is signed out, or no subscription
+    when no OpenAI login is needed; an API key or Amazon Bedrock is no subscription. The windows are those of the limit
+    `codex`; another limit's stand beside them with the scope of a model.
+  - **The transcripts** — the session store keeps the last `rate_limits` of each Codex transcript it
+    indexes (`codexLimits`); the newest stands in when a Codex read fails.
   - **The log** — one line per lasting problem, by agent id; never what the program printed.
 - **Locations** (`src/backend/core/locations.ts`) — app data in `<workspace>/Apps/pomade-agents/`,
   machine-local state in `POMADE_APP_STATE` (`<userData>/app-state/pomade-agents/`), the built-in agents' stores under

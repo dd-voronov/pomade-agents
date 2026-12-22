@@ -27,6 +27,7 @@ import { join, sep } from "node:path";
 import type { SessionSummary, SessionsChanged, SessionsSince } from "../../shared/sessions.ts";
 import { readIndex, writeIndex, type FileMark, type IndexedFile } from "./index-file.ts";
 import {
+  BUILTIN_CODEX,
   builtinRoots,
   folderAgentRoots,
   listSessionFiles,
@@ -35,7 +36,7 @@ import {
   type SessionFile,
   type StoreRoot,
 } from "./roots.ts";
-import { summarize, type SessionState } from "./session-state.ts";
+import { summarize, type CodexLimits, type SessionState } from "./session-state.ts";
 import { readTranscript } from "./transcript-file.ts";
 
 /** Reads in flight at once. */
@@ -89,6 +90,9 @@ export interface SessionStore {
   answer(since?: SessionsSince): SummariesAnswer;
   /** Called (coalesced) after summaries changed; returns an unsubscribe function. */
   onChange(listener: (changed: SessionsChanged) => void): () => void;
+  /** The newest limits a Codex session of the agent of `configDir` recorded (`null`: the built-in agent);
+   *  a sub-agent's rollout may repeat its parent's old records under new times, so it is left out. */
+  codexLimits(configDir: string | null): CodexLimits | null;
   /** Resolves once the first walk of every store is parsed. */
   readonly indexed: Promise<void>;
   /** Stop watching and save the index. */
@@ -396,6 +400,15 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    codexLimits(configDir) {
+      let newest: CodexLimits | null = null;
+      for (const { file, state } of entries.values()) {
+        const { codexLimits: limits, excluded } = state;
+        if (limits === null || excluded || (configDir === null ? file.root.folderAgent !== BUILTIN_CODEX : file.root.configDir !== configDir)) continue;
+        if (newest === null || Date.parse(limits.at) > Date.parse(newest.at)) newest = limits;
+      }
+      return newest;
     },
     indexed,
     async stop() {

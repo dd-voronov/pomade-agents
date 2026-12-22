@@ -1,0 +1,36 @@
+#!/bin/sh
+# The stand-in for Codex's command, for the calls the app makes itself: `codex app-server`, JSON lines
+# over stdin and stdout. It answers from <sandbox>/codex/, beside this home (harness/fake-codex.ts
+# writes it), by agent: the name of its config folder, `built-in` without one. With no such folder it
+# fails every call, so an agent's sign-in stays unknown. Between answers it sends a notice, as the
+# real one does, and its answers name a made-up Mac.
+answers="$HOME/../codex"
+agent=built-in
+[ -n "$CODEX_HOME" ] && agent=$(basename "$CODEX_HOME")
+[ -d "$answers" ] || { echo "stand-in codex: nothing to answer with" >&2; exit 1; }
+
+leaked=$(env | grep -E '^(CLAUDE|CODEX|OPENAI|POMADE)' | grep -v '^CODEX_HOME=' | cut -d= -f1 | tr '\n' ' ')
+echo "start $agent $$ [$leaked] $(pwd -P) $*" >> "$answers/calls.log"
+
+ready=no
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  method=$(printf '%s' "$line" | sed -n 's/.*"method":"\([^"]*\)".*/\1/p')
+  echo "ask $agent $$ $method" >> "$answers/calls.log"
+  case "$method" in
+    initialize)
+      printf '{"id":%s,"result":{"userAgent":"stand-in (Example-Mac)","codexHome":"/Users/me/.codex","platformFamily":"unix","platformOs":"macos"}}\n' "$id"
+      printf '{"method":"remoteControl/status/changed","params":{"status":"disabled","serverName":"Example-Mac"}}\n'
+      continue ;;
+    initialized) ready=yes; continue ;;
+    account/read) call=account ;;
+    account/rateLimits/read) call=limits ;;
+    *) continue ;;
+  esac
+  [ "$ready" = yes ] || { printf '{"id":%s,"error":{"code":-32600,"message":"Not initialized"}}\n' "$id"; continue; }
+  file="$answers/$agent.$call"
+  [ -f "$file.delay" ] && sleep "$(cat "$file.delay")"
+  [ -f "$file" ] || { echo "stand-in codex: no answer" >&2; exit 1; }
+  sed "s/@ID@/$id/" "$file"
+done
+echo "end $agent $$" >> "$answers/calls.log"

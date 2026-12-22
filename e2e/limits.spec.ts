@@ -1,5 +1,5 @@
 // The accounts' limits (ARCHITECTURE §3.9, T-051): read from the sandbox's stand-in `claude`
-// (`harness/fake-claude.ts`), shown in the Roster's header, on its cards and in Live now — good, signed
+// (`harness/fake-claude.ts`; Codex's: `codex-limits.spec.ts`), shown in the Roster's header, on its cards and in Live now — good, signed
 // out, failing, slow and malformed answers; accounts and the agents on them; what a call is given and
 // what it leaves behind; the header at every width. `LIMITS_SHOTS=<folder>` also writes screenshots.
 
@@ -13,6 +13,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { BUILT_BACKEND } from "../harness/app.ts";
 import { spawnBackend, type BackendProcess } from "../harness/backend-process.ts";
 import { BUILT_IN, claudeLimits, fakeClaude, inMs, usageOutput, type FakeClaude } from "../harness/fake-claude.ts";
+import { fakeCodex } from "../harness/fake-codex.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { LIMITS_CHANGED_EVENT, LIMITS_LIST_METHOD, LIMITS_REFRESH_METHOD, isLimitsAnswer, type LimitsAnswer } from "../src/shared/limits.ts";
@@ -102,12 +103,13 @@ async function openRoster(page: Page, openShell: (page: Page) => Promise<Shell>,
   return { tab: tabFrame("agents"), panel };
 }
 
-/** The roster of `roster-fixtures.ts`, every Claude agent signed out but those `signIn` signs in. */
+/** The roster of `roster-fixtures.ts`, every agent signed out but those `signIn` signs in. */
 const seed = (signIn: (claude: FakeClaude) => Promise<void>) => ({
   async into(sandbox: Sandbox) {
     await seedRoster(sandbox);
     const claude = await fakeClaude(sandbox);
     for (const agent of [BUILT_IN, ...FOLDERS]) await claude.signedOut(agent);
+    await (await fakeCodex(sandbox)).signedOut(BUILT_IN);
     await signIn(claude);
   },
 });
@@ -131,7 +133,7 @@ test.describe("one account, on two agents", () => {
       ["weekly_all", 2, 7 * 24 * 3600, null],
       ["weekly_scoped:fable", 0, 7 * 24 * 3600, { kind: "model", name: "Fable" }],
     ]);
-    expect(answer.agents.filter((a) => a.state === "signed-out").map((a) => a.agent)).toEqual(FOLDERS.filter((id) => id !== "claude-libra"));
+    expect(answer.agents.filter((a) => a.state === "signed-out").map((a) => a.agent)).toEqual([...FOLDERS.filter((id) => id !== "claude-libra"), "codex"]);
     const calls = await (await fakeClaude(sandbox)).calls();
     expect(calls.filter((line) => line.startsWith("start usage"))).toHaveLength(1);
 
@@ -260,7 +262,7 @@ test.describe("several accounts", () => {
     await expect(tab.getByTestId("agent-account-claude")).toHaveText(`${ME}23% left · 3 d`);
     await expect(tab.getByTestId("agent-account-claude-coder")).toHaveText(`${WORK}88% left · 7 d`);
     await expect(tab.getByTestId("agent-account-claude-broken")).toHaveText("—");
-    await expect(tab.getByTestId("agent-account-codex")).toHaveCount(0);
+    await expect(tab.getByTestId("agent-account-codex")).toHaveText("—");
     await panel.getByTestId("limits-account-toggle").first().click();
     await expect(panel.getByTestId("limit-window")).toHaveCount(3);
     await shoot(page, "four-unfold");

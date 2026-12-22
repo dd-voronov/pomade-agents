@@ -51,7 +51,7 @@ export function AgentHeader({ context, commands, connected, children }: AgentHea
         </h1>
         {(chips.length > 0 || loggedOut || signedOut) && (
           <div className={styles.chips}>
-            {signedOut ? <NotSignedInChip testId="agent-chip-not-signed-in" /> : loggedOut && <NeedsLoginChip testId="agent-chip-needs-login" />}
+            {signedOut ? <NotSignedInChip provider={providerOf(entry)} testId="agent-chip-not-signed-in" /> : loggedOut && <NeedsLoginChip testId="agent-chip-needs-login" />}
             {chips.map((chip) => (
               <span key={chip.id} className={styles.chip} data-tone={chip.tone} title={chip.title} data-testid={`agent-chip-${chip.id}`}>
                 {chip.label}

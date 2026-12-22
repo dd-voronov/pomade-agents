@@ -16,7 +16,7 @@ import { isSessionState, type SessionState } from "./session-state.ts";
 export const INDEX_FILE = "session-index.json";
 
 /** Bump on any change to `SessionState` or to how a parser reads a record. */
-export const PARSER_VERSION = 1;
+export const PARSER_VERSION = 2;
 
 export const PRICES_FINGERPRINT = createHash("sha256").update(JSON.stringify(PRICE_TABLE)).digest("hex").slice(0, 16);
 

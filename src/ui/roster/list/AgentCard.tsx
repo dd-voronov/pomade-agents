@@ -57,7 +57,7 @@ export function ModelLine({ agent }: { agent: AgentView }): ReactElement {
 export function StateChips({ agent, limits }: { agent: AgentView; limits: LimitsAnswer | null }): ReactElement {
   return (
     <>
-      <LoginChip agent={agent.id} needsLogin={agent.needsLogin} signedOut={isSignedOut(limits, agent.id)} />
+      <LoginChip agent={agent.id} provider={agent.provider} needsLogin={agent.needsLogin} signedOut={isSignedOut(limits, agent.id)} />
       <OtherChips agent={agent} />
     </>
   );

@@ -4,6 +4,8 @@ import type { LimitsChanged } from "../../shared/limits.ts";
 import type { Roster } from "../roster/roster.ts";
 import { ClaudeCliError, NoClaudeError, type ClaudeCli, type ClaudeSignIn } from "./claude-cli.ts";
 import type { ClaudeUsage } from "./claude-usage.ts";
+import { CodexCliError, NoCodexError } from "./codex-cli.ts";
+import type { CodexReading } from "./codex-usage.ts";
 import { startLimits, type Limits } from "./limits.ts";
 
 const ME = "me@example.com";
@@ -22,7 +24,10 @@ function harness(ids: string[], options: { roundMs?: number; tickMs?: number } =
   let clock = Date.parse("2026-11-23T12:00:00Z");
   /** Set to hold every usage call until it is called. */
   const gate = { wait: null as Promise<void> | null };
-  const agentOf = (dir: string | null): string => (dir === null ? "claude" : dir.slice(3));
+  /** Set to hold every call to Codex until it is called. */
+  const codexGate = { wait: null as Promise<void> | null };
+  const recorded: Record<string, CodexReading> = {};
+  const agentOf = (dir: string | null, builtin = "claude"): string => (dir === null ? builtin : dir.slice(3));
   const give = <T>(answer: Answer<T> | undefined): Promise<T> => (answer === undefined || answer instanceof Error ? Promise.reject(answer ?? new ClaudeCliError("not set")) : Promise.resolve(answer));
   const claude: ClaudeCli = {
     signIn(dir) {
@@ -35,18 +40,30 @@ function harness(ids: string[], options: { roundMs?: number; tickMs?: number } =
       return give(usages[agentOf(dir)]);
     },
   };
-  const profile = (id: string) => (id === "claude" ? { provider: "claude", kind: "builtin" } : { provider: id.startsWith("codex") ? "codex" : "claude", kind: "folder", configDir: `/w/${id}` });
+  const codex: ClaudeCli = {
+    async signIn(dir) {
+      calls.push(`auth ${agentOf(dir, "codex")}`);
+      await codexGate.wait;
+      return give(signIns[agentOf(dir, "codex")]);
+    },
+    usage(dir) {
+      calls.push(`usage ${agentOf(dir, "codex")}`);
+      return give(usages[agentOf(dir, "codex")]);
+    },
+  };
+  const codexRecorded = (dir: string | null) => Promise.resolve(recorded[agentOf(dir, "codex")] ?? null);
+  const profile = (id: string) => (id === "claude" || id === "codex" ? { provider: id, kind: "builtin" } : { provider: id.startsWith("codex") ? "codex" : "claude", kind: "folder", configDir: `/w/${id}` });
   const roster = {
     answer: () => ({ agents: ids.map((id) => ({ id })) }),
     agent: (id: string) => (ids.includes(id) ? { orphan: id === "orphan", profile: profile(id) } : undefined),
   } as unknown as Pick<Roster, "answer" | "agent">;
   const start = (): Limits => {
-    const limits = startLimits({ roster, home: "/h", workspace: "/w", claude, now: () => new Date(clock), log: (line) => lines.push(line), ...options });
+    const limits = startLimits({ roster, home: "/h", workspace: "/w", claude, codex, codexRecorded, now: () => new Date(clock), log: (line) => lines.push(line), ...options });
     limits.onChange((changed) => heard.push(changed));
     running.push(limits);
     return limits;
   };
-  return { ids, signIns, usages, calls, lines, heard, gate, start, pass: (ms: number) => (clock += ms) };
+  return { ids, signIns, usages, recorded, calls, lines, heard, gate, codexGate, start, pass: (ms: number) => (clock += ms) };
 }
 
 const running: Limits[] = [];
@@ -57,8 +74,8 @@ afterEach(() => {
 });
 
 describe("the accounts", () => {
-  it("are one entry and one read each, whoever is signed in; Codex and orphan agents are not asked", async () => {
-    const h = harness(["claude", "claude-a", "claude-b", "codex", "orphan"]);
+  it("are one entry and one read each, whoever is signed in; orphan agents are not asked", async () => {
+    const h = harness(["claude", "claude-a", "claude-b", "orphan"]);
     Object.assign(h.signIns, { claude: signedIn(ME), "claude-a": signedIn(ME.toUpperCase()), "claude-b": { state: "signed-out" } });
     h.usages.claude = used(15.5);
     const limits = h.start();
@@ -181,5 +198,125 @@ describe("rounds", () => {
     h.pass(300_000);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(h.calls).toHaveLength(2);
+  });
+});
+
+describe("Codex beside Claude", () => {
+  const YOU = "you@example.com";
+  const month = (usedPercent: number): ClaudeUsage => ({ windows: [{ id: "primary", seconds: 30 * 86_400, scope: null, usedPercent, resetsAt: null }], extraUsage: null });
+  const codexIn = (email: string | null, plan: string | null = "go", orgId: string | null = null): ClaudeSignIn => signedIn(email, orgId, plan);
+  const record = (readAt: string, usedPercent: number, plan: string | null = "go"): CodexReading => ({ readAt, plan, windows: month(usedPercent).windows });
+  /** Both signed in and read. */
+  const both = () => {
+    const h = harness(["claude", "codex", "claude-a"]);
+    Object.assign(h.signIns, { claude: signedIn(ME), "claude-a": { state: "signed-out" }, codex: codexIn(ME) });
+    Object.assign(h.usages, { claude: used(15), codex: month(7) });
+    return h;
+  };
+
+  it("is an account of its own under its own name, after Claude's, even with the same e-mail", async () => {
+    const h = both();
+    const limits = h.start();
+    await done(limits);
+    const { accounts, agents } = limits.answer();
+    expect(accounts.map((a) => [a.provider, a.name, a.plan, a.agents, a.windows[0]?.usedPercent])).toEqual([
+      ["claude", "Claude", "max", ["claude"], 15],
+      ["codex", "Codex", "go", ["codex"], 7],
+    ]);
+    expect(agents.map((a) => a.agent)).toEqual(["claude", "claude-a", "codex"]);
+    expect(accounts[1]?.id).toMatch(/^codex-[0-9a-f]{16}$/);
+  });
+
+  it("goes by its e-mail only once there are two of its own", async () => {
+    const h = harness(["claude", "claude-a", "codex", "codex-b"]);
+    Object.assign(h.signIns, { claude: signedIn(ME), "claude-a": signedIn(YOU), codex: codexIn(ME), "codex-b": codexIn(ME) });
+    Object.assign(h.usages, { claude: used(1), "claude-a": used(2), codex: month(3) });
+    const limits = h.start();
+    await done(limits);
+    expect(limits.answer().accounts.map((a) => a.name)).toEqual([ME, YOU, "Codex"]);
+    h.signIns["codex-b"] = codexIn(YOU);
+    h.signIns["claude-a"] = signedIn(ME);
+    h.usages["codex-b"] = month(4);
+    limits.refresh();
+    await done(limits);
+    expect(limits.answer().accounts.map((a) => a.name)).toEqual(["Claude", ME, YOU]);
+  });
+
+  it("holds Claude up in nothing while it does not answer, nor Claude it", async () => {
+    const h = both();
+    let open = (): void => undefined;
+    h.codexGate.wait = new Promise((resolve) => (open = resolve));
+    const limits = h.start();
+    await vi.waitFor(() => expect(limits.answer().accounts).toMatchObject([{ provider: "claude", state: "ok" }]));
+    expect(limits.answer().reading).toBe(true);
+    open();
+    await done(limits);
+    expect(limits.answer().accounts).toHaveLength(2);
+
+    h.gate.wait = new Promise((resolve) => (open = resolve));
+    h.usages.codex = month(9);
+    limits.refresh();
+    await vi.waitFor(() => expect(limits.answer().accounts[1]?.windows[0]?.usedPercent).toBe(9));
+    expect(limits.answer().reading).toBe(true);
+    open();
+    await done(limits);
+  });
+
+  it("keeps its numbers when Claude fails, and Claude's when it does", async () => {
+    const h = both();
+    const limits = h.start();
+    await done(limits);
+    h.usages.codex = new CodexCliError("no answer in 15 s");
+    limits.refresh();
+    await done(limits);
+    expect(limits.answer().accounts).toMatchObject([{ state: "ok" }, { state: "unreadable", windows: [{ usedPercent: 7 }] }]);
+    h.signIns.claude = new NoClaudeError("the claude command was not found");
+    h.usages.codex = month(8);
+    limits.refresh();
+    await done(limits);
+    expect(limits.answer().accounts[1]).toMatchObject({ provider: "codex", state: "ok", windows: [{ usedPercent: 8 }] });
+  });
+
+  it("is not there at all without its command: no agent, no account, no problem", async () => {
+    const h = both();
+    h.recorded.codex = record("2026-11-23T11:55:00.000Z", 7);
+    h.signIns.codex = new NoCodexError("the codex command was not found");
+    const limits = h.start();
+    await done(limits);
+    expect(limits.answer()).toMatchObject({ problem: null, accounts: [{ provider: "claude" }], agents: [{ agent: "claude" }, { agent: "claude-a" }] });
+  });
+
+  it("falls back on what its sessions recorded when that is newer, with the record's own time", async () => {
+    const h = both();
+    const limits = h.start();
+    await done(limits);
+    const { readAt } = limits.answer().accounts[1] ?? {};
+    h.usages.codex = new CodexCliError("no");
+    const again = async () => {
+      limits.refresh();
+      await done(limits);
+      return limits.answer().accounts[1];
+    };
+    h.recorded.codex = record("2026-11-23T11:00:00.000Z", 5);
+    expect(await again()).toMatchObject({ state: "unreadable", readAt, windows: [{ usedPercent: 7 }] });
+    h.recorded.codex = record("2026-11-23T12:10:00.000Z", 11, "plus");
+    expect(await again()).toMatchObject({ state: "unreadable", readAt, windows: [{ usedPercent: 7 }] });
+    h.recorded.codex = record("2026-11-23T12:10:00.000Z", 11);
+    expect(await again()).toMatchObject({ state: "unreadable", email: ME, readAt: "2026-11-23T12:10:00.000Z", windows: [{ usedPercent: 11 }] });
+  });
+
+  it("shows that record even when it was never told who is signed in; signed out, it shows none", async () => {
+    const h = both();
+    h.signIns.codex = new CodexCliError("no");
+    h.usages.codex = new CodexCliError("no");
+    h.recorded.codex = record("2026-11-23T11:00:00.000Z", 5);
+    const limits = h.start();
+    await done(limits);
+    expect(limits.answer().accounts[1]).toMatchObject({ name: "Codex", email: null, plan: "go", state: "unreadable", readAt: "2026-11-23T11:00:00.000Z", windows: [{ usedPercent: 5 }] });
+    h.signIns.codex = { state: "signed-out" };
+    limits.refresh();
+    await done(limits);
+    expect(limits.answer().accounts.map((a) => a.provider)).toEqual(["claude"]);
+    expect(limits.answer().agents[2]).toEqual({ agent: "codex", state: "signed-out", account: null });
   });
 });

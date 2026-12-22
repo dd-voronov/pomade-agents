@@ -40,7 +40,7 @@ export function AgentRow({ agent, tools, now }: AgentRowProps): ReactElement {
           <button type="button" className={styles.name} disabled={orphan} title={agent.id} data-testid={`agent-name-${agent.id}`} onClick={() => actions.openAgent(agent.id)}>
             {agent.name}
           </button>
-          <LoginChip agent={agent.id} needsLogin={agent.needsLogin} signedOut={isSignedOut(tools.limits, agent.id)} />
+          <LoginChip agent={agent.id} provider={agent.provider} needsLogin={agent.needsLogin} signedOut={isSignedOut(tools.limits, agent.id)} />
           <span className={styles.chips}>
             <OtherChips agent={agent} />
           </span>

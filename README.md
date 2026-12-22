@@ -40,7 +40,7 @@ two checkouts run their e2e at the same time.
 | `src/shared/` | what the UI and the backend share: the API's method names and shapes |
 | `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces |
 | `src/ui/sessions/` · `src/ui/roster/` | the Live now panel and the Sessions view · the Roster view |
-| `src/ui/limits/` · `src/backend/limits/` | the accounts' usage limits: shown · read through the user's own `claude` |
+| `src/ui/limits/` · `src/backend/limits/` | the accounts' usage limits: shown · read through the user's own `claude` and `codex` |
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching |
 | `src/backend/records/` | the app's data files: session records and `settings.yaml` — read, written, watched |
@@ -54,5 +54,5 @@ two checkouts run their e2e at the same time.
 
 Every test and `dev:fake` run in a sandbox (`harness/sandbox.ts`): a temp folder with a HOME
 holding copies of the fixture stores (`~/.claude`, `~/.codex`, `~/.zshrc`, with synthetic
-transcripts) and a stand-in `claude`, a copy of the fixture workspace, and Pomade user data. The backend gets only the environment Pomade gives a backend,
+transcripts) and a stand-in `claude` and `codex`, a copy of the fixture workspace, and Pomade user data. The backend gets only the environment Pomade gives a backend,
 pointed at that folder. Nothing reads or writes the real stores or the real `Apps/`.

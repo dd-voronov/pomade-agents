@@ -94,6 +94,26 @@ describe("the session store", () => {
     expect(lines.some((l) => l.includes("3 sessions from 4 transcripts indexed"))).toBe(true);
   });
 
+  it("knows the newest limits a Codex session of an agent recorded, a sub-agent's left out, also after a warm start", async () => {
+    const limits = (at: string, used: number) => `${JSON.stringify({ timestamp: at, type: "event_msg", payload: { type: "token_count", info: null, rate_limits: { primary: { used_percent: used }, plan_type: "go" } } })}\n`;
+    const s = await start();
+    await s.indexed;
+    expect(s.codexLimits(null)).toBeNull();
+    await appendFile(codexFile(), limits("2026-11-12T11:00:00.000Z", 7));
+    const older = join(dirname(codexFile()), "rollout-2026-11-11T09-00-00-019a7e00-aaaa-7bbb-8ccc-dddd00002222.jsonl");
+    await put(older, limits("2026-11-11T09:00:00.000Z", 3));
+    await appendFile(join(dirname(codexFile()), "rollout-2026-11-14T09-00-00-019a7e00-aaaa-7bbb-8ccc-dddd00001111.jsonl"), limits("2026-11-14T09:00:00.000Z", 1));
+    const newest = { at: "2026-11-12T11:00:00.000Z", plan: "go", primary: { used_percent: 7 }, secondary: null };
+    await vi.waitFor(() => expect(s.codexLimits(null)).toEqual(newest), SOON);
+    expect(s.codexLimits(join(home, ".codex"))).toEqual(newest);
+    expect(s.codexLimits("/elsewhere")).toBeNull();
+    await vi.waitFor(() => expect(ids(s)).toContain("019a7e00-aaaa-7bbb-8ccc-dddd00002222"), SOON);
+    await s.stop();
+    const again = await start();
+    await again.indexed;
+    expect(again.codexLimits(null)).toEqual(newest);
+  });
+
   it("updates a growing transcript within moments, notifies, and answers only the change", async () => {
     const s = await start();
     await s.indexed;

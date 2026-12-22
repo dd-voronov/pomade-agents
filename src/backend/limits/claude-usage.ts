@@ -97,7 +97,7 @@ function extraUsageOf(raw: unknown): ExtraUsage | null {
 }
 
 /** Shortest first, a window of unknown length last; the whole account's before the scoped ones. */
-const order = (a: LimitWindow, b: LimitWindow): number =>
+export const windowOrder = (a: LimitWindow, b: LimitWindow): number =>
   Number(a.scope !== null) - Number(b.scope !== null) || (a.seconds ?? Infinity) - (b.seconds ?? Infinity) || a.id.localeCompare(b.id);
 
 /** The report's windows and extra usage; `null` when it is not one this build can read: no list of
@@ -114,6 +114,6 @@ export function parseClaudeUsage(rateLimits: unknown): ClaudeUsage | null {
   }
   if (!windows.some((w) => w.scope === null)) return null;
   // `Infinity - Infinity` is NaN, which `||` takes for equal.
-  windows.sort(order);
+  windows.sort(windowOrder);
   return { windows, extraUsage: extraUsageOf(root.extra_usage) };
 }

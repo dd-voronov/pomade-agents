@@ -4,6 +4,7 @@
 
 import { useEffect, useState, type ReactElement } from "react";
 
+import type { AgentProvider } from "../../shared/roster.ts";
 import { copyText } from "../core/clipboard.ts";
 import { KeyIcon } from "../core/icons.tsx";
 import { NEEDS_LOGIN_LABEL } from "./needs-login.ts";
@@ -22,14 +23,19 @@ export function NeedsLoginChip({ testId = "needs-login-chip" }: { testId?: strin
 
 /** The one chip about an agent's login. A known missing login says more than an agent that never ran, so
  *  Not signed in stands instead of Needs login, never beside it. */
-export function LoginChip({ agent, needsLogin, signedOut }: { agent: string; needsLogin: boolean; signedOut: boolean }): ReactElement | null {
-  if (signedOut) return <NotSignedInChip testId={`chip-not-signed-in-${agent}`} />;
+export function LoginChip({ agent, provider, needsLogin, signedOut }: { agent: string; provider: AgentProvider; needsLogin: boolean; signedOut: boolean }): ReactElement | null {
+  if (signedOut) return <NotSignedInChip provider={provider} testId={`chip-not-signed-in-${agent}`} />;
   return needsLogin ? <NeedsLoginChip testId={`chip-needs-login-${agent}`} /> : null;
 }
 
-export function NotSignedInChip({ testId }: { testId: string }): ReactElement {
+const LOGIN_HINTS: Record<AgentProvider, string> = {
+  claude: "This agent has no login; run /login in it",
+  codex: "This agent has no login; run codex login in a terminal",
+};
+
+export function NotSignedInChip({ provider, testId }: { provider: AgentProvider; testId: string }): ReactElement {
   return (
-    <span className={styles.chip} data-tone="warn" title="This agent has no login; run /login in it" data-testid={testId}>
+    <span className={styles.chip} data-tone="warn" title={LOGIN_HINTS[provider]} data-testid={testId}>
       Not signed in
     </span>
   );

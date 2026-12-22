@@ -58,12 +58,16 @@ export interface ClaudeCli {
 /** The variables a call takes over from the backend's environment. */
 const PASSED = /^(HOME|USER|LOGNAME|SHELL|LANG|LC_\w+|TMPDIR|TZ|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR))$/;
 
+/** What any provider's program gets: the variables it needs from `env`, and the shell's `PATH`. */
+export function programEnv(env: Env, path: string): Record<string, string> {
+  const passed = Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && PASSED.test(e[0]));
+  return { ...Object.fromEntries(passed), PATH: path };
+}
+
 /** The environment of a call for the agent of `configDir`. */
 export function callEnv(env: Env, path: string, configDir: string | null): Record<string, string> {
-  const passed = Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && PASSED.test(e[0]));
   return {
-    ...Object.fromEntries(passed),
-    PATH: path,
+    ...programEnv(env, path),
     // A read in the background is no moment to update the user's Claude Code.
     DISABLE_AUTOUPDATER: "1",
     ...(configDir === null ? {} : { CLAUDE_CONFIG_DIR: configDir }),

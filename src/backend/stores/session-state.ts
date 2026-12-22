@@ -33,6 +33,17 @@ export interface SessionState {
   codexTotals: CodexTotals | null;
   /** Codex: the rollout records `user_message` events, the messages' source from then on. */
   codexUserEvents: boolean;
+  /** Codex: the account's own limits as the rollout last recorded them. */
+  codexLimits: CodexLimits | null;
+}
+
+/** One `rate_limits` record: `primary` and `secondary` as Codex wrote them. */
+export interface CodexLimits {
+  /** When it was recorded (ISO 8601). */
+  at: string;
+  plan: string | null;
+  primary: unknown;
+  secondary: unknown;
 }
 
 export interface CodexTotals {
@@ -61,6 +72,7 @@ export function newSessionState(): SessionState {
     lastMessageId: null,
     codexTotals: null,
     codexUserEvents: false,
+    codexLimits: null,
   };
 }
 
@@ -84,6 +96,7 @@ export function isSessionState(value: unknown): value is SessionState {
   const v = value;
   const ctx = v.context;
   const totals = v.codexTotals;
+  const limits = v.codexLimits;
   return (
     isStringOrNull(v.id) &&
     typeof v.excluded === "boolean" &&
@@ -101,7 +114,8 @@ export function isSessionState(value: unknown): value is SessionState {
     isNumber(v.malformed) &&
     isStringOrNull(v.lastMessageId) &&
     (totals === null || (isPlainObject(totals) && Object.values(totals).every(isNumber))) &&
-    typeof v.codexUserEvents === "boolean"
+    typeof v.codexUserEvents === "boolean" &&
+    (limits === null || (isPlainObject(limits) && typeof limits.at === "string" && isStringOrNull(limits.plan)))
   );
 }
 

@@ -29,7 +29,7 @@ built is in `docs/modules/`; how to use the app is in `docs/user-guide/` (§1.6)
 | Part | What |
 |---|---|
 | **UI** | one web app (iframe on `pomade-app://pomade-agents/`) rendering three surfaces, chosen by route: the **Live now** panel, the **Sessions** tab, the **Roster** tab (cards, agent detail page, create agent) |
-| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` (§3.9) |
+| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` and `codex` (§3.9) |
 | **Commands** | `pomade-agents` (§7) |
 
 ### 1.2 Stack
@@ -83,7 +83,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/records/` | the app's data files: session records and `settings.yaml` — read, written, watched | `sessions` |
 | `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution | `sessions` |
 | `src/backend/roster/` | `agent.yaml`, roster import, modes and launch specs, creating agents and their aliases | `roster` |
-| `src/backend/limits/` | the accounts' limits: the calls to `claude`, their answers, the rounds of reads | `roster` |
+| `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads | `roster` |
 | `src/backend/settings/` | the app's settings and the skill folders | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
@@ -532,18 +532,25 @@ Sessions | Roster bar, kept in `settings.yaml` (§4).
 
 ### 3.9 Limits
 
-What each account has used of its subscription's limits, for Claude accounts. A limit belongs to an
+What each account has used of its subscription's limits, for Claude and Codex accounts. A limit belongs to an
 account, not to an agent: agents signed in to one account share one entry and one read.
 
 - **Source.** The user's own Claude Code: `claude auth status` says who an agent is signed in as, and
   `claude -p "/usage"` what its account has used. The latter takes no model turn, spends no tokens
-  and keeps no session. The app reads no login itself.
+  and keeps no session. For Codex, the user's own `codex app-server`: `account/read` and
+  `account/rateLimits/read`, one short run each, no model turn and no session. The app reads no login itself.
+- **Apart.** Claude's and Codex's agents are read side by side; one that fails or hangs neither delays
+  nor blanks the other. On a Mac without the `codex` command nothing is said of Codex.
 - **When.** At start, every 5 minutes and on **Refresh**; one round at a time, one read per account.
   Nothing waits for a read: every answer is what was read last.
+- **A window is named by its length:** 5 hours, a week, 30 days — a plan has the ones it has. An unused
+  Codex window whose reset only moves with each read is **not started** and has no reset time.
 - **A read that fails** keeps the account's last numbers with their time. Numbers older than 30 minutes
-  are unknown, never zero.
+  are unknown, never zero. Codex also records its limits in its sessions' transcripts: when it cannot
+  be read, the last record stands in if it is newer, and is as old as the record is. A record of
+  another plan, or of a sub-agent, is not used.
 - **An account's name** is its provider's while it is the provider's only account, else its e-mail.
-  An e-mail goes to the app's screens and `limits.list` only: no file, no log, no event.
+  Claude's accounts come first, then Codex's. An e-mail goes to the app's screens and `limits.list` only: no file, no log, no event.
 - **On no account:** an agent is **not signed in**, has **no subscription** (an API key, a cloud
   provider, or a login Claude reports no limits for), or **could not be asked**. These are told apart.
   A known missing login shows as the chip **Not signed in** in place of Needs login, on the card, the
@@ -558,8 +565,8 @@ account, not to an agent: agents signed in to one account share one entry and on
   instead of the reset; not before a tenth of its span has passed.
 
 The calls run in an empty folder under the app's state folder, with an environment made from a short
-list, so no project's settings and none of the backend's own `CLAUDE*` variables take part. `claude`
-is the one the user's shell finds.
+list, so no project's settings and none of the backend's own `CLAUDE*` and `CODEX*` variables take part. `claude`
+and `codex` are the ones the user's shell finds.
 
 ## 4. Data model and files
 
@@ -624,7 +631,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom })` | per agent with a work session: its last activity, work sessions and ~$ within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session (§2.9) | the Roster's frames |
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
-| `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each Claude agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
+| `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
 | `roster.list()` | `{ agents: RosterAgent[] }` (the shape in Pomade's `docs/HOST-API.md` §4 "`apps` — the broker", "Platform reads of app APIs"): id, name, command, provider, config dir, enabled modes with their arguments. Hidden agents and orphans are left out | Pomade "+" menu and agent launches, Runner |
 | `roster.launchSpec({ agent, mode, resume?, sessionId?, prompt? })` | `{ command, args, line, sessionId, exit }`: the agent's command, the arguments, both as one shell line; the session's id (`null` when the provider cannot pre-assign it); what ends the agent. A disabled or unknown mode is refused | Pomade "+" menu, Runner, the agent page |

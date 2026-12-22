@@ -82,7 +82,7 @@ export type LimitsAnswer = {
   reading: boolean;
   /** When the last round ended (ISO 8601); `null` before the first one has. */
   checkedAt: string | null;
-  /** Why no agent could be asked at all, one sentence; `null` when they could. */
+  /** Why no Claude Code agent could be asked at all, one sentence; `null` when they could. */
   problem: string | null;
   accounts: LimitAccount[];
   agents: LimitAgent[];

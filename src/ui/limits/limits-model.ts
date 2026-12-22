@@ -178,7 +178,7 @@ export function noAccounts(answer: LimitsAnswer | null): { state: "reading" | "p
 /** True for an agent known to have no login. */
 export const isSignedOut = (answer: LimitsAnswer | null, agent: string): boolean => answer?.agents.some((a) => a.agent === agent && a.state === "signed-out") === true;
 
-/** The account a card names: `undefined` when it names none — fewer than two accounts of the agent's provider, or an
+/** The account a card names: `undefined` when it names none — fewer than two Claude accounts to tell apart, or an
  *  agent the limits say nothing of; `null` for an agent on no account. */
 export function cardAccount(answer: LimitsAnswer | null, agent: string): LimitAccount | null | undefined {
   const standing = answer?.agents.find((a) => a.agent === agent);

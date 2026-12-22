@@ -9,7 +9,8 @@
 // - `event_msg` `token_count`: cumulative `total_token_usage` (OpenAI's convention: `input_tokens`
 //   includes the cached and cache-write tokens, `output_tokens` the reasoning tokens), the latest
 //   request's `last_token_usage`, and `model_context_window`. A turn's tokens are the difference
-//   between consecutive totals, billed at the model of the turn context in force;
+//   between consecutive totals, billed at the model of the turn context in force. Beside them,
+//   `rate_limits`: what the account had used of its limits then;
 // - `event_msg` `user_message`: the user's message (`prompts.ts`). Some rollouts carry no such
 //   events (seen from codex-tui 0.147 to 0.153); their messages are the user `response_item`s
 //   that are not Codex's own context. Once a rollout shows a `user_message` event, the events are
@@ -94,6 +95,16 @@ function applyTokenCount(state: SessionState, info: Shape): void {
   if (last !== null) state.context = { used: last.input, model: state.model, window: window > 0 ? window : null };
 }
 
+/** The account's own limit; a rollout may record others, which bound one model. */
+const OWN_LIMIT = "codex";
+
+function applyRateLimits(state: SessionState, limits: Shape, at: unknown): void {
+  const { limit_id: id, plan_type: plan, primary = null, secondary = null } = limits;
+  if (typeof id === "string" && id !== OWN_LIMIT) return;
+  if (typeof at !== "string" || Number.isNaN(Date.parse(at)) || (primary === null && secondary === null)) return;
+  state.codexLimits = { at, plan: typeof plan === "string" ? plan : null, primary, secondary };
+}
+
 export function applyCodexRecord(state: SessionState, record: unknown): void {
   if (!isObject(record)) return;
   noteTime(state, record.timestamp);
@@ -109,8 +120,9 @@ export function applyCodexRecord(state: SessionState, record: unknown): void {
       if (state.cwd === null && typeof payload.cwd === "string" && payload.cwd !== "") state.cwd = payload.cwd;
       return;
     case "event_msg":
-      if (payload.type === "token_count" && isObject(payload.info)) {
-        applyTokenCount(state, payload.info);
+      if (payload.type === "token_count") {
+        if (isObject(payload.info)) applyTokenCount(state, payload.info);
+        if (isObject(payload.rate_limits)) applyRateLimits(state, payload.rate_limits, record.timestamp);
       } else if (payload.type === "user_message") {
         if (!state.codexUserEvents) {
           state.codexUserEvents = true;
