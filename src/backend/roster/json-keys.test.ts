@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { editJsonKeys, jsonObjectProblem, newJsonObject } from "./json-keys.ts";
+import { editJsonKeys, jsonObjectProblem, removeJsonPath, setJsonPath } from "./json-keys.ts";
 
 const SETTINGS = `{
   "model": "opus",
@@ -97,10 +97,53 @@ describe("jsonObjectProblem", () => {
   });
 });
 
-describe("newJsonObject", () => {
-  it("holds just the keys set", () => {
-    expect(newJsonObject({ model: "opus", effortLevel: null })).toBe('{\n  "model": "opus"\n}\n');
-    expect(newJsonObject({ model: "opus", effortLevel: "high" })).toBe('{\n  "model": "opus",\n  "effortLevel": "high"\n}\n');
-    expect(newJsonObject({ model: null })).toBe("{}\n");
+const OPUS = ["modelSettings", "opus", "effortLevel"];
+
+describe("setJsonPath", () => {
+  it("sets a nested key where it stands and nothing else", () => {
+    const text = '{\n  "modelSettings": { "opus": {"autoCompactWindow":200000,  "effortLevel":"low"}, "sonnet": {} },\n  "x": 1\n}\n';
+    expect(setJsonPath(text, OPUS, "high")).toBe(text.replace('"low"', '"high"'));
+  });
+
+  it("makes the objects missing on the way, in the file's own indentation and line ends", () => {
+    expect(setJsonPath('{\n    "model": "opus"\n}\n', OPUS, "high")).toBe(
+      '{\n    "model": "opus",\n    "modelSettings": {\n        "opus": {\n            "effortLevel": "high"\n        }\n    }\n}\n',
+    );
+    expect(setJsonPath('{\r\n\t"model": "opus"\r\n}', OPUS, "high")).toBe('{\r\n\t"model": "opus",\r\n\t"modelSettings": {\r\n\t\t"opus": {\r\n\t\t\t"effortLevel": "high"\r\n\t\t}\r\n\t}\r\n}');
+    expect(setJsonPath('{"model":"opus"}', OPUS, "high")).toBe('{"model":"opus","modelSettings":{"opus":{"effortLevel":"high"}}}');
+    expect(setJsonPath("{}\n", ["a", "b"], "c")).toBe('{\n  "a": {\n    "b": "c"\n  }\n}\n');
+  });
+
+  it("adds an entry beside the others, and a field to an entry, laid out like the last one there", () => {
+    const text = '{\n  "modelSettings": {\n    "sonnet": {\n      "effortLevel": "low"\n    }\n  },\n  "x": 1\n}\n';
+    expect(setJsonPath(text, OPUS, "high")).toBe('{\n  "modelSettings": {\n    "sonnet": {\n      "effortLevel": "low"\n    },\n    "opus": {\n      "effortLevel": "high"\n    }\n  },\n  "x": 1\n}\n');
+    expect(setJsonPath('{\n  "modelSettings": { "opus": { "autoCompactWindow": 200000 } }\n}\n', OPUS, "high")).toBe('{\n  "modelSettings": { "opus": { "autoCompactWindow": 200000, "effortLevel": "high" } }\n}\n');
+  });
+
+  it("fills an empty object in place, at its depth", () => {
+    expect(setJsonPath('{\n  "modelSettings": {},\n  "x": 1\n}\n', OPUS, "high")).toBe('{\n  "modelSettings": {\n    "opus": {\n      "effortLevel": "high"\n    }\n  },\n  "x": 1\n}\n');
+    expect(setJsonPath('{"modelSettings":{"opus":{}}}', OPUS, "high")).toBe('{"modelSettings":{"opus":{"effortLevel":"high"}}}');
+  });
+
+  it("keeps a blank line between members out of the objects it makes", () => {
+    expect(setJsonPath('{\n  "a": 1,\n\n  "b": 2\n}\n', ["c", "d"], "e")).toBe('{\n  "a": 1,\n\n  "b": 2,\n\n  "c": {\n    "d": "e"\n  }\n}\n');
+  });
+
+  it("edits the copy of a repeated key that is read, the last", () => {
+    const out = setJsonPath('{"modelSettings":1,"modelSettings":{"opus":{"effortLevel":"low"}}}', OPUS, "high");
+    expect(out).toBe('{"modelSettings":1,"modelSettings":{"opus":{"effortLevel":"high"}}}');
+  });
+});
+
+describe("removeJsonPath", () => {
+  it("removes the key, and the objects this empties", () => {
+    const text = '{\n  "model": "opus",\n  "modelSettings": {\n    "opus": {\n      "effortLevel": "high"\n    }\n  }\n}\n';
+    expect(removeJsonPath(text, OPUS)).toBe('{\n  "model": "opus"\n}\n');
+    expect(removeJsonPath('{"modelSettings":{"opus":{"effortLevel":"low"},"sonnet":{}}}', OPUS)).toBe('{"modelSettings":{"sonnet":{}}}');
+    expect(removeJsonPath('{"modelSettings":{"opus":{"a":1,"effortLevel":"low"}}}', OPUS)).toBe('{"modelSettings":{"opus":{"a":1}}}');
+  });
+
+  it("changes nothing when the path is not there, an object that was empty before included", () => {
+    for (const text of ['{"modelSettings":{"opus":{}}}', '{"modelSettings":{}}', '{"effortLevel":"low"}']) expect(removeJsonPath(text, OPUS)).toBe(text);
   });
 });

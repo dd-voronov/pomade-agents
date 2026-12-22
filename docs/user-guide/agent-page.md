@@ -82,10 +82,12 @@ Workspace is not listed: it offers every agent.
 
 - **Default model** — a menu of `fable`, `opus`, `sonnet`, `haiku` (and the file's own model when it names another),
   or **Provider default**, which removes the setting.
-- **Effort** — `low`, `medium`, `high`, `xhigh`.
+- **Effort** — `low`, `medium`, `high`, `xhigh`, for the default model. Claude Code keeps effort per model, so
+  another default model shows its own level, or none active when none is set for it. With **Provider default**
+  the control is off: pick a default model first.
 
-A choice is written to the agent's own `settings.json` — only the `model` and `effortLevel` keys; nothing else
-in the file changes. A toast says what was written. Sessions already running keep theirs. If the file isn't
+A choice is written to the agent's own `settings.json` — `model`, and the effort for that model under
+`modelSettings`; nothing else in the file changes. A toast says what was written. Sessions already running keep theirs. If the file isn't
 valid JSON the tab says why and offers nothing to change; the app never writes over it. Codex shows its model
 and effort read-only, from `config.toml`.
 

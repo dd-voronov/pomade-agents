@@ -10,7 +10,7 @@ kind: reference
 What the backend knows of each agent and how it keeps and serves it. Shapes and semantics:
 [CONTRACTS "Roster"](../../CONTRACTS.md#roster); design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.1, §3.2, §3.5.
 Code: `src/backend/roster/` (`roster.ts`, `first-sight.ts`, `profile-edit.ts`, `launch-spec.ts`,
-`connections.ts`, `provider-config.ts`), shapes in `src/shared/roster.ts`, handlers in
+`connections.ts`, `model-config.ts`), shapes in `src/shared/roster.ts`, handlers in
 `src/backend/interfaces/api.ts` ([interfaces](../interfaces/index.md)). The frames' side:
 [roster-tab](roster-tab.md), [agent-page](agent-page.md).
 
@@ -121,8 +121,8 @@ and after every write above (`refresh`). A rebuild that produces a different ans
 a `roster.changed` notice `{ epoch, revision }`; a frame behind it asks `roster.agents` again, whole.
 `startBackend` awaits the first rebuild before it connects, so Pomade's first `roster.list` is whole.
 
-Default model and effort (`provider-config.ts`) are read from the provider's config: Claude's
-`<configDir>/settings.json` (`model`, `effortLevel`), Codex's `<configDir>/config.toml` (top-level `model`,
+Default model and effort (`modelDefaults`, `model-config.ts`) are read from the provider's config: Claude's
+`<configDir>/settings.json` (`model`, and the level it sets for that model, [agent-config](agent-config.md)), Codex's `<configDir>/config.toml` (top-level `model`,
 `model_reasoning_effort`). A missing or unreadable file is `null`; an orphan has none.
 
 ## `roster.list`

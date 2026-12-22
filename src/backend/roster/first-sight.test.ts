@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { builtinProfile, folderProfile, readPomadeOverrides, roleLine } from "./first-sight.ts";
-import { modelDefaults, tomlTopLevelStrings } from "./provider-config.ts";
+import { modelDefaults } from "./model-config.ts";
+import { tomlTopLevelStrings } from "./provider-config.ts";
 
 describe("the role line", () => {
   it("is the first sentence of the first paragraph under ## Role, on one line", () => {
@@ -76,7 +77,7 @@ describe("first-sight profiles", () => {
   });
 
   it("read the default model and effort from the provider's own config", async () => {
-    await writeFile(join(dir, "settings.json"), JSON.stringify({ model: "opus", effortLevel: "high", permissions: {} }));
+    await writeFile(join(dir, "settings.json"), JSON.stringify({ model: "opus", modelSettings: { opus: { effortLevel: "high" } }, permissions: {} }));
     await writeFile(join(dir, "config.toml"), 'model = "gpt-5.2-codex" # mine\nmodel_reasoning_effort = \'medium\'\n[profiles.x]\nmodel = "other"\n');
     expect(await modelDefaults("claude", dir)).toEqual({ model: "opus", effort: "high" });
     expect(await modelDefaults("codex", dir)).toEqual({ model: "gpt-5.2-codex", effort: "medium" });

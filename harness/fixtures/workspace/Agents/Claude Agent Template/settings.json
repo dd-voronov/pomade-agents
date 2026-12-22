@@ -1,4 +1,6 @@
 {
   "model": "sonnet",
-  "effortLevel": "medium"
+  "modelSettings": {
+    "sonnet": { "effortLevel": "medium" }
+  }
 }

@@ -367,7 +367,8 @@ modes:
 ```
 
 - **Model and effort aren't stored here.** The provider's own config is their single truth:
-  `settings.json` `model` / `effortLevel` for Claude Code, `config.toml` for Codex.
+  `settings.json` for Claude Code — `model`, and the effort kept for that model in
+  `modelSettings` —, `config.toml` for Codex.
 - **Absent keys:** no `tags` is none, no `hidden` is `false`; a mode absent from `modes` is not
   enabled.
 - **First sight** of an agent with no file — on the first run, and for every agent folder added
@@ -701,7 +702,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `roster.permissions({ agent })` | what the agent's provider config grants: permissions, MCP servers, plugins | the agent page |
 | `roster.memory({ agent })` | the project memory files a Claude Code agent keeps, by project folder | the agent page |
 | `roster.modelConfig({ agent })` | the agent's default model and effort from its provider config | the agent page |
-| `roster.setModel({ agent, model?, effort? })` | sets or removes `model` / `effortLevel` in a Claude Code `settings.json`; the config as written | the agent page |
+| `roster.setModel({ agent, model?, effort? })` | sets or removes the default model, and the effort kept for it, in a Claude Code `settings.json`; the config as written | the agent page |
 | `roster.unclaimedFolders()` | the agent folders no profile has made its own: what an orphan can be re-linked to | the Roster's menus |
 | `roster.relink({ agent, folder })` | points an orphan's profile at an unclaimed folder; `{ profile, undo }` | the Roster's menus |
 | `roster.undoRelink(undo)` | takes a re-link back, both profile files as they were; `{ profile }` | the Roster's menus |

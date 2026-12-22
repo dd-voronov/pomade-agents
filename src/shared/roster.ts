@@ -489,7 +489,7 @@ export function isAgentMemory(value: unknown): value is AgentMemory {
 /** An agent's default model and effort as its provider config holds them; answers `AgentModelConfig`. */
 export const ROSTER_MODEL_CONFIG_METHOD = "roster.modelConfig";
 
-/** Sets or removes a Claude Code agent's `model` / `effortLevel` in its `settings.json`; answers `AgentModelConfig`. */
+/** Sets or removes a Claude Code agent's default model, and the effort kept for that model, in its `settings.json`; answers `AgentModelConfig`. */
 export const ROSTER_SET_MODEL_METHOD = "roster.setModel";
 
 /** One agent's default model and effort, read from its provider config. */
@@ -503,12 +503,14 @@ export type AgentModelConfig = {
   problem: string | null;
   /** `null`: the file sets none, so the provider's default applies. */
   model: string | null;
+  /** The level the provider takes from the file for `model`. `null`: the file sets none for it. */
   effort: string | null;
   /** The app writes these keys: Claude Code, with a file that is absent or a JSON object. */
   writable: boolean;
 };
 
-/** `roster.setModel` params: each key present is set, `null` removes it from `settings.json`. */
+/** `roster.setModel` params: each key present is set, `null` removes it from `settings.json`. `effort` is for
+ *  the default model — the new one when both are given — and needs one. */
 export type RosterSetModelParams = {
   agent: string;
   model?: string | null;

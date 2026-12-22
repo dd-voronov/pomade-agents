@@ -1,5 +1,5 @@
 // Model & modes (ARCHITECTURE §3.4, §3.5): the agent's default model and
-// effort, written to Claude Code's `settings.json` (only those keys; Codex read-only), then its
+// effort, written to Claude Code's `settings.json` (only what a pick is about; Codex read-only), then its
 // modes — Normal always on, a switch for Full autonomy in `agent.yaml` — each enabled one with its
 // launch line, read-only, and Copy.
 
@@ -150,18 +150,25 @@ function ClaudeModel({ context, config, busy, onSet }: ClaudeModelProps): ReactE
         <span className={tab.fieldLabel} id="effort-label">
           Effort
         </span>
-        <div className={tab.seg} role="group" aria-labelledby="effort-label" data-testid="effort">
-          {EFFORT_LEVELS.map((level) => (
-            <button key={level} type="button" aria-pressed={config.effort === level} disabled={locked || busy} data-level={level} data-testid={`effort-${level}`} onClick={() => level !== config.effort && onSet({ effort: level })}>
-              <span>{level}</span>
-            </button>
-          ))}
+        <div className={tab.effort}>
+          <div className={tab.seg} role="group" aria-labelledby="effort-label" data-testid="effort">
+            {EFFORT_LEVELS.map((level) => (
+              <button key={level} type="button" aria-pressed={config.effort === level} disabled={locked || busy || config.model === null} data-level={level} data-testid={`effort-${level}`} onClick={() => level !== config.effort && onSet({ effort: level })}>
+                <span>{level}</span>
+              </button>
+            ))}
+          </div>
+          {config.model === null && !locked && (
+            <span className={`${styles.hint} ${tab.effortHint}`} data-testid="effort-hint">
+              Pick a default model first: Claude Code keeps effort per model.
+            </span>
+          )}
         </div>
       </div>
       <p className={`${styles.hint} ${tab.hintIn}`} data-testid="model-hint">
         {reason ?? (
           <>
-            Writes <code>model</code> and <code>effortLevel</code> in <code>{where}</code>; no other key changes. Sessions already running keep theirs.
+            Writes <code>model</code>, and the effort for that model under <code>modelSettings</code>, in <code>{where}</code>; nothing else changes. Sessions already running keep theirs.
           </>
         )}
       </p>
@@ -288,7 +295,7 @@ export function ModelTab({ context }: { context: AgentContext }): ReactElement {
         const answer = await host.apps.call(host.welcome.appId, ROSTER_SET_MODEL_METHOD, { agent: entry.id, ...params }, { timeoutMs: ANSWER_TIMEOUT_MS });
         if (!isAgentModelConfig(answer)) throw new Error("the backend's answer was malformed");
         setShown({ agent: entry.id, config: answer });
-        show(params.model !== undefined ? modelSavedText(answer.model) : effortSavedText(answer.effort ?? ""), null);
+        show(params.model !== undefined ? modelSavedText(answer.model) : effortSavedText(answer.effort ?? "", answer.model ?? ""), null);
       } catch (err) {
         const failed = changeFailedText(params.model !== undefined ? "model" : "effort", err);
         show(failed.text, null, failed.reason);

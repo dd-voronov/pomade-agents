@@ -1,9 +1,11 @@
 // An agent's default model and effort in its provider config (ARCHITECTURE §3.2, §3.4): read for both
-// providers, written for Claude Code only — `settings.json`'s `model` and `effortLevel`, every
-// other byte of the file kept (`json-keys.ts`).
+// providers, written for Claude Code only — `settings.json`'s `model`, and the effort as the
+// `effortLevel` of that model's entry in `modelSettings` (`claude-effort.ts`), every other byte of
+// the file kept (`json-keys.ts`).
 //
 // - **Never over an unusable file.** A `settings.json` that cannot be read or is not a JSON object
-//   is reported and refused for writes.
+//   is reported and refused for writes; so is a new effort where `modelSettings`, or the model's
+//   entry in it, is not an object.
 // - **A missing file** is created holding just the keys set; removing a key from a missing file
 //   writes nothing.
 // - **One write at a time per file**, each starting from the file as it is on disk then, so a hand
@@ -15,11 +17,9 @@ import { readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/pro
 import { basename, dirname, join } from "node:path";
 
 import type { AgentModelConfig, AgentProvider } from "../../shared/roster.ts";
-import { editJsonKeys, jsonObjectProblem, newJsonObject, type JsonKeyChanges } from "./json-keys.ts";
+import { SETTINGS_KEYS, claudeEffort, effortEntries } from "./claude-effort.ts";
+import { editJsonKeys, jsonObjectProblem, removeJsonPath, setJsonPath } from "./json-keys.ts";
 import { tomlTopLevelStrings } from "./provider-config.ts";
-
-/** The keys `roster.setModel` writes, by what they hold. */
-export const SETTINGS_KEYS = { model: "model", effort: "effortLevel" } as const;
 
 export type ModelChange = { model?: string | null; effort?: string | null };
 
@@ -53,7 +53,8 @@ function configOf(provider: AgentProvider, file: string, read: { text: string | 
   const problem = jsonObjectProblem(read.text);
   if (problem !== null) return { ...base, problem, model: null, effort: null, writable: false };
   const settings = JSON.parse(read.text) as Record<string, unknown>;
-  return { ...base, problem: null, model: text(settings[SETTINGS_KEYS.model]), effort: text(settings[SETTINGS_KEYS.effort]), writable: true };
+  const model = text(settings[SETTINGS_KEYS.model]);
+  return { ...base, problem: null, model, effort: claudeEffort(settings, model), writable: true };
 }
 
 export async function readModelConfig(provider: AgentProvider, configDir: string): Promise<AgentModelConfig> {
@@ -61,10 +62,18 @@ export async function readModelConfig(provider: AgentProvider, configDir: string
   return configOf(provider, file, await readText(file));
 }
 
+/** The default model and effort alone, as the roster lists them; none without a usable config. */
+export async function modelDefaults(provider: AgentProvider, configDir: string | null): Promise<Pick<AgentModelConfig, "model" | "effort">> {
+  if (configDir === null) return { model: null, effort: null };
+  const { model, effort } = await readModelConfig(provider, configDir);
+  return { model, effort };
+}
+
 /** Why a model change cannot be written, as `roster.setModel` refuses it. */
+export type ModelWriteErrorKind = "read-only" | "no-model" | "unusable" | "io";
 export class ModelWriteError extends Error {
-  readonly kind: "read-only" | "unusable" | "io";
-  constructor(kind: "read-only" | "unusable" | "io", text: string) {
+  readonly kind: ModelWriteErrorKind;
+  constructor(kind: ModelWriteErrorKind, text: string) {
     super(text);
     this.kind = kind;
   }
@@ -103,20 +112,38 @@ function queued<T>(path: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const unusable = (file: string, problem: string): ModelWriteError => new ModelWriteError("unusable", `${file} cannot be used: ${problem}. Fix the file; the app never writes over it.`);
+
+/** `source` with `change` applied: the model first, since the effort is for the model the file names then. */
+function changed(source: string, file: string, change: ModelChange): string {
+  const out = change.model === undefined ? source : editJsonKeys(source, { [SETTINGS_KEYS.model]: change.model });
+  if (change.effort === undefined) return out;
+  const settings = JSON.parse(out) as Record<string, unknown>;
+  const model = text(settings[SETTINGS_KEYS.model]);
+  if (model === null) {
+    if (change.effort === null) return out;
+    throw new ModelWriteError("no-model", "Claude Code keeps effort per model: set a default model first");
+  }
+  const entries = effortEntries(settings, model);
+  if ("problem" in entries) throw unusable(file, entries.problem);
+  const pathOf = (key: string): string[] => [SETTINGS_KEYS.models, key, SETTINGS_KEYS.effort];
+  if (change.effort !== null) return setJsonPath(out, pathOf(entries.counting[0] ?? entries.newKey), change.effort);
+  return entries.counting.reduce((rest, key) => removeJsonPath(rest, pathOf(key)), out);
+}
+
 /** Apply `change` to a Claude Code agent's `settings.json` and answer the config as written.
- *  Rejects with `ModelWriteError`: `read-only` (Codex), `unusable` (a file that is not a JSON object), `io`. */
+ *  Rejects with `ModelWriteError`: `read-only` (Codex), `no-model` (an effort with no default model to save
+ *  it for), `unusable` (a file, or a part of it the change goes into, that is not a JSON object), `io`. */
 export function writeModelConfig(provider: AgentProvider, configDir: string, change: ModelChange): Promise<AgentModelConfig> {
   const file = modelConfigFile(provider, configDir);
   if (provider !== "claude") return Promise.reject(new ModelWriteError("read-only", "Codex's model is read-only here: it is set in its config.toml"));
-  const changes: Record<string, string | null> = {};
-  if (change.model !== undefined) changes[SETTINGS_KEYS.model] = change.model;
-  if (change.effort !== undefined) changes[SETTINGS_KEYS.effort] = change.effort;
   return queued(file, async () => {
     const read = await readText(file);
     const current = configOf(provider, file, read);
-    if (current.problem !== null) throw new ModelWriteError("unusable", `${file} cannot be used: ${current.problem}. Fix the file; the app never writes over it.`);
-    const next = read.text === null ? (Object.values(changes).some((v) => v !== null) ? newJsonObject(changes as JsonKeyChanges) : null) : editJsonKeys(read.text, changes);
-    if (next === null || next === read.text) return current;
+    if (current.problem !== null) throw unusable(file, current.problem);
+    const before = read.text ?? "{}\n";
+    const next = changed(before, file, change);
+    if (next === before) return current;
     try {
       await replaceFile(file, next);
     } catch (err) {

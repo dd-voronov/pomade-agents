@@ -136,7 +136,7 @@ names who calls it today.
 | `roster.permissions` | the permissions, MCP servers and plugins of the agent's provider config | the agent page |
 | `roster.memory` | the project memory files a Claude Code agent keeps | the agent page |
 | `roster.modelConfig` | the agent's default model and effort from its provider config | the agent page |
-| `roster.setModel` | sets or removes `model` / `effortLevel` in a Claude Code `settings.json`; the config as written | the agent page |
+| `roster.setModel` | sets or removes the default model, and the effort kept for it, in a Claude Code `settings.json`; the config as written | the agent page |
 | `roster.unclaimedFolders` | the agent folders an orphan can be re-linked to | the Roster's menus |
 | `roster.relink` | points an orphan's profile at an unclaimed folder; `{ profile, undo }` | the Roster's menus |
 | `roster.undoRelink` | takes a re-link back from its `undo`; `{ profile }` | the Roster's menus |
@@ -209,7 +209,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types, the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |
 | `agent-name.ts` | the name rules (`nameRuleProblem`, `AGENT_NAME_MAX`, `NEW_AGENT_WORD`) the New agent page and the backend share |
-| `model-choices.ts` | `CLAUDE_MODEL_CHOICES`, `EFFORT_LEVELS`, `isEffortLevel` |
+| `model-choices.ts` | `CLAUDE_MODEL_CHOICES`, `CLAUDE_ALIASES` (the full name each alias stands for), `OWN_EFFORT_SINCE`, `EFFORT_LEVELS`, `isEffortLevel`, `CLAUDE_EFFORTS` |
 | `skills.ts` | skill method names, `skills.changed`, the catalog shapes, `DEFAULT_SKILL_FOLDERS`, guards |
 | `limits.ts` | `limits.list`, `limits.refresh`, `limits.changed`, the account, window and agent shapes, `readingKnown`, guards |
 | `limits-pace.ts` | the pace of a window: `windowSignals`, `runsOutAt` |

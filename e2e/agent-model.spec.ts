@@ -1,6 +1,7 @@
 // The agent page's Model & modes tab through the built app and backend in the fake Pomade (ARCHITECTURE
-// §3.4, §3.5): the effort and the default model are written to the agent's `settings.json` with
-// every other byte kept, and the header follows without a reload; a `settings.json` that is not
+// §3.4, §3.5): the default model and the effort for it are written to the agent's `settings.json` with
+// every other byte kept, each model keeps its own level, and the header follows without a reload; with
+// no default model the effort is off; a `settings.json` that is not
 // JSON is never written over; Codex is read-only; switching Full autonomy off writes `agent.yaml`
 // and takes the mode out of `roster.list` and `roster.launchSpec`, with a `roster.changed` notice;
 // each enabled mode's launch line is the backend's launch spec, and Copy puts it on the clipboard.
@@ -52,58 +53,110 @@ async function listedModes(pomade: FakePomade, agent: string): Promise<string[] 
   return answer.agents.find((a) => a.id === agent)?.modes.map((m) => m.id);
 }
 
-test("setting claude-libra's effort to high changes only effortLevel in its settings.json; the model follows, the header with it", async ({ page, openShell, pomade, sandbox, backend }) => {
+const pressed = (page: Page) => frameOf(page).getByTestId("effort").locator('[aria-pressed="true"]');
+
+async function pickModel(page: Page, id: string): Promise<void> {
+  const frame = frameOf(page);
+  await frame.getByTestId("model-select").click();
+  await frame.getByTestId(`menu-item-model-${id}`).click();
+  await expect(frame.getByTestId("model-select")).toHaveText(id === "default" ? "Provider default" : id);
+}
+
+test("claude-libra's effort waits for a default model, is saved for that model alone, and the header follows", async ({ page, openShell, pomade, sandbox, backend }) => {
   const before = await readFile(libraSettings(sandbox), "utf8");
   await openModelTab(page, openShell, pomade, LIBRA);
   const frame = frameOf(page);
   await expect(frame.getByTestId("model-select")).toHaveText("Provider default");
-  await expect(frame.getByTestId("effort").locator('[aria-pressed="true"]')).toHaveCount(0);
-  await expect(frame.getByTestId("model-hint")).toHaveText("Writes model and effortLevel in Agents/claude-libra/settings.json; no other key changes. Sessions already running keep theirs.");
+  await expect(frame.getByTestId("effort-hint")).toHaveText("Pick a default model first: Claude Code keeps effort per model.");
+  for (const level of ["low", "medium", "high", "xhigh"]) await expect(frame.getByTestId(`effort-${level}`)).toBeDisabled();
+  await expect(pressed(page)).toHaveCount(0);
+  await expect(pomade.fake.callApi("roster.setModel", { agent: LIBRA, effort: "high" })).rejects.toMatchObject({ code: "invalid-params" });
+  await expect(frame.getByTestId("model-hint")).toHaveText("Writes model, and the effort for that model under modelSettings, in Agents/claude-libra/settings.json; nothing else changes. Sessions already running keep theirs.");
 
-  await frame.getByTestId("effort-high").click();
-  await expect(frame.getByTestId("effort-high")).toHaveAttribute("aria-pressed", "true");
-  await expect(frame.getByTestId("toast-text")).toContainText('settings.json: "effortLevel": "high"');
-  const withEffort = before.replace(/\n\}\n$/, ',\n  "effortLevel": "high"\n}\n');
-  expect(withEffort).not.toBe(before);
-  await expect.poll(() => readFile(libraSettings(sandbox), "utf8"), { message: backend.output() }).toBe(withEffort);
-
-  // The default model, from the menu; the header shows it with the effort, without a reload.
   await frame.getByTestId("model-select").click();
   await expect(frame.getByTestId("model-menu").getByRole("menuitemradio")).toHaveText(["fable", "opus", "sonnet", "haiku", "Provider defaultremoves the key"]);
   await frame.getByTestId("menu-item-model-sonnet").click();
   await expect(frame.getByTestId("model-select")).toHaveText("sonnet");
-  const withModel = withEffort.replace(/\n\}\n$/, ',\n  "model": "sonnet"\n}\n');
-  await expect.poll(() => readFile(libraSettings(sandbox), "utf8")).toBe(withModel);
+  await expect(frame.getByTestId("effort-hint")).toHaveCount(0);
+  const withModel = before.replace(/\n\}\n$/, ',\n  "model": "sonnet"\n}\n');
+  expect(withModel).not.toBe(before);
+  await expect.poll(() => readFile(libraSettings(sandbox), "utf8"), { message: backend.output() }).toBe(withModel);
+
+  await frame.getByTestId("effort-high").click();
+  await expect(frame.getByTestId("effort-high")).toHaveAttribute("aria-pressed", "true");
+  await expect(frame.getByTestId("toast-text")).toHaveText('settings.json: effort "high" for sonnet — nothing else changed.');
+  const entries = ',\n  "modelSettings": {\n    "sonnet": {\n      "effortLevel": "high"\n    }\n  }\n}\n';
+  await expect.poll(() => readFile(libraSettings(sandbox), "utf8")).toBe(withModel.replace(/\n\}\n$/, entries));
   await expect(frame.getByTestId("agent-sub")).toHaveText("Claude Code·sonnet high·launches with claude-libra");
 
-  // Provider default removes the key; the rest stays as it was.
-  await frame.getByTestId("model-select").click();
-  await frame.getByTestId("menu-item-model-default").click();
-  await expect(frame.getByTestId("model-select")).toHaveText("Provider default");
-  await expect.poll(() => readFile(libraSettings(sandbox), "utf8")).toBe(withEffort);
+  // Each model keeps its own level.
+  await pickModel(page, "haiku");
+  await expect(pressed(page)).toHaveCount(0);
+  await expect(frame.getByTestId("agent-sub")).toHaveText("Claude Code·haiku·launches with claude-libra");
+  await frame.getByTestId("effort-low").click();
+  await expect(frame.getByTestId("effort-low")).toHaveAttribute("aria-pressed", "true");
+  await pickModel(page, "sonnet");
+  await expect(pressed(page)).toHaveText(["high"]);
+
+  // Provider default removes the model; the levels stay.
+  await pickModel(page, "default");
+  await expect(pressed(page)).toHaveCount(0);
+  await expect(frame.getByTestId("effort-high")).toBeDisabled();
   await expect(frame.getByTestId("agent-sub")).toHaveText("Claude Code·provider default·launches with claude-libra");
+  const left = await readFile(libraSettings(sandbox), "utf8");
+  expect(JSON.parse(left)).toEqual({ ...(JSON.parse(before) as object), modelSettings: { sonnet: { effortLevel: "high" }, haiku: { effortLevel: "low" } } });
 
   // A hand edit made on disk shows on the tab.
-  await writeFile(libraSettings(sandbox), withEffort.replace('"high"', '"low"'));
-  await expect(frame.getByTestId("effort-low")).toHaveAttribute("aria-pressed", "true", { timeout: 6000 });
+  await writeFile(libraSettings(sandbox), left.replace(/\n\}\n$/, ',\n  "model": "claude-sonnet-5-6"\n}\n'));
+  await expect(pressed(page)).toHaveText(["high"], { timeout: 6000 });
 });
 
-test("the built-in claude's settings.json in the home folder keeps every other key; a model the file names outside the list stays offered", async ({ page, openShell, pomade, sandbox }) => {
-  const before = await readFile(homeSettings(sandbox), "utf8");
+test("a pick with opus as the default model writes its modelSettings entry; the page and the card show it after a reload, the rest of the file as it was", async ({ page, openShell, pomade, sandbox }) => {
+  const source = '{\n  "model": "opus",\n  "effortLevel": "low",\n  "modelSettings": {\n    "claude-opus-5-5": {"effortLevel": "low"},\n    "claude-opus-5-6": {\n      "autoCompactWindow":  200000\n    }\n  },\n  "env": { "A": "1" }\n}\n';
+  await writeFile(homeSettings(sandbox), source);
   await openModelTab(page, openShell, pomade, "claude");
   const frame = frameOf(page);
-  await expect(frame.getByTestId("model-select")).toHaveText("opus");
-  await expect(frame.getByTestId("effort-high")).toHaveAttribute("aria-pressed", "true");
+  await expect(frame.getByTestId("agent-sub")).toContainText("·opus·");
+  await expect(pressed(page)).toHaveCount(0);
   await expect(frame.getByTestId("model-hint")).toContainText("~/.claude/settings.json");
   await frame.getByTestId("effort-xhigh").click();
-  await expect.poll(() => readFile(homeSettings(sandbox), "utf8")).toBe(before.replace('"effortLevel": "high"', '"effortLevel": "xhigh"'));
+  await expect.poll(() => readFile(homeSettings(sandbox), "utf8")).toBe(source.replace("200000\n", '200000,\n      "effortLevel":  "xhigh"\n'));
 
-  await writeFile(homeSettings(sandbox), before.replace('"opus"', '"claude-opus-4-8[1m]"'));
+  await openModelTab(page, openShell, pomade, "claude");
+  await expect(pressed(page)).toHaveText(["xhigh"]);
+  await expect(frame.getByTestId("agent-sub")).toContainText("·opus xhigh·");
+  pomade.fake.openAppTab({ projectId: "alpha", route: "roster" });
+  await expect(frame.getByTestId("agent-card-claude")).toContainText("opus xhigh");
+});
+
+test("a file with only a top-level effortLevel shows no level for opus and the level for claude-opus-4-8, which stays offered", async ({ page, openShell, pomade, sandbox }) => {
+  const source = '{\n  "model": "opus",\n  "effortLevel": "high"\n}\n';
+  await writeFile(homeSettings(sandbox), source);
+  await openModelTab(page, openShell, pomade, "claude");
+  const frame = frameOf(page);
+  await expect(frame.getByTestId("agent-sub")).toContainText("·opus·");
+  await expect(pressed(page)).toHaveCount(0);
+
+  await writeFile(homeSettings(sandbox), source.replace('"opus"', '"claude-opus-4-8[1m]"'));
   await expect(frame.getByTestId("model-select")).toHaveText("claude-opus-4-8[1m]", { timeout: 6000 });
+  await expect(pressed(page)).toHaveText(["high"]);
+  await expect(frame.getByTestId("agent-sub")).toContainText("·claude-opus-4-8[1m] high·");
   await frame.getByTestId("model-select").click();
   await expect(frame.getByTestId("model-menu").getByRole("menuitemradio")).toHaveText(["fable", "opus", "sonnet", "haiku", "claude-opus-4-8[1m]", "Provider defaultremoves the key"]);
   await expect(frame.getByTestId("menu-item-model-claude-opus-4-8[1m]")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
+});
+
+test("a modelSettings that is not an object is not written over: the toast says the effort was not changed", async ({ page, openShell, pomade, sandbox }) => {
+  const source = '{\n  "model": "opus",\n  "modelSettings": []\n}\n';
+  await writeFile(homeSettings(sandbox), source);
+  await openModelTab(page, openShell, pomade, "claude");
+  const frame = frameOf(page);
+  await expect(frame.getByTestId("model-select")).toHaveText("opus");
+  await frame.getByTestId("effort-high").click();
+  await expect(frame.getByTestId("toast-text")).toContainText("The effort was not changed.");
+  await expect(frame.getByTestId("toast")).toHaveAttribute("title", /"modelSettings" is not a JSON object/);
+  expect(await readFile(homeSettings(sandbox), "utf8")).toBe(source);
 });
 
 test("a settings.json that is not JSON is never written over: the tab says why and offers nothing to change", async ({ page, openShell, pomade, sandbox }) => {
@@ -194,7 +247,7 @@ async function expectContained(page: Page, note: string): Promise<void> {
   }
 }
 
-test("screenshots: the folder agent, the built-in claude, codex, an unusable settings.json, Full autonomy off, the menu — at three widths", async ({ page, openShell, pomade, sandbox }) => {
+test("screenshots: the folder agent, the built-in claude, a model with no level, codex, an unusable settings.json, Full autonomy off, the menu — at three widths", async ({ page, openShell, pomade, sandbox }) => {
   const sizes = [
     ["wide", 1440],
     ["medium", 1000],
@@ -232,6 +285,12 @@ test("screenshots: the folder agent, the built-in claude, codex, an unusable set
     await expect(frame.getByTestId("launch-line-full-autonomy")).toHaveText(/dangerously/);
     await shoot(agent === "claude" ? "builtin" : "codex");
   }
+  await writeFile(homeSettings(sandbox), '{\n  "model": "opus",\n  "effortLevel": "high"\n}\n');
+  pomade.fake.openAppTab({ projectId: "alpha", route: agentRoute("claude", "model") });
+  await expect(frame.getByTestId("agent-name")).toHaveText(agentName("claude"));
+  await expect(frame.getByTestId("agent-sub")).toContainText("·opus·", { timeout: 6000 });
+  await expect(pressed(page)).toHaveCount(0);
+  await shoot("no-level");
 
   await writeFile(libraSettings(sandbox), "{ not json\n");
   pomade.fake.openAppTab({ projectId: "alpha", route: agentRoute(LIBRA, "model") });

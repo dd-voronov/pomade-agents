@@ -963,8 +963,8 @@ type RosterEntry = {
   problem: string | null;
   orphan: boolean;
   configDir: string | null;       // the profile's, absolute
-  model: string | null;           // from the provider's config: settings.json `model` (Claude Code),
-  effort: string | null;          // `effortLevel`; config.toml top-level `model`, `model_reasoning_effort` (Codex)
+  model: string | null;           // from the provider's config: settings.json `model` and the level it
+  effort: string | null;          // sets for that model (Claude Code, "roster.modelConfig"); config.toml top-level `model`, `model_reasoning_effort` (Codex)
   provider: "claude" | "codex";   // what answers for the agent: its usable profile, else its first-sight
   kind: "builtin" | "folder";     // values — so a file that cannot be used still gives the three
   hidden: boolean;
@@ -1198,17 +1198,32 @@ type AgentModelConfig = {
   exists: boolean;
   problem: string | null;  // why the file cannot be used: unreadable, not valid JSON, not a JSON object
   model: string | null;    // settings.json model · config.toml model; null: the provider's default
-  effort: string | null;   // settings.json effortLevel · config.toml model_reasoning_effort
+  effort: string | null;   // the level settings.json sets for `model` (below) · config.toml model_reasoning_effort; null: none
   writable: boolean;       // Claude Code with a file that is absent or a JSON object
 };
 type RosterSetModelParams = { agent: string; model?: string | null; effort?: string | null };
 ```
 
-- `roster.setModel` writes Claude Code's `settings.json` only: each key present is set, `null`
-  removes it (the provider's default applies). Only those keys' text changes — every other key,
-  the key order, the indentation, the spacing and the trailing newline stay byte for byte
-  (`json-keys.ts`); a new key goes after the last one, laid out like it. A missing file is created
-  holding just the keys set. A symlinked file is written through and stays a symlink.
+- **Which level a Claude Code `settings.json` sets** (`claude-effort.ts`): Claude Code keeps effort per
+  model, as the `effortLevel` of the model's entry in `modelSettings`.
+  - An entry counts for the default model under its full name (`claude-opus-5-6`), or under the family
+    alias (`opus`) when the alias stands for that model; a `[1m]` ending or a release date makes no
+    difference. The full name's entry wins when it sets a level.
+  - An alias stands for the version in `CLAUDE_ALIASES` (`src/shared/model-choices.ts`), or for a newer
+    one of its family that the file has an entry for.
+  - Without a level there, the top-level `effortLevel` applies to models older than Opus 5.5, Sonnet 5.5,
+    Haiku 5.5 and Fable 5.2 (`OWN_EFFORT_SINCE`); not to newer ones, nor to a name that is no
+    `claude-<family>-<version>`.
+  - No default model, or a value that is not one of `EFFORT_LEVELS`: `effort` is `null`.
+- `roster.setModel` writes Claude Code's `settings.json` only: `model` sets the key `model`, `null`
+  removes it (the provider's default applies). `effort` is for the default model — the new one when the
+  call gives both: a level is written into the full name's entry if the file has one, else the
+  alias's, else a new entry under the name `model` holds, without `[1m]`; `null` removes `effortLevel` from every entry that counts, with the
+  objects this empties. The top-level `effortLevel` is neither written nor removed.
+- Only that text changes — every other key and entry, the key order, the indentation, the spacing and the
+  trailing newline stay byte for byte (`json-keys.ts`); a new key goes after the last one, laid out like
+  it. A missing file is created holding just what is set. A symlinked file is written through and stays a
+  symlink.
 - `model`: a model name (`[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*`, at most 128); `effort`: one of
   `EFFORT_LEVELS` (`low`, `medium`, `high`, `xhigh`); at least one is required. The page offers
   `CLAUDE_MODEL_CHOICES` (`fable`, `opus`, `sonnet`, `haiku`) and the file's own model when it names another
@@ -1217,8 +1232,9 @@ type RosterSetModelParams = { agent: string; model?: string | null; effort?: str
   again before the call answers, so `roster.changed` carries the new `model` / `effort` of
   `roster.agents`.
 - Errors: `not-ready` (no workspace is open — the built-ins are read-only then); `not-found` as
-  `roster.permissions`; `invalid-params` (a Codex agent: read-only here); `io-error` (a file that
-  cannot be used — never written over — or cannot be written). `roster.modelConfig` reads on each
+  `roster.permissions`; `invalid-params` (a Codex agent: read-only here; an `effort` level with no default model);
+  `io-error` (a file that cannot be used, or an `effort` where `modelSettings` or an entry that counts is not
+  an object — never written over —, or a file that cannot be written). `roster.modelConfig` reads on each
   call, nothing cached; `not-found` as `roster.permissions`.
 
 Adding a method: its name in the manifest's `api` and in `API_METHODS`, its shapes in
@@ -1626,7 +1642,7 @@ type AgentRunFinished = AgentRunStarted & {
   (ARCHITECTURE §2.6): a project that no longer exists holds no session.
 - **Roster** (`src/backend/roster/`) — the agents (`roster.ts`), their first-sight values
   (`first-sight.ts`: the scan, `.pomade/agents.json`, the role line), default model and effort
-  (`provider-config.ts`), launch specs (`launch-spec.ts`), the connection (`connections.ts`), the
+  (`model-config.ts`, `claude-effort.ts`), launch specs (`launch-spec.ts`), the connection (`connections.ts`), the
   edit of a profile's role and tags (`profile-edit.ts`) and the reads of an agent's permissions and
   memory (`agent-files.ts`).
   The backend reads the roster once before it connects, so Pomade's first `roster.list` is whole,

@@ -48,7 +48,7 @@ describe("the roster", () => {
     dataDir = join(workspace, "Apps", "pomade-agents");
     await mkdir(join(home, ".claude"), { recursive: true });
     await mkdir(join(home, ".codex"), { recursive: true });
-    await writeFile(join(home, ".claude", "settings.json"), JSON.stringify({ model: "opus", effortLevel: "high" }));
+    await writeFile(join(home, ".claude", "settings.json"), JSON.stringify({ model: "opus", modelSettings: { opus: { effortLevel: "high" } } }));
     await writeFile(join(home, ".codex", "config.toml"), 'model = "gpt-5.2-codex"\nmodel_reasoning_effort = "medium"\n');
     await agentFolder("claude-libra");
     await agentFolder("_shared");

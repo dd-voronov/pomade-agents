@@ -126,9 +126,11 @@ agent), in two bands.
 
 - Claude Code: **Default model** (a menu: `fable`, `opus`, `sonnet`, `haiku`, the file's own model when it names
   another, then `Provider default`, which removes the key) and **Effort** (`low`, `medium`, `high`,
-  `xhigh`; the active level cannot be cleared). A pick calls `roster.setModel`; the toast says what was
-  written (`settings.json: "model": "opus".`, `… "effortLevel": "high" — no other key changed.`, `…model
-  removed — the provider’s default applies.`). The hint says which file and keys are written and that
+  `xhigh`: the default model's own level, none active when the file sets none for it; the active level cannot
+  be cleared). With `Provider default` the levels are off, with `Pick a default model first: Claude Code keeps
+  effort per model.` beside them. A pick calls `roster.setModel`; the toast says what was
+  written (`settings.json: "model": "opus".`, `… effort "high" for opus — nothing else changed.`, `…model
+  removed — the provider’s default applies.`). The hint says which file and keys (`model`, `modelSettings`) are written and that
   sessions already running keep theirs. Locked, with the reason: no workspace (`Read-only: no workspace is
   open.`), an orphan, an unusable profile; and a `settings.json` that cannot be used is reported with
   **Open settings.json** and never written over.

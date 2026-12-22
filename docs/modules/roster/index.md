@@ -36,7 +36,7 @@ module links to it and reads its catalog.
 ## Rules that hold across the module
 
 - **Files are the truth, edits touch only what they name.** `agent.yaml` keeps comments and extra keys;
-  `settings.json` keeps every byte but the `model` and `effortLevel` keys; skill writes are symlinks inside
+  `settings.json` keeps every byte but `model` and the default model's level in `modelSettings`; skill writes are symlinks inside
   the agent's own `skills/`; nothing is written over a file the app cannot use.
 - **Nothing the user cannot take back is silent.** Hide / Show, a re-link, a skill link and a project
   connection each offer Undo in a toast; Remove asks first; a Create that fails before the agent is whole keeps nothing of it.

@@ -1,8 +1,11 @@
-// Setting and removing top-level string keys of a JSON object file in place (`settings.json`'s
-// `model` and `effortLevel`): only the named keys' text changes. Every other key, the key order,
+// Setting and removing string keys of a JSON object file in place (`settings.json`'s `model`, and the
+// levels inside its `modelSettings`): only the named keys' text changes. Every other key, the key order,
 // the indentation, the spacing around `:` and the text after the closing brace (a trailing newline)
 // stay as they were. A key is set where it stands; a new key goes after the last one, laid out like
 // it (on its own line at its indentation, or inline); a removed key takes its separating comma with it.
+//
+// A path reaches into nested objects: the ones missing on the way are made, in the file's own
+// indentation, and the ones its removal empties go with it.
 
 /** Each key to set (a string) or remove (`null`). */
 export type JsonKeyChanges = Readonly<Record<string, string | null>>;
@@ -100,13 +103,6 @@ export function jsonObjectProblem(text: string): string | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? null : "it is not a JSON object";
 }
 
-/** A new file holding just the keys set, two-space indented, with a trailing newline. */
-export function newJsonObject(changes: JsonKeyChanges): string {
-  const set = Object.entries(changes).filter((entry): entry is [string, string] => entry[1] !== null);
-  if (set.length === 0) return "{}\n";
-  return `{\n${set.map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(",\n")}\n}\n`;
-}
-
 /** `text` (a JSON object: `jsonObjectProblem` is `null`) with `changes` applied, every other byte kept. */
 export function editJsonKeys(text: string, changes: JsonKeyChanges): string {
   let out = text;
@@ -114,27 +110,104 @@ export function editJsonKeys(text: string, changes: JsonKeyChanges): string {
   return out;
 }
 
+/** How a new member is laid out where no sibling shows it. */
+interface Layout {
+  /** The line break and indentation before a member of this object; `null`: inline. */
+  lead: string | null;
+  /** One more step of indentation. */
+  unit: string;
+  colon: string;
+}
+
+const TOP: Layout = { lead: "\n  ", unit: "  ", colon: ": " };
+
+/** The text between a member and the comma or brace before it. */
+function leadOf(text: string, { open, members }: TopObject, index: number): string {
+  const before = members[index - 1];
+  return text.slice(before === undefined ? open + 1 : text.indexOf(",", before.valueEnd) + 1, (members[index] as Member).keyStart);
+}
+
+/** The layout inside the object that the member led by `lead` holds. */
+function nested(lead: string, unit: string, colon: string): Layout {
+  const line = /\r?\n[ \t]*$/.exec(lead)?.[0];
+  return { lead: line === undefined ? null : line + unit, unit, colon };
+}
+
+/** The file's own layout, told from its top-level object. */
+function layoutOf(text: string): Layout {
+  const top = topObject(text);
+  const last = top.members.at(-1);
+  if (last === undefined) return TOP;
+  const lead = leadOf(text, top, top.members.length - 1);
+  return { lead: lead.includes("\n") ? lead : null, unit: /[ \t]*$/.exec(lead)?.[0] ?? "", colon: last.colon };
+}
+
+/** An object holding just `path` with `value` at its end, as text. */
+function objectText(path: readonly string[], value: string, at: Layout): string {
+  const [key, ...rest] = path;
+  if (key === undefined) return JSON.stringify(value);
+  const member = `${JSON.stringify(key)}${at.colon}${objectText(rest, value, nested(at.lead ?? "", at.unit, at.colon))}`;
+  return `{${at.lead ?? ""}${member}${outdent(at)}}`;
+}
+
+/** What precedes the closing brace of an object whose members are led by `at.lead`. */
+const outdent = ({ lead, unit }: Layout): string => (lead === null ? "" : lead.slice(0, lead.length - unit.length));
+
 function setKey(text: string, key: string, value: string): string {
-  const { open, close, members } = topObject(text);
   const literal = JSON.stringify(value);
-  const held = members.filter((m) => m.key === key);
-  if (held.length > 0) {
-    // Every copy of a repeated key gets the value, so the object reads the same whichever copy a reader takes.
-    let out = text;
-    for (const m of [...held].reverse()) out = out.slice(0, m.valueStart) + literal + out.slice(m.valueEnd);
-    return out;
-  }
+  const held = topObject(text).members.filter((m) => m.key === key);
+  if (held.length === 0) return addMember(text, key, () => literal, TOP);
+  // Every copy of a repeated key gets the value, so the object reads the same whichever copy a reader takes.
+  let out = text;
+  for (const m of [...held].reverse()) out = out.slice(0, m.valueStart) + literal + out.slice(m.valueEnd);
+  return out;
+}
+
+/** `text` with a member after the last one; `literal` gives its value for the layout inside it. */
+function addMember(text: string, key: string, literal: (inside: Layout) => string, at: Layout): string {
+  const top = topObject(text);
+  const { open, close, members } = top;
   const last = members.at(-1);
   if (last === undefined) {
-    const inner = text.slice(open + 1, close);
-    const member = `${JSON.stringify(key)}: ${literal}`;
-    return text.slice(0, open + 1) + (inner.includes("\n") || inner.trim() === "" ? `\n  ${member}\n` : member) + text.slice(close);
+    const member = `${JSON.stringify(key)}${at.colon}${literal(nested(at.lead ?? "", at.unit, at.colon))}`;
+    return `${text.slice(0, open + 1)}${at.lead ?? ""}${member}${outdent(at)}${text.slice(close)}`;
   }
   // Laid out like the last member: the same lead (a line break and indentation, or a space) and colon.
-  const before = members.at(-2);
-  const leadFrom = before === undefined ? open + 1 : text.indexOf(",", before.valueEnd) + 1;
-  const lead = text.slice(leadFrom, last.keyStart);
-  return `${text.slice(0, last.valueEnd)},${lead}${JSON.stringify(key)}${last.colon}${literal}${text.slice(last.valueEnd)}`;
+  const lead = leadOf(text, top, members.length - 1);
+  return `${text.slice(0, last.valueEnd)},${lead}${JSON.stringify(key)}${last.colon}${literal(nested(lead, at.unit, last.colon))}${text.slice(last.valueEnd)}`;
+}
+
+/** `text` (a JSON object) with the string at `path` set, every other byte kept. Every value on the way
+ *  that is there is an object. Of a repeated key on the way, the last copy is the one read and edited. */
+export function setJsonPath(text: string, path: readonly string[], value: string): string {
+  return setIn(text, path, value, layoutOf(text));
+}
+
+function setIn(text: string, path: readonly string[], value: string, at: Layout): string {
+  const [key, ...rest] = path;
+  if (key === undefined) return text;
+  const top = topObject(text);
+  const index = top.members.findLastIndex((m) => m.key === key);
+  const held = top.members[index];
+  if (held === undefined) return addMember(text, key, (inside) => objectText(rest, value, inside), at);
+  if (rest.length === 0) return setKey(text, key, value);
+  const inner = setIn(text.slice(held.valueStart, held.valueEnd), rest, value, nested(leadOf(text, top, index), at.unit, held.colon));
+  return text.slice(0, held.valueStart) + inner + text.slice(held.valueEnd);
+}
+
+/** `text` (a JSON object) without the member at `path`, nor the objects on the way that this empties;
+ *  one that was empty before, or a path that is not there, changes nothing. */
+export function removeJsonPath(text: string, path: readonly string[]): string {
+  const [key, ...rest] = path;
+  if (key === undefined) return text;
+  if (rest.length === 0) return removeKey(text, key);
+  const held = topObject(text).members.findLast((m) => m.key === key);
+  if (held === undefined) return text;
+  const before = text.slice(held.valueStart, held.valueEnd);
+  const inner = removeJsonPath(before, rest);
+  if (inner === before) return text;
+  if (topObject(inner).members.length === 0) return removeKey(text, key);
+  return text.slice(0, held.valueStart) + inner + text.slice(held.valueEnd);
 }
 
 function removeKey(text: string, key: string): string {

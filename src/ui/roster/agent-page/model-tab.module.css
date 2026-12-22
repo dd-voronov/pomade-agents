@@ -44,6 +44,19 @@
   text-overflow: ellipsis;
 }
 
+/* The effort levels, and why they are off beside them, or under them when there is no room. */
+.effort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-3);
+  min-width: 0;
+}
+
+.effortHint {
+  margin: 0;
+}
+
 /* The effort levels: one segmented control. */
 .seg {
   display: inline-flex;

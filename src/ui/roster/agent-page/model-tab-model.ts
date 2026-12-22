@@ -43,7 +43,7 @@ export function configFileLabel(configDir: string | undefined, file: string): st
 export const modelSavedText = (model: string | null): string =>
   model === null ? "settings.json: model removed — the provider’s default applies." : `settings.json: "model": "${model}".`;
 
-export const effortSavedText = (effort: string): string => `settings.json: "effortLevel": "${effort}" — no other key changed.`;
+export const effortSavedText = (effort: string, model: string): string => `settings.json: effort "${effort}" for ${model} — nothing else changed.`;
 
 export const modeSavedText = (mode: ModeId, agent: string, on: boolean): string =>
   on ? `${MODE_TEXT[mode].label} is offered for ${agent} again.` : `${MODE_TEXT[mode].label} is off for ${agent}: the “+” menu and Runner no longer offer it.`;

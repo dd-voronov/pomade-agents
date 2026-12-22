@@ -42,8 +42,7 @@ import { AGENTS_FOLDER, folderAgentNames, storeAgent, type StoreRoot } from "../
 import { readMemory, readPermissions } from "./agent-files.ts";
 import { editedProfile, type ProfileEdit } from "./profile-edit.ts";
 import { BUILTIN_IDS, NO_OVERRIDES, agentName, builtinProfile, folderProfile, readPomadeOverrides } from "./first-sight.ts";
-import { modelDefaults } from "./provider-config.ts";
-import { ModelWriteError, readModelConfig, writeModelConfig, type ModelChange } from "./model-config.ts";
+import { ModelWriteError, modelDefaults, readModelConfig, writeModelConfig, type ModelChange } from "./model-config.ts";
 
 /** How often folders, overrides and provider configs are read again. */
 export const TICK_MS = 2000;
@@ -448,7 +447,7 @@ export function startRoster(options: RosterOptions): Roster {
         await refresh();
         return written;
       } catch (err) {
-        if (err instanceof ModelWriteError) throw new HostError(err.kind === "read-only" ? "invalid-params" : "io-error", err.message);
+        if (err instanceof ModelWriteError) throw new HostError(err.kind === "read-only" || err.kind === "no-model" ? "invalid-params" : "io-error", err.message);
         throw err;
       }
     },
