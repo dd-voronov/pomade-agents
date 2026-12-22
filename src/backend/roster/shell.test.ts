@@ -1,13 +1,13 @@
 // The zsh pieces against a throwaway HOME / ZDOTDIR: every shell here runs with an environment the
 // test builds, never the process's own, so the user's real rc file is out of reach by construction.
 
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { aliasLine, appendOnce, parseZshAnswer, rcFileOf, zshOf } from "./shell.ts";
+import { aliasLine, appendOnce, findProgram, parseZshAnswer, rcFileOf, zshOf } from "./shell.ts";
 
 describe("the rc file", () => {
   it("is $ZDOTDIR/.zshrc, else $HOME/.zshrc, as zsh reads it", () => {
@@ -99,5 +99,26 @@ describe("in a throwaway home", () => {
   it("gives up on a shell that does not answer in time", async () => {
     await writeFile(join(home, ".zshrc"), "sleep 5\n");
     await expect(zshOf(env(), 300).ask("x")).rejects.toThrow("zsh did not answer in 0.3 s");
+  });
+
+  it("finds a program on the shell's PATH, else through an alias that is only its path", async () => {
+    const program = async (path: string): Promise<string> => {
+      await mkdir(join(path, ".."), { recursive: true });
+      await writeFile(path, "#!/bin/sh\n");
+      await chmod(path, 0o755);
+      return path;
+    };
+    const rc = (text: string): Promise<void> => writeFile(join(home, ".zlogin"), `echo hello\n${text}\n`);
+    await rc("export PATH=/usr/bin:/bin");
+    expect(await findProgram(env(), "pa-tool")).toBeNull();
+    const local = await program(join(home, "local", "pa-tool"));
+    await rc("export PATH=/usr/bin:/bin; alias pa-tool='~/local/pa-tool'");
+    expect(await findProgram(env(), "pa-tool")).toEqual({ file: local, path: "/usr/bin:/bin" });
+    // An alias that does more than name the program is no path to run.
+    await rc("export PATH=/usr/bin:/bin; alias pa-tool='X=1 ~/local/pa-tool'");
+    expect(await findProgram(env(), "pa-tool")).toBeNull();
+    const onPath = await program(join(home, "bin", "pa-tool"));
+    await rc(`export PATH="$HOME/bin:/usr/bin:/bin"; alias pa-tool='~/local/pa-tool'`);
+    expect(await findProgram(env(), "pa-tool")).toEqual({ file: onPath, path: `${home}/bin:/usr/bin:/bin` });
   });
 });

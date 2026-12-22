@@ -2,16 +2,20 @@
 // tags, Connected to, Last active, This week, and the actions. The role line (two lines) and the
 // tags (one row) are edited in place — the agent page's `RoleLine` and `TagList` — in a room of fixed
 // height, so hovering or editing them moves nothing; the actions stay inside the card at every width.
-// An agent that has never run a session shows Needs login and, as the card's notice, the setup
-// prompt to copy. An orphan shows Re-link ▾ and Remove, which asks in the notice first.
+// An agent that has never run a session shows Needs login — Not signed in once it is known to have no
+// login — and, as the card's notice, the setup prompt to copy. With two or more Claude accounts the
+// card names its agent's. An orphan shows Re-link ▾ and Remove, which asks in the notice first.
 
 import { useRef, useState, type ReactElement } from "react";
 
 import { ChevronIcon, MoreIcon, SessionsIcon, WarningIcon } from "../../core/icons.tsx";
 import { Menu, type MenuAnchor } from "../../core/Menu.tsx";
+import type { LimitAccount, LimitsAnswer } from "../../../shared/limits.ts";
+import { cardAccount, isSignedOut } from "../../limits/limits-model.ts";
+import { AccountBrief } from "../../limits/parts.tsx";
 import { agentMenuEntries, OrphanActions, StartSession, type RosterScope } from "../commands/AgentMenus.tsx";
 import type { AgentCommands } from "../commands/useAgentCommands.ts";
-import { NeedsLoginChip, NeedsLoginNotice } from "../NeedsLogin.tsx";
+import { LoginChip, NeedsLoginNotice } from "../NeedsLogin.tsx";
 import { RoleLine } from "../profile-edit/RoleLine.tsx";
 import { TagList } from "../profile-edit/TagList.tsx";
 import type { ProfileEdit } from "../profile-edit/useProfileEdit.ts";
@@ -23,12 +27,14 @@ import { lastActiveText, modelLabel, weekText, type AgentView } from "./roster-m
 import controls from "./controls.module.css";
 import styles from "./AgentCard.module.css";
 
-/** What a card or a row acts with: the tab's navigation, the agents' commands, the profile edits, the projects. */
+/** What a card or a row acts with: the tab's navigation, the agents' commands, the profile edits, the projects, the accounts' limits. */
 export interface RosterTools {
   actions: RosterActions;
   commands: AgentCommands;
   edit: ProfileEdit;
   scope: RosterScope;
+  /** `null` until they are first answered. */
+  limits: LimitsAnswer | null;
 }
 
 export interface AgentCardProps {
@@ -48,16 +54,16 @@ export function ModelLine({ agent }: { agent: AgentView }): ReactElement {
   );
 }
 
-export function StateChips({ agent }: { agent: AgentView }): ReactElement {
+export function StateChips({ agent, limits }: { agent: AgentView; limits: LimitsAnswer | null }): ReactElement {
   return (
     <>
-      {agent.needsLogin && <NeedsLoginChip testId={`chip-needs-login-${agent.id}`} />}
+      <LoginChip agent={agent.id} needsLogin={agent.needsLogin} signedOut={isSignedOut(limits, agent.id)} />
       <OtherChips agent={agent} />
     </>
   );
 }
 
-/** The state chips but Needs login: a narrow list row drops these and keeps that one. */
+/** The state chips but the login one: a narrow list row drops these and keeps that one. */
 export function OtherChips({ agent }: { agent: AgentView }): ReactElement {
   return (
     <>
@@ -173,18 +179,42 @@ function Notice({ agent, tools, removing }: { agent: AgentView; tools: RosterToo
   return null;
 }
 
+/** The card's Account line: which of several accounts the agent runs on, and what is left of it. */
+function AccountFact({ account, agent, now }: { account: LimitAccount | null; agent: string; now: Date }): ReactElement {
+  return (
+    <>
+      <dt>Account</dt>
+      <dd data-testid={`agent-account-${agent}`}>
+        {account === null ? (
+          <span className={styles.faint}>—</span>
+        ) : (
+          <>
+            <span className={styles.account} title={account.name}>
+              {account.name}
+            </span>
+            <span className={styles.accountLeft}>
+              <AccountBrief account={account} now={now} testId={`agent-account-brief-${agent}`} />
+            </span>
+          </>
+        )}
+      </dd>
+    </>
+  );
+}
+
 export function AgentCard({ agent, tools, now }: AgentCardProps): ReactElement {
   const { orphan } = agent;
   const { actions, edit, scope } = tools;
   const [removing, setRemoving] = useState(false);
   const editable = !agent.readOnly;
+  const account = cardAccount(tools.limits, agent.id);
   return (
     <article className={styles.card} data-testid={`agent-card-${agent.id}`} data-orphan={orphan ? "" : undefined} data-hidden={agent.hidden ? "" : undefined}>
       <div className={styles.top}>
         <button type="button" className={styles.name} disabled={orphan} title={agent.id} data-testid={`agent-name-${agent.id}`} onClick={() => actions.openAgent(agent.id)}>
           {agent.name}
         </button>
-        <StateChips agent={agent} />
+        <StateChips agent={agent} limits={tools.limits} />
         <span className={styles.spacer} />
         {!orphan && <MoreButton agent={agent} tools={tools} className={`${controls.iconBtn} ${styles.more}`} />}
       </div>
@@ -210,6 +240,7 @@ export function AgentCard({ agent, tools, now }: AgentCardProps): ReactElement {
           <dd data-testid={`agent-week-${agent.id}`} title="Work sessions this week, and their cost">
             {weekText(agent.week)}
           </dd>
+          {account !== undefined && <AccountFact account={account} agent={agent.id} now={now} />}
         </dl>
       )}
       <div className={styles.actions}>

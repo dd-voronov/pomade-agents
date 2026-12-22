@@ -1,11 +1,14 @@
 // The Roster's header: the title, how many agents, this week's work sessions and ~$ across them, the
-// view switch and New agent.
+// accounts' limits, the view switch and New agent. A narrow one drops parts (`useHeaderFit`).
 
-import type { ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 
+import { LimitsButton } from "../../limits/LimitsButton.tsx";
+import type { LimitsRead } from "../../limits/useLimits.ts";
 import { GridIcon, ListIcon, PlusIcon } from "./list-icons.tsx";
 import { agentCount, weekText, type RosterView } from "./roster-model.ts";
 import type { AgentCounts } from "../../../shared/work-sessions.ts";
+import { useHeaderFit } from "./useHeaderFit.ts";
 import controls from "./controls.module.css";
 import styles from "./RosterHeader.module.css";
 
@@ -14,6 +17,8 @@ export interface RosterHeaderProps {
   week: AgentCounts["week"];
   /** The counts are partial: the stores are still being read. */
   indexing: boolean;
+  limits: LimitsRead;
+  now: Date;
   view: RosterView;
   onView: (view: RosterView) => void;
   /** New agent is unavailable (no workspace to keep a profile in). */
@@ -21,18 +26,20 @@ export interface RosterHeaderProps {
   onNewAgent: () => void;
 }
 
-export function RosterHeader({ agents, week, indexing, view, onView, newDisabled, onNewAgent }: RosterHeaderProps): ReactElement {
+export function RosterHeader({ agents, week, indexing, limits, now, view, onView, newDisabled, onNewAgent }: RosterHeaderProps): ReactElement {
+  const head = useRef<HTMLElement>(null);
+  useHeaderFit(head);
   return (
-    <header className={styles.head}>
+    <header ref={head} className={styles.head}>
       <h1 className={styles.title}>Roster</h1>
-      <span className={styles.scope} data-testid="roster-count" data-count={agents}>
+      <span className={styles.scope} data-fit="count" data-testid="roster-count" data-count={agents}>
         {agentCount(agents)}
       </span>
-      <span className={styles.sum} title="Work sessions this week, and their cost, across agents" data-testid="roster-week" data-sessions={week.sessions}>
+      <span className={styles.sum} title="Work sessions this week, and their cost, across agents" data-fit="week" data-testid="roster-week" data-sessions={week.sessions}>
         {indexing && "Indexing… "}
-        <span className={styles.sumLabel}>This week: </span>
-        {weekText(week)}
+        This week: {weekText(week)}
       </span>
+      <LimitsButton limits={limits} now={now} className={styles.limits} />
       <div className={styles.seg} role="group" aria-label="Roster view">
         <button type="button" aria-pressed={view === "cards"} title="Cards" aria-label="Cards" data-testid="roster-view-cards" onClick={() => onView("cards")}>
           <GridIcon />
@@ -46,11 +53,12 @@ export function RosterHeader({ agents, week, indexing, view, onView, newDisabled
         className={controls.primary}
         disabled={newDisabled}
         title={newDisabled ? "No workspace is open" : undefined}
+        aria-label="New agent"
         data-testid="roster-new-agent"
         onClick={onNewAgent}
       >
         <PlusIcon />
-        New agent
+        <span data-fit="label">New agent</span>
       </button>
     </header>
   );

@@ -4,6 +4,7 @@
 // name) opens its attached terminal tab in its project. A group header's click switches to its
 // project through the group's first tab, else its first run. The two buttons open or focus the app's wide tab at
 // Sessions and at the Roster. The rows are the backend's (`liveNow.list`); so is the icon's badge.
+// Under the list, the accounts' limits and the Background line.
 
 import type { ReactElement } from "react";
 import type { ProjectRef } from "pomade-kit/protocol";
@@ -21,6 +22,7 @@ import { ROSTER_ROUTE, SESSIONS_ROUTE } from "../core/routes.ts";
 import { useActiveProject } from "../core/useActiveProject.ts";
 import { useNow } from "../core/useNow.ts";
 import { useProjects } from "../core/useProjects.ts";
+import { LimitsFooter } from "../limits/LimitsFooter.tsx";
 import { groupRows, groupTarget, headerCount, rowAgent, rowTitle, rowTooltip } from "./live-now-model.ts";
 import styles from "./LiveNowPanel.module.css";
 import { formatAgo } from "./table-model.ts";
@@ -148,6 +150,7 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
           </section>
         ))}
       </div>
+      <LimitsFooter host={host} now={now} />
       <BackendStatus host={host} />
     </div>
   );

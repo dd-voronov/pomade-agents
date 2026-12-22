@@ -1,7 +1,7 @@
 // The backend process's life: record the run, index the agents' session stores, keep the session
 // records and the roster, stay connected to Pomade over its socket — following its projects, its agent tabs
 // (what runs now, which session each is bound to, and their titles, which are the sessions' names) and Runner's agent runs — serve the app's API on every connection and publish its session events
-// (HOST-API §2 "Backends"). Pomade starts it with the app and stops it with SIGTERM; a requested
+// (HOST-API §2 "Backends") and read the accounts' limits. Pomade starts it with the app and stops it with SIGTERM; a requested
 // stop publishes the status changes still inside their window first.
 
 import { realpath } from "node:fs/promises";
@@ -14,9 +14,12 @@ import type { AppInfo } from "../../shared/api.ts";
 import { STATUS_WINDOW_MS } from "../../shared/session-events.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type RosterCreating } from "../../shared/roster.ts";
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
+import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade } from "../interfaces/platform.ts";
+import { createClaudeCli } from "../limits/claude-cli.ts";
+import { startLimits } from "../limits/limits.ts";
 import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
@@ -52,6 +55,9 @@ export interface Backend {
   /** Close the connection, stop watching the stores and the records, and remove the run record. */
   stop(): Promise<void>;
 }
+
+/** The empty folder under the state folder in which the app runs Claude Code to read the limits. */
+const NEUTRAL_FOLDER = "neutral";
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -142,6 +148,18 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   skills.onChange((changed) => {
     host?.events.publish(SKILLS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SKILLS_CHANGED_EVENT}: ${message(err)}`));
   });
+  const claudeCalls = new AbortController();
+  const limits = startLimits({
+    roster,
+    home,
+    workspace: locations.workspace,
+    claude: createClaudeCli({ env, folder: join(locations.stateDir, NEUTRAL_FOLDER), signal: claudeCalls.signal }),
+    now: options.now,
+    log,
+  });
+  limits.onChange((changed) => {
+    host?.events.publish(LIMITS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${LIMITS_CHANGED_EVENT}: ${message(err)}`));
+  });
   const creation = agentCreation();
 
   const connection = stayConnected(
@@ -161,7 +179,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, log },
           );
-        connected.api.serve(createApi({ info, sessions, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, creation })).then(
+        connected.api.serve(createApi({ info, sessions, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, creation })).then(
           ({ methods }) => log(`serving ${methods.join(", ")}`),
           (err: unknown) => log(`could not serve the API: ${message(err)}`),
         );
@@ -253,6 +271,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
 
   return {
     async stop() {
+      limits.stop();
+      claudeCalls.abort();
       runs.stop();
       titles.stop();
       skills.stop();

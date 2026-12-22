@@ -1,16 +1,16 @@
 // The user's zsh, as a new agent needs it (ARCHITECTURE §3.6): its rc file, the alias line a folder agent
-// gets there, and a fresh interactive shell asked what a name resolves to.
+// gets there, and a fresh interactive shell asked what a name resolves to or where a program is.
 //
 // Everything is taken from the environment it is handed — the backend's, which Pomade gives it
 // (and a test sandbox redirects): the rc file is `$ZDOTDIR/.zshrc`, else `$HOME/.zshrc`, as zsh
 // itself reads it, and every shell runs with exactly that environment. Nothing here looks at the
 // process's own home folder.
 
-import { spawn } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
 import type { Env } from "../core/locations.ts";
+import { ProgramError, runProgram, type ProgramResult } from "../core/run-program.ts";
 
 /** How long a fresh interactive zsh may take to answer. */
 export const ZSH_TIMEOUT_MS = 15_000;
@@ -99,36 +99,51 @@ export function parseZshAnswer(output: string): ZshAnswer | null {
   return { alias: isAlias === "1" ? value : null, resolves: status === "0", description: status === "0" ? description : "" };
 }
 
+/** What a fresh `zsh -ilc` with exactly `env` prints for `script`, whose `$1` is `name`. */
+async function runZsh(env: Env, script: string, name: string, timeoutMs: number, signal?: AbortSignal): Promise<ProgramResult> {
+  const shellEnv = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined));
+  try {
+    return await runProgram(zshPath(env), ["-ilc", script, "zsh", name], { env: shellEnv, timeoutMs, signal });
+  } catch (err) {
+    if (err instanceof ProgramError && err.kind === "timed-out") throw new Error(`zsh did not answer in ${timeoutMs / 1000} s`, { cause: err });
+    throw new Error(`zsh could not be run: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+const noAnswer = (stderr: string): Error => new Error(`zsh gave no answer${stderr.trim() === "" ? "" : `: ${stderr.trim().split("\n").at(-1) ?? ""}`}`);
+
 /** A fresh `zsh -ilc` with exactly `env` for every question. */
 export function zshOf(env: Env, timeoutMs = ZSH_TIMEOUT_MS): Zsh {
-  const shellEnv = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined));
   return {
-    ask: (name) =>
-      new Promise((resolve, reject) => {
-        const child = spawn(zshPath(env), ["-ilc", SCRIPT, "zsh", name], { env: shellEnv, stdio: ["ignore", "pipe", "pipe"], detached: true });
-        let output = "";
-        let errors = "";
-        // Its own process group, so a shell that hangs goes with whatever its rc files started.
-        const timer = setTimeout(() => {
-          try {
-            if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-          } catch {
-            child.kill("SIGKILL");
-          }
-          reject(new Error(`zsh did not answer in ${timeoutMs / 1000} s`));
-        }, timeoutMs);
-        child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-        child.stderr.on("data", (chunk: Buffer) => (errors += chunk.toString("utf8")));
-        child.once("error", (err) => {
-          clearTimeout(timer);
-          reject(new Error(`zsh could not be run: ${err.message}`));
-        });
-        child.once("close", () => {
-          clearTimeout(timer);
-          const answer = parseZshAnswer(output);
-          if (answer !== null) resolve(answer);
-          else reject(new Error(`zsh gave no answer${errors.trim() === "" ? "" : `: ${errors.trim().split("\n").at(-1) ?? ""}`}`));
-        });
-      }),
+    async ask(name) {
+      const { stdout, stderr } = await runZsh(env, SCRIPT, name, timeoutMs);
+      const answer = parseZshAnswer(stdout);
+      if (answer === null) throw noAnswer(stderr);
+      return answer;
+    },
   };
+}
+
+/** A program as the user's shell finds it. */
+export interface FoundProgram {
+  /** Absolute. */
+  file: string;
+  /** The shell's `PATH`: what the program itself needs to find others (its `node`). */
+  path: string;
+}
+
+/** Prints, between the same markers, the program `$1` names on `PATH`, the alias it has, and `PATH`. */
+const FIND_SCRIPT = [`p=$(whence -p -- "$1")`, `print -rn -- $'${START}'"$p"$'${SEP}'"\${aliases[$1]}"$'${SEP}'"$PATH"$'${END}'`].join("; ");
+
+/** The program `name` as a fresh interactive zsh finds it: on its `PATH`, else through an alias that is
+ *  nothing but the program's own path; `null` when it finds none. Rejects as `Zsh.ask` does. */
+export async function findProgram(env: Env, name: string, options: { timeoutMs?: number; signal?: AbortSignal | undefined } = {}): Promise<FoundProgram | null> {
+  const { stdout, stderr } = await runZsh(env, FIND_SCRIPT, name, options.timeoutMs ?? ZSH_TIMEOUT_MS, options.signal);
+  const start = stdout.lastIndexOf(START);
+  const end = stdout.indexOf(END, start);
+  if (start === -1 || end === -1) throw noAnswer(stderr);
+  const [onPath = "", alias = "", path = ""] = stdout.slice(start + START.length, end).split(SEP);
+  const aliased = alias.startsWith("~/") && env.HOME !== undefined ? join(env.HOME, alias.slice(2)) : alias;
+  const file = [onPath, /[\s'"$`\\;&|]/.test(aliased) ? "" : aliased].find((f) => isAbsolute(f));
+  return file === undefined ? null : { file, path };
 }

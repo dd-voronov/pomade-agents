@@ -1,12 +1,13 @@
 // One agent as a row of the list (ARCHITECTURE §3.3): name with its state chips over the role line,
 // provider and model, Connected to, Last active, This week, and Start session ▾ with the ⋯ menu —
 // the card's own buttons and menus; an orphan's Re-link ▾ and Remove, which asks in place first.
-// An agent that Needs login keeps its chip at every width and offers the setup prompt on the second
+// An agent that Needs login or is Not signed in keeps that chip at every width; the first offers the setup prompt on the second
 // line. Narrow lists drop the provider column and This week first, then Last active, then the other chips.
 
 import { useState, type ReactElement } from "react";
 
-import { NeedsLoginChip, NeedsLoginLine } from "../NeedsLogin.tsx";
+import { isSignedOut } from "../../limits/limits-model.ts";
+import { LoginChip, NeedsLoginLine } from "../NeedsLogin.tsx";
 import { type RosterTools, ModelLine, MoreButton, OtherChips, OrphanButtons, StartButton } from "./AgentCard.tsx";
 import { ConnectedTo } from "./ConnectedTo.tsx";
 import { ROW_NAMES } from "./connected-model.ts";
@@ -39,7 +40,7 @@ export function AgentRow({ agent, tools, now }: AgentRowProps): ReactElement {
           <button type="button" className={styles.name} disabled={orphan} title={agent.id} data-testid={`agent-name-${agent.id}`} onClick={() => actions.openAgent(agent.id)}>
             {agent.name}
           </button>
-          {agent.needsLogin && <NeedsLoginChip testId={`chip-needs-login-${agent.id}`} />}
+          <LoginChip agent={agent.id} needsLogin={agent.needsLogin} signedOut={isSignedOut(tools.limits, agent.id)} />
           <span className={styles.chips}>
             <OtherChips agent={agent} />
           </span>

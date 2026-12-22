@@ -1,0 +1,230 @@
+/* The Roster's header: one block per account, the name over the number; the rows in its popover. */
+
+.wrap {
+  position: relative;
+  flex: none;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  margin-block: -4px;
+  padding: 0 var(--space-2) 0 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.button:hover,
+.button[aria-expanded="true"] {
+  background: var(--active-bg);
+}
+
+.button > svg {
+  margin-left: 2px;
+  color: var(--text-faint);
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-3);
+  text-align: left;
+}
+
+.account + .account {
+  border-left: 1px solid var(--border);
+}
+
+.account > :last-child {
+  line-height: 17px;
+}
+
+.name {
+  max-width: 110px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The header's last step in the narrowest tab. */
+[data-tight] .account,
+[data-tight] .more {
+  padding: 0 var(--space-1);
+}
+
+[data-tight] .button {
+  padding-right: 0;
+}
+
+[data-tight] .name {
+  max-width: 56px;
+}
+
+.more {
+  padding: 0 var(--space-2);
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.account[hidden],
+.more[hidden] {
+  display: none;
+}
+
+.popover {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: 36px;
+  right: 0;
+  width: min(720px, max(420px, 100vw - 56px), 100vw - 2 * var(--space-4));
+  max-height: calc(100vh - 108px);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+  overflow-y: auto;
+  container-type: inline-size;
+}
+
+.block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-5);
+  padding: 9px var(--space-4);
+}
+
+.row + .row,
+.others {
+  border-top: 1px solid var(--border);
+}
+
+.who {
+  min-width: 0;
+}
+
+.whoName {
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+}
+
+.problem svg {
+  flex: none;
+  color: var(--warning);
+}
+
+.windows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.window {
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 3px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.word {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.note {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.others {
+  padding: 6px var(--space-4);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+@container (max-width: 699px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .who {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .whoName {
+    flex: 0 1 auto;
+  }
+
+  .agents {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .windows {
+    gap: var(--space-4);
+  }
+}
+
+@container (max-width: 419px) {
+  .windows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

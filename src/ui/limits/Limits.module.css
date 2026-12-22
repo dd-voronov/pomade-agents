@@ -1,0 +1,157 @@
+/* The accounts' limits: what the Roster's header, its cards and Live now share. */
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.age {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionTitle {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.refresh {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.refresh:hover {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.refresh[data-reading] svg {
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh[data-reading] svg {
+    animation: none;
+  }
+}
+
+.bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--active-bg);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.bar[data-tone="warn"] i {
+  background: var(--warning);
+}
+
+.bar[data-tone="bad"] i {
+  background: var(--danger);
+}
+
+.bar[data-tone="off"] i {
+  background: var(--border-strong);
+}
+
+.percent {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-tone="off"] > .percent,
+[data-tone="off"] > * > .percent {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+/* An account in short: the Roster's header, a card, a folded account. The amber is the dark one text takes. */
+.brief {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.brief b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.brief[data-tone="warn"] b {
+  color: var(--git-modified);
+}
+
+.brief[data-tone="bad"] b {
+  color: var(--danger);
+}
+
+.plan {
+  margin-left: 6px;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.none {
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.none code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--active-bg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.chevron {
+  display: inline-flex;
+  color: var(--text-faint);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+[aria-expanded="true"] > .chevron {
+  transform: rotate(90deg);
+}

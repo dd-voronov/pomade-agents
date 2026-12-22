@@ -307,3 +307,13 @@ export function EyeOffIcon({ size = 16 }: IconProps): ReactElement {
     </Glyph>
   );
 }
+
+/** An arrow round — read again. */
+export function RefreshIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M13 8a5 5 0 1 1-1.6-3.7" />
+      <path d="M13 2.75V5.5h-2.75" />
+    </Glyph>
+  );
+}

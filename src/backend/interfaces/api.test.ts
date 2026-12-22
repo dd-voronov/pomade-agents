@@ -1,6 +1,7 @@
 import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
+import type { LimitsAnswer } from "../../shared/limits.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { createApi, type ApiSources } from "./api.ts";
@@ -21,6 +22,7 @@ const PROFILE: AgentProfile = {
   hidden: false,
   modes: { normal: { enabled: true }, "full-autonomy": { enabled: true } },
 };
+const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedAt: null, problem: null, accounts: [], agents: [{ agent: "claude", state: "signed-out", account: null }] };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -104,7 +106,10 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
   return { handlers: createApi({ info, sessions, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
-  }, skills: { read: () => Promise.reject(new Error("not called")), setFolders: () => Promise.reject(new Error("not called")), link: (agent, name, target) => {
+  }, limits: { answer: () => LIMITS, refresh: () => {
+    calls.push(["refresh"]);
+    return { ...LIMITS, reading: true };
+  } }, skills: { read: () => Promise.reject(new Error("not called")), setFolders: () => Promise.reject(new Error("not called")), link: (agent, name, target) => {
     calls.push(["link", agent, name, target]);
     return Promise.resolve({ ok: false, reason: "stub" });
   }, unlink: (agent, name) => {
@@ -121,6 +126,15 @@ const call = (method: string, params: unknown): unknown => {
 };
 
 describe("the API's params", () => {
+  it("answers the limits as last read, and has them read when asked", () => {
+    const { handlers, calls } = api();
+    const ctx = { from: "pomade-agents" };
+    expect(handlers["limits.list"]?.({}, ctx)).toBe(LIMITS);
+    expect(calls).toEqual([]);
+    expect(handlers["limits.refresh"]?.({}, ctx)).toEqual({ ...LIMITS, reading: true });
+    expect(calls).toEqual([["refresh"]]);
+  });
+
   it("passes well-formed changes on and answers the changed sessions", async () => {
     const { handlers, calls } = api();
     const ctx = { from: "pomade-agents" };

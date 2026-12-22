@@ -14,7 +14,8 @@ The interfaces this app offers and the ones its own parts share. Pomade's conven
 ## Manifest
 
 `public/manifest.json` is the single source of the app's id, name, version and API list; every
-build copies it into the app folder, with everything else in `public/` (the strip icon, the skill).
+build copies it into the app folder, with everything else in `public/` (the strip icon, the skill, the notices of code ported from other
+projects in `THIRD-PARTY-NOTICES.txt`: a bundle keeps no comment that would carry them).
 `src/shared/manifest.test.ts` keeps `package.json`'s version, the backend's handlers, the command's
 build entry and the skill's master copy in step with it; `npm run build` ends with
 `scripts/check-build.ts` (`scripts/build-folder.ts`), which fails when `dist/` is not installable:
@@ -28,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -187,7 +188,8 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   stays at every width) for a Claude Code folder agent, not an orphan, that is missing from
   `sessions.agentCounts`' `withSessions` (`needsLogin`, `src/ui/roster/needs-login.ts`); nothing
   while the answer says `indexing`. The counts are asked again on `sessions.changed`, so the agent's
-  first session clears it without a reload. The prompt (`setupPrompt`): `Use the
+  first session clears it without a reload. An agent known to have no login (`isSignedOut`, "Limits" below)
+  shows the chip **Not signed in** in its place, never both (`LoginChip`); the notice stays. The prompt (`setupPrompt`): `Use the
   creating-claude-agent skill to set up <name>: role “<role>”, tags <a>, <b>.` — a part the profile
   lacks is left out.
 - The app has one tab per project — Pomade's icon-less app tab. `tabs.openApp({ route })` opens it
@@ -202,7 +204,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -218,6 +220,8 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `sessions.lastMessage` | `SessionsLastMessageParams` `{ id }` | `SessionsLastMessageResult` `{ message: { text, at } \| null }` |
 | `sessions.find` | `SessionsFindParams` `{ cwd, startedFrom, startedTo, agent? }` | `SessionsFindResult` `{ sessions: FoundSession[] }` |
 | `liveNow.list` | — | `LiveNowAnswer` (the app's own frames) |
+| `limits.list` | — | `LimitsAnswer` |
+| `limits.refresh` | — | `LimitsAnswer`, `reading: true` |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -506,6 +510,56 @@ type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // e
   Pomade's start, so the badge is right before the panel's frame exists. A new connection starts from
   no badge (Pomade clears an app's badges when the app restarts); on `pomade.ready` a non-zero badge is
   set again, for a window that came up after the backend first set it.
+
+### Limits
+
+The accounts' usage limits (ARCHITECTURE §3.9), shapes, guards and `readingKnown` in
+`src/shared/limits.ts`, the pace of a window in `src/shared/limits-pace.ts`; read by
+`src/backend/limits/`, shown by `src/ui/limits/`.
+
+```ts
+type LimitsAnswer = {
+  epoch: string; revision: number;
+  reading: boolean;             // a round of reads is under way
+  checkedAt: string | null;     // ISO 8601: when the last round ended; null before the first has
+  problem: string | null;       // why no agent could be asked at all (no `claude` found), one sentence
+  accounts: LimitAccount[];     // in the roster's order of their first agent
+  agents: LimitAgent[];         // every agent whose provider is read: Claude Code agents, no orphan
+};
+type LimitAccount = {
+  id: string;                   // opaque, the same across restarts
+  provider: "claude" | "codex"; // accounts of `claude` only
+  name: string;                 // the provider's while it is its only account, else the e-mail
+  email: string | null;
+  plan: string | null;          // the provider's word: "max", "team"
+  agents: string[];             // roster ids, in the roster's order
+  state: "pending" | "ok" | "unreadable"; // the latest try; unreadable keeps the windows read before it
+  readAt: string | null;        // ISO 8601: when `windows` were read
+  windows: LimitWindow[];       // the whole account's first, shortest first; then the scoped ones
+  extraUsage: { state: "off" | "available" | "spent"; usedPercent: number | null } | null; // null: not told
+};
+type LimitWindow = {
+  id: string;                   // unique in its account, the same from read to read: "session", "weekly_scoped:fable"
+  seconds: number | null;       // its length, any; null: not told
+  scope: { kind: "model" | "surface"; name: string } | null; // null: the whole account
+  usedPercent: number;          // 0 to 100, unrounded
+  resetsAt: string | null;      // ISO 8601; null: not started, or not told
+};
+type LimitAgent = {
+  agent: string;                // roster id
+  state: "account" | "signed-out" | "no-subscription" | "unknown"; // unknown: it could not be asked
+  account: string | null;       // an id of `accounts` when `state` is "account"
+};
+```
+
+- **Age** — a reading is worth something for 30 minutes (`READING_KNOWN_MS`); past that a reader shows
+  its numbers as unknown (`readingKnown(account, now)`). The answer does not say it: it depends on the clock.
+- **An account** is one e-mail and organisation, as `claude auth status` gives them.
+- **`limits.refresh`** starts a round, or joins the one under way, and answers at once.
+- **Change notice — `limits.changed`** `{ epoch, revision }`: published when `limits.list` answers
+  differently — a round began or ended, an account was read. It names no account.
+- **Privacy** — `email`, and `name` with several accounts, hold an e-mail. The backend writes neither to a
+  file, a log or an event; a caller of `limits.list` keeps to the same.
 
 ### The sessions contract (git)
 
@@ -1377,6 +1431,22 @@ type AgentRunFinished = AgentRunStarted & {
   memory (`agent-files.ts`).
   The backend reads the roster once before it connects, so Pomade's first `roster.list` is whole,
   then again on every profile change and every 2 s; each change publishes `roster.changed`.
+- **Limits** (`src/backend/limits/`) — a round at start, every 5 minutes (looked for every 15 s, so a Mac
+  that slept past one reads soon after it wakes) and on `limits.refresh`; up to three programs at once;
+  everything in memory only.
+  - **The program** — `claude` as a fresh interactive zsh finds it (`findProgram`,
+    `src/backend/roster/shell.ts`): on its `PATH`, else through an alias that is only a path. Looked for
+    once, and again after a call that did not answer.
+  - **The calls** — `claude auth status` (30 s at most) per agent, then per account `claude -p "/usage"
+    --output-format stream-json --verbose --no-session-persistence --strict-mcp-config --settings
+    '{"disableAllHooks":true}'` (60 s at most) through its first agent; stdin closed. A call past its
+    limit is killed with whatever it started.
+  - **The environment** — `HOME`, `USER`, `LOGNAME`, `SHELL`, the locale, `TMPDIR`, `TZ`, the proxy and
+    certificate variables from the backend's own, `PATH` from the shell, `DISABLE_AUTOUPDATER=1`, and
+    `CLAUDE_CONFIG_DIR` for a folder agent; nothing else. The folder is `<stateDir>/neutral/`, empty.
+  - **The answers** — `loggedIn: false` is signed out, whatever the exit status. A report without an
+    account-wide limit, or with one that cannot be read, fails whole rather than showing part.
+  - **The log** — one line per lasting problem, by agent id; never what the program printed.
 - **Locations** (`src/backend/core/locations.ts`) — app data in `<workspace>/Apps/pomade-agents/`,
   machine-local state in `POMADE_APP_STATE` (`<userData>/app-state/pomade-agents/`), the built-in agents' stores under
   `HOME`.
@@ -1396,7 +1466,7 @@ type AgentRunFinished = AgentRunStarted & {
   start and removed on a requested stop. A record left behind names a backend that crashed or was
   killed.
 - **Stop** — on SIGTERM or SIGINT the backend publishes the status changes still inside their
-  window, closes its connection, removes its run record and exits with status 0.
+  window, ends the calls to `claude` under way, closes its connection, removes its run record and exits with status 0.
 
 ## Test harness
 
@@ -1409,6 +1479,10 @@ type AgentRunFinished = AgentRunStarted & {
   a link to a shared one) and `Agents/_shared/skills/` (two skills); both are skipped by the agent
   scan. `workspaceReal` is where the workspace's files are; `workspace` is what Pomade
   and the backend are given — the same folder, or with `workspaceLink` a symlink to it.
+- **The stand-in `claude`** (`harness/fixtures/home/bin/claude`) — the sandbox's `.zlogin` puts it first on
+  every shell's `PATH`, so no test reaches a real one. With nothing set it fails every call.
+  `fakeClaude(sandbox)` (`harness/fake-claude.ts`) sets what it answers per agent — `signedIn`,
+  `signedOut`, `prints` (any text and exit status), `slow` — and `calls()` reads what it was run with.
 - `startFakePomade({ manifest, socketPath, appKey, host })` (`harness/fake-pomade.ts`) —
   `{ fake, shellSocketUrl, env(role?), backendCount(), close() }`: pomade-kit's fake host, reached
   by the backend over the kit's socket side (`serveFakeHost` from `pomade-kit/fake-host/node`, at

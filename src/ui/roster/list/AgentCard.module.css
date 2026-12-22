@@ -163,6 +163,18 @@
   white-space: nowrap;
 }
 
+/* A long e-mail gives way; the number beside it never does. */
+.account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.accountLeft {
+  flex: none;
+  margin-left: var(--space-3);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

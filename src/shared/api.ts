@@ -15,6 +15,7 @@ import {
   SESSIONS_SET_STATUS_METHOD,
 } from "./sessions.ts";
 import { LIVE_NOW_LIST_METHOD } from "./live-now.ts";
+import { LIMITS_LIST_METHOD, LIMITS_REFRESH_METHOD } from "./limits.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD } from "./work-sessions.ts";
 import {
   ROSTER_AGENTS_FOR_METHOD,
@@ -79,6 +80,8 @@ export const API_METHODS = [
   ROSTER_RELINK_METHOD,
   ROSTER_REMOVE_ORPHAN_METHOD,
   ROSTER_UNDO_RELINK_METHOD,
+  LIMITS_LIST_METHOD,
+  LIMITS_REFRESH_METHOD,
 ] as const;
 
 export interface AppInfo {

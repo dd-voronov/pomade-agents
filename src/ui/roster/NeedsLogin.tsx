@@ -1,6 +1,6 @@
-// Needs login on screen, for the agent's page, the Roster's card and its list row: the chip, the
+// An agent's login on screen, for the agent's page, the Roster's card and its list row: the chip, the
 // notice that says what to do with **Copy setup prompt**, and the row's one-line form of it. Whether
-// an agent needs login: `needs-login.ts`.
+// an agent needs login: `needs-login.ts`; whether it is known to have none: the limits' `isSignedOut`.
 
 import { useEffect, useState, type ReactElement } from "react";
 
@@ -16,6 +16,21 @@ export function NeedsLoginChip({ testId = "needs-login-chip" }: { testId?: strin
   return (
     <span className={styles.chip} title="Its first session asks for /login" data-testid={testId}>
       {NEEDS_LOGIN_LABEL}
+    </span>
+  );
+}
+
+/** The one chip about an agent's login. A known missing login says more than an agent that never ran, so
+ *  Not signed in stands instead of Needs login, never beside it. */
+export function LoginChip({ agent, needsLogin, signedOut }: { agent: string; needsLogin: boolean; signedOut: boolean }): ReactElement | null {
+  if (signedOut) return <NotSignedInChip testId={`chip-not-signed-in-${agent}`} />;
+  return needsLogin ? <NeedsLoginChip testId={`chip-needs-login-${agent}`} /> : null;
+}
+
+export function NotSignedInChip({ testId }: { testId: string }): ReactElement {
+  return (
+    <span className={styles.chip} data-tone="warn" title="This agent has no login; run /login in it" data-testid={testId}>
+      Not signed in
     </span>
   );
 }

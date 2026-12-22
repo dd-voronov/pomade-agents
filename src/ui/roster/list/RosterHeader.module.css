@@ -1,5 +1,4 @@
 .head {
-  container-type: inline-size;
   display: flex;
   flex: none;
   align-items: center;
@@ -24,7 +23,6 @@
 .sum {
   flex: 0 1 auto;
   min-width: 0;
-  margin-right: var(--space-2);
   margin-left: auto;
   overflow: hidden;
   color: var(--text-faint);
@@ -32,6 +30,10 @@
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sum[hidden] + .limits {
+  margin-left: auto;
 }
 
 .seg {
@@ -66,17 +68,4 @@
   box-shadow: var(--shadow-1);
   color: var(--text);
   cursor: default;
-}
-
-/* Narrow: the sum drops its label, then goes. */
-@container (max-width: 599px) {
-  .sumLabel {
-    display: none;
-  }
-}
-
-@container (max-width: 459px) {
-  .sum {
-    display: none;
-  }
 }

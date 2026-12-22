@@ -28,7 +28,8 @@
       "session.closed",
       "session.statusChanged",
       "skills.changed",
-      "roster.creating"
+      "roster.creating",
+      "limits.changed"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -44,7 +45,8 @@
       "pomade-runner:run.started",
       "pomade-runner:run.finished",
       "pomade-agents:skills.changed",
-      "pomade-agents:roster.creating"
+      "pomade-agents:roster.creating",
+      "pomade-agents:limits.changed"
     ]
   },
   "backend": {
@@ -87,7 +89,9 @@
     "roster.unclaimedFolders",
     "roster.relink",
     "roster.removeOrphan",
-    "roster.undoRelink"
+    "roster.undoRelink",
+    "limits.list",
+    "limits.refresh"
   ],
   "commands": [
     {

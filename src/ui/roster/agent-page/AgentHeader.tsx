@@ -9,10 +9,12 @@ import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { newAgentRoute } from "../../core/routes.ts";
 import { BackIcon, MoreIcon, WarningIcon } from "../../core/icons.tsx";
 import { Menu, type MenuAnchor } from "../../core/Menu.tsx";
+import { isSignedOut } from "../../limits/limits-model.ts";
+import { useLimits } from "../../limits/useLimits.ts";
 import { agentMenuEntries, StartSession, type RosterScope } from "../commands/AgentMenus.tsx";
 import type { AgentCommands } from "../commands/useAgentCommands.ts";
 import { needsLogin, setupPromptOf } from "../needs-login.ts";
-import { NeedsLoginChip, NeedsLoginNotice } from "../NeedsLogin.tsx";
+import { NeedsLoginChip, NeedsLoginNotice, NotSignedInChip } from "../NeedsLogin.tsx";
 import { stateChips } from "../state-chips.ts";
 import type { AgentContext } from "./agent-context.ts";
 import { PROVIDER_LABELS, modelText, providerOf } from "./agent-model.ts";
@@ -27,13 +29,14 @@ export interface AgentHeaderProps {
 }
 
 export function AgentHeader({ context, commands, connected, children }: AgentHeaderProps): ReactElement {
-  const { entry, navigate, dataDir, counts, projects, profilesOff } = context;
+  const { host, entry, navigate, dataDir, counts, projects, profilesOff } = context;
   const { profile } = entry;
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const more = useRef<HTMLButtonElement>(null);
   const model = modelText(entry);
   const chips = stateChips(entry);
   const loggedOut = needsLogin(entry, counts);
+  const signedOut = isSignedOut(useLimits(host).answer, entry.id);
   const scope: RosterScope = { projects, profilesOff, dataDir };
 
   return (
@@ -46,9 +49,9 @@ export function AgentHeader({ context, commands, connected, children }: AgentHea
         <h1 className={styles.name} title={entry.name} data-testid="agent-name">
           {entry.name}
         </h1>
-        {(chips.length > 0 || loggedOut) && (
+        {(chips.length > 0 || loggedOut || signedOut) && (
           <div className={styles.chips}>
-            {loggedOut && <NeedsLoginChip testId="agent-chip-needs-login" />}
+            {signedOut ? <NotSignedInChip testId="agent-chip-not-signed-in" /> : loggedOut && <NeedsLoginChip testId="agent-chip-needs-login" />}
             {chips.map((chip) => (
               <span key={chip.id} className={styles.chip} data-tone={chip.tone} title={chip.title} data-testid={`agent-chip-${chip.id}`}>
                 {chip.label}

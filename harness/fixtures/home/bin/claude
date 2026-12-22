@@ -1,0 +1,33 @@
+#!/bin/sh
+# The stand-in for Claude Code's command, for the calls the app makes itself: `auth status` and the
+# usage command. It answers from <sandbox>/claude/, beside this home (harness/fake-claude.ts writes it), by agent:
+# the name of its config folder, `built-in` without one. With no such folder it fails every call,
+# so an agent's sign-in stays unknown.
+# shellcheck disable=SC2154
+answers="$HOME/../claude"
+agent=built-in
+[ -n "$CLAUDE_CONFIG_DIR" ] && agent=$(basename "$CLAUDE_CONFIG_DIR")
+[ -d "$answers" ] || { echo "stand-in claude: nothing to answer with" >&2; exit 1; }
+
+case "$1" in
+  auth) call=auth ;;
+  *) call=usage ;;
+esac
+leaked=$(env | grep -E '^(CLAUDE|POMADE)' | grep -v '^CLAUDE_CONFIG_DIR=' | cut -d= -f1 | tr '\n' ' ')
+echo "start $call $agent $$ [$leaked] $(pwd -P) $*" >> "$answers/calls.log"
+
+# A real session would be written here: the app must ask for none.
+case "$call $*" in
+  auth*|*--no-session-persistence*) ;;
+  *) store="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/-neutral"
+     mkdir -p "$store"
+     printf '{"type":"user","sessionId":"dddddddd-0000-4000-8000-000000000001","cwd":"%s","timestamp":"2026-11-20T10:00:00.000Z","message":{"role":"user","content":"usage"}}\n' "$(pwd -P)" > "$store/dddddddd-0000-4000-8000-000000000001.jsonl" ;;
+esac
+
+file="$answers/$agent.$call"
+[ -f "$file.delay" ] && sleep "$(cat "$file.delay")"
+[ -f "$file" ] && cat "$file"
+status=1
+[ -f "$file.exit" ] && status=$(cat "$file.exit")
+echo "end $call $agent $$" >> "$answers/calls.log"
+exit "$status"

@@ -11,6 +11,7 @@ import { StatePage } from "../../core/StatePage.tsx";
 import { useBackendInfo } from "../../core/useBackendInfo.ts";
 import { useNow } from "../../core/useNow.ts";
 import { useProjects } from "../../core/useProjects.ts";
+import { useLimits } from "../../limits/useLimits.ts";
 import { Toast } from "../../sessions/Toast.tsx";
 import { useToast } from "../../sessions/useToast.ts";
 import { rosterWindows, weekTotal } from "../agent-counts-model.ts";
@@ -65,6 +66,7 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
   const projects = useProjects(host);
   const now = useNow(CLOCK_MS);
   const counts = useAgentCounts(host, rosterWindows(now));
+  const limits = useLimits(host);
   const [view, setView] = useRosterView();
   const [hiddenOpen, setHiddenOpen] = useState(true);
   const { toast, show } = useToast();
@@ -76,8 +78,8 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
   const profilesOff = answer?.profilesOff ?? null;
   const dataDir = info?.dataDir ?? null;
   const tools = useMemo<RosterTools>(
-    () => ({ actions, commands, edit, scope: { projects: projects ?? NO_PROJECTS, profilesOff, dataDir } }),
-    [actions, commands, edit, projects, profilesOff, dataDir],
+    () => ({ actions, commands, edit, scope: { projects: projects ?? NO_PROJECTS, profilesOff, dataDir }, limits: limits.answer }),
+    [actions, commands, edit, projects, profilesOff, dataDir, limits.answer],
   );
 
   const names = useMemo(() => new Map([...(projects ?? [])].map(([id, p]) => [id, p.name])), [projects]);
@@ -102,7 +104,7 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
 
   return (
     <div className={styles.roster} data-testid="roster" data-view={view}>
-      <RosterHeader agents={agents.length} week={week} indexing={counts.indexing} view={view} onView={setView} newDisabled={noWorkspace} onNewAgent={actions.newAgent} />
+      <RosterHeader agents={agents.length} week={week} indexing={counts.indexing} limits={limits} now={now} view={view} onView={setView} newDisabled={noWorkspace} onNewAgent={actions.newAgent} />
       {noWorkspace && (
         <div className={styles.banner} data-tone="warn" data-testid="roster-no-workspace">
           <WarningIcon size={14} />

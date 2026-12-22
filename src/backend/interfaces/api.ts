@@ -16,6 +16,7 @@ import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
 import { APP_INFO_METHOD, type AppInfo } from "../../shared/api.ts";
 import { LIVE_NOW_LIST_METHOD } from "../../shared/live-now.ts";
+import { LIMITS_LIST_METHOD, LIMITS_REFRESH_METHOD } from "../../shared/limits.ts";
 import {
   ROSTER_AGENTS_FOR_METHOD,
   ROSTER_AGENTS_METHOD,
@@ -80,6 +81,7 @@ import {
 } from "../../shared/sessions.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import type { RealPath } from "../core/real-paths.ts";
+import type { Limits } from "../limits/limits.ts";
 import type { BoundTabs } from "../sessions/bound-tabs.ts";
 import { agentsFor, connectionsOf, projectsFor, type ProjectReads } from "../roster/connections.ts";
 import { launchSpec } from "../roster/launch-spec.ts";
@@ -108,6 +110,8 @@ export interface ApiSources {
   open: (id: string) => Promise<SessionsOpenResult>;
   /** The skill folders and the skills catalog (`skills-catalog.ts`). */
   skills: Pick<SkillsCatalogService, "read" | "setFolders" | "link" | "unlink">;
+  /** What each account has used (`limits.ts`): read in the background, never waited for. */
+  limits: Pick<Limits, "answer" | "refresh">;
   /** Creating agents (`create-agent.ts`), its progress published as `roster.creating`; absent or
    *  `null` when no profiles are kept (no workspace open). */
   creation?: AgentCreationSource | null;
@@ -275,7 +279,7 @@ function modelChangeOf(params: Params): ModelChange {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, live, tabs, liveNow, realPath, roster, projects, open, skills, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -422,5 +426,7 @@ export function createApi({ info, sessions, live, tabs, liveNow, realPath, roste
       const undo = { agent: nameOf(params, "agent", "a roster id"), agentText, folder: nameOf(params, "folder", "an agent folder's name"), profileText };
       return { profile: await roster.undoRelink(undo) } as unknown as JsonValue;
     },
+    [LIMITS_LIST_METHOD]: () => limits.answer(),
+    [LIMITS_REFRESH_METHOD]: () => limits.refresh(),
   };
 }

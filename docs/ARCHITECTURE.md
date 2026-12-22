@@ -29,7 +29,7 @@ built is in `docs/modules/`; how to use the app is in `docs/user-guide/` (§1.6)
 | Part | What |
 |---|---|
 | **UI** | one web app (iframe on `pomade-app://pomade-agents/`) rendering three surfaces, chosen by route: the **Live now** panel, the **Sessions** tab, the **Roster** tab (cards, agent detail page, create agent) |
-| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache, writes the session and roster files, edits agent folders and `settings.json`, and appends shell aliases to `~/.zshrc` |
+| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` (§3.9) |
 | **Commands** | `pomade-agents` (§7) |
 
 ### 1.2 Stack
@@ -76,12 +76,14 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces | `core` |
 | `src/ui/sessions/` | the Live now panel and the Sessions view | `sessions` |
 | `src/ui/roster/` | the Roster view, the agent's page, the New agent page | `roster` |
+| `src/ui/limits/` | the accounts' limits: the Roster header's blocks and popover, Live now's section | `roster` |
 | `src/ui/settings/` | the app's Settings page | `core` |
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade | `core` |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching | `stores` |
 | `src/backend/records/` | the app's data files: session records and `settings.yaml` — read, written, watched | `sessions` |
 | `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution | `sessions` |
 | `src/backend/roster/` | `agent.yaml`, roster import, modes and launch specs, creating agents and their aliases | `roster` |
+| `src/backend/limits/` | the accounts' limits: the calls to `claude`, their answers, the rounds of reads | `roster` |
 | `src/backend/settings/` | the app's settings and the skill folders | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
@@ -316,6 +318,8 @@ becomes two panes:
 - **The Agents icon's badge** counts the sessions in **Needs you**. The backend keeps it, so it is
   right from Pomade's start, before the panel was ever opened.
 - **Nothing running:** "No agents running".
+- **Limits,** under the list and above the Background line: each account's limits (§3.9). The section
+  folds, remembered on this Mac; each account in it folds on its own and starts folded.
 - The red unread dots on tabs and the per-project counters are the platform's and stay as they
   are.
 
@@ -391,9 +395,10 @@ modes:
 One entry per agent, in two views the user switches between with two icon buttons left of
 **New agent** — **cards** and a **list** — the choice remembered on this Mac.
 
-- **Header:** the agent count; this week's work sessions (§2.9) and ~$ across agents; the view
-  switch; **New agent**; the gear of the app's Settings (§3.8) sits at the right of the
-  Sessions | Roster bar.
+- **Header:** the agent count; this week's work sessions (§2.9) and ~$ across agents; the accounts'
+  limits (§3.9); the view switch; **New agent**; the gear of the app's Settings (§3.8) sits at the
+  right of the Sessions | Roster bar. In a narrow tab This week goes first, then the count, then
+  accounts from the end ("+2" says how many), then New agent's label.
 - **Order:** the built-ins first, then by id. Hidden agents are in their own collapsible section
   at the end. An orphan and an agent with an unusable `agent.yaml` stay in place, marked.
 - **A card shows:**
@@ -403,6 +408,7 @@ One entry per agent, in two views the user switches between with two icon button
   - **Connected to** (below)
   - last active
   - this week: work sessions and ~$
+  - with two or more Claude accounts, the agent's **Account** and what is left of it (§3.9)
   - **Start session ▾** · **Sessions** · **Open ›** (the agent's page); a ⋯ menu with Open agent
     page and Sessions (the list row's way to them), then Clone…, Hide / Show in the "+" menu, Open
     CLAUDE.md, Open agent.yaml. The buttons stay inside the card at every width.
@@ -524,6 +530,37 @@ Sessions | Roster bar, kept in `settings.yaml` (§4).
   **Remove** warns when links depend on it and keeps them.
 - An agent's own `skills/` folder is always read.
 
+### 3.9 Limits
+
+What each account has used of its subscription's limits, for Claude accounts. A limit belongs to an
+account, not to an agent: agents signed in to one account share one entry and one read.
+
+- **Source.** The user's own Claude Code: `claude auth status` says who an agent is signed in as, and
+  `claude -p "/usage"` what its account has used. The latter takes no model turn, spends no tokens
+  and keeps no session. The app reads no login itself.
+- **When.** At start, every 5 minutes and on **Refresh**; one round at a time, one read per account.
+  Nothing waits for a read: every answer is what was read last.
+- **A read that fails** keeps the account's last numbers with their time. Numbers older than 30 minutes
+  are unknown, never zero.
+- **An account's name** is its provider's while it is the provider's only account, else its e-mail.
+  An e-mail goes to the app's screens and `limits.list` only: no file, no log, no event.
+- **On no account:** an agent is **not signed in**, has **no subscription** (an API key, a cloud
+  provider, or a login Claude reports no limits for), or **could not be asked**. These are told apart.
+  A known missing login shows as the chip **Not signed in** in place of Needs login, on the card, the
+  list row and the agent's page.
+- **In short** — the Roster's header, a card, a folded account in Live now: `23% left · 3 d`, the share
+  left of the account's longest limit and the time to its reset. A shorter limit that is at least 75 %
+  used, and more used than the longest, stands in its place. A limit of one model never does while the
+  account has one of its own.
+- **In full** — the popover of the Roster's header, an unfolded account in Live now: every limit with
+  the share **used**, a bar and its reset. Amber from 75 % used, red from 90 %.
+- **Runs out.** A limit whose pace so far uses it up before its reset says "runs out Thu 26 Nov"
+  instead of the reset; not before a tenth of its span has passed.
+
+The calls run in an empty folder under the app's state folder, with an environment made from a short
+list, so no project's settings and none of the backend's own `CLAUDE*` variables take part. `claude`
+is the one the user's shell finds.
+
 ## 4. Data model and files
 
 What the app keeps — agent profiles, session names, statuses and notes, its settings — is in the
@@ -587,6 +624,8 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom })` | per agent with a work session: its last activity, work sessions and ~$ within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session (§2.9) | the Roster's frames |
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
+| `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each Claude agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
+| `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
 | `roster.list()` | `{ agents: RosterAgent[] }` (the shape in Pomade's `docs/HOST-API.md` §4 "`apps` — the broker", "Platform reads of app APIs"): id, name, command, provider, config dir, enabled modes with their arguments. Hidden agents and orphans are left out | Pomade "+" menu and agent launches, Runner |
 | `roster.launchSpec({ agent, mode, resume?, sessionId?, prompt? })` | `{ command, args, line, sessionId, exit }`: the agent's command, the arguments, both as one shell line; the session's id (`null` when the provider cannot pre-assign it); what ends the agent. A disabled or unknown mode is refused | Pomade "+" menu, Runner, the agent page |
 | `roster.projectsFor({ agent })` · `roster.agentsFor({ project })` | `{ projects }` stable project ids · `{ agents }` roster ids: the connection, read from each project's visible agents (`["*"]` = every agent; the Workspace offers every agent) | Runner (job form) |
@@ -647,10 +686,10 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 | **B** `session.closed` | the session's process ended: `/exit`, tab closed, crash, a Runner run finished | yes |
 | **C** `session.statusChanged` | the user changed a status (bulk = one event per session), 5 s after the change | yes |
 
-The app's own frames hear five more, published unqualified by the backend: change notices
-`sessions.changed`, `roster.changed`, `liveNow.changed` and `skills.changed`, each
+The app's own frames hear six more, published unqualified by the backend: change notices
+`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed` and `limits.changed`, each
 `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`, `liveNow.list`,
-`skills.catalog`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
+`skills.catalog`, `limits.list`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
 Create (§3.6) as they start and end.
 
 **Payload, every event:**
@@ -683,7 +722,7 @@ Session Analyzer script on that transcript.
   `project.removed` (the backend, which reads the project list again, and the frames, for project
   names) and `project.updated` (the frames only: a project's offered agents, group or name)
 - its own notices `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed` and `roster.creating`, by the frames
+  `skills.changed`, `limits.changed` and `roster.creating`, by the frames
 - Runner's run started / run finished of agent runs (`pomade-runner:run.started`,
   `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,
   `liveIn` and B. A run without a session id is matched to its session by folder and start time.
@@ -744,7 +783,7 @@ Pomade").
 ## 10. Not in the app
 
 Codex-based agents (P-003) · custom modes (P-004) · team-first "+" menu (P-005) ·
-planned sessions (P-006) · Stats tab (P-007) · Claude subscription meter (P-008) ·
+planned sessions (P-006) · Stats tab (P-007) ·
 transcript tab (P-009) · Board cards → agents (P-010) · dashboard widgets (P-011) ·
 own harness / own agents (P-012) · emitting event A (P-013) · Runner runs in the Active
 group (P-014).
