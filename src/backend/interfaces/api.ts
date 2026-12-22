@@ -96,6 +96,7 @@ import {
   type SessionsUpdated,
 } from "../../shared/sessions.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
+import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -111,11 +112,15 @@ import type { LiveNow } from "../sessions/live-now.ts";
 import type { LiveState } from "../sessions/live-state.ts";
 import type { SessionData } from "../sessions/session-data.ts";
 import { SETTINGS_SET_SKILL_FOLDERS_METHOD, SKILLS_CATALOG_METHOD, SKILLS_LINK_METHOD, SKILLS_UNLINK_METHOD } from "../../shared/skills.ts";
+import type { SessionStore } from "../stores/session-store.ts";
+import { calendarIn, costSince, usageByDay, type Calendar } from "../stores/timeline.ts";
 import type { SkillsCatalogService } from "../roster/skills-catalog.ts";
 
 export interface ApiSources {
   info: AppInfo;
   sessions: Pick<SessionData, "answer" | "list" | "get" | "changeStatus" | "rename" | "moveToProject">;
+  /** When each session spent its tokens (`timeline.ts`). */
+  usage: Pick<SessionStore, "timelineOf">;
   live: Pick<LiveState, "entries">;
   /** The agent tabs Pomade lists and the session each names (`bound-tabs.ts`). */
   tabs: Pick<BoundTabs, "ofTab">;
@@ -213,6 +218,22 @@ function findParams(raw: unknown): SessionsFindParams {
   if (Date.parse(startedFrom) > Date.parse(startedTo)) throw new HostError("invalid-params", '"startedFrom" must not be after "startedTo"');
   if (agent !== undefined && (typeof agent !== "string" || agent === "")) throw new HostError("invalid-params", '"agent" must be a roster id');
   return agent === undefined ? { cwd, startedFrom, startedTo } : { cwd, startedFrom, startedTo, agent };
+}
+
+/** `sessions.usageByDay`'s ids, each once, and its zone's calendar. */
+function usageByDayParams(raw: unknown): { ids: string[]; calendar: Calendar } {
+  const { ids, timeZone } = paramsOf(raw);
+  if (!Array.isArray(ids) || ids.length === 0) throw new HostError("invalid-params", '"ids" must be a non-empty list of session ids');
+  return { ids: [...new Set(ids.map((id) => idOf(id, "ids")))], calendar: calendarOf(timeZone) };
+}
+
+function calendarOf(timeZone: unknown): Calendar {
+  try {
+    if (typeof timeZone === "string") return calendarIn(timeZone);
+  } catch {
+    // No such zone.
+  }
+  throw new HostError("invalid-params", '"timeZone" must be an IANA time zone');
 }
 
 /** A provider's session id: what `--resume` and `codex resume` take. */
@@ -351,7 +372,7 @@ function setLevelModelParams(raw: unknown): SetLevelModelParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -359,6 +380,11 @@ export function createApi({ info, sessions, live, tabs, liveNow, realPath, roste
     const session = sessions.get(id);
     if (session === undefined) throw new HostError("not-found", `No session ${JSON.stringify(id)}`);
     return session;
+  };
+  /** The ~$ a session spent from `from` on; its transcript may have gone since it was listed. */
+  const spentSince = (session: Session, from: number): number | null => {
+    const timeline = usage.timelineOf(session.summary.transcript);
+    return timeline === null ? null : costSince(timeline, from);
   };
   /** The agent `{ agent }` names, when the roster answers for it and it is not an orphan. */
   const agentOf = (id: string): NonNullable<ReturnType<Roster["agent"]>> => {
@@ -436,7 +462,17 @@ export function createApi({ info, sessions, live, tabs, liveNow, realPath, roste
       const params = paramsOf(raw);
       const windows = { weekFrom: timeOf(params, "weekFrom"), projectsFrom: timeOf(params, "projectsFrom") };
       const { epoch, revision, indexing, sessions: all } = sessions.answer();
-      return { epoch, revision, indexing, agents: agentCounts(all, windows), withSessions: agentsWithSessions(all) };
+      return { epoch, revision, indexing, agents: agentCounts(all, windows, spentSince), withSessions: agentsWithSessions(all) };
+    },
+    [SESSIONS_USAGE_BY_DAY_METHOD]: (raw): UsageByDayAnswer => {
+      const { ids, calendar } = usageByDayParams(raw);
+      return {
+        sessions: ids.flatMap((id) => {
+          const session = sessions.get(id);
+          const timeline = session === undefined ? null : usage.timelineOf(session.summary.transcript);
+          return timeline === null ? [] : [{ id, ...usageByDay(timeline, calendar) }];
+        }),
+      };
     },
     [SKILLS_CATALOG_METHOD]: () => skills.read(),
     [SETTINGS_SET_SKILL_FOLDERS_METHOD]: (raw) => {

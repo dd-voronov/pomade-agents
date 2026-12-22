@@ -370,12 +370,12 @@ test.describe("the Roster with a full roster", () => {
     await expect(tab.getByTestId("agent-card-claude-coder"), backend.output()).toBeVisible();
     const columns = await tab.getByTestId("roster-cards-shown").evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
     expect(columns).toBe(3);
-    expect(await problems(tab)).toEqual([]);
+    await expect.poll(() => problems(tab)).toEqual([]);
     await expect(tab.getByTestId("agent-sessions-claude-coder")).toContainText("Sessions");
 
     await page.setViewportSize(viewport(356));
     await expect.poll(() => tab.getByTestId("agent-sessions-claude-coder").innerText()).toBe("");
-    expect(await problems(tab)).toEqual([]);
+    await expect.poll(() => problems(tab)).toEqual([]);
   });
 
   test.describe("kept current", () => {

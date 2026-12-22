@@ -29,6 +29,13 @@ export function addUsage(usage: Usage, model: string, tier: PriceTier, tokens: T
   for (const kind of KINDS) sum[kind] += tokens[kind];
 }
 
+/** Add everything in `usage` to `into`. */
+export function mergeUsage(into: Usage, usage: Usage): void {
+  for (const [model, byTier] of Object.entries(usage)) {
+    for (const [tier, tokens] of Object.entries(byTier) as [PriceTier, Tokens][]) addUsage(into, model, tier, tokens);
+  }
+}
+
 export function totalsOf(usage: Usage): TokenTotals {
   const t: TokenTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   for (const byTier of Object.values(usage)) {
@@ -61,4 +68,19 @@ export function costOf(usage: Usage): number | null {
     }
   }
   return dollars;
+}
+
+/** Estimated dollars of the tokens that have a rate, the rest left out; `null` when there are tokens
+ *  and none has one. */
+export function knownCostOf(usage: Usage): number | null {
+  let known: number | null = null;
+  let unknown = false;
+  for (const [model, byTier] of Object.entries(usage)) {
+    for (const [tier, tokens] of Object.entries(byTier)) {
+      const cost = costOf({ [model]: { [tier]: tokens } });
+      if (cost === null) unknown = true;
+      else known = (known ?? 0) + cost;
+    }
+  }
+  return known ?? (unknown ? null : 0);
 }

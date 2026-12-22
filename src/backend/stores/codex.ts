@@ -9,7 +9,7 @@
 // - `event_msg` `token_count`: cumulative `total_token_usage` (OpenAI's convention: `input_tokens`
 //   includes the cached and cache-write tokens, `output_tokens` the reasoning tokens), the latest
 //   request's `last_token_usage`, and `model_context_window`. A turn's tokens are the difference
-//   between consecutive totals, billed at the model of the turn context in force. Beside them,
+//   between consecutive totals, billed at the model of the turn context in force and spent at the later record's time. Beside them,
 //   `rate_limits`: what the account had used of its limits then;
 // - `event_msg` `user_message`: the user's message (`prompts.ts`). Some rollouts carry no such
 //   events (seen from codex-tui 0.147 to 0.153); their messages are the user `response_item`s
@@ -19,8 +19,7 @@
 
 import { tierFor } from "./prices.ts";
 import { codexInputPrompt, codexPrompt } from "./prompts.ts";
-import { noteMessage, noteTime, timedText, type CodexTotals, type SessionState } from "./session-state.ts";
-import { addUsage } from "./usage.ts";
+import { noteMessage, noteSpent, noteTime, timedText, type CodexTotals, type SessionState } from "./session-state.ts";
 
 type Shape = Record<string, unknown>;
 
@@ -67,7 +66,7 @@ function applyMeta(state: SessionState, payload: Shape): void {
   state.excluded = isObject(payload.source) && "subagent" in payload.source;
 }
 
-function applyTokenCount(state: SessionState, info: Shape): void {
+function applyTokenCount(state: SessionState, info: Shape, at: unknown): void {
   const total = isObject(info.total_token_usage) ? totalsOf(info.total_token_usage) : null;
   const last = isObject(info.last_token_usage) ? totalsOf(info.last_token_usage) : null;
   if (total === null) return;
@@ -83,7 +82,7 @@ function applyTokenCount(state: SessionState, info: Shape): void {
   // Totals only grow; a drop means the counters restarted, and the new totals are this turn's share.
   const share = Object.values(delta).some((d) => d < 0) ? total : delta;
   if (Object.values(share).some((d) => d > 0)) {
-    addUsage(state.usage, model, tierFor(model, last?.input ?? share.input, false), {
+    noteSpent(state, at, model, tierFor(model, last?.input ?? share.input, false), {
       input: Math.max(0, share.input - share.cached - share.cacheWrite),
       output: share.output,
       cacheRead: share.cached,
@@ -121,7 +120,7 @@ export function applyCodexRecord(state: SessionState, record: unknown): void {
       return;
     case "event_msg":
       if (payload.type === "token_count") {
-        if (isObject(payload.info)) applyTokenCount(state, payload.info);
+        if (isObject(payload.info)) applyTokenCount(state, payload.info, record.timestamp);
         if (isObject(payload.rate_limits)) applyRateLimits(state, payload.rate_limits, record.timestamp);
       } else if (payload.type === "user_message") {
         if (!state.codexUserEvents) {

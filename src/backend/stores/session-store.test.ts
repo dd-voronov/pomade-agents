@@ -9,6 +9,7 @@ import { INDEX_FILE } from "./index-file.ts";
 import type { StoreRoot } from "./roots.ts";
 import { startSessionStore, type SessionStore, type StoreAgents } from "./session-store.ts";
 import { fixture, fixtureLines } from "./test-helpers.ts";
+import { calendarIn, usageByDay } from "./timeline.ts";
 
 const CODEX_ID = "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d";
 /** Within the ~2 s the ticket allows a change to reach the UI; the root-appearance tick is 2 s itself. */
@@ -230,6 +231,19 @@ describe("the session store", () => {
     // The others as they were; the answer's order follows the stores' walk, which is not fixed.
     const others = (list: typeof first) => list.filter((x) => x.id !== "5b0e8f52").sort((a, b) => a.transcript.localeCompare(b.transcript));
     expect(others(second)).toEqual(others(first));
+  });
+
+  it("answers when a transcript's session spent its tokens, also after a warm start; nothing for one it does not know", async () => {
+    let s = await start();
+    await s.indexed;
+    const cold = s.timelineOf(claudeFile());
+    expect(usageByDay(cold ?? {}, calendarIn("UTC")).total.costUsd).toBe(s.answer().summaries.find((x) => x.transcript === claudeFile())?.costUsd);
+    expect(Object.keys(cold ?? {})).not.toEqual([]);
+    await s.stop();
+    s = await start();
+    await s.indexed;
+    expect(s.timelineOf(claudeFile())).toEqual(cold);
+    expect(s.timelineOf("/no/such.jsonl")).toBeNull();
   });
 
   it("rebuilds from scratch over a corrupt index", async () => {

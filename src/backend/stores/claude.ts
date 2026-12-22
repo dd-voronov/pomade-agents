@@ -5,7 +5,7 @@
 //   non-empty `gitBranch` are the start folder and branch;
 // - `assistant`: `message.model`, the record's `effort`, `message.usage` and the text blocks. One
 //   API message is written as several consecutive records (one per content block) that repeat the
-//   same `message.id` and usage, so usage counts once per id. `<synthetic>` records (API errors
+//   same `message.id` and usage, so usage counts once per id, at the first record's time. `<synthetic>` records (API errors
 //   Claude Code writes itself) are no turn;
 // - `user`: the user's messages (`prompts.ts`).
 //
@@ -14,8 +14,8 @@
 
 import { tierFor } from "./prices.ts";
 import { claudePrompt } from "./prompts.ts";
-import { noteMessage, noteTime, timedText, type SessionState } from "./session-state.ts";
-import { addUsage, type Tokens } from "./usage.ts";
+import { noteMessage, noteSpent, noteTime, timedText, type SessionState } from "./session-state.ts";
+import type { Tokens } from "./usage.ts";
 
 type Shape = Record<string, unknown>;
 
@@ -48,7 +48,7 @@ function applyAssistant(state: SessionState, record: Shape, message: Shape): voi
   if (isObject(usage) && (id === null || id !== state.lastMessageId)) {
     const tokens = usageTokens(usage);
     const prompt = tokens.input + tokens.cacheRead + tokens.cacheWrite + tokens.cacheWriteLong;
-    addUsage(state.usage, model, tierFor(model, prompt, usage.speed === "fast"), tokens);
+    noteSpent(state, record.timestamp, model, tierFor(model, prompt, usage.speed === "fast"), tokens);
     state.context = { used: prompt, model, window: null };
   }
   state.lastMessageId = id;

@@ -3,8 +3,9 @@
 // a grown transcript is parsed from there on (`parser.ts`).
 
 import type { SessionProvider, SessionSummary, TimedText } from "../../shared/sessions.ts";
-import { resolveModel } from "./prices.ts";
-import { costOf, totalsOf, type Usage } from "./usage.ts";
+import { resolveModel, type PriceTier } from "./prices.ts";
+import { isTimelineKey, noteActive, spend, wholeUsage, type Timeline } from "./timeline.ts";
+import { costOf, totalsOf, type Tokens } from "./usage.ts";
 
 /** Longest message text a summary keeps; longer texts end in "…". */
 export const MESSAGE_MAX_CHARS = 4000;
@@ -20,7 +21,8 @@ export interface SessionState {
   lastActiveAt: string | null;
   model: string | null;
   effort: string | null;
-  usage: Usage;
+  /** When it was active, and what it spent then. */
+  timeline: Timeline;
   /** The latest turn's input-side tokens, its model, and the window the transcript recorded (Codex). */
   context: { used: number; model: string | null; window: number | null } | null;
   firstMessage: TimedText | null;
@@ -63,7 +65,7 @@ export function newSessionState(): SessionState {
     lastActiveAt: null,
     model: null,
     effort: null,
-    usage: {},
+    timeline: {},
     context: null,
     firstMessage: null,
     lastMessage: null,
@@ -90,6 +92,10 @@ function isUsage(v: unknown): boolean {
   );
 }
 
+function isTimeline(v: unknown): boolean {
+  return isPlainObject(v) && Object.entries(v).every(([key, usage]) => isTimelineKey(key) && isUsage(usage));
+}
+
 /** True for a state as this parser version writes it (one read back from the parse index). */
 export function isSessionState(value: unknown): value is SessionState {
   if (!isPlainObject(value)) return false;
@@ -106,7 +112,7 @@ export function isSessionState(value: unknown): value is SessionState {
     isStringOrNull(v.lastActiveAt) &&
     isStringOrNull(v.model) &&
     isStringOrNull(v.effort) &&
-    isUsage(v.usage) &&
+    isTimeline(v.timeline) &&
     (ctx === null || (isPlainObject(ctx) && isNumber(ctx.used) && isStringOrNull(ctx.model) && (ctx.window === null || isNumber(ctx.window)))) &&
     isTimedTextOrNull(v.firstMessage) &&
     isTimedTextOrNull(v.lastMessage) &&
@@ -119,13 +125,22 @@ export function isSessionState(value: unknown): value is SessionState {
   );
 }
 
-/** Widen the session's time span to include a record's `timestamp`. */
+/** Widen the session's time span to include a record's `timestamp`, and note it was active then. */
 export function noteTime(state: SessionState, timestamp: unknown): void {
   if (typeof timestamp !== "string") return;
   const t = Date.parse(timestamp);
   if (Number.isNaN(t)) return;
+  noteActive(state.timeline, t);
   if (state.startedAt === null || t < Date.parse(state.startedAt)) state.startedAt = timestamp;
   if (state.lastActiveAt === null || t > Date.parse(state.lastActiveAt)) state.lastActiveAt = timestamp;
+}
+
+/** Count one turn's tokens at its record's time. A record without a usable one was written after
+ *  those before it, so it counts at the latest time the transcript gave so far. */
+export function noteSpent(state: SessionState, timestamp: unknown, model: string, tier: PriceTier, tokens: Tokens): void {
+  const own = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+  const at = Number.isNaN(own) ? (state.lastActiveAt === null ? null : Date.parse(state.lastActiveAt)) : own;
+  spend(state.timeline, at, model, tier, tokens);
 }
 
 export function timedText(text: string, at: unknown): TimedText {
@@ -151,6 +166,7 @@ export interface SummaryMeta {
 
 export function summarize(state: SessionState, meta: SummaryMeta): SessionSummary {
   const ctx = state.context;
+  const usage = wholeUsage(state.timeline);
   const window = ctx === null ? null : (ctx.window ?? (ctx.model === null ? null : (resolveModel(ctx.model)?.contextWindow ?? null)));
   return {
     id: state.id ?? meta.fileId,
@@ -163,9 +179,9 @@ export function summarize(state: SessionState, meta: SummaryMeta): SessionSummar
     lastActiveAt: state.lastActiveAt,
     model: state.model,
     effort: state.effort,
-    tokens: totalsOf(state.usage),
+    tokens: totalsOf(usage),
     context: ctx !== null && window !== null && window > 0 ? { used: ctx.used, window } : null,
-    costUsd: costOf(state.usage),
+    costUsd: costOf(usage),
     firstMessage: state.firstMessage,
     lastMessage: state.lastMessage,
     lastAnswer: state.lastAnswer,

@@ -3,9 +3,12 @@ import type { SessionStatus } from "pomade-kit/protocol";
 
 import type { Session } from "./sessions.ts";
 import { testSession, testSummary } from "./test-sessions.ts";
-import { agentCounts, agentsWithSessions, isAgentCountsAnswer, isWorkSession, type AgentCountsParams } from "./work-sessions.ts";
+import { agentCounts as countAgents, agentsWithSessions, isAgentCountsAnswer, isWorkSession, type AgentCountsParams, type CostSince } from "./work-sessions.ts";
 
 const WINDOWS: AgentCountsParams = { weekFrom: "2026-11-23T00:00:00.000Z", projectsFrom: "2026-08-26T00:00:00.000Z" };
+
+/** The counts when every session spent its whole cost at its last activity, unless `spent` says otherwise. */
+const agentCounts = (sessions: Session[], windows: AgentCountsParams, spent: CostSince = (s) => s.summary.costUsd) => countAgents(sessions, windows, spent);
 
 const session = (
   id: string,
@@ -67,6 +70,16 @@ describe("agent counts", () => {
         projects: [{ project: "beta", sessions: 1, lastAt: "2026-10-01T10:00:00.000Z" }],
       },
     ]);
+  });
+
+  it("sums what a session active in the week spent from its start on, not its whole cost", () => {
+    const asked: [string, number][] = [];
+    const [claude] = agentCounts([session("long", { cost: 4 }), session("new", { cost: 2 }), session("unpriced", { cost: 5 }), session("old", { at: "2026-05-01T10:00:00.000Z", cost: 9 })], WINDOWS, (s, from) => {
+      asked.push([s.id, from]);
+      return s.id === "long" ? 1 : s.id === "unpriced" ? null : s.summary.costUsd;
+    });
+    expect(claude?.week).toEqual({ sessions: 3, costUsd: 3 });
+    expect(asked).toEqual(["long", "new", "unpriced"].map((id) => [id, Date.parse(WINDOWS.weekFrom)]));
   });
 
   it("a Skip/Failed session leaves every count and sum, and comes back with another status", () => {

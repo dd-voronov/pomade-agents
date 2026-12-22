@@ -5,6 +5,8 @@ import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
+import { parse } from "../stores/test-helpers.ts";
+import type { Timeline } from "../stores/timeline.ts";
 import { createApi, type ApiSources } from "./api.ts";
 
 const ANSWER = { text: "Done.\n\n- one\n- two", at: "2026-11-17T10:04:00.000Z" };
@@ -12,6 +14,12 @@ const LISTED = [
   testSession({ id: "a", summary: testSummary({ id: "a", cwd: "/w/repo", branch: "main", lastAnswer: ANSWER }) }),
   testSession({ id: "b", summary: testSummary({ id: "b", cwd: "/w/repo", startedAt: "2026-11-17T09:00:00.000Z" }) }),
 ];
+
+/** Session `a`: $3 on 2026-11-02 and $1 on 2026-11-17 (Opus 5.6, $20 per million output tokens); `b`'s transcript has just gone. */
+const spentAt = (at: string, out: number): string => `${JSON.stringify({ type: "assistant", timestamp: at, message: { id: at, model: "claude-opus-5-6", content: [], usage: { input_tokens: 0, output_tokens: out } } })}\n`;
+const TIMELINES: Record<string, Timeline> = {
+  [LISTED[0]?.summary.transcript ?? ""]: parse("claude-code", spentAt("2026-11-02T23:30:00.000Z", 150_000) + spentAt("2026-11-17T10:00:00.000Z", 50_000)).timeline,
+};
 
 const PROFILE: AgentProfile = {
   id: "claude",
@@ -60,6 +68,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     list: () => LISTED,
     get: (id) => LISTED.find((s) => s.id === id),
   };
+  const usage: ApiSources["usage"] = { timelineOf: (transcript) => TIMELINES[transcript] ?? null };
   const live = { entries: () => [] };
   const info = { version: "0", startedAt: "", workspace: null, workspaceReal: null, dataDir: null, stateDir: "/s" };
   const roster: ApiSources["roster"] = {
@@ -106,7 +115,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
   };
   const tabs: ApiSources["tabs"] = { ofTab: (tabId) => TABS[tabId] ?? null };
-  return { handlers: createApi({ info, sessions, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), roster, projects, open: (id) => {
+  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -308,7 +317,7 @@ describe("the API's params", () => {
       epoch: "e",
       revision: 0,
       indexing: false,
-      agents: [{ agent: "claude", lastActiveAt: "2026-11-17T10:05:00.000Z", week: { sessions: 2, costUsd: null }, projects: [{ project: "__workspace__", sessions: 2, lastAt: "2026-11-17T10:05:00.000Z" }] }],
+      agents: [{ agent: "claude", lastActiveAt: "2026-11-17T10:05:00.000Z", week: { sessions: 2, costUsd: 1 }, projects: [{ project: "__workspace__", sessions: 2, lastAt: "2026-11-17T10:05:00.000Z" }] }],
       withSessions: ["claude"],
     });
   });
@@ -317,6 +326,23 @@ describe("the API's params", () => {
     "refuses sessions.agentCounts with %j as invalid-params",
     async (params) => {
       await expect(Promise.resolve().then(() => call("sessions.agentCounts", params))).rejects.toMatchObject({ code: "invalid-params" });
+    },
+  );
+
+  it("answers named sessions' tokens and ~$ per day of the caller's zone, leaving out the ones it has no transcript of", async () => {
+    const { handlers } = api();
+    const spent = (output: number, costUsd: number) => ({ tokens: { input: 0, output, cacheRead: 0, cacheWrite: 0 }, costUsd });
+    const ask = (timeZone: string) => handlers["sessions.usageByDay"]?.({ ids: ["ghost", "a", "b", "a"], timeZone }, { from: "pomade-crew" });
+    expect(await ask("UTC")).toEqual({
+      sessions: [{ id: "a", total: spent(200_000, 4), days: [{ date: "2026-11-02", ...spent(150_000, 3) }, { date: "2026-11-17", ...spent(50_000, 1) }], undated: null }],
+    });
+    expect(await ask("Europe/Madrid")).toMatchObject({ sessions: [{ id: "a", days: [{ date: "2026-11-03" }, { date: "2026-11-17" }] }] });
+  });
+
+  it.each([null, {}, { ids: ["a"] }, { ids: [], timeZone: "UTC" }, { ids: "a", timeZone: "UTC" }, { ids: [""], timeZone: "UTC" }, { ids: ["a"], timeZone: "" }, { ids: ["a"], timeZone: "Mars/Olympus" }, { ids: ["a"], timeZone: 1 }])(
+    "refuses sessions.usageByDay with %j as invalid-params",
+    async (params) => {
+      await expect(Promise.resolve().then(() => call("sessions.usageByDay", params))).rejects.toMatchObject({ code: "invalid-params" });
     },
   );
 

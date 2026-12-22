@@ -37,6 +37,7 @@ import {
   type StoreRoot,
 } from "./roots.ts";
 import { summarize, type CodexLimits, type SessionState } from "./session-state.ts";
+import type { Timeline } from "./timeline.ts";
 import { readTranscript } from "./transcript-file.ts";
 
 /** Reads in flight at once. */
@@ -93,6 +94,8 @@ export interface SessionStore {
   /** The newest limits a Codex session of the agent of `configDir` recorded (`null`: the built-in agent);
    *  a sub-agent's rollout may repeat its parent's old records under new times, so it is left out. */
   codexLimits(configDir: string | null): CodexLimits | null;
+  /** When the session of a transcript (its summary's `transcript`) was active and what it spent then; `null` when the transcript is not known. */
+  timelineOf(transcript: string): Timeline | null;
   /** Resolves once the first walk of every store is parsed. */
   readonly indexed: Promise<void>;
   /** Stop watching and save the index. */
@@ -410,6 +413,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       }
       return newest;
     },
+    timelineOf: (transcript) => entries.get(transcript)?.state.timeline ?? null,
     indexed,
     async stop() {
       if (stopped) return;

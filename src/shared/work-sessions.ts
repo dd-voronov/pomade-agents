@@ -1,6 +1,6 @@
 // Work sessions (ARCHITECTURE §2.9, docs/CONTRACTS.md "Agent counts"): the one rule that decides which
 // sessions count, and the read the Roster's frames show from it — per agent, its last activity,
-// its work sessions and ~$ within a week the caller names, and per project its work sessions within
+// its work sessions and the ~$ spent within a week the caller names, and per project its work sessions within
 // a window the caller names and its last session's time.
 //
 // Every count and sum the app shows is over work sessions, through `isWorkSession`: the backend
@@ -26,7 +26,7 @@ export function isWorkSession(session: WorkSessionFacts): boolean {
 }
 
 export type AgentCountsParams = {
-  /** The week's start, ISO 8601: `week` counts the work sessions active from then on. */
+  /** The week's start, ISO 8601: `week` counts the work sessions active, and the ~$ spent, from then on. */
   weekFrom: string;
   /** The per-project window's start, ISO 8601: `ProjectCounts.sessions` counts the work sessions active from then on. */
   projectsFrom: string;
@@ -48,8 +48,8 @@ export type AgentCounts = {
   agent: string;
   /** The last activity of its latest work session (ISO 8601); `null` when none records a time. */
   lastActiveAt: string | null;
-  /** Its work sessions active within the week (`weekFrom` on), and the sum of their known ~$
-   *  estimates — `null` when none of them has one. */
+  /** Its work sessions active within the week (`weekFrom` on), and the ~$ they spent within it: the
+   *  sum over their turns that have an estimate — `null` when none of them has one. */
   week: { sessions: number; costUsd: number | null };
   /** Every project it has a work session in, ever — most sessions within the window first, then
    *  the latest last session. A session showing in several projects (a shared folder) counts in each. */
@@ -83,8 +83,11 @@ type Tally = { sessions: number; lastAt: number | null };
 const later = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.max(a, b));
 const iso = (time: number | null): string | null => (time === null ? null : new Date(time).toISOString());
 
+/** The ~$ a session spent from a time (ms) on; `null` when no estimate is known. */
+export type CostSince = (session: Session, from: number) => number | null;
+
 /** The counts of `AgentCountsAnswer.agents` over `sessions`, within the windows `params` names. */
-export function agentCounts(sessions: Iterable<Session>, params: AgentCountsParams): AgentCounts[] {
+export function agentCounts(sessions: Iterable<Session>, params: AgentCountsParams, costSince: CostSince): AgentCounts[] {
   const weekFrom = Date.parse(params.weekFrom);
   const projectsFrom = Date.parse(params.projectsFrom);
   type Agent = { lastAt: number | null; week: { sessions: number; costUsd: number | null }; projects: Map<string, Tally> };
@@ -101,7 +104,7 @@ export function agentCounts(sessions: Iterable<Session>, params: AgentCountsPara
     agent.lastAt = later(agent.lastAt, at);
     if (at !== null && at >= weekFrom) {
       agent.week.sessions += 1;
-      const cost = session.summary.costUsd;
+      const cost = costSince(session, weekFrom);
       if (cost !== null) agent.week.costUsd = (agent.week.costUsd ?? 0) + cost;
     }
     const projects = session.attribution.projects.length === 0 ? [WORKSPACE_PROJECT_ID] : session.attribution.projects;

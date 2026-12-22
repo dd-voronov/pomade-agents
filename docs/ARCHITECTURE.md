@@ -173,7 +173,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | provider | Claude Code or Codex |
 | model + effort | the latest turn. Claude: `message.model` + `effort`. Codex: `turn_context.model` + `effort`. A mid-session `/model` switch shows |
 | context % | the last turn's input-side tokens ÷ the model's context window. Claude: `input + cache_read + cache_creation` of the last assistant usage, window from the price table. Codex: `last_token_usage` ÷ the rollout's `model_context_window` (shown even for a model missing from the price table) |
-| ~$ est. | Σ tokens per turn × the price table (input, output, cache read, cache write split into 5-minute and 1-hour), always labeled "~$ est.". Claude: usage counted once per `message.id` (one API message spans several records); `<synthetic>` records aren't turns. Codex: per-turn tokens are differences of the cumulative `total_token_usage` (identical `token_count` events repeat) |
+| ~$ est. | Σ tokens per turn × the price table (input, output, cache read, cache write split into 5-minute and 1-hour), always labeled "~$ est.". Claude: usage counted once per `message.id` (one API message spans several records); `<synthetic>` records aren't turns. Codex: per-turn tokens are differences of the cumulative `total_token_usage` (identical `token_count` events repeat). Each turn also keeps its time, so a day or a week holds what was spent in it (§2.9) |
 | started · last active | first and last `timestamp` |
 | folder · branch | `cwd`, the first non-empty `gitBranch` (Claude). Codex: `session_meta.cwd`, `session_meta.git.branch` when recorded |
 | first / last message from the user | the first and last real user text, skipping injected content (system reminders, skill bodies, tool results, command caveats, built-in slash commands, Pomade's file-context lines). A skill or custom command shows as typed. Codex Desktop's wrapped prompts keep only the request |
@@ -333,6 +333,13 @@ A **work session** is a session that counts. Every count and sum the app shows �
 roll-ups, an agent's sessions per project — is over work sessions, and one rule in one place in
 the code decides it: every session is a work session unless its status is Done–skip/Failed.
 The window a view counts over ("this week", "the last 90 days") is that view's own.
+
+**Tokens and ~$ count when they were spent.** A session belongs to a window when it was active in
+it, and gives the window only the turns that ran inside it: one taken up again after two weeks adds
+this week's turns to this week, not its whole cost. A day is the user's local calendar day. The
+parse index keeps usage per quarter of an hour in UTC, the finest step any time zone's midnight
+falls on; the zone comes with the question, so a daylight-saving change or a Mac that moved needs
+nothing parsed again. A model without a price leaves the days it ran on without a cost, not the others.
 
 ## 3. Roster
 
@@ -684,7 +691,8 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.forRepo({ folder, branch? })` | `{ sessions: RepoSession[] }`: sessions whose start folder is `folder` or inside it (a repo or worktree) and, with `branch`, whose recorded branch is that one; newest activity first | git (branch ↔ session link) |
 | `sessions.liveIn({ folder })` | `{ live, sessions: LiveSession[] }`: agent tabs and Runner agent runs (`kind: agent`; never script, git or service runs) running at or below `folder` now, including an agent tab not yet prompted; `live` is true exactly when `sessions` is non-empty | git (merge block, In progress rows), `pomade-git` (skip scheduled commit) |
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
-| `sessions.agentCounts({ weekFrom, projectsFrom })` | per agent with a work session: its last activity, work sessions and ~$ within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session (§2.9) | the Roster's frames |
+| `sessions.agentCounts({ weekFrom, projectsFrom })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session (§2.9) | the Roster's frames |
+| `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |

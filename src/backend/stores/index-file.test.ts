@@ -48,7 +48,8 @@ describe("the parse index", () => {
     const path = join(stateDir, INDEX_FILE);
     const doc = JSON.parse(await readFile(path, "utf8")) as { files: Record<string, unknown> };
     doc.files["/s/b.jsonl"] = { mark: { ino: 1, offset: -1 }, state: entry.state };
-    doc.files["/s/c.jsonl"] = { mark: { ino: 1, offset: 0 }, state: { ...entry.state, usage: { m: { standard: { input: "1" } } } } };
+    doc.files["/s/c.jsonl"] = { mark: { ino: 1, offset: 0 }, state: { ...entry.state, timeline: { 1: { m: { standard: { input: "1" } } } } } };
+    doc.files["/s/e.jsonl"] = { mark: { ino: 1, offset: 0 }, state: { ...entry.state, timeline: { "2026-11-10": {} } } };
     doc.files["/s/d.jsonl"] = { mark: { ino: 1, offset: 0 } };
     await writeFile(path, JSON.stringify(doc), "utf8");
     expect([...(await readIndex(stateDir)).keys()]).toEqual(["/s/a.jsonl"]);

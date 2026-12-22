@@ -205,7 +205,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -235,6 +235,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `roster.agents` | — | `RosterAgentsAnswer` (the app's own frames) |
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
 | `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom }` | `AgentCountsAnswer` (the app's own frames) |
+| `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps) |
 | `skills.catalog` | — | `SkillsCatalog` (the app's own frames) |
 | `settings.setSkillFolders` | `SetSkillFoldersParams` `{ folders: string[] }` | `SetSkillFoldersResult` (the app's own frames) |
 | `roster.checkName` | `{ name }` | `NameVerdict` `{ name, problem, detail }` (the app's own frames) |
@@ -1273,7 +1274,7 @@ Roster's frames (ARCHITECTURE §3.3, §3.4); shapes and the counting (`agentCoun
 
 ```ts
 type AgentCountsParams = {
-  weekFrom: string;      // ISO 8601 with a zone: `week` counts the work sessions active from then on
+  weekFrom: string;      // ISO 8601 with a zone: `week` counts the work sessions active, and the ~$ spent, from then on
   projectsFrom: string;  // ISO 8601 with a zone: `ProjectCounts.sessions` counts those active from then on
 };
 
@@ -1288,8 +1289,8 @@ type AgentCountsAnswer = {
 type AgentCounts = {
   agent: string;                                      // roster id: the sessions' agent ("Sessions" above)
   lastActiveAt: string | null;                        // its latest work session's last activity
-  week: { sessions: number; costUsd: number | null }; // work sessions active in the week; the sum of their
-                                                      // known ~$ estimates, null when none has one
+  week: { sessions: number; costUsd: number | null }; // work sessions active in the week; the ~$ their
+                                                      // turns in the week cost, null when none has a price
   projects: ProjectCounts[];                          // every project it has a work session in, ever
 };
 
@@ -1302,7 +1303,9 @@ type ProjectCounts = {
 
 - **Active in a window:** a session's last activity — its `lastActiveAt`, else its `startedAt` —
   at or after the window's start. A session with neither is in no window, and leaves times `null`.
-  A session's whole ~$ counts in the week it was last active.
+- **The week's ~$** is of the turns that ran from `weekFrom` on, whatever else their sessions spent
+  before; the quarter of an hour `weekFrom` falls in counts whole. Turns on a model the price table
+  lacks are left out of the sum, as are turns the transcript gives no time for ("Usage by day" below).
 - **Projects** are the session's `attribution.projects` (`[]`: the Workspace bucket), so a
   session follows Move to project; a shared-folder session counts in each of its projects, and
   once in `week`. `projects` is ordered by `sessions`, most first, then by `lastAt`, latest first.
@@ -1312,6 +1315,44 @@ type ProjectCounts = {
   the Roster's windows — the local calendar week from Monday 00:00, and the last 90 days from 00:00
   local — the same all day.
 - Errors: `invalid-params` when either time is missing or not ISO 8601 with a zone.
+
+### Usage by day
+
+`sessions.usageByDay` — what named sessions spent on each calendar day, and the days they were
+active; shapes in `src/shared/usage-by-day.ts`, the reckoning in `src/backend/stores/timeline.ts`.
+
+```ts
+type UsageByDayParams = {
+  ids: string[];         // session ids, at least one
+  timeZone: string;      // IANA name: whose calendar the days are of — the user's,
+                         // `Intl.DateTimeFormat().resolvedOptions().timeZone`
+};
+
+type UsageByDayAnswer = { sessions: SessionUsage[] };  // in the order asked, each id once
+
+type SessionUsage = {
+  id: string;
+  total: Spent;          // the summary's `tokens` and `costUsd`
+  days: (Spent & { date: string /* YYYY-MM-DD */ })[]; // every day it was active, earliest first
+  undated: Spent | null; // what the transcript gives no time for; null: nothing
+};
+
+type Spent = {
+  tokens: { input; output; cacheRead; cacheWrite };    // as in SessionSummary
+  costUsd: number | null;                              // null when any of these ran on a model without a price
+};
+```
+
+- **The days and `undated` sum to `total`,** tokens and ~$. A day with a turn on a model without a
+  price has `costUsd: null`, and so has `total`; the other days keep theirs.
+- **Active** on a day: the transcript has a record of that day. A day with no turn has zero tokens and `costUsd: 0`.
+- **When a turn was spent:** Claude Code — the time of the first record of its API message; Codex —
+  the time of the `token_count` record whose totals grew. A record without a usable time counts at the
+  latest time before it in the transcript; with none before it, it is `undated`.
+- An id no transcript is known of is left out of the answer. Ask again when `sessions.changed` says
+  sessions changed; `sessions.list` carries no days.
+- Errors: `invalid-params` when `ids` is empty or holds no session ids, or `timeZone` names no time zone.
+
 ### Skills
 
 The skill folders and the skills catalog (ARCHITECTURE §3.4, §3.8), all shapes in

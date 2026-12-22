@@ -1,15 +1,16 @@
 // The price table: per model id, dollars per million tokens and the context window. Hand-maintained;
-// it covers the models that occur in the stores. A model it lacks has no cost and no context
-// (ARCHITECTURE §2.3) — never a guess.
+// it covers the models the providers offer their agents and those that occur in the stores. A model
+// it lacks has no cost and no context (ARCHITECTURE §2.3) — never a guess.
 //
 // Model ids resolve deliberately: an exact id, an alias the entry lists (a dated snapshot), or a
 // context variant the entry lists (`claude-opus-4-8[1m]`). Nothing else matches — no prefix or
 // fuzzy matching, so a new model shows "—" until it is added here.
 //
 // Sources: Anthropic — platform.claude.com/docs/en/about-claude/pricing (model pricing, fast mode,
-// long context), checked 2026-11-17, and Claude Code's own per-model `costUSD` in the transcripts'
-// `cost-state` records agree with these rates to the cent. OpenAI — developers.openai.com/api/docs/pricing,
-// checked 2026-11-17 (standard tier).
+// long context) and its models overview (context windows), checked 2026-12-22. Claude Code's own
+// per-model `costUSD` in the transcripts' `cost-state` records agrees to the cent; not compared for
+// Opus 5.6, 4.6 and 4.5 and Sonnet 5.6. OpenAI — developers.openai.com/api/docs/pricing, standard tier:
+// the gpt-6 family checked 2026-12-22, gpt-5.6 and gpt-5.5 checked 2026-11-17.
 
 /** Dollars per million tokens. `null`: the provider publishes no price for that kind of token. */
 export interface Rates {
@@ -43,6 +44,13 @@ function claude(input: number, output: number, cacheRead: number): Rates {
   return { input, output, cacheRead, cacheWrite: input * 1.25, cacheWriteLong: input * 2 };
 }
 
+/** The gpt-6 family: cache writes cost 1.25× (30 min) and 2.5× (12 h) the input rate; a request over 272K
+ *  prompt tokens costs 2× on every input-side rate and 1.5× on output. */
+function openai({ input, output, cacheRead }: Pick<Rates, "input" | "output" | "cacheRead">): ModelPrice {
+  const rates = (i: number, o: number, read: number): Rates => ({ input: i, output: o, cacheRead: read, cacheWrite: i * 1.25, cacheWriteLong: i * 2.5 });
+  return { rates: rates(input, output, cacheRead), longPrompt: { above: 272_000, rates: rates(input * 2, output * 1.5, cacheRead * 2) } };
+}
+
 const ONE_M = { "1m": M } as const;
 
 export const PRICE_TABLE: Readonly<Record<string, ModelPrice>> = {
@@ -50,10 +58,14 @@ export const PRICE_TABLE: Readonly<Record<string, ModelPrice>> = {
   "claude-fable-5-2": { rates: claude(8, 40, 0.2), contextWindow: M, fastMultiplier: 2 },
   "claude-fable-5-1": { rates: claude(10, 50, 0.25), contextWindow: M },
   "claude-fable-5": { rates: claude(10, 50, 1), contextWindow: M },
+  "claude-opus-5-6": { rates: claude(4, 20, 0.2), contextWindow: M, fastMultiplier: 2 },
   "claude-opus-5-5": { rates: claude(4, 20, 0.2), contextWindow: M, fastMultiplier: 2 },
   "claude-opus-5": { rates: claude(5, 25, 0.5), contextWindow: M, fastMultiplier: 2, contextVariants: ONE_M },
   "claude-opus-4-8": { rates: claude(5, 25, 0.5), contextWindow: M, fastMultiplier: 2, contextVariants: ONE_M },
   "claude-opus-4-7": { rates: claude(5, 25, 0.5), contextWindow: M, contextVariants: ONE_M },
+  "claude-opus-4-6": { rates: claude(5, 25, 0.5), contextWindow: M, contextVariants: ONE_M },
+  "claude-opus-4-5": { rates: claude(5, 25, 0.5), contextWindow: 200_000, aliases: ["claude-opus-4-5-20251101"] },
+  "claude-sonnet-5-6": { rates: claude(2, 10, 0.1), contextWindow: M },
   "claude-sonnet-5-5": { rates: claude(2, 10, 0.1), contextWindow: M },
   "claude-sonnet-5": { rates: claude(2, 10, 0.2), contextWindow: M },
   "claude-sonnet-4-6": { rates: claude(3, 15, 0.3), contextWindow: M, contextVariants: ONE_M },
@@ -65,6 +77,14 @@ export const PRICE_TABLE: Readonly<Record<string, ModelPrice>> = {
   "claude-haiku-4-5": { rates: claude(1, 5, 0.1), contextWindow: 200_000, aliases: ["claude-haiku-4-5-20251001"] },
 
   // ── OpenAI (Codex) ─────────────────────────────────────────────────────────
+  "gpt-6.3-astra": openai({ input: 8, output: 40, cacheRead: 0.4 }),
+  "gpt-6.2-astra": openai({ input: 8, output: 40, cacheRead: 0.4 }),
+  "gpt-6-astra": openai({ input: 10, output: 50, cacheRead: 1 }),
+  "gpt-6.2-sol": openai({ input: 2, output: 10, cacheRead: 0.1 }),
+  "gpt-6.1-sol": openai({ input: 2, output: 10, cacheRead: 0.1 }),
+  "gpt-6-sol": openai({ input: 2, output: 10, cacheRead: 0.2 }),
+  "gpt-6.1-terra": openai({ input: 1, output: 5, cacheRead: 0.05 }),
+  "gpt-6-luna": openai({ input: 0.1, output: 0.5, cacheRead: 0.01 }),
   "gpt-5.6-terra": {
     rates: { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5, cacheWriteLong: 5 },
     longPrompt: { above: 272_000, rates: { input: 4, output: 18, cacheRead: 0.4, cacheWrite: 5, cacheWriteLong: 10 } },
