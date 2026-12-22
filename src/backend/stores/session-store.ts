@@ -44,7 +44,8 @@ import {
   type StoreRoot,
 } from "./roots.ts";
 import { summarize, type CodexLimits, type SessionState } from "./session-state.ts";
-import { mergeTimelines, type Timeline } from "./timeline.ts";
+import { beyondTurns } from "./recorded.ts";
+import { mergeTimelines, type Spending } from "./timeline.ts";
 import { readTranscript } from "./transcript-file.ts";
 
 /** Reads in flight at once. */
@@ -107,8 +108,8 @@ export interface SessionStore {
    *  a sub-agent's rollout may repeat its parent's old records under new times, so it is left out. */
   codexLimits(configDir: string | null): CodexLimits | null;
   /** When the session of a transcript (its summary's `transcript`) was active and what it and its sub-agents
-   *  spent then; `null` when the transcript is not known, or is a sub-agent's. */
-  timelineOf(transcript: string): Timeline | null;
+   *  spent then, the money beyond their turns included; `null` when the transcript is not known, or is a sub-agent's. */
+  spendingOf(transcript: string): Spending | null;
   /** Resolves once every session the first walk of the stores found is parsed. */
   readonly indexed: Promise<void>;
   /** Resolves once the sub-agents' transcripts that walk found are parsed too. */
@@ -123,8 +124,8 @@ interface Entry {
   state: SessionState;
   /** `null` for a sub-agent's transcript (`state.excluded`). */
   summary: SessionSummary | null;
-  /** The session's own timeline with its sub-agents' in it; a sub-agent's own. */
-  timeline: Timeline;
+  /** What the session spent and when, its sub-agents' part in it; a sub-agent's own. */
+  spending: Spending;
   revision: number;
 }
 
@@ -227,14 +228,16 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     return saving;
   };
 
-  /** The summary and timeline of a transcript: a session's hold what its sub-agents spent. */
-  const compose = (file: SessionFile, state: SessionState): Pick<Entry, "summary" | "timeline"> => {
-    if (state.excluded) return { summary: null, timeline: state.timeline };
-    const spentBy = families.subAgentsOf(file.path).map((s) => s.timeline);
-    const subAgents = mergeTimelines(spentBy);
+  /** The summary and spending of a transcript: a session's hold what its sub-agents spent. */
+  const compose = (file: SessionFile, state: SessionState): Pick<Entry, "summary" | "spending"> => {
+    if (state.excluded) return { summary: null, spending: { turns: state.timeline, beyond: {} } };
+    const started = families.subAgentsOf(file.path);
+    const subAgents = mergeTimelines(started.map((s) => s.timeline));
+    // Of two sessions one of which is a copy, the copy's total starts with the other's.
+    const beyond = families.copiesOf(file.path).length > 0 ? {} : beyondTurns(state, file.fileId, started);
     return {
-      summary: summarize(state, { fileId: file.fileId, provider: file.root.provider, agent: agents.agentOf(file.root), transcript: file.path }, subAgents),
-      timeline: spentBy.length === 0 ? state.timeline : mergeTimelines([state.timeline, subAgents]),
+      summary: summarize(state, { fileId: file.fileId, provider: file.root.provider, agent: agents.agentOf(file.root), transcript: file.path }, subAgents, beyond),
+      spending: { turns: started.length === 0 ? state.timeline : mergeTimelines([state.timeline, subAgents]), beyond },
     };
   };
 
@@ -245,7 +248,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       const entry = entries.get(path);
       if (entry === undefined) continue;
       const next = compose(entry.file, entry.state);
-      if (JSON.stringify(next) === JSON.stringify({ summary: entry.summary, timeline: entry.timeline })) continue;
+      if (JSON.stringify(next) === JSON.stringify({ summary: entry.summary, spending: entry.spending })) continue;
       changed();
       Object.assign(entry, next, { revision });
     }
@@ -538,9 +541,9 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       }
       return newest;
     },
-    timelineOf(transcript) {
+    spendingOf(transcript) {
       const entry = entries.get(transcript);
-      return entry === undefined || entry.summary === null ? null : entry.timeline;
+      return entry === undefined || entry.summary === null ? null : entry.spending;
     },
     indexed,
     filled,

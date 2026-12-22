@@ -119,7 +119,8 @@ export const COLUMN_WIDTH = {
   model: 204,
   modelOnly: 140,
   context: 82,
-  cost: 74,
+  /** Holds "~$9,999.99" whole. */
+  cost: 92,
   last: 84,
   /** The row's hover actions: Open / Resume and ⋯. */
   actions: 56,

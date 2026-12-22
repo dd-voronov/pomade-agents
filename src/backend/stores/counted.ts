@@ -13,7 +13,8 @@ import type { SessionState } from "./session-state.ts";
 
 const KEY_CHARS = 8;
 
-const keyOf = (id: string): string => createHash("sha256").update(id).digest("base64url").slice(0, KEY_CHARS);
+/** What stands for a usage record in a state's `counted`. */
+export const keyOf = (id: string): string => createHash("sha256").update(id).digest("base64url").slice(0, KEY_CHARS);
 
 /** The keys in a state's `counted`, in the order they were counted. */
 export function countedKeys(counted: string): string[] {
@@ -21,6 +22,9 @@ export function countedKeys(counted: string): string[] {
   for (let at = 0; at < counted.length; at += KEY_CHARS) keys.push(counted.slice(at, at + KEY_CHARS));
   return keys;
 }
+
+/** The first of them; `null`: nothing is counted. */
+export const firstKey = (counted: string): string | null => (counted === "" ? null : counted.slice(0, KEY_CHARS));
 
 /** True for a `counted` as this module writes it. */
 export const isCounted = (v: unknown): v is string => typeof v === "string" && v.length % KEY_CHARS === 0;

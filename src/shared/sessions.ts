@@ -85,7 +85,7 @@ export type SessionSummary = {
   tokens: TokenTotals;
   /** The latest turn's input-side tokens and the model's context window; `null` when either is unknown. */
   context: { used: number; window: number } | null;
-  /** Estimated cost in USD; `null` when any turn, a sub-agent's included, ran on a model the price table lacks. */
+  /** Estimated cost in USD, up to what Claude Code itself recorded; `null` when any turn, a sub-agent's included, ran on a model the price table lacks. */
   costUsd: number | null;
   /** How much of `tokens` and `costUsd` is its sub-agents'; `null`: they spent nothing, or it started none. */
   subAgents: Spent | null;

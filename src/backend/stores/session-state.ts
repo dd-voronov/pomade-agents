@@ -5,8 +5,9 @@
 import type { SessionProvider, SessionSummary, TimedText } from "../../shared/sessions.ts";
 import { isCounted } from "./counted.ts";
 import { resolveModel, type PriceTier } from "./prices.ts";
-import { isTimelineKey, noteActive, spend, wholeUsage, type Timeline } from "./timeline.ts";
-import { costOf, mergeUsage, totalsOf, type Tokens } from "./usage.ts";
+import { goesOn, isTotals, type RecordedTotal } from "./recorded.ts";
+import { isTimelineKey, keyAt, noteActive, spend, spentOf, sumOf, wholeUsage, type Dollars, type Timeline } from "./timeline.ts";
+import { KINDS, mergeUsage, type Tokens } from "./usage.ts";
 
 /** Longest message text a summary keeps; longer texts end in "…". */
 export const MESSAGE_MAX_CHARS = 4000;
@@ -35,8 +36,12 @@ export interface SessionState {
   malformed: number;
   /** The usage records counted in `timeline` (`counted.ts`). */
   counted: string;
-  /** Claude: the last assistant message id (one message spans several records). */
-  lastMessageId: string | null;
+  /** Claude: the messages counted last, the latest at the end: more of their records may come. */
+  open: OpenMessage[] | null;
+  /** Claude: the totals Claude Code recorded (`recorded.ts`). */
+  totals: RecordedTotal[] | null;
+  /** Claude: the transcript starts with a copy of another session's. */
+  fork: boolean;
   /** Codex: the last cumulative token counts seen, to take each turn's share as a difference. */
   codexTotals: CodexTotals | null;
   /** Codex: the rollout records `user_message` events, the messages' source from then on. */
@@ -44,6 +49,10 @@ export interface SessionState {
   /** Codex: the account's own limits as the rollout last recorded them. */
   codexLimits: CodexLimits | null;
 }
+
+/** A message some of whose records may be to come: its key in `counted`, where it is counted, and the
+ *  tokens counted, in the order of `KINDS`. The parse index holds some for every transcript, so it is a short list. */
+export type OpenMessage = [key: string, quarter: string, model: string, tier: PriceTier, ...tokens: number[]];
 
 /** One `rate_limits` record: `primary` and `secondary` as Codex wrote them. */
 export interface CodexLimits {
@@ -80,7 +89,9 @@ export function newSessionState(subAgent = false): SessionState {
     lastAnswer: null,
     malformed: 0,
     counted: "",
-    lastMessageId: null,
+    open: null,
+    totals: null,
+    fork: false,
     codexTotals: null,
     codexUserEvents: false,
     codexLimits: null,
@@ -103,6 +114,12 @@ function isUsage(v: unknown): boolean {
 
 function isTimeline(v: unknown): boolean {
   return isPlainObject(v) && Object.entries(v).every(([key, usage]) => isTimelineKey(key) && isUsage(usage));
+}
+
+function isOpenMessage(v: unknown): boolean {
+  if (!Array.isArray(v) || v.length !== 4 + KINDS.length) return false;
+  const [key, quarter, model, tier, ...tokens] = v as unknown[];
+  return typeof key === "string" && typeof quarter === "string" && isTimelineKey(quarter) && typeof model === "string" && typeof tier === "string" && tokens.every(isNumber);
 }
 
 /** True for a state as this parser version writes it (one read back from the parse index). */
@@ -129,7 +146,9 @@ export function isSessionState(value: unknown): value is SessionState {
     isTimedTextOrNull(v.lastAnswer) &&
     isNumber(v.malformed) &&
     isCounted(v.counted) &&
-    isStringOrNull(v.lastMessageId) &&
+    (v.open === null || (Array.isArray(v.open) && v.open.every(isOpenMessage))) &&
+    isTotals(v.totals) &&
+    typeof v.fork === "boolean" &&
     (totals === null || (isPlainObject(totals) && Object.values(totals).every(isNumber))) &&
     typeof v.codexUserEvents === "boolean" &&
     (limits === null || (isPlainObject(limits) && typeof limits.at === "string" && isStringOrNull(limits.plan)))
@@ -144,17 +163,19 @@ export function noteTime(state: SessionState, timestamp: unknown): void {
   if (Number.isNaN(t)) return;
   if (!state.excluded) {
     noteActive(state.timeline, t);
+    goesOn(state, t);
     if (state.startedAt === null || t < Date.parse(state.startedAt)) state.startedAt = timestamp;
   }
   if (state.lastActiveAt === null || t > Date.parse(state.lastActiveAt)) state.lastActiveAt = timestamp;
 }
 
 /** Count one turn's tokens at its record's time. A record without a usable one was written after
- *  those before it, so it counts at the latest time the transcript gave so far. */
-export function noteSpent(state: SessionState, timestamp: unknown, model: string, tier: PriceTier, tokens: Tokens): void {
+ *  those before it, so it counts at the latest time the transcript gave so far. Returns the key of its quarter. */
+export function noteSpent(state: SessionState, timestamp: unknown, model: string, tier: PriceTier, tokens: Tokens): string {
   const own = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
-  const at = Number.isNaN(own) ? (state.lastActiveAt === null ? null : Date.parse(state.lastActiveAt)) : own;
-  spend(state.timeline, at, model, tier, tokens);
+  const key = keyAt(Number.isNaN(own) ? (state.lastActiveAt === null ? null : Date.parse(state.lastActiveAt)) : own);
+  spend(state.timeline, key, model, tier, tokens);
+  return key;
 }
 
 export function timedText(text: string, at: unknown): TimedText {
@@ -178,13 +199,14 @@ export interface SummaryMeta {
   transcript: string;
 }
 
-/** The session's summary; `subAgents`: what the sub-agents it started spent. */
-export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Timeline = {}): SessionSummary {
+/** The session's summary; `subAgents`: what the sub-agents it started spent; `beyond`: the money no turn accounts for. */
+export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Timeline = {}, beyond: Dollars = {}): SessionSummary {
   const ctx = state.context;
   const share = wholeUsage(subAgents);
   const usage = wholeUsage(state.timeline);
   mergeUsage(usage, share);
-  const shareTokens = totalsOf(share);
+  const theirs = spentOf(share);
+  const { tokens, costUsd } = spentOf(usage, sumOf(beyond));
   const window = ctx === null ? null : (ctx.window ?? (ctx.model === null ? null : (resolveModel(ctx.model)?.contextWindow ?? null)));
   return {
     id: state.id ?? meta.fileId,
@@ -197,10 +219,10 @@ export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Tim
     lastActiveAt: state.lastActiveAt,
     model: state.model,
     effort: state.effort,
-    tokens: totalsOf(usage),
+    tokens,
     context: ctx !== null && window !== null && window > 0 ? { used: ctx.used, window } : null,
-    costUsd: costOf(usage),
-    subAgents: Object.values(shareTokens).every((n) => n === 0) ? null : { tokens: shareTokens, costUsd: costOf(share) },
+    costUsd,
+    subAgents: Object.values(theirs.tokens).every((n) => n === 0) ? null : theirs,
     firstMessage: state.firstMessage,
     lastMessage: state.lastMessage,
     lastAnswer: state.lastAnswer,

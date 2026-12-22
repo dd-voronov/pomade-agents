@@ -179,11 +179,27 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | provider | Claude Code or Codex |
 | model + effort | the latest turn. Claude: `message.model` + `effort`. Codex: `turn_context.model` + `effort`. A mid-session `/model` switch shows |
 | context % | the last turn's input-side tokens ÷ the model's context window. Claude: `input + cache_read + cache_creation` of the last assistant usage, window from the price table. Codex: `last_token_usage` ÷ the rollout's `model_context_window` (shown even for a model missing from the price table) |
-| ~$ est. | Σ tokens per turn × the price table (input, output, cache read, cache write split into 5-minute and 1-hour), always labeled "~$ est.". Claude: usage counted once per `message.id` (one API message spans several records); `<synthetic>` records aren't turns. Codex: per-turn tokens are differences of the cumulative `total_token_usage` (identical `token_count` events repeat). Each turn also keeps its time, so a day or a week holds what was spent in it (§2.9). The turns of the sub-agents the session started are in it, each counted once: what a sub-agent's transcript repeats from its session or another sub-agent is known by the `message.id` (Claude) or by the cumulative totals of a thread above it (Codex). Every other field is the session's own |
+| ~$ est. | Σ tokens per turn × the price table (input, output, cache read, cache write split into 5-minute and 1-hour), always labeled "~$ est.". Claude: usage counted once per `message.id` (one API message spans several records), the largest any of them holds, at the first one's time; `<synthetic>` records aren't turns. Codex: per-turn tokens are differences of the cumulative `total_token_usage` (identical `token_count` events repeat). Each turn also keeps its time, so a day or a week holds what was spent in it (§2.9). The turns of the sub-agents the session started are in it, each counted once: what a sub-agent's transcript repeats from its session or another sub-agent is known by the `message.id` (Claude) or by the cumulative totals of a thread above it (Codex). A closed Claude Code session costs what Claude Code itself recorded ("Claude Code's own total" below). Every other field is the session's own |
 | started · last active | first and last `timestamp` |
 | folder · branch | `cwd`, the first non-empty `gitBranch` (Claude). Codex: `session_meta.cwd`, `session_meta.git.branch` when recorded |
 | first / last message from the user | the first and last real user text, skipping injected content (system reminders, skill bodies, tool results, command caveats, built-in slash commands, Pomade's file-context lines). A skill or custom command shows as typed. Codex Desktop's wrapped prompts keep only the request |
 | last agent answer | the last assistant text block |
+
+**Claude Code's own total** (`src/backend/stores/recorded.ts`). As it exits, Claude Code writes into the
+transcript what the session cost in all (`cost-state` records), sub-agents and calls that no transcript holds
+included, and goes on from it on a resume.
+- What a total has above the turns up to its record, the session's and its sub-agents', is money without
+  tokens. It is added to the cost at the latest time before the record, which has none itself, so the days
+  still sum to the cost. A running session shows its last total and the turns since.
+- The parse index keeps each total with what the session's own turns came to there. What the sub-agents had
+  spent by then is reckoned from their transcripts each time the session's sums are made, so the cost holds
+  while they are still being read and after Claude Code deletes them. A sub-agent's turn is after the record when it
+  ran after the session's next record, or, while there is none, after the transcript was last written.
+- A total changes nothing when it is below the turns up to it, cannot be read, was reckoned with an unknown price
+  (`hasUnknownModelCost`), is not above the one before it, or follows a turn on a model the price table lacks.
+- **A fork** shows its own turns. Those copied from its parent, marked `forkedFrom`, count with the parent only, and
+  its totals are not used, since they start with the parent's. Of two sessions of a store that start with the same message
+  and carry no such mark, one is a copy of the other: neither one's totals are used.
 
 **Price table:** a hand-maintained table in the app source. Per model id it holds dollar rates
 per million tokens and the context window. A model missing from the table shows "—" for cost and
@@ -347,7 +363,8 @@ this week's turns to this week, not its whole cost. A sub-agent's turns count wh
 session active: one whose sub-agents worked on into the week adds to the week's ~$, not to its sessions. A day is the user's local calendar day. The
 parse index keeps usage per quarter of an hour in UTC, the finest step any time zone's midnight
 falls on; the zone comes with the question, so a daylight-saving change or a Mac that moved needs
-nothing parsed again. A model without a price leaves the days it ran on without a cost, not the others.
+nothing parsed again. A model without a price leaves the days it ran on without a cost, not the others. Money no turn
+accounts for (§2.3 "Claude Code's own total") counts on its day and in its week like a turn, without tokens.
 
 ## 3. Roster
 

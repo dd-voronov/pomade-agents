@@ -11,6 +11,8 @@ import { startSessionStore, type SessionStore, type StoreAgents } from "./sessio
 import { fixture, fixtureLines } from "./test-helpers.ts";
 import { calendarIn, usageByDay } from "./timeline.ts";
 
+const NOTHING = { turns: {}, beyond: {} };
+
 const CODEX_ID = "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d";
 /** Within the ~2 s the ticket allows a change to reach the UI; the root-appearance tick is 2 s itself. */
 const SOON = { timeout: 2000, interval: 25 };
@@ -236,14 +238,14 @@ describe("the session store", () => {
   it("answers when a transcript's session spent its tokens, also after a warm start; nothing for one it does not know", async () => {
     let s = await start();
     await s.indexed;
-    const cold = s.timelineOf(claudeFile());
-    expect(usageByDay(cold ?? {}, calendarIn("UTC")).total.costUsd).toBe(s.answer().summaries.find((x) => x.transcript === claudeFile())?.costUsd);
-    expect(Object.keys(cold ?? {})).not.toEqual([]);
+    const cold = s.spendingOf(claudeFile());
+    expect(usageByDay(cold ?? NOTHING, calendarIn("UTC")).total.costUsd).toBe(s.answer().summaries.find((x) => x.transcript === claudeFile())?.costUsd);
+    expect(Object.keys(cold?.turns ?? {})).not.toEqual([]);
     await s.stop();
     s = await start();
     await s.indexed;
-    expect(s.timelineOf(claudeFile())).toEqual(cold);
-    expect(s.timelineOf("/no/such.jsonl")).toBeNull();
+    expect(s.spendingOf(claudeFile())).toEqual(cold);
+    expect(s.spendingOf("/no/such.jsonl")).toBeNull();
   });
 
   it("rebuilds from scratch over a corrupt index", async () => {

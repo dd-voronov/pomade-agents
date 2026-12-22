@@ -157,9 +157,9 @@ describe("a sub-agent's Claude Code transcript", () => {
     const state = read(other + turn("m1", 5) + turn("m1", 5) + turn("m2", 7) + "not json\n");
     expect(output(state)).toBe(12);
     expect(Object.keys(state.timeline)).toHaveLength(1);
-    const { timeline, counted } = state;
+    const { timeline, counted, open } = state;
     expect(countedKeys(counted)).toHaveLength(2);
-    expect(state).toEqual({ ...newSessionState(true), timeline, counted, lastMessageId: "m2", lastActiveAt: AT });
+    expect(state).toEqual({ ...newSessionState(true), timeline, counted, open, lastActiveAt: AT });
   });
 
   it("leaves out a message another transcript of the session counts, and one of its own written again further on", () => {
@@ -172,6 +172,60 @@ describe("a sub-agent's Claude Code transcript", () => {
     const state = read(turn(null, 1) + turn(null, 2, null));
     expect(output(state)).toBe(3);
     expect(Object.keys(state.timeline)).toHaveLength(1);
+  });
+});
+
+describe("a message whose records hold more and more of its output", () => {
+  const AT = "2026-11-10T09:00:00.000Z";
+  const LATER = "2026-11-10T11:00:00.000Z";
+  const record = (id: string, output: number, at = AT, rest: Record<string, unknown> = {}): string =>
+    `${JSON.stringify({ type: "assistant", timestamp: at, message: { id, model: "claude-opus-4-8", content: [], usage: { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: output } }, ...rest })}\n`;
+  const read = (state: SessionState, content: string): SessionState => {
+    applyChunk("claude-code", state, Buffer.from(content));
+    return state;
+  };
+  /** The output tokens of each quarter of an hour, and the input ones of all. */
+  const spent = (state: SessionState) => [Object.values(state.timeline).map((usage) => totalsOf(usage).output), totalsOf(wholeUsage(state.timeline)).input];
+
+  it.each([false, true])("counts its largest usage at the first record's time (sub-agent's: %s)", (subAgent) => {
+    const state = read(newSessionState(subAgent), record("m1", 3) + record("m1", 3) + record("m1", 500, LATER) + record("m1", 40, LATER));
+    expect(spent(state)[1]).toBe(10);
+    expect((spent(state)[0] as number[]).filter((n) => n > 0)).toEqual([500]);
+    expect(Object.keys(state.timeline)[0]).toBe(String(Date.parse(AT) / 900_000));
+  });
+
+  it("does so when other messages' records stand between its own", () => {
+    expect(spent(read(newSessionState(), record("m1", 3) + record("m2", 7) + record("m1", 500) + record("m2", 70)))).toEqual([[570], 20]);
+  });
+
+  it("gives the same wherever a read ended and the state came from the index", () => {
+    const lines = [record("m1", 3), record("m2", 7), record("m1", 500), record("m3", 1), record("m2", 70), record("m3", 9, LATER)];
+    const whole = read(newSessionState(), lines.join(""));
+    for (let at = 1; at < lines.length; at += 1) {
+      const first = JSON.parse(JSON.stringify(read(newSessionState(), lines.slice(0, at).join("")))) as SessionState;
+      expect(read(first, lines.slice(at).join(""))).toEqual(whole);
+    }
+    expect(spent(whole)).toEqual([[579, 0], 30]);
+  });
+
+  it("holds open only the last few messages, however many there were", () => {
+    const state = read(newSessionState(), Array.from({ length: 50 }, (_, i) => record(`m${i}`, 1)).join(""));
+    expect(state.open).toHaveLength(4);
+  });
+
+  it("adds nothing for a message another transcript of the session counts", () => {
+    const state = newSessionState(true);
+    applyChunk("claude-code", state, Buffer.from(record("m1", 3) + record("m1", 500)), startCounting(state, () => true));
+    expect(spent(state)).toEqual([[], 0]);
+  });
+
+  it("leaves out what a fork copied from its parent, and keeps the parent's context", () => {
+    const copied = { forkedFrom: { sessionId: "parent", messageUuid: "u1" } };
+    const text = record("m1", 3, AT, copied) + record("m1", 500, AT, copied);
+    const forked = read(newSessionState(), text);
+    expect(spent(forked)).toEqual([[0], 0]);
+    expect(forked).toMatchObject({ fork: true, model: "claude-opus-4-8", context: { used: 110 } });
+    expect(spent(read(forked, record("m2", 9, LATER)))).toEqual([[0, 9], 10]);
   });
 });
 

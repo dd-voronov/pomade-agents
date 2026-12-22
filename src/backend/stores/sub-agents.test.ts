@@ -69,7 +69,7 @@ describe("sub-agents' spending", () => {
     return [summary?.costUsd?.toFixed(2), summary?.subAgents?.costUsd?.toFixed(2)];
   };
   const days = (s: SessionStore, transcript: string): (string | undefined)[][] =>
-    usageByDay(s.timelineOf(transcript) ?? {}, calendarIn("UTC")).days.map((d) => [d.date, d.costUsd?.toFixed(2)]);
+    usageByDay(s.spendingOf(transcript) ?? { turns: {}, beyond: {} }, calendarIn("UTC")).days.map((d) => [d.date, d.costUsd?.toFixed(2)]);
 
   beforeEach(async () => {
     dir = await realpath(await mkdtemp(join(tmpdir(), "pa-subs-")));
@@ -106,7 +106,7 @@ describe("sub-agents' spending", () => {
       expect(alone).toMatchObject(own);
       expect([tokens.output, subAgents?.tokens.output, costUsd]).toEqual([opus(6), opus(5), expect.closeTo(6, 9)]);
       expect(s.answer().summaries).toHaveLength(1);
-      expect(s.timelineOf(subFile("a"))).toBeNull();
+      expect(s.spendingOf(subFile("a"))).toBeNull();
     });
 
     it("lists the sessions before it has read their sub-agents", async () => {

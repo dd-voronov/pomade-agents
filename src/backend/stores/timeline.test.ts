@@ -11,7 +11,7 @@ import { calendarIn, costSince, usageByDay as byCalendar, type Timeline } from "
 
 const line = (record: unknown): string => `${JSON.stringify(record)}\n`;
 
-const usageByDay = (timeline: Timeline, timeZone: string) => byCalendar(timeline, calendarIn(timeZone));
+const usageByDay = (timeline: Timeline, timeZone: string) => byCalendar({ turns: timeline, beyond: {} }, calendarIn(timeZone));
 
 let ids = 0;
 /** One answer of `out` output tokens. Opus 5.6: $20 per million, so 50 000 of them are $1. */
@@ -126,7 +126,7 @@ describe("usage by day", () => {
 });
 
 describe("the ~$ from a time on", () => {
-  const since = (text: string, from: string): number | null => costSince(parse("claude-code", text).timeline, Date.parse(from));
+  const since = (text: string, from: string): number | null => costSince({ turns: parse("claude-code", text).timeline, beyond: {} }, Date.parse(from));
   const text = turn("2026-12-01T10:00:00.000Z", 150_000) + turn("2026-12-21T00:00:00.000Z", 50_000);
 
   it("holds only the turns from then on, that time included", () => {

@@ -285,7 +285,7 @@ type SessionSummary = {
   effort: string | null;
   tokens: { input; output; cacheRead; cacheWrite };   // summed; input = uncached input
   context: { used: number; window: number } | null;   // latest turn's input-side tokens ÷ window
-  costUsd: number | null;             // ~$ est.; null when any turn's model is not in the price table
+  costUsd: number | null;             // ~$ est., Claude Code's own total in it; null when any turn's model is not in the price table
   subAgents: { tokens; costUsd } | null; // how much of tokens and costUsd is its sub-agents'; null: nothing
   firstMessage: { text; at } | null;  // the user's first and last real messages
   lastMessage: { text; at } | null;
@@ -366,6 +366,11 @@ type SessionsOpenResult = {
   model, context, message or live state. Usage repeated between their transcripts counts once. One
   whose session has no transcript, and a Codex one that names no parent, is in no answer. `indexing: false` says every
   session is listed; on a cold start sub-agents' spending may still be joining them, each time a change of the session.
+- **Claude Code's own total** (`src/backend/stores/recorded.ts`): a closed Claude Code session's `costUsd` is the
+  total Claude Code recorded in its transcript, and turns after that record add to it. What the total has above the
+  turns is in `costUsd` alone: `tokens` and `subAgents` hold what the transcripts hold, so tokens times prices may be less than
+  `costUsd`. When a total is not used, and forks: ARCHITECTURE §2.3. A fork's `tokens` and `costUsd` leave out the turns it copied
+  from its parent (`forkedFrom` on the transcript's records).
 - **Hidden** (`src/backend/sessions/hidden.ts`) — why the Sessions tab leaves a session out,
   from its summary: `"empty"` when it holds no message of the user's and no answer
   (`firstMessage`, `lastMessage` and `lastAnswer` all `null`) — a file that holds only a `/clear`.
@@ -1311,7 +1316,7 @@ type ProjectCounts = {
 - **Active in a window:** a session's last activity — its `lastActiveAt`, else its `startedAt` —
   at or after the window's start. A session with neither is in no window, and leaves times `null`.
 - **The week's ~$** is of the turns that ran from `weekFrom` on, whatever else their sessions spent
-  before, sub-agents' turns included. A session idle since before the week whose sub-agents spent in it adds to
+  before, sub-agents' turns included, and of the money Claude Code's own total has beyond turns ("Usage by day" below). A session idle since before the week whose sub-agents spent in it adds to
   the ~$ and not to `sessions`, so `{ sessions: 0, costUsd: 3 }` is possible; the quarter of an hour `weekFrom` falls in counts whole. Turns on a model the price table
   lacks are left out of the sum, as are turns the transcript gives no time for ("Usage by day" below).
 - **Projects** are the session's `attribution.projects` (`[]`: the Workspace bucket), so a
@@ -1354,7 +1359,9 @@ type Spent = {
 - **The days and `undated` sum to `total`,** tokens and ~$. A day with a turn on a model without a
   price has `costUsd: null`, and so has `total`; the other days keep theirs.
 - **Sub-agents** are in every sum, on the day each turn ran; the answer does not tell them apart.
-- **Active** on a day: the session's own transcript has a record of that day. A day with no turn has zero tokens and `costUsd: 0`.
+- **Active** on a day: the session's own transcript has a record of that day. A day with no turn has zero tokens, and `costUsd: 0` unless money beyond turns falls on it.
+- **Money beyond turns:** what Claude Code's own total has above the turns ("Sessions" above) is in `costUsd` of the day of the
+  latest time before its record, with no tokens; in `undated` when no time comes before it.
 - **When a turn was spent:** Claude Code — the time of the first record of its API message; Codex —
   the time of the `token_count` record whose totals grew. A record without a usable time counts at the
   latest time before it in the transcript; with none before it, it is `undated`.

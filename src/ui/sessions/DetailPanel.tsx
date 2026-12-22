@@ -339,7 +339,7 @@ function Facts({ session, now, names, workspaceRoots }: Pick<DetailPanelProps, "
       </dd>
       <dt>~$ est.</dt>
       <dd data-testid="fact-cost">
-        {summary.costUsd === null ? <Unknown session={session} of="cost" /> : formatMoney(summary.costUsd)}
+        {summary.costUsd === null ? <Unknown session={session} of="cost" /> : <span className={styles.money}>{formatMoney(summary.costUsd)}</span>}
         {summary.subAgents !== null && (
           <span className={styles.faint} title="Part of the cost before it: what the sub-agents this session started spent" data-testid="fact-cost-sub-agents">
             {subAgentsShare(summary.subAgents)}

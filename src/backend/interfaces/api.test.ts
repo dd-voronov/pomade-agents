@@ -6,7 +6,7 @@ import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { parse } from "../stores/test-helpers.ts";
-import type { Timeline } from "../stores/timeline.ts";
+import type { Spending } from "../stores/timeline.ts";
 import { createApi, type ApiSources } from "./api.ts";
 
 const ANSWER = { text: "Done.\n\n- one\n- two", at: "2026-11-17T10:04:00.000Z" };
@@ -17,8 +17,8 @@ const LISTED = [
 
 /** Session `a`: $3 on 2026-11-02 and $1 on 2026-11-17 (Opus 5.6, $20 per million output tokens); `b`'s transcript has just gone. */
 const spentAt = (at: string, out: number): string => `${JSON.stringify({ type: "assistant", timestamp: at, message: { id: at, model: "claude-opus-5-6", content: [], usage: { input_tokens: 0, output_tokens: out } } })}\n`;
-const TIMELINES: Record<string, Timeline> = {
-  [LISTED[0]?.summary.transcript ?? ""]: parse("claude-code", spentAt("2026-11-02T23:30:00.000Z", 150_000) + spentAt("2026-11-17T10:00:00.000Z", 50_000)).timeline,
+const SPENDING: Record<string, Spending> = {
+  [LISTED[0]?.summary.transcript ?? ""]: { turns: parse("claude-code", spentAt("2026-11-02T23:30:00.000Z", 150_000) + spentAt("2026-11-17T10:00:00.000Z", 50_000)).timeline, beyond: {} },
 };
 
 const PROFILE: AgentProfile = {
@@ -68,7 +68,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     list: () => LISTED,
     get: (id) => LISTED.find((s) => s.id === id),
   };
-  const usage: ApiSources["usage"] = { timelineOf: (transcript) => TIMELINES[transcript] ?? null };
+  const usage: ApiSources["usage"] = { spendingOf: (transcript) => SPENDING[transcript] ?? null };
   const live = { entries: () => [] };
   const info = { version: "0", startedAt: "", workspace: null, workspaceReal: null, dataDir: null, stateDir: "/s" };
   const roster: ApiSources["roster"] = {

@@ -336,6 +336,11 @@
   overflow-wrap: anywhere;
 }
 
+/* An amount is never broken over two lines, however narrow the panel. */
+.money {
+  white-space: nowrap;
+}
+
 .faint {
   color: var(--text-faint);
 }

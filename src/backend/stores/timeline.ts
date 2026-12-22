@@ -17,22 +17,34 @@ import { addUsage, costOf, knownCostOf, mergeUsage, totalsOf, type Tokens, type 
 const QUARTER_MS = 15 * 60_000;
 
 /** The key of usage no time is known for: a record without one, before any record with one. */
-const UNDATED = "undated";
+export const UNDATED = "undated";
 
 /** Quarter number (`floor(ms / 15 min)`), or `undated`, → what was spent then. The numbers are
  *  array indexes to JavaScript, so the keys always come in order of time, `undated` last. */
 export type Timeline = Record<string, Usage>;
 
-const quarterOf = (ms: number): number => Math.floor(ms / QUARTER_MS);
+/** Dollars no turn accounts for, by the same keys. */
+export type Dollars = Record<string, number>;
+
+/** What a session and its sub-agents spent and when: their turns, and the money beyond them (`recorded.ts`). */
+export interface Spending {
+  turns: Timeline;
+  beyond: Dollars;
+}
+
+export const quarterOf = (ms: number): number => Math.floor(ms / QUARTER_MS);
 
 /** The session wrote a record at `ms`. */
 export function noteActive(timeline: Timeline, ms: number): void {
   timeline[String(quarterOf(ms))] ??= {};
 }
 
-/** Count one turn's tokens at `ms`; `null`: no time is known for them. */
-export function spend(timeline: Timeline, ms: number | null, model: string, tier: PriceTier, tokens: Tokens): void {
-  addUsage((timeline[ms === null ? UNDATED : String(quarterOf(ms))] ??= {}), model, tier, tokens);
+/** The key of the quarter `ms` falls in; `null`: no time is known. */
+export const keyAt = (ms: number | null): string => (ms === null ? UNDATED : String(quarterOf(ms)));
+
+/** Count one turn's tokens at the quarter `key` (`keyAt`). */
+export function spend(timeline: Timeline, key: string, model: string, tier: PriceTier, tokens: Tokens): void {
+  addUsage((timeline[key] ??= {}), model, tier, tokens);
 }
 
 /** Several timelines as one, none of them changed. */
@@ -49,16 +61,27 @@ export function wholeUsage(timeline: Timeline): Usage {
   return whole;
 }
 
-/** Estimated dollars of the turns from `from` (ms) on, the quarter it falls in included: those whose
- *  model has a price. `null` when there are turns and none has one. */
-export function costSince(timeline: Timeline, from: number): number | null {
+/** Estimated dollars spent from `from` (ms) on, the quarter it falls in included: the turns whose
+ *  model has a price, and the money beyond turns. `null` when there are turns, none has a price and there is no such money. */
+export function costSince({ turns, beyond }: Spending, from: number): number | null {
   const first = quarterOf(from);
+  const since = (quarter: string): boolean => quarter !== UNDATED && Number(quarter) >= first;
   const usage: Usage = {};
-  for (const [quarter, spent] of Object.entries(timeline)) if (quarter !== UNDATED && Number(quarter) >= first) mergeUsage(usage, spent);
-  return knownCostOf(usage);
+  for (const [quarter, spent] of Object.entries(turns)) if (since(quarter)) mergeUsage(usage, spent);
+  const known = knownCostOf(usage);
+  let more = 0;
+  for (const [quarter, usd] of Object.entries(beyond)) if (since(quarter)) more += usd;
+  return known === null && more === 0 ? null : (known ?? 0) + more;
 }
 
-const spentOf = (usage: Usage): Spent => ({ tokens: totalsOf(usage), costUsd: costOf(usage) });
+/** All of `dollars`, whenever it was. */
+export const sumOf = (dollars: Dollars): number => Object.values(dollars).reduce((sum, usd) => sum + usd, 0);
+
+/** Tokens and estimated dollars of `usage`, `more` dollars with them; no dollars when a turn has no price. */
+export function spentOf(usage: Usage, more = 0): Spent {
+  const cost = costOf(usage);
+  return { tokens: totalsOf(usage), costUsd: cost === null ? null : cost + more };
+}
 
 /** A zone's calendar: the date (`YYYY-MM-DD`) a quarter lies in. */
 export type Calendar = (quarter: number) => string;
@@ -80,20 +103,22 @@ export function calendarIn(timeZone: string): Calendar {
 }
 
 /** What the session spent on each day it was active. */
-export function usageByDay(timeline: Timeline, dateOf: Calendar): Omit<SessionUsage, "id"> {
-  const days = new Map<string, Usage>();
-  for (const [quarter, spent] of Object.entries(timeline)) {
-    if (quarter === UNDATED) continue;
-    const date = dateOf(Number(quarter));
-    const day = days.get(date) ?? {};
-    mergeUsage(day, spent);
-    days.set(date, day);
+export function usageByDay({ turns, beyond }: Spending, dateOf: Calendar): Omit<SessionUsage, "id"> {
+  type Day = { usage: Usage; more: number };
+  const days = new Map<string, Day>();
+  let undated: Day | null = null;
+  for (const quarter of new Set([...Object.keys(turns), ...Object.keys(beyond)])) {
+    const date = quarter === UNDATED ? null : dateOf(Number(quarter));
+    const day: Day = (date === null ? undated : days.get(date)) ?? { usage: {}, more: 0 };
+    mergeUsage(day.usage, turns[quarter] ?? {});
+    day.more += beyond[quarter] ?? 0;
+    if (date === null) undated = day;
+    else days.set(date, day);
   }
-  const undated = timeline[UNDATED];
   return {
-    total: spentOf(wholeUsage(timeline)),
-    days: [...days].map(([date, usage]) => ({ date, ...spentOf(usage) })).sort((a, b) => (a.date < b.date ? -1 : 1)),
-    undated: undated === undefined ? null : spentOf(undated),
+    total: spentOf(wholeUsage(turns), sumOf(beyond)),
+    days: [...days].map(([date, { usage, more }]) => ({ date, ...spentOf(usage, more) })).sort((a, b) => (a.date < b.date ? -1 : 1)),
+    undated: undated === null ? null : spentOf(undated.usage, undated.more),
   };
 }
 

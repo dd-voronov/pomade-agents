@@ -14,7 +14,7 @@
 // unique; only the threads above for Codex, since two sub-agents given the same task may reach the
 // same totals.
 
-import { countedKeys } from "./counted.ts";
+import { countedKeys, firstKey } from "./counted.ts";
 import type { SessionFile } from "./roots.ts";
 import type { SessionState } from "./session-state.ts";
 
@@ -29,8 +29,12 @@ export interface Families {
   sessionOf(path: string): string | null;
   /** The states of the sub-agents that count to the session whose transcript is `path`. */
   subAgentsOf(path: string): SessionState[];
-  /** The other transcripts of the same session id. */
+  /** The other sessions' transcripts whose sums hang on this one: of the same session id, and for Claude Code
+   *  those that start with the same message without saying which one is the other's copy (`copiesOf`). */
   twinsOf(path: string): string[];
+  /** Claude Code: the other sessions of the store that start with the same message as this one, where neither
+   *  says it is a fork: one is a copy of the other, and no one can tell which. */
+  copiesOf(path: string): string[];
   /** True when a usage record (`countedKeys`) of `file` is another transcript's to count. */
   countedElsewhere(file: SessionFile, state: SessionState, key: string): boolean;
   /** Let go of what can be worked out again: the lookups of sessions that no longer change. */
@@ -72,6 +76,8 @@ export function createFamilies(): Families {
   const named = new Map<string, Set<string>>();
   /** `parentKey` → the transcripts of the sub-agents it started. */
   const startedBy = new Map<string, Set<string>>();
+  /** Store and first message counted → the Claude Code sessions that start with it. */
+  const startedWith = new Map<string, Set<string>>();
   /** Who counts what: a Claude session's folder, or one Codex thread → usage record → transcript. Built when
    *  first asked for, and only for families with sub-agents. */
   const counts = new Map<string, Map<string, string>>();
@@ -134,6 +140,19 @@ export function createFamilies(): Families {
     return by !== undefined && by !== file.path;
   };
 
+  const beginning = ({ file, state }: Member): string | null => {
+    if (file.root.provider !== "claude-code" || state.excluded || state.fork) return null;
+    const first = firstKey(state.counted);
+    return first === null ? null : `${file.root.path}\0${first}`;
+  };
+
+  const copiesOf = (path: string): string[] => {
+    const member = members.get(path);
+    const start = member === undefined ? null : beginning(member);
+    if (member === undefined || start === null) return [];
+    return membersAt(startedWith.get(start)).flatMap(({ file }) => (file.fileId === member.file.fileId ? [] : [file.path]));
+  };
+
   const unlink = (path: string): void => {
     const member = members.get(path);
     if (member === undefined) return;
@@ -141,6 +160,8 @@ export function createFamilies(): Families {
     removeFrom(named, ownKey(member), path);
     const parent = parentKey(member);
     if (parent !== null) removeFrom(startedBy, parent, path);
+    const start = beginning(member);
+    if (start !== null) removeFrom(startedWith, start, path);
   };
 
   const link = (member: Member): void => {
@@ -150,6 +171,8 @@ export function createFamilies(): Families {
     addTo(named, ownKey(member), path);
     const parent = parentKey(member);
     if (parent !== null) addTo(startedBy, parent, path);
+    const start = beginning(member);
+    if (start !== null) addTo(startedWith, start, path);
   };
 
   return {
@@ -222,8 +245,10 @@ export function createFamilies(): Families {
 
     twinsOf(path) {
       const member = members.get(path);
-      return member === undefined ? [] : [...(named.get(ownKey(member)) ?? [])].filter((other) => other !== path);
+      return member === undefined ? [] : [...[...(named.get(ownKey(member)) ?? [])].filter((other) => other !== path), ...copiesOf(path)];
     },
+
+    copiesOf,
 
     countedElsewhere: (file, state, key) => countedElsewhere({ file, state }, key),
 

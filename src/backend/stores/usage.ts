@@ -17,7 +17,7 @@ export interface Tokens {
 /** model id → tier → tokens. */
 export type Usage = Record<string, Partial<Record<PriceTier, Tokens>>>;
 
-const KINDS = ["input", "output", "cacheRead", "cacheWrite", "cacheWriteLong"] as const;
+export const KINDS = ["input", "output", "cacheRead", "cacheWrite", "cacheWriteLong"] as const;
 
 export function zeroTokens(): Tokens {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWriteLong: 0 };

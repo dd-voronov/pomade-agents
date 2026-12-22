@@ -120,7 +120,7 @@ export interface ApiSources {
   info: AppInfo;
   sessions: Pick<SessionData, "answer" | "list" | "get" | "changeStatus" | "rename" | "moveToProject">;
   /** When each session spent its tokens (`timeline.ts`). */
-  usage: Pick<SessionStore, "timelineOf">;
+  usage: Pick<SessionStore, "spendingOf">;
   live: Pick<LiveState, "entries">;
   /** The agent tabs Pomade lists and the session each names (`bound-tabs.ts`). */
   tabs: Pick<BoundTabs, "ofTab">;
@@ -383,8 +383,8 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
   };
   /** The ~$ a session and its sub-agents spent from `from` on; its transcript may have gone since it was listed. */
   const spentSince = (session: Session, from: number): number | null => {
-    const timeline = usage.timelineOf(session.summary.transcript);
-    return timeline === null ? null : costSince(timeline, from);
+    const spending = usage.spendingOf(session.summary.transcript);
+    return spending === null ? null : costSince(spending, from);
   };
   /** The agent `{ agent }` names, when the roster answers for it and it is not an orphan. */
   const agentOf = (id: string): NonNullable<ReturnType<Roster["agent"]>> => {
@@ -469,8 +469,8 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
       return {
         sessions: ids.flatMap((id) => {
           const session = sessions.get(id);
-          const timeline = session === undefined ? null : usage.timelineOf(session.summary.transcript);
-          return timeline === null ? [] : [{ id, ...usageByDay(timeline, calendar) }];
+          const spending = session === undefined ? null : usage.spendingOf(session.summary.transcript);
+          return spending === null ? [] : [{ id, ...usageByDay(spending, calendar) }];
         }),
       };
     },

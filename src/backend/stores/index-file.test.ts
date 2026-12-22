@@ -51,7 +51,7 @@ describe("the parse index", () => {
     const subAgent: IndexedFile = { mark: { ino: 7, offset: 9 }, state };
     await writeIndex(stateDir, new Map([["/s/a/subagents/agent-1.jsonl", subAgent]]));
     const doc = JSON.parse(await readFile(join(stateDir, INDEX_FILE), "utf8")) as { files: Record<string, { state: object }> };
-    expect(Object.keys(doc.files["/s/a/subagents/agent-1.jsonl"]?.state ?? {}).sort()).toEqual(["counted", "excluded", "lastActiveAt", "lastMessageId", "timeline"]);
+    expect(Object.keys(doc.files["/s/a/subagents/agent-1.jsonl"]?.state ?? {}).sort()).toEqual(["counted", "excluded", "lastActiveAt", "open", "timeline"]);
     expect(await readIndex(stateDir)).toEqual(new Map([["/s/a/subagents/agent-1.jsonl", subAgent]]));
   });
 

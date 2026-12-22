@@ -11,6 +11,7 @@ import type { SessionProvider } from "../../shared/sessions.ts";
 import { startCounting, type CountedElsewhere } from "./counted.ts";
 import type { FileMark } from "./index-file.ts";
 import { applyChunk } from "./parser.ts";
+import { endsAt } from "./recorded.ts";
 import { newSessionState, type SessionState } from "./session-state.ts";
 
 const CHUNK_BYTES = 1 << 20;
@@ -90,6 +91,7 @@ export async function readTranscript(
       held = filled - consumed;
       if (held > 0 && consumed > 0) buffer.copy(buffer, 0, consumed, filled);
     }
+    endsAt(state, (await handle.stat()).mtimeMs);
     return { kind: "parsed", mark: { ino: info.ino, offset }, state };
   } finally {
     await handle.close();
