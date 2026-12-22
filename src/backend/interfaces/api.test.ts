@@ -193,7 +193,7 @@ describe("the API's params", () => {
     expect(calls).toHaveLength(5);
   });
 
-  it("puts a project's agents to the choice and the pool, and fails for a project that is not there", async () => {
+  it("puts a project's agents to the choice and the project roster, and fails for a project that is not there", async () => {
     const { handlers, calls } = api();
     const run = async (method: string, params: unknown): Promise<unknown> => handlers[method]?.(params as never, { from: "pomade-crew" });
     const [project = "", visible = []] = Object.entries(VISIBLE).find(([, agents]) => agents.length > 0 && !agents.includes("*")) ?? [];

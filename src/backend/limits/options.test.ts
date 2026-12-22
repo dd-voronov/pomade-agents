@@ -63,7 +63,7 @@ const agentOf = (id: string, over?: Partial<OptionFacts>): AgentOption => {
   return option;
 };
 
-describe("the pool", () => {
+describe("the project roster", () => {
   it.each([
     ["the settings read", {}],
     ["the settings unreadable", { unusable: "It is broken." }],

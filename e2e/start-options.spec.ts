@@ -72,7 +72,7 @@ test.use({
   },
 });
 
-test("another app reads a project's pool, and the choice for that project agrees with it on every agent and model", async ({ pomade, backend }) => {
+test("another app reads a project's roster, and the choice for that project agrees with it on every agent and model", async ({ pomade, backend }) => {
   await settled(pomade, backend);
   await expect.poll(async () => (await options(pomade, { project: PROJECT })).agents.find(({ provider }) => provider === "codex")?.models?.length, { message: backend.output() }).toBe(2);
   const work = (await options(pomade, { project: PROJECT })).agents.find(({ agent }) => agent === "claude-pm")?.account ?? "";
@@ -80,15 +80,15 @@ test("another app reads a project's pool, and the choice for that project agrees
   await pomade.fake.callApi("settings.setAccount", { account: work, name: "Work", automatic: true });
   await expect.poll(async () => (await options(pomade, { project: PROJECT })).accounts.map(({ name, automatic }) => [name, automatic])).toEqual([[null, true], ["Work", true], [null, null]]);
 
-  const pool = await options(pomade, { project: PROJECT });
-  expect(pool).toMatchObject({ project: PROJECT, reading: false, checkedAt: expect.any(String) as unknown });
-  expect(pool.agents.map(({ agent, blocked }) => [agent, blocked?.code ?? null, blocked?.resetsAt ?? null])).toEqual([
+  const offered = await options(pomade, { project: PROJECT });
+  expect(offered).toMatchObject({ project: PROJECT, reading: false, checkedAt: expect.any(String) as unknown });
+  expect(offered.agents.map(({ agent, blocked }) => [agent, blocked?.code ?? null, blocked?.resetsAt ?? null])).toEqual([
     ["claude", null, null],
     ["codex", "codex-unsupported", null],
     ["claude-coder", "not-signed-in", null],
     ["claude-pm", "used-up", sessionBack],
   ]);
-  const [builtIn, codex, coder] = pool.agents;
+  const [builtIn, codex, coder] = offered.agents;
   expect(builtIn?.models?.map(({ model, name, efforts, blocked }) => [model, name, efforts, blocked?.code ?? null])).toEqual([
     ["haiku", "Haiku", EVERY, null],
     ["sonnet", "Sonnet", EVERY, null],
@@ -97,9 +97,9 @@ test("another app reads a project's pool, and the choice for that project agrees
   ]);
   expect(codex?.models?.map(({ model, name, efforts }) => [model, name, efforts])).toEqual([["gpt-example", "GPT Example", EVERY], ["gpt-example-mini", "GPT Example Mini", ["low"]]]);
   expect(coder).toMatchObject({ account: null, blocked: { reason: "claude-coder is not signed in." } });
-  expect(pool.accounts.map(({ id, provider, known }) => [id, provider, known])).toEqual([[builtIn?.account, "claude", true], [work, "claude", true], [codex?.account, "codex", true]]);
+  expect(offered.accounts.map(({ id, provider, known }) => [id, provider, known])).toEqual([[builtIn?.account, "claude", true], [work, "claude", true], [codex?.account, "codex", true]]);
 
-  for (const { agent, blocked, models } of pool.agents.filter(({ provider }) => provider === "claude")) {
+  for (const { agent, blocked, models } of offered.agents.filter(({ provider }) => provider === "claude")) {
     for (const model of LEVEL_MODELS) {
       const choice = await choose(pomade, { project: PROJECT, agents: [agent], model });
       const option = models?.find((m) => m.model === model);
@@ -117,7 +117,7 @@ test("another app reads a project's pool, and the choice for that project agrees
   expect(await choose(pomade, { project: PROJECT, model: "opus" })).toMatchObject({ chosen: true, agent: "claude", model: "opus" });
 });
 
-test("without a project, and for the Workspace project, the pool is the roster's list; a project that is not there is an error", async ({ pomade, backend }) => {
+test("without a project, and for the Workspace project, the project roster is the roster's list; a project that is not there is an error", async ({ pomade, backend }) => {
   await settled(pomade, backend);
   const listed = ((await pomade.fake.callApi("roster.list", {})) as unknown as { agents: { id: string }[] }).agents.map(({ id }) => id);
   expect(listed).toContain("claude-personal");

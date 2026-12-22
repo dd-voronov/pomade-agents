@@ -1,4 +1,4 @@
-// The pool for a start (docs/CONTRACTS.md "The pool for a start") as the backend and other apps know it:
+// The project roster (docs/CONTRACTS.md "The project roster") as the backend and other apps know it:
 // every agent a project offers, the models and efforts each can be started with, the account it uses, and
 // whether it may be started now. What `models.choose` would answer for the same agent and model, said
 // for all of them at once.

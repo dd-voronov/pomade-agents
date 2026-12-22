@@ -1,6 +1,6 @@
-// The pool for a start (`roster.options`): every agent offered, with its models and whether it may be
+// The project roster (`roster.options`): every agent offered, with its models and whether it may be
 // started now. A pure function of what the chooser is fed with, and the chooser is what decides
-// (`choose.ts`): each agent and model is put to it as a request that names both, so the pool never
+// (`choose.ts`): each agent and model is put to it as a request that names both, so the project roster never
 // says anything `models.choose` would not. Only the sentences are this file's, since each speaks of one agent.
 
 import { readingKnown, type LimitAgent } from "../../shared/limits.ts";

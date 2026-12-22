@@ -1,5 +1,5 @@
 // The choice of a model as the app's API serves it (`models.choose`) and as the Settings page shows and
-// changes it, and the pool it is made from (`roster.options`): the chooser (`choose.ts`) and the pool
+// changes it, and the project roster it is made from (`roster.options`): the chooser (`choose.ts`) and the project roster
 // (`options.ts`) fed with the roster, the limits as last read and the settings. The page's preview is the
 // chooser's own answer for each level.
 

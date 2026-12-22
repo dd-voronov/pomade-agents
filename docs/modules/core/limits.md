@@ -31,8 +31,8 @@ and ["Backend"](../../CONTRACTS.md#backend). Users: [Roster](../../user-guide/ro
 | `src/backend/limits/codex-cli.ts`, `codex-usage.ts` | `codex app-server`; its answer, and a transcript's `rate_limits`, as windows |
 | `src/backend/limits/bands.ts`, `choose.ts` | how an account stands for a model; the chooser, a pure function |
 | `src/backend/limits/codex-models.ts` | the models of each Codex account, read after its limits and once an hour |
-| `src/backend/limits/options.ts` | the pool for a start (`roster.options`), each agent and model put to the chooser |
-| `src/shared/model-choices.ts`, `start-options.ts` | Claude Code's models and efforts; the pool's shapes and guard |
+| `src/backend/limits/options.ts` | the project roster (`roster.options`), each agent and model put to the chooser |
+| `src/shared/model-choices.ts`, `start-options.ts` | Claude Code's models and efforts; the project roster's shapes and guard |
 | `src/backend/limits/models.ts` | the chooser fed with roster, limits and settings (`startModels`) |
 | `src/backend/settings/model-keys.ts`, `model-settings.ts` | the `levels` and `accounts` keys of `settings.yaml` |
 | `src/backend/core/run-program.ts`, `src/backend/roster/shell.ts` (`findProgram`) | running a program with a time limit; finding it as the user's shell does |
@@ -102,8 +102,8 @@ Bars and full rows say the share **used**; an account in short says the share **
 - **The agent** is the first of the chosen account's candidates in roster order.
 - **A refusal** is an answer with a code and, for used-up limits, the first reset that allows a start.
 - **With a project** only agents it offers are chosen; `not-in-project` when none is left.
-- **The pool** says of each agent and model what the chooser would answer for them, so the two agree
-  ([CONTRACTS](../../CONTRACTS.md#the-pool-for-a-start)).
+- **The project roster** says of each agent and model what the chooser would answer for them, so the two agree
+  ([CONTRACTS](../../CONTRACTS.md#the-project-roster)).
 - **No e-mail** is in an answer of `models.choose` or `roster.options`: a `reason` names an account as the user did, else by the
   agent's id.
 

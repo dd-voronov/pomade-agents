@@ -665,16 +665,16 @@ type ModelSettings = {
 - **Both changes** answer the settings after the write; `not-ready` with `off`'s words while they cannot be
   made, `io-error` when the file cannot be written.
 - **Change notice — `models.changed`** `{ epoch, revision }`: the names, the switches, the map or `off` changed,
-  here or by hand in the file, or a Codex account has other models ("The pool for a start" below). `now` also changes with the limits (`limits.changed`) and the clock.
+  here or by hand in the file, or a Codex account has other models ("The project roster" below). `now` also changes with the limits (`limits.changed`) and the clock.
 
-### The pool for a start
+### The project roster
 
 What another app can start in a project: every agent, its models and their efforts, the account it uses with its
 limits, and whether it may be started now. Shapes and the guard `isStartOptions` in `src/shared/start-options.ts`;
 built by `src/backend/limits/options.ts`.
 
 **The two calls.** Read `roster.options` to fill a table of what to start on, and ask `models.choose` with `project`,
-`model` and perhaps `agents` right before each start. The pool puts every agent and model to the chooser, so both
+`model` and perhaps `agents` right before each start. The project roster puts every agent and model to the chooser, so both
 say the same of an agent at the same moment.
 
 **`roster.options`** — for other apps:

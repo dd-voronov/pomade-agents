@@ -604,8 +604,8 @@ the reason (`models.choose`, §5). The bands and the fallback order are Infinita
 - **The agent** is one signed in to the chosen account: the built-in one, else the first in the roster's
   order. A hidden agent is chosen only when the caller names it. Codex agents are not chosen.
 - **In a project,** when the request names one, only agents its "+" menu offers are chosen.
-- **The pool** (`roster.options`) shows another app every agent of a project with its models, their efforts and its account,
-  and why one cannot be started now. The chooser decides that for each agent and model, so the pool and the choice
+- **The project roster** (`roster.options`) shows another app every agent of a project with its models, their efforts and its account,
+  and why one cannot be started now. The chooser decides that for each agent and model, so the project roster and the choice
   never disagree. The Agents app offers, the other app decides, Pomade starts.
 - **Models and efforts:** Claude Code's are one list in the app. Codex's are what `model/list` of `codex app-server`
   answers for the account, read after its limits and once an hour; unknown until read, never an empty list.
