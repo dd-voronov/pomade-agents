@@ -29,7 +29,8 @@
       "session.statusChanged",
       "skills.changed",
       "roster.creating",
-      "limits.changed"
+      "limits.changed",
+      "models.changed"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -46,7 +47,8 @@
       "pomade-runner:run.finished",
       "pomade-agents:skills.changed",
       "pomade-agents:roster.creating",
-      "pomade-agents:limits.changed"
+      "pomade-agents:limits.changed",
+      "pomade-agents:models.changed"
     ]
   },
   "backend": {
@@ -91,7 +93,11 @@
     "roster.removeOrphan",
     "roster.undoRelink",
     "limits.list",
-    "limits.refresh"
+    "limits.refresh",
+    "models.choose",
+    "settings.modelChoice",
+    "settings.setAccount",
+    "settings.setLevelModel"
   ],
   "commands": [
     {

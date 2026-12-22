@@ -15,6 +15,7 @@ import { STATUS_WINDOW_MS } from "../../shared/session-events.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type RosterCreating } from "../../shared/roster.ts";
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
 import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
+import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade } from "../interfaces/platform.ts";
@@ -22,6 +23,7 @@ import { createClaudeCli } from "../limits/claude-cli.ts";
 import { createCodexCli } from "../limits/codex-cli.ts";
 import { readRecorded } from "../limits/codex-usage.ts";
 import { startLimits } from "../limits/limits.ts";
+import { startModels } from "../limits/models.ts";
 import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
@@ -39,6 +41,7 @@ import { startSessionStore } from "../stores/session-store.ts";
 import { resolveHome, resolveLocations, type Env } from "./locations.ts";
 import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
+import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
 import { startSkillsCatalog } from "../roster/skills-catalog.ts";
 import { SKILLS_CHANGED_EVENT } from "../../shared/skills.ts";
@@ -82,6 +85,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   let records: RecordStore | null = null;
   let noRecords = "No workspace is open in Pomade, so session records are not kept.";
   let noProfiles = "No workspace is open in Pomade, so agent profiles are not kept.";
+  let noModels = "No workspace is open in Pomade, so these settings cannot be changed.";
   let noFolders = "No workspace is open in Pomade, so the skill folders cannot be changed.";
   if (locations.dataDir !== null) {
     try {
@@ -90,6 +94,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       noRecords = `The session records in ${locations.dataDir} cannot be read (${message(err)}), so they are not kept.`;
       noProfiles = `The agent profiles in ${locations.dataDir} cannot be read (${message(err)}), so they are not kept.`;
       noFolders = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so the skill folders cannot be changed.`;
+      noModels = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so these settings cannot be changed.`;
       log(noRecords);
     }
   }
@@ -139,17 +144,19 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   const runs = startRunnerRuns({ live, sessions, events, realPath, log });
   const titles = startTabTitles({ sessions, log });
+  const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
   const skillFolders = startSkillFolderSettings({
     store: records,
     off: noFolders,
     workspace: locations.workspace,
     workspaceReal,
-    settingsPath: locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE)),
+    settingsPath,
   });
   const skills = startSkillsCatalog({ workspace: locations.workspace, workspaceReal, home, settings: skillFolders, roster });
   skills.onChange((changed) => {
     host?.events.publish(SKILLS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SKILLS_CHANGED_EVENT}: ${message(err)}`));
   });
+  const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
   const limitsFolder = join(locations.stateDir, NEUTRAL_FOLDER);
   const limits = startLimits({
@@ -163,11 +170,16 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       const recorded = store.codexLimits(configDir);
       return recorded === null ? null : readRecorded(recorded);
     },
+    names: modelSettings,
     now: options.now,
     log,
   });
   limits.onChange((changed) => {
     host?.events.publish(LIMITS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${LIMITS_CHANGED_EVENT}: ${message(err)}`));
+  });
+  const models = startModels({ roster, limits, settings: modelSettings, now: options.now });
+  models.onChange((changed) => {
+    host?.events.publish(MODELS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${MODELS_CHANGED_EVENT}: ${message(err)}`));
   });
   const creation = agentCreation();
 
@@ -188,7 +200,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, log },
           );
-        connected.api.serve(createApi({ info, sessions, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, creation })).then(
+        connected.api.serve(createApi({ info, sessions, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, creation })).then(
           ({ methods }) => log(`serving ${methods.join(", ")}`),
           (err: unknown) => log(`could not serve the API: ${message(err)}`),
         );
@@ -280,7 +292,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
 
   return {
     async stop() {
+      models.stop();
       limits.stop();
+      modelSettings.stop();
       limitCalls.abort();
       runs.stop();
       titles.stop();

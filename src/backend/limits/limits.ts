@@ -34,6 +34,8 @@ export interface LimitsOptions {
   codex: CodexCli;
   /** What the sessions of the Codex agent of `configDir` last recorded of its account's limits; `null`: nothing. */
   codexRecorded: (configDir: string | null) => Promise<CodexReading | null>;
+  /** The names the user gave accounts: each stands in place of the automatic one. */
+  names?: { givenName(account: string): string | null; onChange(listener: () => void): () => void };
   now: () => Date;
   log: (line: string) => void;
   roundMs?: number;
@@ -141,6 +143,7 @@ export function startLimits(options: LimitsOptions): Limits {
     }
     const list = [...accounts.values()];
     if (list.length > 1) for (const account of list) account.name = account.email ?? account.name;
+    for (const account of list) account.name = options.names?.givenName(account.id) ?? account.name;
     return { accounts: list, agents: standing };
   };
 
@@ -271,6 +274,8 @@ export function startLimits(options: LimitsOptions): Limits {
     });
   };
 
+  const unsubscribeNames = options.names?.onChange(publish);
+
   const tick = setInterval(() => {
     const since = now().getTime() - startedAt;
     // A clock set back makes `since` negative: due as well.
@@ -290,6 +295,7 @@ export function startLimits(options: LimitsOptions): Limits {
     },
     stop() {
       stopped = true;
+      unsubscribeNames?.();
       clearInterval(tick);
     },
   };

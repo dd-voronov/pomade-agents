@@ -39,7 +39,7 @@ export function TabView({ view, navigate, children }: { view: TabViewName; navig
           type="button"
           className={styles.gear}
           aria-label="Settings"
-          title="Settings — skill folders"
+          title="Settings — accounts, models, skill folders"
           aria-current={view === "settings" ? "page" : undefined}
           data-testid="view-settings"
           onClick={() => navigate(SETTINGS_ROUTE)}

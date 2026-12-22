@@ -54,6 +54,21 @@ import {
   type RemoveOrphanResult,
   type UnclaimedFoldersAnswer,
 } from "../../shared/roster.ts";
+import {
+  ACCOUNT_NAME_MAX,
+  LEVELS,
+  LEVEL_MODELS,
+  MODELS_CHOOSE_METHOD,
+  SETTINGS_MODEL_CHOICE_METHOD,
+  SETTINGS_SET_ACCOUNT_METHOD,
+  SETTINGS_SET_LEVEL_MODEL_METHOD,
+  accountNameProblem,
+  isLevel,
+  isLevelModel,
+  type ChooseParams,
+  type SetAccountParams,
+  type SetLevelModelParams,
+} from "../../shared/model-choice.ts";
 import { isEffortLevel, EFFORT_LEVELS } from "../../shared/model-choices.ts";
 import type { ModelChange } from "../roster/model-config.ts";
 import {
@@ -82,6 +97,7 @@ import {
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import type { Limits } from "../limits/limits.ts";
+import type { Models } from "../limits/models.ts";
 import type { BoundTabs } from "../sessions/bound-tabs.ts";
 import { agentsFor, connectionsOf, projectsFor, type ProjectReads } from "../roster/connections.ts";
 import { launchSpec } from "../roster/launch-spec.ts";
@@ -112,6 +128,8 @@ export interface ApiSources {
   skills: Pick<SkillsCatalogService, "read" | "setFolders" | "link" | "unlink">;
   /** What each account has used (`limits.ts`): read in the background, never waited for. */
   limits: Pick<Limits, "answer" | "refresh">;
+  /** Choosing a model, and the settings it follows (`models.ts`). */
+  models: Pick<Models, "choose" | "settings" | "setAccount" | "setLevelModel">;
   /** Creating agents (`create-agent.ts`), its progress published as `roster.creating`; absent or
    *  `null` when no profiles are kept (no workspace open). */
   creation?: AgentCreationSource | null;
@@ -276,10 +294,55 @@ function modelChangeOf(params: Params): ModelChange {
   return change;
 }
 
+function chooseParams(raw: unknown): ChooseParams {
+  const { level, agents, model } = paramsOf(raw);
+  const out: ChooseParams = {};
+  if (level !== undefined) {
+    if (!isLevel(level)) throw new HostError("invalid-params", `"level" must be one of ${LEVELS.join(", ")}`);
+    out.level = level;
+  }
+  if (agents !== undefined) {
+    if (!Array.isArray(agents) || agents.length === 0 || !agents.every((id) => typeof id === "string" && id !== "")) {
+      throw new HostError("invalid-params", '"agents" must be a non-empty list of roster ids');
+    }
+    out.agents = agents as string[];
+  }
+  if (model !== undefined) {
+    if (typeof model !== "string" || model.length > MODEL_MAX || !MODEL_NAME.test(model)) throw new HostError("invalid-params", `"model" must be a model name of at most ${MODEL_MAX} characters`);
+    out.model = model;
+  }
+  return out;
+}
+
+function setAccountParams(raw: unknown): SetAccountParams {
+  const params = paramsOf(raw);
+  const { name, automatic } = params;
+  const out: SetAccountParams = { account: nameOf(params, "account", "an account id") };
+  if (name !== undefined) {
+    if (name !== null && typeof name !== "string") throw new HostError("invalid-params", `"name" must be one line of at most ${ACCOUNT_NAME_MAX} characters, or null`);
+    const problem = name === null ? null : accountNameProblem(name.trim());
+    if (problem !== null) throw new HostError("invalid-params", problem);
+    out.name = name;
+  }
+  if (automatic !== undefined) {
+    if (typeof automatic !== "boolean") throw new HostError("invalid-params", '"automatic" must be true or false');
+    out.automatic = automatic;
+  }
+  if (name === undefined && automatic === undefined) throw new HostError("invalid-params", 'give "name", "automatic" or both');
+  return out;
+}
+
+function setLevelModelParams(raw: unknown): SetLevelModelParams {
+  const { level, model } = paramsOf(raw);
+  if (!isLevel(level)) throw new HostError("invalid-params", `"level" must be one of ${LEVELS.join(", ")}`);
+  if (!isLevelModel(model)) throw new HostError("invalid-params", `"model" must be one of ${LEVEL_MODELS.join(", ")}`);
+  return { level, model };
+}
+
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -428,5 +491,9 @@ export function createApi({ info, sessions, live, tabs, liveNow, realPath, roste
     },
     [LIMITS_LIST_METHOD]: () => limits.answer(),
     [LIMITS_REFRESH_METHOD]: () => limits.refresh(),
+    [MODELS_CHOOSE_METHOD]: (raw) => models.choose(chooseParams(raw)),
+    [SETTINGS_MODEL_CHOICE_METHOD]: () => models.settings(),
+    [SETTINGS_SET_ACCOUNT_METHOD]: (raw) => models.setAccount(setAccountParams(raw)),
+    [SETTINGS_SET_LEVEL_MODEL_METHOD]: (raw) => models.setLevelModel(setLevelModelParams(raw)),
   };
 }

@@ -1,36 +1,44 @@
-// The app's Settings page (route `settings`, ARCHITECTURE §3.8): the skill folders the skills catalog
+// The app's Settings page (route `settings`, ARCHITECTURE §3.8): the accounts and the models by difficulty
+// (`ModelChoice.tsx`), then the skill folders the skills catalog
 // reads, each with its skill count and the links that point into it; **Add folder…** through
 // Pomade's folder picker; **Remove**, which first warns — naming the agents — when links depend on
-// the folder, and keeps the links. Every change offers Undo.
+// the folder, and keeps the links. Every change of the folders offers Undo.
 
 import { useState, type ReactElement } from "react";
 import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import type { SkillFolder } from "../../shared/skills.ts";
+import { useNow } from "../core/useNow.ts";
 import { FolderIcon, PlusIcon, TrashIcon, WarningIcon } from "../core/icons.tsx";
 import { Toast } from "../sessions/Toast.tsx";
 import { useToast } from "../sessions/useToast.ts";
 import { addedText, dependText, linksText, plural, refusedText, removedText } from "./settings-copy.ts";
+import { ModelChoice } from "./ModelChoice.tsx";
 import styles from "./SettingsPage.module.css";
+import { useModelSettings } from "./useModelSettings.ts";
 import { useSkillsCatalog } from "./useSkillsCatalog.ts";
 
+const FOLDERS_UNCHANGED = "The skill folders were not changed.";
+
 /** Why a change did not go through, in plain words; the backend's own message is the hover text. */
-function failure(err: unknown): { text: string; title: string } {
+function failure(err: unknown, unchanged = FOLDERS_UNCHANGED): { text: string; title: string } {
   const message = err instanceof Error ? err.message : String(err);
   const code = err instanceof HostError ? err.code : null;
   const cause =
-    code === "not-ready"
+    code === "not-ready" || code === "invalid-params"
       ? message
       : code === "io-error"
         ? "The settings file could not be written."
         : code === "app-absent" || code === "app-not-responding"
           ? "The Agents backend is not answering."
           : "Something went wrong.";
-  return { text: `The skill folders were not changed. ${cause}`, title: message };
+  return { text: `${unchanged} ${cause}`, title: message };
 }
 
 export function SettingsPage({ host }: { host: HostClient }): ReactElement {
   const { catalog, setFolders } = useSkillsCatalog(host);
+  const models = useModelSettings(host);
+  const now = useNow(30_000);
   const { toast, show } = useToast();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,6 +46,14 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
   const folders = catalog?.folders ?? [];
   const off = catalog?.foldersOff ?? null;
   const locked = catalog === null || off !== null || busy;
+
+  const modelsOff = models.settings?.off ?? null;
+  const orSay = (change: Promise<void>, unchanged: string): void => {
+    change.catch((err: unknown) => {
+      const { text, title } = failure(err, unchanged);
+      show(text, null, title);
+    });
+  };
 
   /** Write `next`; on success the toast says `done(...)` and Undo writes `before` back. */
   const change = async (next: string[], before: string[], done: (skills: number) => string): Promise<void> => {
@@ -115,6 +131,19 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
               <div>{off}</div>
             </div>
           )}
+          {modelsOff !== null && modelsOff !== off && (
+            <div className={`${styles.notice} ${styles.offNotice}`} data-testid="models-off">
+              <WarningIcon size={14} />
+              <div>{modelsOff}</div>
+            </div>
+          )}
+          <ModelChoice
+            settings={models.settings}
+            now={now}
+            onRename={(account, name) => orSay(models.setAccount({ account, name }), "The account was not renamed.")}
+            onAutomatic={(account, automatic) => orSay(models.setAccount({ account, automatic }), "The account was not changed.")}
+            onLevelModel={(level, model) => orSay(models.setLevelModel({ level, model }), "The model was not changed.")}
+          />
           <section data-testid="skill-folders">
             <div className={styles.secHead}>
               <h2>Skill folders</h2>

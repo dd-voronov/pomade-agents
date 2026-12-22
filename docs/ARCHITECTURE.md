@@ -83,8 +83,8 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/records/` | the app's data files: session records and `settings.yaml` — read, written, watched | `sessions` |
 | `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution | `sessions` |
 | `src/backend/roster/` | `agent.yaml`, roster import, modes and launch specs, creating agents and their aliases | `roster` |
-| `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads | `roster` |
-| `src/backend/settings/` | the app's settings and the skill folders | `core` |
+| `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `roster` |
+| `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host and its socket side) and its shell page, fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
@@ -524,6 +524,7 @@ project's own settings.
 The app's own settings: a page at route `settings`, opened by the gear at the right of the
 Sessions | Roster bar, kept in `settings.yaml` (§4).
 
+- **Accounts** and **Models by difficulty:** what the choice of a model follows (§3.10).
 - **Skill folders:** the workspace folders the skills catalog reads, subfolders included —
   `Agents/_shared/skills` and `Knowledge/_skills` from the start. Each shows how many skills it
   holds and how many links from how many agents point into it; **Add folder…** picks another;
@@ -549,8 +550,9 @@ account, not to an agent: agents signed in to one account share one entry and on
   are unknown, never zero. Codex also records its limits in its sessions' transcripts: when it cannot
   be read, the last record stands in if it is newer, and is as old as the record is. A record of
   another plan, or of a sub-agent, is not used.
-- **An account's name** is its provider's while it is the provider's only account, else its e-mail.
-  Claude's accounts come first, then Codex's. An e-mail goes to the app's screens and `limits.list` only: no file, no log, no event.
+- **An account's name** is the one the user gave it in Settings (§3.10), else its provider's while it is
+  the provider's only account, else its e-mail. Claude's accounts come first, then Codex's.
+  An e-mail goes to the app's screens and `limits.list` only: no file, no log, no event.
 - **On no account:** an agent is **not signed in**, has **no subscription** (an API key, a cloud
   provider, or a login Claude reports no limits for), or **could not be asked**. These are told apart.
   A known missing login shows as the chip **Not signed in** in place of Needs login, on the card, the
@@ -568,6 +570,42 @@ The calls run in an empty folder under the app's state folder, with an environme
 list, so no project's settings and none of the backend's own `CLAUDE*` and `CODEX*` variables take part. `claude`
 and `codex` are the ones the user's shell finds.
 
+### 3.10 Choosing a model
+
+Any app asks for an agent and a model by how difficult the work is, and gets one that has room, with
+the reason (`models.choose`, §5). The bands and the fallback order are Infinitary's.
+
+- **Four levels,** each standing for one model, which Settings › **Models by difficulty** changes:
+
+  | Level | Called | From the start | Falls back to |
+  |---|---|---|---|
+  | `low` | Simple | Haiku | Normal, Hard |
+  | `medium` | Normal, also when no level is given | Sonnet | Hard, Simple |
+  | `high` | Hard | Opus | Normal |
+  | `premium` | On demand | Fable | Hard, Normal, Simple |
+
+  No level falls back to On demand: only a request that names it reaches it. A level falls back only
+  when no account has anything left for its model.
+- **A model named by the caller** is honoured or refused, never swapped for another.
+- **Accounts rank by band,** then by the share left, then by the roster's order. The bands: lasts through
+  its resets; would run out first at the pace so far; a tenth or less left; not known. A limit that
+  bounds one model counts for that model only.
+- **Not known** is a reading older than 30 minutes, one that failed or is still to come, and one whose
+  reset has passed since. It is neither zero nor full: such an account comes last, and the reason says so.
+- **A spent account serves nothing,** also when it has paid usage past its plan: money is spent only by the user's own hand.
+- **The agent** is one signed in to the chosen account: the built-in one, else the first in the roster's
+  order. A hidden agent is chosen only when the caller names it. Codex agents are not chosen.
+- **Settings › Accounts** names an account, and has its switch **Use automatically**. The first Claude
+  account ever seen starts on, every later one off. The switch binds every choice, also one among agents the
+  caller names; it does not touch an agent the user starts. A Codex account has a name only.
+- **A start right now,** beside each level, is the chooser's own answer.
+- **When nothing can be chosen** the answer is a refusal with its reason and, for used-up limits, the time of
+  the first reset that would allow a start.
+
+Names, switches and the map are in `settings.yaml` (§4), an account under its opaque id. No e-mail is
+written there, and none is in an answer of `models.choose`: a reason names the account by its given name,
+else by the agent's id.
+
 ## 4. Data model and files
 
 What the app keeps — agent profiles, session names, statuses and notes, its settings — is in the
@@ -578,7 +616,7 @@ data (`app-state/pomade-agents/`).
 |---|---|---|
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
-| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; the skill folders, §3.8) | yes |
+| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; the skill folders, §3.8; the accounts and the models by difficulty, §3.10) | yes |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
 **Session record.** One per session, written the first time the app sees the session and on
@@ -633,6 +671,9 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
+| `models.choose({ level?, agents?, model? })` | the agent and the model to start on, by difficulty and remaining limits, with the reason; or a refusal with the reset that would help (§3.10). From the limits as last read | other apps (Crew's start) |
+| `settings.modelChoice()` | the accounts, their switches, the model of each level and what a start would get now; `models.changed` and `limits.changed` say when they change | the Settings page |
+| `settings.setAccount({ account, name?, automatic? })` · `settings.setLevelModel({ level, model })` | renames an account or turns its switch · sets the model of a level; the settings after the write | the Settings page |
 | `roster.list()` | `{ agents: RosterAgent[] }` (the shape in Pomade's `docs/HOST-API.md` §4 "`apps` — the broker", "Platform reads of app APIs"): id, name, command, provider, config dir, enabled modes with their arguments. Hidden agents and orphans are left out | Pomade "+" menu and agent launches, Runner |
 | `roster.launchSpec({ agent, mode, resume?, sessionId?, prompt? })` | `{ command, args, line, sessionId, exit }`: the agent's command, the arguments, both as one shell line; the session's id (`null` when the provider cannot pre-assign it); what ends the agent. A disabled or unknown mode is refused | Pomade "+" menu, Runner, the agent page |
 | `roster.projectsFor({ agent })` · `roster.agentsFor({ project })` | `{ projects }` stable project ids · `{ agents }` roster ids: the connection, read from each project's visible agents (`["*"]` = every agent; the Workspace offers every agent) | Runner (job form) |

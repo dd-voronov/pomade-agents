@@ -2,6 +2,7 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
 import type { LimitsAnswer } from "../../shared/limits.ts";
+import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { createApi, type ApiSources } from "./api.ts";
@@ -23,6 +24,8 @@ const PROFILE: AgentProfile = {
   modes: { normal: { enabled: true }, "full-autonomy": { enabled: true } },
 };
 const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedAt: null, problem: null, accounts: [], agents: [{ agent: "claude", state: "signed-out", account: null }] };
+const REFUSED: ModelChoice = { chosen: false, code: "not-signed-in", resetsAt: null, reason: "Nobody." };
+const MODEL_SETTINGS: ModelSettings = { off: null, levels: STARTING_MAP, automatic: {}, now: { low: REFUSED, medium: REFUSED, high: REFUSED, premium: REFUSED }, limits: LIMITS };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -115,7 +118,21 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
   }, unlink: (agent, name) => {
     calls.push(["unlink", agent, name]);
     return Promise.resolve({ ok: false, reason: "stub" });
-  } } }), calls };
+  } }, models: {
+    choose: (params) => {
+      calls.push(["choose", params]);
+      return REFUSED;
+    },
+    settings: () => MODEL_SETTINGS,
+    setAccount: (params) => {
+      calls.push(["setAccount", params]);
+      return Promise.resolve(MODEL_SETTINGS);
+    },
+    setLevelModel: (params) => {
+      calls.push(["setLevelModel", params]);
+      return Promise.resolve(MODEL_SETTINGS);
+    },
+  } }), calls };
 }
 
 const call = (method: string, params: unknown): unknown => {
@@ -133,6 +150,43 @@ describe("the API's params", () => {
     expect(calls).toEqual([]);
     expect(handlers["limits.refresh"]?.({}, ctx)).toEqual({ ...LIMITS, reading: true });
     expect(calls).toEqual([["refresh"]]);
+  });
+
+  it("passes a well-formed choice and well-formed model settings on, and refuses the rest", () => {
+    const { handlers, calls } = api();
+    const ctx = { from: "pomade-crew" };
+    const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, ctx);
+    expect(run("models.choose", {})).toBe(REFUSED);
+    run("models.choose", { level: "premium", agents: ["claude"], model: "opus[1m]" });
+    void run("settings.setAccount", { account: "a", name: " Work " });
+    void run("settings.setAccount", { account: "a", name: "", automatic: false });
+    void run("settings.setLevelModel", { level: "low", model: "fable" });
+    expect(run("settings.modelChoice", {})).toBe(MODEL_SETTINGS);
+    expect(calls).toEqual([
+      ["choose", {}],
+      ["choose", { level: "premium", agents: ["claude"], model: "opus[1m]" }],
+      ["setAccount", { account: "a", name: " Work " }],
+      ["setAccount", { account: "a", name: "", automatic: false }],
+      ["setLevelModel", { level: "low", model: "fable" }],
+    ]);
+    for (const [method, params] of [
+      ["models.choose", []],
+      ["models.choose", { level: "hard" }],
+      ["models.choose", { agents: [] }],
+      ["models.choose", { agents: "claude" }],
+      ["models.choose", { model: "" }],
+      ["models.choose", { model: "--danger" }],
+      ["settings.setAccount", { account: "a" }],
+      ["settings.setAccount", { name: "Work" }],
+      ["settings.setAccount", { account: "a", name: "me@example.com" }],
+      ["settings.setAccount", { account: "a", name: "x".repeat(25) }],
+      ["settings.setAccount", { account: "a", automatic: "yes" }],
+      ["settings.setLevelModel", { level: "low", model: "opus[1m]" }],
+      ["settings.setLevelModel", { level: "x", model: "opus" }],
+    ] as const) {
+      expect(() => run(method, params), JSON.stringify(params)).toThrow(HostError);
+    }
+    expect(calls).toHaveLength(5);
   });
 
   it("passes well-formed changes on and answers the changed sessions", async () => {

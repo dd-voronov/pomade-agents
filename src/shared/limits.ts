@@ -47,7 +47,7 @@ export type LimitAccount = {
   /** Opaque; the same account keeps it across restarts. */
   id: string;
   provider: AgentProvider;
-  /** What the app calls it: the provider's name while it is the provider's only account, else its e-mail. */
+  /** What the app calls it: the name the user gave it, else the provider's while it is the provider's only account, else its e-mail. */
   name: string;
   email: string | null;
   /** The provider's word for the subscription ("max", "team"); `null` when it gives none. */

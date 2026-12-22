@@ -29,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -51,7 +51,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 | tab | `roster/<agent>`, `roster/<agent>/<tab>` | Roster — the agent's page on `<tab>` (below) |
 | tab | `roster/<agent>/sessions?project=<id>` | Roster — the agent's Sessions tab with its Project filter on `<id>` (`agentSessionsRoute`, `agentProjectOf`) |
 | tab | any other `roster/…` | Roster |
-| tab | `settings` | the app's Settings — the skill folders ("Skills" below) |
+| tab | `settings` | the app's Settings — the accounts and the models by difficulty ("Model choice" below), the skill folders ("Skills" below) |
 | tab | `sessions?agent=<id>&project=<id>` | Sessions — as `sessions`, with the Agent and Project filters preset (below) |
 
 - **The Roster list's navigation** (`RosterActions`, `src/ui/roster/list/actions.ts`): the name and
@@ -204,7 +204,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -222,6 +222,10 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `liveNow.list` | — | `LiveNowAnswer` (the app's own frames) |
 | `limits.list` | — | `LimitsAnswer` |
 | `limits.refresh` | — | `LimitsAnswer`, `reading: true` |
+| `models.choose` | `ChooseParams` `{ level?, agents?: string[], model?: string }` | `ModelChoice` (other apps) |
+| `settings.modelChoice` | — | `ModelSettings` (the app's own frames) |
+| `settings.setAccount` | `SetAccountParams` `{ account, name?: string \| null, automatic?: boolean }` | `ModelSettings` (the app's own frames) |
+| `settings.setLevelModel` | `SetLevelModelParams` `{ level, model }` | `ModelSettings` (the app's own frames) |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -529,7 +533,7 @@ type LimitsAnswer = {
 type LimitAccount = {
   id: string;                   // opaque, the same across restarts
   provider: "claude" | "codex";
-  name: string;                 // the provider's while it is its only account, else the e-mail
+  name: string;                 // the user's ("Model choice" below), else the provider's while it is its only account, else the e-mail
   email: string | null;
   plan: string | null;          // the provider's word: "max", "team", "go"
   agents: string[];             // roster ids, in the roster's order
@@ -560,9 +564,91 @@ type LimitAgent = {
   record's time, and `email` is `null` if Codex never said who is signed in.
 - **`limits.refresh`** starts a round, or joins the one under way, and answers at once.
 - **Change notice — `limits.changed`** `{ epoch, revision }`: published when `limits.list` answers
-  differently — a round began or ended, an account was read. It names no account.
+  differently — a round began or ended, an account was read or renamed. It names no account.
 - **Privacy** — `email`, and `name` with several accounts, hold an e-mail. The backend writes neither to a
   file, a log or an event; a caller of `limits.list` keeps to the same.
+
+### Model choice
+
+An agent and a model for a start, by difficulty and remaining limits (ARCHITECTURE §3.10). Shapes and guards in
+`src/shared/model-choice.ts`; chosen by `src/backend/limits/choose.ts`; the settings kept by
+`src/backend/settings/model-settings.ts` and shown by `src/ui/settings/ModelChoice.tsx`.
+
+**`models.choose`** — for other apps:
+
+```ts
+type ChooseParams = {
+  level?: "low" | "medium" | "high" | "premium"; // absent: medium; not looked at with `model`
+  agents?: string[];            // roster ids to choose among, at least one; absent: every signed-in
+                                // Claude agent that is not hidden
+  model?: string;               // this model and no other: "opus", "opus[1m]", "claude-opus-5-6"
+};
+type ModelChoice =
+  | {
+      chosen: true;
+      agent: string;            // roster id
+      model: string;            // what `claude --model` takes: "haiku", "sonnet", "opus", "fable",
+                                // or the named model as given
+      account: string;          // an id of `limits.list`
+      level: Level | null;      // the level whose model it is; null for a named model
+      code: "level"             // the model of the level asked for
+          | "fallback"          // of another level: the asked one's is used up on every account
+          | "named";            // named by the caller
+      band: "room" | "conserve" | "near-floor" | "unknown";
+      leftPercent: number | null; // 0 to 100, unrounded: the share left of the tightest limit; null: not known
+      reason: string;           // one plain sentence
+    }
+  | {
+      chosen: false;
+      code: "used-up"           // no account that may be used has anything left for a model that would do
+          | "none-automatic"    // "Use automatically" is off for every account of the candidates
+          | "not-signed-in"     // no candidate is signed in to a Claude subscription
+          | "not-read-yet"      // who the candidates are signed in as is not known: ask again in a moment
+          | "codex-unsupported" // only Codex agents were named
+          | "unknown-model"     // the named model is of none of the four families
+          | "settings-unusable"; // settings.yaml cannot be read
+      resetsAt: string | null;  // ISO 8601, with "used-up": the first reset that would allow a start;
+                                // null: none is known, and with every other code
+      reason: string;
+    };
+```
+
+- **A refusal is an answer, not an error.** Errors are for a malformed call: `invalid-params`, and
+  `not-found` for a named agent that is not in the roster or is an orphan.
+- **It never waits** for a read of the limits: the answer is from what was read last. It holds for now; ask
+  right before the start.
+- **`band`** — how the account stands for that model: `room` lasts through its resets, `conserve` would run
+  out before one at the pace so far, `near-floor` has a tenth or less left, `unknown` has no usable reading
+  (older than 30 minutes, failed, pending, or its reset has passed since) or none its pace can be told from.
+  Accounts rank in that order, then by `leftPercent`.
+- **`resetsAt`** — an account is back when all its spent limits for the model are; the earliest of these over
+  the accounts and models that were tried.
+- **Named agents** are bound by their account's limits and by its switch "Use automatically", as any other. To
+  start an agent whatever its limits, start it without asking.
+- **Paid usage past the plan** is never counted on: a spent account is spent.
+- **Privacy** — no answer holds an e-mail. `reason` names an account as the user did, else by the
+  agent's id. It does not tell the time of the reset: a caller words `resetsAt` itself.
+
+**The settings** — for the app's own frames:
+
+```ts
+type ModelSettings = {
+  off: string | null;           // why they cannot be changed now
+  levels: Record<Level, "haiku" | "sonnet" | "opus" | "fable">;
+  automatic: Record<string, boolean>; // by account id, Claude accounts only
+  now: Record<Level, ModelChoice>;    // what `models.choose({ level })` answers now
+  limits: LimitsAnswer;
+};
+```
+
+- **`settings.setAccount`** — `name` is one line of at most 24 characters and never an e-mail
+  (`invalid-params`); `null` or empty brings the automatic name back. `automatic` for a Codex account is
+  `invalid-params`; an account not in `limits.list` is `not-found`.
+  A Codex account whose e-mail is not known is another account than the one with it, and keeps its own name.
+- **Both changes** answer the settings after the write; `not-ready` with `off`'s words while they cannot be
+  made, `io-error` when the file cannot be written.
+- **Change notice — `models.changed`** `{ epoch, revision }`: the names, the switches, the map or `off` changed,
+  here or by hand in the file. `now` also changes with the limits (`limits.changed`) and the clock.
 
 ### The sessions contract (git)
 
@@ -1401,9 +1487,13 @@ type AgentRunFinished = AgentRunStarted & {
     only by `roster.relink` (the folder's first-sight one) and `roster.removeOrphan`: the file, then
     its `agents/<id>/` folder when nothing else is in it. `FileSet.restore` puts a removed text back
     (`roster.undoRelink`), never one that is not a usable file of the id.
-  - `settings.yaml` — `skillFolders`: the skill folders ("Skills" above), written through the
-    same document model, so the file's other keys, comments and order stay; a settings write
-    is one at a time with the first run's, starts from the file on disk, and is never made over
+  - `settings.yaml` — `levels`: the model of each level, an absent one its starting model, and `accounts`: by
+    account id, `name` and `automatic` ("Model choice" above), an entry kept when the account signs out.
+    An account's first `automatic` is written when the round of reads that found it ends: `true` when no account
+    has one yet and it is the first in the roster's order, else `false`. A `name` that is an e-mail
+    or too long reads as none; a model or a switch that is neither makes both keys unusable.
+    `skillFolders`: the skill folders ("Skills" above). All are written through the same document model,
+    so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
     run waits for the first walk of the stores, writes a Done record for every session found (no
     notice, no prompt), then sets `adoptedAt`, keeping anything else in the file. Afterwards a

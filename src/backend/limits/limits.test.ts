@@ -15,7 +15,7 @@ const used = (usedPercent: number): ClaudeUsage => ({ windows: [{ id: "session",
 type Answer<T> = T | Error;
 
 /** Agents by id: `claude` is the built-in one, the rest keep the folder `/w/<id>`. */
-function harness(ids: string[], options: { roundMs?: number; tickMs?: number } = {}) {
+function harness(ids: string[], options: Pick<Parameters<typeof startLimits>[0], "roundMs" | "tickMs" | "names"> = {}) {
   const signIns: Record<string, Answer<ClaudeSignIn>> = {};
   const usages: Record<string, Answer<ClaudeUsage | null>> = {};
   const calls: string[] = [];
@@ -99,6 +99,40 @@ describe("the accounts", () => {
     const limits = h.start();
     await done(limits);
     expect(limits.answer().accounts.map((a) => [a.name, a.windows[0]?.usedPercent])).toEqual([[ME, 1], ["work@example.com", 2], [ME, 3]]);
+  });
+
+  it("go by the name the user gave, at once when it changes, and by their own again without one", async () => {
+    const given = new Map<string, string>();
+    const listeners = new Set<() => void>();
+    const h = harness(["claude", "claude-a"], { names: { givenName: (id) => given.get(id) ?? null, onChange: (listener) => (listeners.add(listener), () => listeners.delete(listener)) } });
+    Object.assign(h.signIns, { claude: signedIn(ME), "claude-a": signedIn("work@example.com") });
+    Object.assign(h.usages, { claude: used(1), "claude-a": used(2) });
+    const limits = h.start();
+    await done(limits);
+    const names = (): string[] => limits.answer().accounts.map((a) => a.name);
+    const rename = (name: string | null): void => {
+      const id = limits.answer().accounts[1]?.id ?? "";
+      if (name === null) given.delete(id);
+      else given.set(id, name);
+      for (const listener of listeners) listener();
+    };
+    const before = limits.answer().revision;
+    rename("Work");
+    expect(names()).toEqual([ME, "Work"]);
+    expect(h.heard.at(-1)?.revision).toBe(before + 1);
+    rename(null);
+    expect(names()).toEqual([ME, "work@example.com"]);
+    limits.stop();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("go by the given name at Codex too, also when the login names nobody", async () => {
+    const h = harness(["claude", "codex"], { names: { givenName: (id) => (id.startsWith("codex-") ? "Side work" : null), onChange: () => () => undefined } });
+    Object.assign(h.signIns, { claude: signedIn(ME), codex: { state: "signed-in", identity: { email: null, orgId: "agent:", plan: "go" } } });
+    Object.assign(h.usages, { claude: used(1), codex: used(2) });
+    const limits = h.start();
+    await done(limits);
+    expect(limits.answer().accounts.map((a) => [a.provider, a.name, a.email])).toEqual([["claude", "Claude", ME], ["codex", "Side work", null]]);
   });
 
   it("with no limits of its own is no subscription without a plan, and unreadable with one", async () => {

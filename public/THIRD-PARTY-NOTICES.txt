@@ -4,6 +4,8 @@ Code in this app that comes from other projects.
 
 src/backend/limits/claude-usage.ts from src/core/quota/providers/claude.ts
 src/shared/limits-pace.ts from src/shared/quotaSignals.ts
+src/backend/limits/bands.ts from src/shared/quotaSignals.ts
+src/backend/limits/choose.ts from src/core/routing/routingEngine.ts
 
 MIT License
 
