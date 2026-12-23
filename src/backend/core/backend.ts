@@ -120,7 +120,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const starts = await openProviderStarts(locations.stateDir, log);
   const reports = startReports({ store: records, noRecords, roster, starts, log });
   const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, now: options.now, log });
-  const liveNow = startLiveNow({ live, sessions, roster });
+  const liveNow = startLiveNow({ live, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
 
   // The UI frames subscribe to the app's own `sessions.changed`; the backend publishes it to them

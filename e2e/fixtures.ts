@@ -9,6 +9,7 @@ import { BUILT_BACKEND, FIXTURE_PROJECTS, readManifest, type AppManifest } from 
 import { spawnBackend, type BackendProcess } from "../harness/backend-process.ts";
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import { createSandbox, type Sandbox } from "../harness/sandbox.ts";
+import { PROVIDER_AGENTS_METHOD } from "../src/shared/providers.ts";
 import { APP_URL } from "./ports.ts";
 
 export interface Shell {
@@ -64,6 +65,12 @@ export async function openWindow(page: Page, pomade: FakePomade): Promise<Shell>
     panel: page.frameLocator('[data-testid="panel-frame-agents"]'),
     tabFrame: (projectId) => tabFrameOf(page, projectId),
   };
+}
+
+/** Resolves once the backend answers calls: it serves its API a moment after it connects, and a call
+ *  made before, a provider's report among them, is refused as `app-absent`. */
+export async function apiServed(pomade: FakePomade, output: () => string): Promise<void> {
+  await expect.poll(() => pomade.fake.callApi(PROVIDER_AGENTS_METHOD).then(() => true, () => false), { message: `the backend serves its API\n${output()}` }).toBe(true);
 }
 
 export const test = base.extend<Fixtures>({

@@ -1,8 +1,8 @@
 import type { ProjectRef } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
-import type { LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
-import { groupRows, headerCount, rowAgent, rowTitle, rowTooltip } from "./live-now-model.ts";
+import type { LiveGroupRow, LiveRunRow, LiveTabRow, StartedRole } from "../../shared/live-now.ts";
+import { groupRowTarget, groupRowTooltip, groupRows, headerCount, inSentence, notOpenedText, roleSections, rowAgent, rowTitle, rowTooltip, startedText } from "./live-now-model.ts";
 
 const row = (tabId: string, patch: Partial<LiveTabRow> = {}): LiveTabRow => ({
   kind: "tab",
@@ -32,6 +32,26 @@ const run = (id: string, patch: Partial<LiveRunRow> = {}): LiveRunRow => ({
   terminal: `run:nightly:${id}`,
   ...patch,
 });
+
+const MATE = { id: "first-mate", label: "First mate", labelMany: "First mates" };
+const mate = (tabId: string, patch: Partial<LiveGroupRow> = {}): LiveGroupRow => ({
+  kind: "group",
+  tabId,
+  focusable: false,
+  project: "__workspace__",
+  sessionId: `s-${tabId}`,
+  agent: "claude",
+  agentName: "Claude",
+  state: "idle",
+  since: "2026-11-24T10:00:00.000Z",
+  app: "harbor",
+  role: MATE,
+  group: "g1",
+  page: { screen: { screen: "bridge", key: "g1" } },
+  started: [],
+  ...patch,
+});
+const started = (label: string, working: number): StartedRole => ({ app: "harbor", role: { id: label, label, labelMany: `${label}s` }, working });
 
 const project = (id: string, name: string): [string, ProjectRef] => [id, { id, kind: "project", name, root: `Projects/${id}` }];
 const PROJECTS = new Map([project("alpha", "Alpha"), project("beta", "Beta"), project("gamma", "Gamma")]);
@@ -64,6 +84,45 @@ describe("Live now's groups", () => {
   it("places a run among the Working rows by its start", () => {
     const rows = [row("idle"), run("r-new", { since: "2026-11-24T10:03:00.000Z" }), row("needs", { state: "needs-you" }), row("working", { state: "working", since: "2026-11-24T10:02:00.000Z" })];
     expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => (r.kind === "tab" ? r.tabId : r.run))).toEqual(["needs", "r-new", "working", "idle"]);
+  });
+});
+
+describe("the sessions that work for a group", () => {
+  it("stand in a section per provider and role, titled by the role's label for several, most urgent first, and under no project", () => {
+    const lead = { id: "lead", label: "Team lead", labelMany: "Team leads" };
+    const rows = [row("t"), mate("quay", { app: "quay" }), mate("lead", { role: lead }), mate("idle"), mate("needs", { state: "needs-you" }), mate("works", { state: "working" })];
+    expect(roleSections(rows).map((s) => [s.title, s.rows.map((r) => r.tabId)])).toEqual([
+      ["First mates", ["needs", "works", "idle"]],
+      ["Team leads", ["lead"]],
+      ["First mates", ["quay"]],
+    ]);
+    expect(groupRows(rows, "alpha", PROJECTS).map((g) => [g.project, g.rows.length])).toEqual([["alpha", 1]]);
+    expect(roleSections([row("t"), run("r")])).toEqual([]);
+    expect(headerCount(rows)).toBe("6 running · 1 needs you");
+  });
+
+  it("say how many of the sessions they started are working, in the provider's own words", () => {
+    const text = (...roles: StartedRole[]): string => startedText(mate("m", { started: roles }));
+    expect(text(started("Crewmate", 3))).toBe("3 crewmates working");
+    expect(text(started("Crewmate", 1), started("Lead", 0))).toBe("1 crewmate working");
+    expect(text(started("Crewmate", 3), started("Lead", 1))).toBe("4 sessions working");
+    expect(text(started("Crewmate", 0))).toBe("no crewmates working");
+    expect(text(started("Crewmate", 0), started("Lead", 0))).toBe("no sessions working");
+    expect(text()).toBe("no sessions working");
+    expect([inSentence("QA lead"), inSentence("Übersetzer"), inSentence("x")]).toEqual(["QA lead", "übersetzer", "x"]);
+  });
+
+  it("open the page the provider reported, else the tab, else the session when no tab strip holds the tab; the tooltip and the failure say which", () => {
+    const now = new Date(2026, 10, 24, 12, 0);
+    const since = new Date(2026, 10, 24, 9, 5).toISOString();
+    const page = mate("m", { since, state: "working", started: [started("Crewmate", 3), started("Lead", 1)] });
+    const tab = mate("m", { since, page: null, focusable: true });
+    const session = mate("m", { since, page: null });
+    expect([page, tab, session].map(groupRowTarget)).toEqual(["page", "tab", "session"]);
+    expect(groupRowTooltip(page, "Learning", now)).toBe("First mate · Learning\nWorking since 09:05, 3 crewmates and 1 lead working — opens the first mate’s page");
+    expect(groupRowTooltip(tab, "Learning", now)).toBe("First mate · Learning\nIdle since 09:05 — switches project and focuses the tab");
+    expect(groupRowTooltip(session, "Learning", now)).toBe("First mate · Learning\nIdle since 09:05 — opens the session in Sessions");
+    expect([page, tab, session].map(notOpenedText)).toEqual(["The first mate’s page was not opened.", "The first mate’s tab was not opened.", "The first mate’s session was not opened."]);
   });
 });
 

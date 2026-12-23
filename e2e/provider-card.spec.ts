@@ -15,11 +15,10 @@ import { BUILT_BACKEND } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { PROVIDER_AGENTS_METHOD } from "../src/shared/providers.ts";
 import { ROSTER_LIST_METHOD } from "../src/shared/roster.ts";
 import { SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { rosterWindows } from "../src/ui/roster/agent-counts-model.ts";
-import { expect, openWindow, tabButton, test } from "./fixtures.ts";
+import { apiServed, expect, openWindow, tabButton, test } from "./fixtures.ts";
 import { ROSTER_PROJECTS, agentSession, seedRoster } from "./roster-fixtures.ts";
 import { answer, claudeSession, prompt } from "./transcripts.ts";
 
@@ -60,9 +59,6 @@ async function seedSessions(sandbox: Sandbox): Promise<void> {
   await agentSession(sandbox, "claude-coder", "pomade", 1000, "Not the provider's");
 }
 
-/** The backend serves its calls: until then a provider's report has no one to take it. */
-const serving = (pomade: FakePomade): Promise<void> => expect.poll(() => pomade.fake.callApi(PROVIDER_AGENTS_METHOD).then(() => true, () => false)).toBe(true);
-
 async function rosterOf(page: Page, pomade: FakePomade): Promise<FrameLocator> {
   const shell = await openWindow(page, pomade);
   await shell.panel.getByTestId("open-roster").click();
@@ -101,7 +97,7 @@ test.describe("with sessions", () => {
 
   test("the card and the row show this week's cost, days and split by role; claude's numbers hold the same sessions and the header counts each once", async ({ page, pomade, backend }) => {
     await page.setViewportSize({ width: 1600 + CHROME, height: 960 });
-    await serving(pomade);
+    await apiServed(pomade, backend.output);
     await PROVIDER.reportAgent(pomade.fake);
     expect(await PROVIDER.reportSessions(pomade.fake, REPORTED)).toEqual([]);
     const tab = await rosterOf(page, pomade);
@@ -154,7 +150,7 @@ test.describe("with sessions", () => {
 
   test("a click on the card, the row or a button opens the Workspace's Sessions filtered to the provider; the agent's name opens the agent", async ({ page, pomade, backend }) => {
     await page.setViewportSize({ width: 1600 + CHROME, height: 960 });
-    await serving(pomade);
+    await apiServed(pomade, backend.output);
     await PROVIDER.reportAgent(pomade.fake);
     await PROVIDER.reportSessions(pomade.fake, REPORTED);
     const tab = await rosterOf(page, pomade);
@@ -183,6 +179,7 @@ test.describe("a provider with a settings page", () => {
 
   test("has a Settings button on the card and the row that opens it, says only which agent it runs on, and says so when the page did not open", async ({ page, pomade, backend }) => {
     await page.setViewportSize({ width: 1600 + CHROME, height: 960 });
+    await apiServed(pomade, backend.output);
     await PROVIDER.reportAgent(pomade.fake);
     await PROVIDER.reportSessions(pomade.fake, REPORTED);
     const tab = await rosterOf(page, pomade);
@@ -236,7 +233,7 @@ test.describe("without sessions", () => {
     const other = createTestProvider({ appId: "quay" });
     const name = "<b>Quay</b> & sons";
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" onload="parent.hacked = 1"><script>window.hacked = 1</script><rect width="16" height="16" fill="currentColor"/></svg>';
-    await serving(pomade);
+    await apiServed(pomade, backend.output);
     await PROVIDER.reportAgent(pomade.fake);
     await other.reportAgent(pomade.fake, { id: "quay-hands", name, role: "Loads <i>and</i> unloads. ".repeat(7).trim(), icon: svg });
     await expect.poll(() => order(tab, "cards")).toEqual(["agent:claude", "provider:harbor", "provider:quay", ...["claude-broken", "claude-coder", "claude-libra", "claude-personal", "claude-pm"].map((id) => `agent:${id}`), expect.stringMatching(/^agent:claude-translation/), "agent:claude-writer"]);
@@ -270,8 +267,7 @@ test("the card is absent in a launch of Pomade the provider has not reported in,
   const first = await launch("launch-1");
   let backend = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade: first });
   try {
-    await expect.poll(() => first.backendCount(), { message: backend.output() }).toBe(1);
-    await serving(first);
+    await apiServed(first, backend.output);
     await PROVIDER.reportAgent(first.fake);
     await PROVIDER.reportSessions(first.fake, REPORTED);
     await expect((await rosterOf(page, first)).getByTestId("provider-week-harbor")).toHaveText("3 sessions · ~$8.00");
@@ -283,7 +279,7 @@ test("the card is absent in a launch of Pomade the provider has not reported in,
   const second = await launch("launch-2");
   backend = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade: second });
   try {
-    await expect.poll(() => second.backendCount(), { message: backend.output() }).toBe(1);
+    await apiServed(second, backend.output);
     const tab = await rosterOf(page, second);
     await expect(tab.getByTestId("agent-week-claude")).toHaveText("3 sessions · ~$8.00");
     await expect(tab.getByTestId("provider-card-harbor")).toHaveCount(0);

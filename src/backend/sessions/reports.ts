@@ -52,6 +52,8 @@ export interface Reports {
   agentIds(): string[];
   /** The report of session `id`; `null` when none is kept. */
   ofSession(id: string): KeptReport | null;
+  /** The id of every session with a report kept. */
+  sessionIds(): string[];
   /** What a session says of its report. */
   describe(report: KeptReport): SessionReport;
   /** Called with a session whose report, or whose provider's agent, changed; returns an unsubscribe function. */
@@ -212,6 +214,8 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
     agentIds: () => agents.map(({ agent }) => agent.id),
 
     ofSession: (id) => store?.reports.get(id)?.value ?? null,
+
+    sessionIds: () => store?.reports.ids() ?? [],
 
     describe: ({ app, member, role, task, place, startedBy, page }) => ({
       app,

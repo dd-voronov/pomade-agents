@@ -1,11 +1,14 @@
 // The Live now panel's data (ARCHITECTURE §2.8, docs/CONTRACTS.md "Live now") as the UI and the backend
 // both know it: what runs now — one row per live agent tab, with what the panel shows of its
 // session, and one per Runner agent run while it runs; the method that answers it and the event
-// that says it changed.
+// that says it changed. Of the sessions an agent provider reported, one that works for a group has a
+// row of its own kind, and one on a task or in a project has none: its provider tells the user of it.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 
-import { SESSION_LIVE_STATES, type SessionLiveState } from "pomade-kit/protocol";
+import { SESSION_LIVE_STATES, checkAppPage, type SessionLiveState } from "pomade-kit/protocol";
+
+import type { SessionReport } from "./providers.ts";
 
 /** Answers `LiveNowAnswer`: every row, whole. */
 export const LIVE_NOW_LIST_METHOD = "liveNow.list";
@@ -66,12 +69,54 @@ export type LiveRunRow = {
   terminal: string | null;
 };
 
+/** A role of the sessions a group's session started, and how many of them are Working now. */
+export type StartedRole = {
+  /** The provider's app id. */
+  app: string;
+  role: SessionReport["role"];
+  working: number;
+};
+
+/** An agent tab whose session an agent provider reported for a group (`worksForGroup`). */
+export type LiveGroupRow = {
+  kind: "group";
+  tabId: string;
+  /** The tab is in a project's tab strip, so `agentTabs.focus` can bring it to the front; `false` for a
+   *  group's own session, whose tab is in none. */
+  focusable: boolean;
+  /** The tab's project; `"__workspace__"` for a group's own session. */
+  project: string;
+  sessionId: string;
+  /** Roster id of the agent that runs it. */
+  agent: string;
+  /** The agent's name in the roster; its id when the roster has none. */
+  agentName: string;
+  state: LiveRowState;
+  /** When the backend saw it enter `state` (ISO 8601). */
+  since: string;
+  /** The provider's app id. */
+  app: string;
+  /** The provider's own: its label for several is the title of the row's section. */
+  role: SessionReport["role"];
+  /** The Pomade group's id. */
+  group: string;
+  /** The page of the provider's app that shows it: what a click opens; `null`: none reported. */
+  page: SessionReport["page"];
+  /** The roles of every session it started, at any depth, by label; the ones that do not run count 0. */
+  started: StartedRole[];
+};
+
 /** One row of the panel. */
-export type LiveRow = LiveTabRow | LiveRunRow;
+export type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow;
+
+/** Whether a reported session works for a group, rather than on a task or in a project. */
+export function worksForGroup(report: SessionReport): report is SessionReport & { group: string } {
+  return report.group !== null && report.task === null;
+}
 
 /** A row's identity among the rows: its tab, or its job and run. */
 export function liveRowKey(row: LiveRow): string {
-  return row.kind === "tab" ? `tab:${row.tabId}` : `run:${row.job}\0${row.run}`;
+  return row.kind === "run" ? `run:${row.job}\0${row.run}` : `tab:${row.tabId}`;
 }
 
 export type LiveNowAnswer = {
@@ -99,30 +144,39 @@ type Shape = Record<string, unknown>;
 const isObject = (v: unknown): v is Shape => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStringOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
-const isRevision = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+const isLiveState = (v: unknown): v is LiveRowState => v !== "closed" && (SESSION_LIVE_STATES as readonly unknown[]).includes(v);
+const isRole = (v: unknown): boolean => isObject(v) && isText(v.id) && isText(v.label) && isText(v.labelMany);
+const isStartedRole = (v: unknown): boolean => isObject(v) && isText(v.app) && isRole(v.role) && isCount(v.working);
 
 function isLiveRow(value: unknown): value is LiveRow {
   if (!isObject(value)) return false;
   const v = value;
   const common = isText(v.project) && isStringOrNull(v.sessionId) && isText(v.agent) && isText(v.agentName) && isText(v.since);
   if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && v.state === "working" && isStringOrNull(v.terminal);
-  return (
-    v.kind === "tab" &&
-    common &&
-    isText(v.tabId) &&
-    v.state !== "closed" &&
-    (SESSION_LIVE_STATES as readonly unknown[]).includes(v.state) &&
-    isStringOrNull(v.name) &&
-    isStringOrNull(v.firstMessage)
-  );
+  if (!common || !isText(v.tabId) || !isLiveState(v.state)) return false;
+  if (v.kind === "group") {
+    return (
+      typeof v.focusable === "boolean" &&
+      isText(v.sessionId) &&
+      isText(v.app) &&
+      isRole(v.role) &&
+      isText(v.group) &&
+      (v.page === null || checkAppPage(v.page).ok) &&
+      Array.isArray(v.started) &&
+      v.started.every(isStartedRole)
+    );
+  }
+  return v.kind === "tab" && isStringOrNull(v.name) && isStringOrNull(v.firstMessage);
 }
 
 /** True for a well-formed `liveNow.list` answer. */
 export function isLiveNowAnswer(value: unknown): value is LiveNowAnswer {
-  return isObject(value) && typeof value.epoch === "string" && isRevision(value.revision) && Array.isArray(value.rows) && value.rows.every(isLiveRow);
+  return isObject(value) && typeof value.epoch === "string" && isCount(value.revision) && Array.isArray(value.rows) && value.rows.every(isLiveRow);
 }
 
 /** True for a well-formed `liveNow.changed` payload. */
 export function isLiveNowChanged(value: unknown): value is LiveNowChanged {
-  return isObject(value) && typeof value.epoch === "string" && isRevision(value.revision);
+  return isObject(value) && typeof value.epoch === "string" && isCount(value.revision);
 }

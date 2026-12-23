@@ -1,11 +1,13 @@
 import type { AgentTabInfo } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
+import { isLiveNowAnswer } from "../../shared/live-now.ts";
 import type { RosterChanged, RosterEntry } from "../../shared/roster.ts";
 import type { SessionsChanged, Session } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { keepBadge, startLiveNow } from "./live-now.ts";
 import { createLiveState, followTabs } from "./live-state.ts";
+import type { KeptReport } from "../records/record-file.ts";
 
 const T0 = "2026-11-24T10:00:00.000Z";
 
@@ -24,6 +26,17 @@ function tab(patch: Partial<AgentTabInfo> & Pick<AgentTabInfo, "tabId">): AgentT
   };
 }
 
+/** A report of the provider `harbor`: for the group `tools`, unless the patch places it. */
+const report = (id: string, role: string, patch: Partial<KeptReport> = {}): KeptReport => ({
+  id,
+  app: "harbor",
+  member: `${role}:${id}`,
+  role: { id: role, label: role, labelMany: `${role}s` },
+  place: { group: "tools" },
+  ...patch,
+});
+const IN_PROJECT = { place: { project: "alpha" } };
+
 const entry = (id: string, name: string): RosterEntry => ({ id, name, profile: null, problem: null, orphan: false, configDir: null, model: null, effort: null, provider: "claude", kind: "folder", hidden: false });
 
 function setup() {
@@ -33,6 +46,8 @@ function setup() {
   const sessionListeners = new Set<(changed: SessionsChanged) => void>();
   let agents = [entry("claude", "Claude Code"), entry("claude-pm", "PM")];
   const rosterListeners = new Set<(changed: RosterChanged) => void>();
+  const reports = new Map<string, KeptReport>();
+  const reportListeners = new Set<(id: string) => void>();
   const liveNow = startLiveNow({
     live,
     sessions: {
@@ -49,6 +64,24 @@ function setup() {
         return () => rosterListeners.delete(listener);
       },
     },
+    reports: {
+      ofSession: (id) => reports.get(id) ?? null,
+      sessionIds: () => [...reports.keys()],
+      describe: ({ app, member, role, task, place, startedBy, page }) => ({
+        app,
+        agent: null,
+        member,
+        role,
+        task: task ?? null,
+        group: "group" in place ? place.group : null,
+        startedBy: startedBy ?? null,
+        page: page ?? null,
+      }),
+      onSession(listener) {
+        reportListeners.add(listener);
+        return () => reportListeners.delete(listener);
+      },
+    },
   });
   const revisions: number[] = [];
   liveNow.onChange(({ revision }) => revisions.push(revision));
@@ -60,6 +93,14 @@ function setup() {
     putSession(session: Session) {
       sessions.set(session.id, session);
       for (const listener of sessionListeners) listener({ epoch: "s", revision: 1 });
+    },
+    /** Keep the reports, told of one by one, and wait for the rows. */
+    async putReports(...next: KeptReport[]) {
+      for (const one of next) {
+        reports.set(one.id, one);
+        for (const listener of reportListeners) listener(one.id);
+      }
+      await Promise.resolve();
     },
     setAgents(next: RosterEntry[]) {
       agents = next;
@@ -119,7 +160,7 @@ describe("Live now", () => {
     const first = liveNow.answer().revision;
     tabs.list([tab({ tabId: "t1", sessionId: "s1" })]);
     putSession(testSession({ id: "s1", record: { id: "s1", provider: "claude-code", agent: "claude", status: "active", name: "Named" } }));
-    expect(liveNow.answer().rows[0]?.name).toBe("Named");
+    expect(liveNow.answer().rows[0]).toMatchObject({ name: "Named" });
     putSession(testSession({ id: "s1", record: { id: "s1", provider: "claude-code", agent: "claude", status: "done", name: "Named" } }));
     putSession(testSession({ id: "other" }));
     tabs.changed(tab({ tabId: "t1", sessionId: "s1", title: "Renamed" }), false);
@@ -127,6 +168,93 @@ describe("Live now", () => {
     expect(liveNow.answer().rows[0]?.agentName).toBe("Claude");
     expect(revisions).toEqual([first + 1, first + 2, first + 3]);
     expect(liveNow.answer().revision).toBe(first + 3);
+  });
+
+  it("gives a session reported for a group a row of its own kind, and one on a task or in a project none, in the badge too", async () => {
+    const { tabs, liveNow, revisions, putReports } = setup();
+    tabs.list([
+      tab({ tabId: "t1", sessionId: "chief", projectId: "__workspace__", state: "needs-you" }),
+      tab({ tabId: "t2", sessionId: "hand", state: "needs-you" }),
+      tab({ tabId: "t3", sessionId: "scout", state: "needs-you" }),
+      tab({ tabId: "t4", sessionId: "own", state: "needs-you" }),
+    ]);
+    expect(liveNow.answer().rows.map((row) => row.kind)).toEqual(["tab", "tab", "tab", "tab"]);
+    expect(liveNow.needsYou()).toBe(4);
+    const before = revisions.length;
+
+    // The reports come after the tabs are live, before any transcript.
+    const page = { screen: { screen: "bridge", key: "tools" } };
+    await putReports(report("chief", "chief", { page }), report("hand", "hand", { ...IN_PROJECT, startedBy: "chief" }), report("scout", "scout", { task: { id: "q", label: "Q-1", closed: false } }));
+    expect(revisions.length).toBe(before + 1);
+    expect(liveNow.answer().rows).toEqual([
+      {
+        kind: "group",
+        tabId: "t1",
+        focusable: true,
+        project: "__workspace__",
+        sessionId: "chief",
+        agent: "claude",
+        agentName: "Claude Code",
+        state: "needs-you",
+        since: T0,
+        app: "harbor",
+        role: { id: "chief", label: "chief", labelMany: "chiefs" },
+        group: "tools",
+        page,
+        started: [{ app: "harbor", role: { id: "hand", label: "hand", labelMany: "hands" }, working: 0 }],
+      },
+      expect.objectContaining({ kind: "tab", tabId: "t4" }),
+    ]);
+    expect(isLiveNowAnswer(JSON.parse(JSON.stringify(liveNow.answer())))).toBe(true);
+    expect(liveNow.needsYou()).toBe(2);
+  });
+
+  it("knows a group's own tab, which no tab strip holds; a Runner run of a reported session stays a run", async () => {
+    const { live, tabs, liveNow, putReports } = setup();
+    await putReports(report("chief", "chief"), report("hand", "hand", IN_PROJECT));
+    tabs.list([tab({ tabId: "t1", sessionId: "chief", projectId: "__workspace__", groupId: "tools" })]);
+    live.put("run", "j\0r1", { sessionId: "hand", agent: "claude", cwd: "/w", projectId: "alpha", state: "working", job: "Nightly", terminal: null });
+    expect(liveNow.answer().rows).toEqual([expect.objectContaining({ kind: "run", run: "r1" }), expect.objectContaining({ kind: "group", tabId: "t1", focusable: false, page: null, started: [] })]);
+  });
+
+  it("counts by role what a member's sessions started and is Working: at any depth, by any id the member had, each session once", async () => {
+    const { tabs, liveNow, putReports } = setup();
+    await putReports(
+      report("chief-1", "chief", { member: "chief:1" }),
+      // The same member under its next id, which says it came from the first: not one it started.
+      report("chief-2", "chief", { member: "chief:1", startedBy: "chief-1" }),
+      report("chief-9", "chief", { member: "chief:9" }),
+      report("hand-old", "hand", { ...IN_PROJECT, startedBy: "chief-1" }),
+      report("hand-new", "hand", { ...IN_PROJECT, startedBy: "chief-2" }),
+      report("hand-idle", "hand", { ...IN_PROJECT, startedBy: "chief-2" }),
+      report("scout", "scout", { ...IN_PROJECT, startedBy: "hand-new" }),
+      report("lost", "hand", { ...IN_PROJECT, startedBy: "nobody-knows" }),
+      report("gone", "hand", { ...IN_PROJECT, startedBy: "chief-1" }),
+      // Another provider's session, and members of the same name there.
+      report("other", "chief", { app: "quay", member: "chief:1", ...IN_PROJECT }),
+      report("loop-a", "hand", { ...IN_PROJECT, startedBy: "loop-b" }),
+      report("loop-b", "hand", { ...IN_PROJECT, startedBy: "loop-a" }),
+      report("loop-self", "hand", { ...IN_PROJECT, startedBy: "loop-self" }),
+    );
+    const working = ["chief-2", "hand-old", "hand-new", "scout", "lost", "other", "loop-a", "loop-b", "loop-self"];
+    tabs.list([
+      ...working.map((id) => tab({ tabId: id, sessionId: id, state: "working" })),
+      tab({ tabId: "hand-old-again", sessionId: "hand-old", state: "working" }),
+      tab({ tabId: "hand-idle", sessionId: "hand-idle", state: "idle" }),
+      tab({ tabId: "chief-9", sessionId: "chief-9", state: "idle" }),
+    ]);
+    const started = () => Object.fromEntries(liveNow.answer().rows.flatMap((row) => (row.kind === "group" ? [[row.sessionId, row.started.map((s) => [s.role.id, s.working])]] : [])));
+    expect(started()).toEqual({ "chief-2": [["hand", 2], ["scout", 1]], "chief-9": [] });
+
+    tabs.changed(tab({ tabId: "scout", sessionId: "scout", state: "needs-you" }), false);
+    expect(started()["chief-2"]).toEqual([["hand", 2], ["scout", 0]]);
+  });
+
+  it("ends on a loop that goes through a group's session, and counts the others in it", async () => {
+    const { tabs, liveNow, putReports } = setup();
+    await putReports(report("chief", "chief", { startedBy: "hand" }), report("hand", "hand", { ...IN_PROJECT, startedBy: "chief" }));
+    tabs.list([tab({ tabId: "t1", sessionId: "chief", state: "working" }), tab({ tabId: "t2", sessionId: "hand", state: "working" })]);
+    expect(liveNow.answer().rows).toEqual([expect.objectContaining({ sessionId: "chief", started: [expect.objectContaining({ working: 1 })] })]);
   });
 
   it("keeps the badge at the Needs you rows while connected: set on a change, cleared at none, set again when Pomade is ready", async () => {

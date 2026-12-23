@@ -354,7 +354,17 @@ becomes two panes:
 
 - **Header:** "Live now" with "N running · M need you"; under it the **Sessions** and
   **Roster** buttons.
-- **Every running session**, grouped by project, the active project first with a "current"
+- **On top, the sessions that work for a group,** as an agent provider reported them (§2.10): a section
+  per provider and role, titled with the role's own label for several ("First mates"). No role is known by name.
+  - Row, two lines: the provider's icon, the group's name and since when; then the live state and how many
+    of the sessions it started, at any depth, are Working: "3 crewmates working", "4 sessions working"
+    over several roles. A session's id changes after `/clear`: what any session of the same member
+    started counts.
+  - Needs you → Working → Idle, then the most recent.
+- **A session a provider reported on a task or in a project has no row** and is not in the counts or the
+  badge, whatever it needs: the provider tells the user of it. A report that comes after the tab is live
+  takes the row away at once.
+- **Every other running session**, grouped by project, the active project first with a "current"
   tag; clicking a group header switches to that project.
   - Within a project: Needs you → Working → Idle, then the most recent.
   - Row, two lines: the name (or the first message in grey) and since when; then the live state
@@ -363,7 +373,10 @@ becomes two panes:
 - **Click a row:**
   - an agent tab → Pomade switches to its project and focuses the tab
   - a Runner run → its attached terminal tab opens
-- **The Agents icon's badge** counts the sessions in **Needs you**. The backend keeps it, so it is
+  - a session that works for a group → the page its provider reported opens. Without a page, its tab is
+    focused; a group's own session is in no tab strip, so the session opens in the Sessions tab instead. A
+    line above the limits says when nothing opened, with the reason on hover.
+- **The Agents icon's badge** counts the rows in **Needs you**. The backend keeps it, so it is
   right from Pomade's start, before the panel was ever opened.
 - **Nothing running:** "No agents running".
 - **Limits,** under the list and above the Background line: each account's limits (§3.9). The section
@@ -775,7 +788,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom, timeZone? })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session, and per agent provider the part it reported, with its days active and its split by role (§2.9, §2.10) | the Roster's frames |
 | `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
-| `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
+| `liveNow.list()` | the Live now panel's rows — one per running agent tab, a provider's sessions on a task or in a project left out: its project, session, agent, live state and since when, the session's name and first message, or its group, page and how many of the sessions it started work; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
 | `roster.options({ project? })` | what can be started in a project: its agents with their models, efforts and accounts, the limits as last read, and why an agent or a model cannot be started now (§3.10) | other apps (Crew's table of models) |

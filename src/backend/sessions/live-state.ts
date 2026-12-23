@@ -30,6 +30,8 @@ export interface LiveEntry {
   /** The project it runs in: a tab's project, a run's job's; `"__workspace__"` for the Workspace. */
   projectId: string;
   state: Exclude<SessionLiveState, "closed">;
+  /** A tab that is a group's own session: the group's id. Such a tab is in no tab strip. */
+  groupId?: string;
   /** A run's job name; `null` for a tab. */
   job: string | null;
   /** A run's session in Runner's keeper — what its attached terminal shows; `null` for a tab, or a
@@ -156,7 +158,7 @@ export function createLiveState(now: () => Date): LiveState {
 /** An agent tab as a live entry; `null` when no agent runs in it (`exited`). */
 export function tabEntry(tab: AgentTabInfo): LiveFacts | null {
   if (tab.state === "exited") return null;
-  return { sessionId: tab.sessionId, agent: tab.agentId, cwd: tab.cwd, projectId: tab.projectId, state: tab.state, job: null, terminal: null };
+  return { sessionId: tab.sessionId, agent: tab.agentId, cwd: tab.cwd, projectId: tab.projectId, state: tab.state, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), job: null, terminal: null };
 }
 
 /** The agent tabs as a live source: a full listing, or one tab as it is now (`closed`: it left the list). */

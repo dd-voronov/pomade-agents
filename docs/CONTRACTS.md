@@ -27,7 +27,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 |---|---|
 | `id` · `name` | `pomade-agents` · Agents |
 | `hostApi` | `0` |
-| `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Roster opens an agent provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
+| `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Roster opens an agent provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
 | `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
@@ -533,19 +533,44 @@ type LiveRunRow = {
   since: string;              // ISO 8601: when the backend heard it start
   terminal: string | null;    // its session in Runner's keeper: what a click attaches to; null: not named
 };
-type LiveRow = LiveTabRow | LiveRunRow;
+type LiveGroupRow = {         // a tab whose session an agent provider reported for a group ("Agent providers" below)
+  kind: "group";
+  tabId: string;
+  focusable: boolean;         // false: a group's own session (AgentTabInfo.groupId), in no tab strip; agentTabs.focus refuses it
+  project: string;            // the tab's project id; "__workspace__" for a group's own session
+  sessionId: string;
+  agent: string;              // as LiveTabRow's: the agent that runs it
+  agentName: string;
+  state: "working" | "needs-you" | "idle";
+  since: string;
+  app: string;                // the provider's app id
+  role: { id; label; labelMany };  // the provider's own; labelMany titles the section
+  group: string;              // the Pomade group's id; its name is project.list's
+  page: AppPage | null;       // what a click opens
+  started: { app: string; role: { id; label; labelMany }; working: number }[];  // by role label: every role it started, 0 when none of them works
+};
+type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow;
 type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // every row, whole
 ```
 
 - **Rows** — one per live agent-tab entry (a tab whose `state` is not `exited`), bound to a
-  session or not, and one per Runner agent run from its run started to its run finished ("Subscribed
+  session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
   events" below). The answer is unordered; the panel groups and orders
   (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and never in Needs you.
-- **Clicks** — a tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
+- **Reported sessions** — a tab whose session has a report is a `group` row when the report names a group
+  and no task (`worksForGroup`), and no row otherwise. The report is read as it is kept, so a session
+  without a transcript yet follows it too. A Runner run stays a run row, reported or not.
+- **`started`** — over the reported sessions whose chain of `startedBy` leads to a session of the row's
+  member (same `app` and `member`), at any depth: by role, how many of them are live and `working`. Each
+  session counts once; one of the member itself does not count; an id without a report, or a loop,
+  ends the chain. A session without a transcript (`own`) is not live here.
+- **Clicks** — a group row: `apps.open(app, page)`; without a page `agentTabs.focus`, or, when it is not
+  `focusable`, `tabs.openApp` of `sessions/<sessionId>` in the Workspace. A click that opened nothing is
+  told in the panel. A tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
   "pomade-runner", session: terminal }, title: name, projectId: project })`; a run whose `terminal`
   is `null` is not clickable. A group header: `project.activate` of its project.
 - **Change notice — `liveNow.changed`** `{ epoch, revision }`: the rows are built again whenever the
-  live entries, the sessions (`sessions.changed`) or the roster change; an answer that differs is a
+  live entries, the sessions (`sessions.changed`), the providers' reports or the roster change; an answer that differs is a
   new revision, published at once. A frame behind it asks `liveNow.list` again; it asks once its
   subscription stands, and every second while the backend does not answer.
 - **The badge** (`keepBadge`) — the backend sets the `agents` icon's badge (`strip.setBadge`, `urgent:

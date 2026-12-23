@@ -109,8 +109,13 @@
   white-space: nowrap;
 }
 
-.groupHead:hover .groupName {
+.groupHead:hover:not(.still) .groupName {
   color: var(--text-muted);
+}
+
+/* The head of a role's section: nothing to switch to. */
+.still {
+  cursor: default;
 }
 
 .current {
@@ -248,4 +253,21 @@
   margin-bottom: 2px;
   color: var(--text-muted);
   font-weight: var(--fw-semibold);
+}
+
+/* A provider's icon, in the colour of its marks. */
+.line1 img {
+  color: var(--badge-fg);
+}
+
+/* What a click did not open: between the list and the limits, in the look of the tab's toast. */
+.failed {
+  flex: none;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--text);
+  color: var(--panel);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
