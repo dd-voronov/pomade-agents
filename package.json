@@ -20,7 +20,7 @@
     "e2e:pomade": "npm run build && playwright test --config playwright.pomade.config.ts"
   },
   "dependencies": {
-    "pomade-kit": "github:dd-voronov/pomade-kit#4110a926326f09f6c3be5b809e021ff694791bbb",
+    "pomade-kit": "github:dd-voronov/pomade-kit#d78f065f42dab77969a351b2ed6f060825386d7d",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "yaml": "^2.9.1"
