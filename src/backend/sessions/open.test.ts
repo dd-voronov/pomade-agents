@@ -132,6 +132,9 @@ describe("Open / Resume", () => {
     expect(calls).toEqual([]);
     expect(await setup(done({ live: "idle", tab: { tabId: "t7", projectId: "alpha" } }), { entries: [running] }).open()).toMatchObject({ opened: "tab" });
     expect(await setup(done()).open()).toMatchObject({ opened: "resumed" });
+    const own = setup(done({ startedByApp: "harbor", summary: testSummary({ id: "s1", agent: "harbor-crew" }) }));
+    await expect(own.open()).rejects.toMatchObject({ code: "not-found", message: "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab." });
+    expect(own.calls).toEqual([]);
   });
 
   it("does not resume a session its provider shows on a page of its own; its tab, had it one, is focused", async () => {

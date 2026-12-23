@@ -284,7 +284,8 @@ doing now (its live state).
 type SessionSummary = {
   id: string;                         // the provider's session id
   provider: "claude-code" | "codex";
-  agent: string;                      // roster id: the agent its store belongs to ("A session's agent" below)
+  agent: string;                      // roster id: the agent its store belongs to ("A session's agent" below), or the id
+                                      // of an agent provider's agent, for a store in the provider's own folder
   transcript: string;                 // absolute path; unique per summary
   cwd: string | null;                 // start folder: the first recorded working folder
   branch: string | null;              // recorded at the start; null when none recorded
@@ -328,6 +329,8 @@ type Session = {
                                       // first, then the first listed); null: none
   hidden: "empty" | null;             // why the Sessions tab hides it (`HiddenReason`); null: shown
   work: boolean;                      // a work session: it counts (`isWorkSession`, below)
+  startedByApp: string | null;        // the app of the agent provider whose session it is: the one that reported it, else the
+                                      // one whose own folder holds its transcript; null: none's. "Started by" goes by it
   reported: SessionReport | null;     // what the agent provider that runs it said of it ("Agent providers" below); null: none did
 };
 
@@ -437,6 +440,8 @@ connection the API is served on:
   `host.apps.open(session.reported.app, session.reported.page)`.
 - No tab, no run, no page, and its provider runs it now → refused, `not-ready` ("The app that started it
   runs it now, so it cannot be resumed."), for the same reason. The Sessions tab says it under Resume.
+- No tab, no run, no page, and it ran in its provider's own folder → refused, `not-found` ("Its app runs it with
+  an agent of its own, so it cannot be resumed in an agent tab.").
 - Otherwise → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
   symlinks resolved; omitted when none is recorded), then a status other than Active becomes
@@ -913,7 +918,8 @@ holding a `CLAUDE.md` (not `_shared`, nothing with "template" in its name; a fol
 or `codex` is the built-in) — the same definition the session stores use (`folderAgentNames`,
 `src/backend/stores/roots.ts`); and every profile in `agents/`, whose agent may be gone. A folder
 whose name cannot name a file (`[A-Za-z0-9][A-Za-z0-9._-]*`, at most 128 characters) is left out
-and logged. Order: `claude`, `codex`, then by id. **Name**: `Claude`, `Codex`, a folder agent's id.
+and logged. A folder that is an agent provider's own ("Agent providers" below) is no agent and gets no profile; one
+first sight wrote before the claim is removed. Order: `claude`, `codex`, then by id. **Name**: `Claude`, `Codex`, a folder agent's id.
 
 **The profile file** — `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml`:
 
@@ -1097,7 +1103,7 @@ the `roster.creating` notice; the shapes in `src/shared/roster.ts`, the name rul
   | `too-long` | more than 64 characters (`AGENT_NAME_MAX`) |
   | `reserved` | `new` (the New agent route), or holding `template` (the agent scan skips such folders) |
   | `folder` | `<workspace>/Agents/<name>` exists (any entry), or a Create of the name is running |
-  | `agent` | the roster holds the id, or a profile of it exists (a built-in; a profile whose folder is elsewhere) |
+  | `agent` | the roster holds the id, an agent provider's agent has it or its own folder the name, or a profile of it exists (a built-in; a profile whose folder is elsewhere) |
   | `shell` | a fresh `zsh -ilc` resolves it (`whence -v`): `detail` is zsh's line, `ls is /bin/ls` |
   | `shell-error` | zsh could not be run or gave no answer within 15 s: `detail` says which |
 
@@ -1355,7 +1361,7 @@ type SessionReport = {                // Session.reported
 
 type ReportedAgent = {                // provider.agents, by app id
   app: string;
-  agent: ProviderAgent;               // { id, name, role, icon, settings? }, the kit's
+  agent: ProviderAgent;               // { id, name, role, icon, settings?, folder? }, the kit's
   present: boolean;                   // reported in this launch of Pomade: the provider's app is there
   idTaken: boolean;                   // the roster has an agent of the same id since
 };
@@ -1395,13 +1401,27 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   roster all the same: `idTaken` is then `true`, the log says so, and the provider's next report of
   that id is refused. A reported agent is in no other read: not in `roster.list`, `roster.agents` or
   any "+" menu.
+- **The agent's `folder`** — a folder under `Agents/`, by name, that is the provider's own
+  (`src/backend/roster/claims.ts`). By the answer it is no agent of the roster: not in `roster.list`,
+  `roster.agents` or `roster.unclaimedFolders`, and no new agent can have its name. It needs no `CLAUDE.md`
+  and need not exist yet. Transcripts in it are read like a folder agent's; their `summary.agent` is the
+  provider's agent's id and their `startedByApp` its app, reported or not. The claim is kept with the agent, so
+  it holds while the provider is not there, until it reports its agent without the folder. The report is
+  refused whole, `invalid-params` with `"folder" cannot be taken: …`, for
+  - an agent the user set up: its `agent.yaml` is not the one first sight wrote or cannot be used, another
+    agent's names the folder, or the user's shell knows its command (asked once, when the folder is first claimed; a
+    shell that does not answer is `not-ready`);
+  - a folder another provider has, the built-ins' names, `_shared`, templates, and a name that differs from
+    the folder's only in upper and lower case.
+
+  A profile that names the folder later, written by hand, takes it back: the agent is in the roster, the log says so.
 - **`present`** — the app cannot ask Pomade which apps there are, so a report of the agent in this
   launch (`host.info`'s `startId`) is the sign. It holds over a restart of the backend, and is
   `false` after a new launch until the provider reports. What is known of the agent and its sessions stays.
 - **`provider.changed`** — published with `{ epoch, revision }` whenever `provider.agents` answers otherwise,
   `present` included.
 - **A session with a transcript** joins its report: `Session.reported`. `summary.agent` stays the
-  agent that ran it, so it counts once, for that agent. A report that comes before the transcript is
+  agent that ran it — the provider's own for a transcript in its `folder` — so it counts once, for that agent. A report that comes before the transcript is
   kept and joins when the transcript appears.
 - **A session with `own`** (no transcript) is accepted and kept with its usage, and **appears nowhere yet**:
   no read lists it or counts what it spent. Should a transcript of it appear, or be there already, the session
@@ -1455,8 +1475,8 @@ type AgentCountsAnswer = {
   epoch: string;         // the sessions' epoch and revision the counts are of ("Change notice" above)
   revision: number;
   indexing: boolean;     // the first walk of the stores is still running: the counts are partial
-  agents: AgentCounts[]; // every agent with a work session; one missing has none
-  providers: ProviderCounts[]; // every provider that reported a session the app lists, by app id, present or not
+  agents: AgentCounts[]; // every agent with a work session, a provider's own among them; one missing has none
+  providers: ProviderCounts[]; // every provider with a session the app lists, by app id, present or not
   withSessions: string[]; // every agent with a session of any status, Skip/Failed included, by id
 };
 
@@ -1475,7 +1495,7 @@ type ProjectCounts = {
   lastAt: string | null; // the last activity of its latest work session in the project, ever
 };
 
-type ProviderCounts = {  // the part of those same sessions one agent provider reported
+type ProviderCounts = {  // the part of those same sessions that is one agent provider's (Session.startedByApp)
   app: string;           // the provider's app id
   lastActiveAt: string | null;
   agents: string[];      // the agents that ran its work sessions, ever: most sessions first, then by id
@@ -1501,7 +1521,8 @@ type RoleCounts = {
   once in `week`. `projects` is ordered by `sessions`, most first, then by `lastAt`, latest first.
 - **A provider's sessions are in both lists:** in `agents` under the agent that ran them, and in
   `providers`. A sum over everything is over `agents` alone.
-- **A provider's week** is counted as an agent's; the roles' weeks add up to it. `days` are the distinct
+- **A provider's week** is counted as an agent's; the roles' weeks add up to it, but for sessions
+  of its own folder it has not reported, which have no role. `days` are the distinct
   days of `timeZone` from `weekFrom` on when its work sessions or their sub-agents spent anything, a
   model without a price and money beyond turns included; a day with a prompt alone is none.
 - **Roles keep their order** whatever the week holds, so a colour given by place stays. A role with nothing in the
@@ -1878,7 +1899,7 @@ type AgentRunFinished = AgentRunStarted & {
     run waits for the first walk of the stores, writes a Done record for every session found (no
     notice, no prompt), then sets `adoptedAt`, keeping anything else in the file. Afterwards a
     session without a record gets one: Done when it started before `adoptedAt`, else Active and
-    `outsidePomade` until a tab is seen bound to it or an agent provider reports it. An unusable `settings.yaml` stops new records
+    `outsidePomade` until a tab is seen bound to it or it is an agent provider's. An unusable `settings.yaml` stops new records
     (`recordsOff` says why) and is never written over.
   - The backend writes these files itself, not through the Host API's file methods (PLATFORM
     rule 3 allows either): records must be written whether or not the socket is up — the first

@@ -187,10 +187,10 @@ export function projectsOf(session: Session): readonly string[] {
   return projects.length === 0 ? [WORKSPACE_PROJECT_ID] : projects;
 }
 
-/** Who started a session, as the Started by filter knows it: the provider that reported it, else the user;
+/** Who started a session, as the Started by filter knows it: the provider whose session it is, else the user;
  *  `null` for an unattended run, which is neither's. */
 export function startedByOf(session: Session): string | null {
-  if (session.reported !== null) return session.reported.app;
+  if (session.startedByApp !== null) return session.startedByApp;
   return session.record?.startedByRunner === undefined ? STARTED_BY_ME : null;
 }
 
@@ -236,7 +236,7 @@ export interface FilterMenu {
 
 const byLabel = (a: FilterOption, b: FilterOption): number => a.label.localeCompare(b.label);
 
-/** The Started by filter's menu: the user, then every provider that reported a session of the tab, by name
+/** The Started by filter's menu: the user, then every provider with a session of the tab, by name
  *  (`nameOf` an app id) — and the one the filter is on, which may have none. */
 export function startedByMenu(sessions: readonly Session[], criteria: Criteria, nameOf: (app: string) => string): FilterMenu {
   const counts = new Map<string, number>([[STARTED_BY_ME, 0]]);

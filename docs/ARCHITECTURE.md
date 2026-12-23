@@ -146,7 +146,8 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
   - If the session is bound to an open tab, that tab is focused.
   - A session an agent provider shows on a page of its own (§2.10) opens that page, before any of these, and
     is never resumed in an agent tab: the provider's app is where one works with it. One its provider runs
-    itself now, without a page, is not resumed either until it is over; the panel says so under Resume.
+    itself now, without a page, is not resumed either until it is over, and one that ran in its provider's own folder never; the panel
+    says so under Resume.
   - Otherwise the session is resumed in a new agent tab in its project (`pomade:E-033`).
   - Resuming a session whose status isn't Active sets it to **Active**.
 
@@ -155,7 +156,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | Provider | Store | Session file |
 |---|---|---|
 | Claude Code, built-in `claude` | `~/.claude/projects/<encoded-cwd>/` | `<sessionId>.jsonl` (the basename is the id) |
-| Claude Code, folder agents | `<workspace>/Agents/<name>/projects/<encoded-cwd>/` | same |
+| Claude Code, folder agents and agent providers' own folders (§2.10) | `<workspace>/Agents/<name>/projects/<encoded-cwd>/` | same |
 | Codex, built-in `codex` | `~/.codex/sessions/<YYYY>/<MM>/<DD>/` | `rollout-<launch time>-<sessionId>.jsonl`; line 0 `session_meta` carries id + cwd |
 
 - Only regular `.jsonl` files count. `memory/` is not read, nor a session's directory but for its
@@ -258,8 +259,8 @@ In order:
 Also:
 - The detail panel shows the start folder relative to the project root ("started in `docs/`").
 - Every agent counts, whether or not it's connected to the project.
-- A session created after the first run, never bound to a Pomade tab and reported by no agent
-  provider (§2.10) is marked **"outside Pomade"**. Its live state is always Closed.
+- A session created after the first run, never bound to a Pomade tab and no agent provider's (§2.10)
+  is marked **"outside Pomade"**. Its live state is always Closed.
 
 ### 2.7 Sessions tab
 
@@ -292,7 +293,7 @@ selected, the **list with the detail panel** once one is.
   outside what the row shows adds a snippet line under it ("Last message: …"), and matches are
   highlighted. **Filters:** agent, who started the session, folder (workspace-relative paths in the
   Workspace scope) and, in the Workspace scope, project. **Started by** offers Anyone, Me and each
-  provider that reported a session of the tab, by its agent's name; an unattended run is neither the
+  provider with a session of the tab, by its agent's name; an unattended run is neither the
   user's nor a provider's. Like Agent and Folder it always shows, with Me alone while there is no
   provider. In a narrow tab the Folder button is its icon and the match count leaves.
   While a search or filter is on, the toolbar shows the match
@@ -422,7 +423,13 @@ length; the page that shows it.
   app starts again, nothing is live that nobody reports.
 - A session without a transcript is kept with its usage and shown nowhere yet. One with a transcript is the
   transcript's: what its provider says it spent is not read.
-- The Roster shows the agent while the provider is there (§3.3), with the numbers of the sessions it reported.
+- **A folder of its own.** A provider may keep its sessions' sign-in, instructions and transcripts in one folder
+  under `Agents/`, which it names with its agent. That folder is no agent: not in the Roster, in no "+" menu,
+  and no folder to re-link an orphan to. The agent that ran its sessions is the provider's own, so they count on
+  the provider's card and under no agent of the roster; the ones the provider has not reported count there too,
+  in no role. **An agent the user set up is never taken**: one whose `agent.yaml` was edited or cannot be used,
+  one another agent's profile points at, one whose command the user's shell knows.
+- The Roster shows the agent while the provider is there (§3.3), with the numbers of its sessions.
   They are the same work sessions the agents that ran them count (§2.9): a view of a part, never added to a
   total.
 
@@ -437,7 +444,7 @@ The calls, the read and the rules: [CONTRACTS](CONTRACTS.md) "Agent providers".
   - `codex`: Codex, config `~/.codex`
 - **Folder agents:** one per `<workspace>/Agents/<name>/` that holds a `CLAUDE.md`. Folders named
   `_shared` or containing `template` are skipped. All folder agents are Claude Code instances run
-  with `CLAUDE_CONFIG_DIR=<folder>`.
+  with `CLAUDE_CONFIG_DIR=<folder>`. A folder that is an agent provider's own (§2.10) is none.
 - **Names:** the built-ins show as Claude and Codex, a folder agent as its id — its folder's name, until a re-link
   points it at another folder.
 - **Each agent's launch command is its shell alias**, e.g. `claude-libra`. Pomade types it into
@@ -533,7 +540,7 @@ that is there (§2.10) has an entry too.
 - **Orphan:** **Re-link** to an unclaimed agent folder, or **Remove**.
 - **A provider's agent** shows what its provider reported — icon, name, role line — and:
   - the agents that ran its sessions, by name, each a link to its page, and that its sessions also
-    count under them. "Pomade app" while it has none. It runs with their settings, and says so, until it names a
+    count under them. "Pomade app" while it has none, or when all of them ran in its own folder. It runs with their settings, and says so, until it names a
     settings page of its own
   - that small background calls aren't counted. It claims nothing of the rest being complete
   - last active; the days active this week; this week's work sessions and ~$
@@ -766,7 +773,7 @@ launchedFrom: <project id>       # project of the Pomade tab that first ran it
 forkedFrom: <session id>
 startedByRunner: { job: Morning summary }   # absent = started by the user
 closedTask: { id: quiz-3, madeDone: true }  # its provider's task is closed (§2.10); madeDone: that made it Done
-outsidePomade: true              # never bound to a Pomade tab nor reported by a provider (created after adoptedAt)
+outsidePomade: true              # never bound to a Pomade tab and no agent provider's (created after adoptedAt)
 transcript: /Users/…/7b5c3451-….jsonl
 cwd: /Users/…/Projects/Pomade
 updated: 2026-11-09T14:32:00Z

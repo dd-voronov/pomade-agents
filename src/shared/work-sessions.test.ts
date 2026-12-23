@@ -161,6 +161,7 @@ describe("provider counts", () => {
   type Told = Parameters<typeof session>[1] & { app?: string; role?: string; many?: string; group?: string; task?: string };
   const told = (id: string, { app = "harbor", role = "hand", many = `${role}s`, group, task, ...opts }: Told = {}): Session => ({
     ...session(id, opts),
+    startedByApp: app,
     reported: { app, agent: null, member: id, role: { id: role, label: role, labelMany: many }, task: task === undefined ? null : { id: task, label: task, closed: false }, group: group ?? null, startedBy: null, page: null },
   });
   const dayActive: DaysSince = (s, from) => (Date.parse(s.summary.lastActiveAt ?? "") >= from ? [(s.summary.lastActiveAt ?? "").slice(0, 10)] : []);
@@ -188,6 +189,11 @@ describe("provider counts", () => {
         { id: "hand", label: "hand", labelMany: "hands", group: false, week: { sessions: 2, costUsd: 7 } },
       ],
     });
+  });
+
+  it("hold the sessions of the provider's own folder it has not reported, in no role", () => {
+    const [harbor] = counts([told("a", { cost: 2, agent: "harbor-crew" }), { ...session("helper", { cost: 1, agent: "harbor-crew" }), startedByApp: "harbor" }]);
+    expect(harbor).toMatchObject({ agents: ["harbor-crew"], week: { sessions: 2, costUsd: 3 }, roles: [{ id: "hand", week: { sessions: 1, costUsd: 2 } }] });
   });
 
   it("leave what has no price out of the sums, unknown when nothing has one", () => {

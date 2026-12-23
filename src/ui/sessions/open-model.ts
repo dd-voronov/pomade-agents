@@ -65,10 +65,12 @@ export function openTooltip(session: Session): string {
 }
 
 /** The hint under the panel's button: a resume sets a status other than Active back to Active; a
- *  session with no messages has nothing to resume, and one its provider runs cannot be resumed now. */
+ *  session with no messages has nothing to resume, and one its provider runs now, or ran
+ *  with its own agent, cannot be resumed. */
 export function openHint(session: Session): string | null {
   if (openKind(session) !== "resumed") return null;
   if (runBy(session) !== null) return "The app that started it runs it now, so it cannot be resumed.";
+  if (session.reported !== null && session.reported.agent === session.summary.agent) return "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab.";
   if (session.hidden === "empty") return "It holds no messages, so there is nothing to resume.";
   return statusOf(session) !== "active" ? "Resume sets the status back to Active." : null;
 }

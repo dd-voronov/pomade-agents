@@ -75,7 +75,7 @@ export type RoleCounts = {
   week: WeekCounts;
 };
 
-/** The counts of the sessions one agent provider reported. They are also in the counts of the
+/** The counts of one agent provider's sessions (`Session.startedByApp`). They are also in the counts of the
  *  agents that ran them: never add the two. */
 export type ProviderCounts = {
   /** The provider's app id. */
@@ -88,7 +88,8 @@ export type ProviderCounts = {
    *  sessions or their sub-agents spent anything, a model without a price included. */
   week: WeekCounts & { days: number };
   /** Every role of a session of any status, ever, in the order of each role's first session, so a
-   *  role keeps its place whatever the week holds. Their weeks add up to `week`. */
+   *  role keeps its place whatever the week holds. Their weeks add up to `week`, but for the sessions of
+   *  the provider's own folder that it has not reported: those have no role. */
   roles: RoleCounts[];
 };
 
@@ -101,7 +102,7 @@ export type AgentCountsAnswer = {
   indexing: boolean;
   /** Every agent with a work session, by roster id. An agent missing here has none: zero, no time. */
   agents: AgentCounts[];
-  /** Every provider that reported a session the app lists, present or not, by app id. */
+  /** Every provider with a session the app lists, present or not, by app id. */
   providers: ProviderCounts[];
   /** Every agent with at least one session of any status, Skip/Failed included, by roster id: one
    *  missing here has never run a session (Needs login, ARCHITECTURE §3.6). */
@@ -183,9 +184,9 @@ export function providerCounts(sessions: Iterable<Session>, weekFrom: string, co
   const from = Date.parse(weekFrom);
   const byApp = new Map<string, Session[]>();
   for (const session of sessions) {
-    if (session.reported === null) continue;
-    const mine = byApp.get(session.reported.app);
-    if (mine === undefined) byApp.set(session.reported.app, [session]);
+    if (session.startedByApp === null) continue;
+    const mine = byApp.get(session.startedByApp);
+    if (mine === undefined) byApp.set(session.startedByApp, [session]);
     else mine.push(session);
   }
   return [...byApp]
@@ -199,10 +200,13 @@ export function providerCounts(sessions: Iterable<Session>, weekFrom: string, co
       // Oldest first: a role's first session places it, its last one gives the labels.
       const ordered = mine.map((session) => ({ session, began: beganAt(session) })).sort((a, b) => (a.began === b.began ? byText(a.session.id, b.session.id) : a.began - b.began));
       for (const { session } of ordered) {
-        if (session.reported === null) continue;
-        const { role: named } = session.reported;
-        const role = roles.get(named.id) ?? { ...named, group: worksForGroup(session.reported), week: emptyWeek() };
-        roles.set(named.id, { ...role, label: named.label, labelMany: named.labelMany });
+        const { reported } = session;
+        let role: RoleCounts | null = null;
+        if (reported !== null) {
+          const { role: named } = reported;
+          role = roles.get(named.id) ?? { ...named, group: worksForGroup(reported), week: emptyWeek() };
+          roles.set(named.id, { ...role, label: named.label, labelMany: named.labelMany });
+        }
         if (!session.work) continue;
         const at = activeAt(session);
         const active = at !== null && at >= from;
@@ -210,7 +214,7 @@ export function providerCounts(sessions: Iterable<Session>, weekFrom: string, co
         lastAt = later(lastAt, at);
         ran.set(session.summary.agent, (ran.get(session.summary.agent) ?? 0) + 1);
         addToWeek(week, active, cost);
-        addToWeek(role.week, active, cost);
+        if (role !== null) addToWeek(role.week, active, cost);
         for (const day of daysSince(session, from)) days.add(day);
       }
       return {

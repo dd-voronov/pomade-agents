@@ -10,6 +10,8 @@
 // - **An agent's id is its own.** One the roster or another provider has is refused. An agent folder
 //   that appears later under a reported id is a fact of the disk, so the roster holds it; the
 //   provider's agent then says `idTaken`, and the log does.
+// - **An agent folder can be a provider's own** (`ProviderAgent.folder`): then it is no agent of the roster, and
+//   its sessions are the provider's, reported or not. One the user set up as an agent is refused.
 // - **A report needs no transcript**: it is kept, and joins the session when its transcript appears.
 // - **Whether a session runs is in effect at once and in no file**: `provider-live.ts` hears of a call's
 //   sessions before anything of the call is written.
@@ -37,7 +39,7 @@ export interface ReportsOptions {
   /** The files; `null` when they cannot be kept, `noRecords` says why. */
   store: { reports: FileSet<KeptReport>; providers: FileSet<KeptProvider> } | null;
   noRecords: string;
-  roster: Pick<Roster, "answer" | "refresh" | "onChange">;
+  roster: Pick<Roster, "answer" | "refresh" | "onChange" | "claimProblem">;
   starts: ProviderStarts;
   /** The sessions the providers run now. */
   running: Pick<ProviderLive, "reported" | "refused" | "agentChanged">;
@@ -46,7 +48,8 @@ export interface ReportsOptions {
 
 export interface Reports {
   /** `provider.reportAgent` by the app `app`. Rejects with `HostError`: `invalid-params` (malformed, or
-   *  the id is taken), `not-ready` (nothing is kept), `io-error`. */
+   *  the id is taken, or the folder is another's), `not-ready` (nothing is kept, or whose the folder is
+   *  cannot be told), `io-error`. */
   reportAgent(app: string, params: unknown): Promise<void>;
   /** `provider.reportSessions` by the app `app`; the sessions not taken, by their place in the call.
    *  Rejects with `HostError` for a call refused whole: `invalid-params`, `not-ready`. */
@@ -55,6 +58,8 @@ export interface Reports {
   agents(): ProviderAgentsAnswer;
   /** The ids of the agents reported. */
   agentIds(): string[];
+  /** The app whose agent `id` runs sessions in a folder of its own; `null`: none, so `id` is a roster agent's. */
+  appOfAgent(id: string): string | null;
   /** The report of session `id`; `null` when none is kept. */
   ofSession(id: string): KeptReport | null;
   /** The id of every session with a report kept. */
@@ -190,7 +195,15 @@ export function startReports({ store, noRecords, roster, starts, running, log }:
         if (!checked.ok) throw new HostError("invalid-params", checked.message);
         const agent = checked.value;
         await roster.refresh();
-        if (inRoster().has(agent.id)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is an agent of the roster`);
+        const { folder } = agent;
+        const claims = folder !== undefined && folder !== providers.get(app)?.value?.agent.folder;
+        if (claims) {
+          const same = providers.ids().some((other) => other !== app && providers.get(other)?.value?.agent.folder?.toLowerCase() === folder.toLowerCase());
+          const problem = same ? `Agents/${folder} is another app's` : await roster.claimProblem(folder);
+          if (problem !== null) throw new HostError("invalid-params", `"folder" cannot be taken: ${problem}`);
+        }
+        // The folder the agent claims now may stand in the roster under its own name until it is.
+        if (inRoster().has(agent.id) && !(claims && agent.id === folder)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is an agent of the roster`);
         if (providers.ids().some((other) => other !== app && agentOf(other) === agent.id)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is another app's agent`);
         try {
           const held = providers.get(app);
@@ -199,6 +212,8 @@ export function startReports({ store, noRecords, roster, starts, running, log }:
         } catch (err) {
           throw new HostError("io-error", message(err));
         }
+        // By the answer the roster is without the folder.
+        await roster.refresh();
         await starts.reported(app);
       });
       agentReport = run.catch(() => undefined);
@@ -234,6 +249,8 @@ export function startReports({ store, noRecords, roster, starts, running, log }:
     agents: () => ({ epoch, revision, agents }),
 
     agentIds: () => agents.map(({ agent }) => agent.id),
+
+    appOfAgent: (id) => agents.find((one) => one.agent.id === id && one.agent.folder !== undefined && !one.idTaken)?.app ?? null,
 
     ofSession: (id) => store?.reports.get(id)?.value ?? null,
 

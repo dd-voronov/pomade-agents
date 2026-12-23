@@ -39,6 +39,7 @@ describe("what agent providers report", () => {
       rosterListeners.add(listener);
       return () => rosterListeners.delete(listener);
     },
+    claimProblem: (folder: string) => Promise.resolve(folder === "claude-pm" ? "Agents/claude-pm is an agent the user set up" : null),
   };
   const file = (...path: string[]): string => join(dir, "data", ...path);
 
@@ -282,6 +283,24 @@ describe("what agent providers report", () => {
     // Pomade quit and came back while the backend ran on.
     starts.launched("launch-3");
     expect([present(), heard.length]).toEqual([false, 2]);
+  });
+
+  it("takes a folder of its own with the agent, from nobody else, and none the user set up; its sessions are then the app's", async () => {
+    const owning = (folder: string, id = "harbor-crew"): ProviderAgent => ({ ...PROVIDER.agent, id, folder });
+    await expect(reports.reportAgent("harbor", owning("claude-pm"))).rejects.toMatchObject({ code: "invalid-params", message: '"folder" cannot be taken: Agents/claude-pm is an agent the user set up' });
+    expect(reports.agentIds()).toEqual([]);
+
+    await reports.reportAgent("harbor", PROVIDER.agent);
+    expect(reports.appOfAgent("harbor-crew")).toBeNull();
+    await reports.reportAgent("harbor", owning("Harbor-agent"));
+    expect([reports.appOfAgent("harbor-crew"), reports.appOfAgent("claude")]).toEqual(["harbor", null]);
+    await expect(reports.reportAgent("quay", owning("harbor-AGENT", "quay"))).rejects.toMatchObject({ message: '"folder" cannot be taken: Agents/harbor-AGENT is another app\'s' });
+
+    // The folder may stand in the roster until it is claimed, under the very id its agent has.
+    rosterIds.push("Dock-agent");
+    await reports.reportAgent("dock", owning("Dock-agent", "Dock-agent"));
+    await start();
+    expect(reports.agents().agents.map((a) => [a.app, a.agent.folder])).toEqual([["dock", "Dock-agent"], ["harbor", "Harbor-agent"]]);
   });
 
   it("keeps nothing without a workspace, and says so", async () => {

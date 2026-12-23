@@ -29,6 +29,7 @@ import { startModels } from "../limits/models.ts";
 import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
+import { folderClaims } from "../roster/claims.ts";
 import { rcFileOf, zshOf } from "../roster/shell.ts";
 import { resolveConfigDir, startRoster } from "../roster/roster.ts";
 import { keepBadge, startLiveNow } from "../sessions/live-now.ts";
@@ -103,7 +104,15 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       log(noRecords);
     }
   }
-  const roster = startRoster({ home, workspace: locations.workspace, profiles: records?.profiles ?? null, noProfiles, log });
+  const roster = startRoster({
+    home,
+    workspace: locations.workspace,
+    profiles: records?.profiles ?? null,
+    noProfiles,
+    ...(records === null ? {} : { claims: folderClaims(records.providers) }),
+    startable: async (command) => (await zshOf(env).ask(command)).resolves,
+    log,
+  });
   // Pomade asks for the roster the moment the backend serves: it answers whole from the start.
   await roster.refresh();
   // A session's agent is the agent whose profile holds its store: the roster says which, and when that changes.
@@ -111,7 +120,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     home,
     workspace: locations.workspace,
     stateDir: locations.stateDir,
-    agents: { agentOf: (root) => roster.storeAgent(root), onChange: (listener) => roster.onChange(() => listener()) },
+    agents: { agentOf: (root) => roster.storeAgent(root), otherFolders: () => roster.claimedFolders(), onChange: (listener) => roster.onChange(() => listener()) },
     log,
   });
   const live = createLiveState(options.now);
@@ -290,7 +299,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       workspace: locations.workspace,
       dataDir: locations.dataDir,
       profiles: records.profiles,
-      rosterIds: () => [...roster.answer().agents.map((a) => a.id), ...reports.agentIds()],
+      rosterIds: () => [...roster.answer().agents.map((a) => a.id), ...reports.agentIds(), ...roster.claimedFolders()],
       refreshRoster: () => roster.refresh(),
       connect: async (projectId, agent) => {
         if (host === null) throw new Error("Pomade is not connected");

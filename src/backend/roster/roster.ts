@@ -10,6 +10,9 @@
 //   An orphan is re-linked to an unclaimed agent folder — one no profile has made its own: none
 //   names it but the first-sight profile written when the folder appeared, still as written (a
 //   folder renamed outside the app gets that profile within a tick) — or its profile is removed.
+// - **A provider's folder** (`claims.ts`) is no agent: its folder is not scanned as one, the first-sight profile
+//   it may have got before the claim goes, and its sessions are the provider's agent's. A folder some
+//   profile has made its own stays that agent's, claimed or not.
 // - **What answers**: an agent's profile when it is usable; else, for an agent the scan finds
 //   (or with no workspace open, so no profiles), its first-sight values.
 // - **Changes**: a profile changed on disk is seen at once (the record store's watch); folders,
@@ -38,10 +41,11 @@ import {
 } from "../../shared/roster.ts";
 import { RecordError, type FileSet } from "../records/record-store.ts";
 import { isRecordId } from "../sessions/rules.ts";
-import { AGENTS_FOLDER, folderAgentNames, storeAgent, type StoreRoot } from "../stores/roots.ts";
+import { AGENTS_FOLDER, folderAgentNames, isSkippedAgentFolder, storeAgent, type StoreRoot } from "../stores/roots.ts";
 import { readMemory, readPermissions } from "./agent-files.ts";
+import { NO_CLAIMS, type FolderClaims } from "./claims.ts";
 import { editedProfile, type ProfileEdit } from "./profile-edit.ts";
-import { BUILTIN_IDS, NO_OVERRIDES, agentName, builtinProfile, folderProfile, readPomadeOverrides } from "./first-sight.ts";
+import { BUILTIN_IDS, NO_OVERRIDES, agentName, builtinProfile, folderProfile, readPomadeOverrides, type PomadeOverrides } from "./first-sight.ts";
 import { ModelWriteError, modelDefaults, readModelConfig, writeModelConfig, type ModelChange } from "./model-config.ts";
 
 /** How often folders, overrides and provider configs are read again. */
@@ -58,6 +62,11 @@ export interface RosterOptions {
   profiles: FileSet<AgentProfile> | null;
   /** Why no profiles are kept, when `profiles` is `null`. */
   noProfiles: string;
+  /** The agent folders that belong to agent providers; none by default. */
+  claims?: FolderClaims;
+  /** Whether the user's shell knows `command`: an agent whose command it knows can be started. Rejects when
+   *  the shell does not say. */
+  startable?: (command: string) => Promise<boolean>;
   log: (line: string) => void;
   tickMs?: number;
 }
@@ -76,8 +85,13 @@ export interface Roster {
   /** The agent `id`, when the roster has an answering profile for it. */
   agent(id: string): RosterAgentFacts | undefined;
   /** The agent a session store's sessions belong to (`storeAgent`): the agent whose answering profile
-   *  names the store's config folder, else the agent the folder itself names. */
+   *  names the store's config folder, else the agent the folder itself names; a provider's folder: its agent. */
   storeAgent(store: Pick<StoreRoot, "configDir" | "folderAgent">): string;
+  /** The agent folders that are providers' now, by name. */
+  claimedFolders(): string[];
+  /** Why no provider can have the folder `folder` (its name under `Agents/`) for its own, or `null` when one
+   *  can: it is, or can become, no agent the user set up. Rejects with `HostError` (`not-ready`) when that cannot be told. */
+  claimProblem(folder: string): Promise<string | null>;
   /** Apply `edit` to the agent's `agent.yaml` (only the keys it names change) and answer the profile as written.
    *  Rejects with `HostError`: `not-ready` (no profiles are kept), `not-found` (no such agent, or an orphan),
    *  `io-error` (the file cannot be used or written). */
@@ -151,25 +165,59 @@ interface Built {
   facts: Map<string, RosterAgentFacts>;
   /** The agents whose answering profile names each config folder (absolute, normalized), in roster order. */
   namers: Map<string, string[]>;
+  /** The folders that are providers' and no agent of the roster: name → the provider's agent. */
+  claims: Map<string, string>;
 }
 
 export function startRoster(options: RosterOptions): Roster {
   const { home, workspace, profiles, noProfiles, log } = options;
+  const claimed = options.claims ?? NO_CLAIMS;
   const epoch = randomUUID();
   let revision = 0;
-  let built: Built = { entries: [], facts: new Map(), namers: new Map() };
+  let built: Built = { entries: [], facts: new Map(), namers: new Map(), claims: new Map() };
   let last = "";
   const listeners = new Set<(changed: RosterChanged) => void>();
-  /** First-sight writes in flight, by agent id. */
+  /** First-sight profiles being written or removed, by agent id. */
   const creating = new Set<string>();
+  /** Claimed folders that are the user's agents, logged once. */
+  const contested = new Set<string>();
   /** Agent folders whose names cannot name a profile, logged once. */
   const unnamable = new Set<string>();
 
   const resolve = (configDir: string): string | null => resolveConfigDir(configDir, home, workspace);
 
+  /** The agent whose profile has made the agent folder `name` its own: another agent's that names it, or its
+   *  own when that is unusable or no longer the one first sight writes. `null`: none has. */
+  const holderOf = async (name: string, overrides: PomadeOverrides): Promise<string | null> => {
+    if (profiles === null || workspace === null) return null;
+    const folder = join(workspace, AGENTS_FOLDER, name);
+    for (const id of profiles.ids()) {
+      const profile = id === name ? null : (profiles.get(id)?.value ?? null);
+      if (profile !== null && resolve(profile.configDir) === folder) return id;
+    }
+    const own = profiles.get(name);
+    if (own === undefined) return null;
+    return own.value === null || sightKey(own.value) !== sightKey(await folderProfile(workspace, name, overrides)) ? name : null;
+  };
+
+  /** The claims in force: of the folders no profile has made its own. */
+  const claimsInForce = async (overrides: PomadeOverrides): Promise<Map<string, string>> => {
+    const claims = new Map<string, string>();
+    for (const [folder, agent] of claimed.read()) {
+      const holder = BUILTIN_IDS.includes(folder) ? folder : await holderOf(folder, overrides);
+      if (holder === null) claims.set(folder, agent);
+      else if (!contested.has(folder)) {
+        contested.add(folder);
+        log(`roster: ${AGENTS_FOLDER}/${folder}, claimed for ${agent}, stays the agent ${JSON.stringify(holder)}'s`);
+      }
+    }
+    return claims;
+  };
+
   const build = async (): Promise<Built> => {
     const overrides = workspace === null ? NO_OVERRIDES : await readPomadeOverrides(workspace, log);
-    const folders = workspace === null ? [] : (await folderAgentNames(workspace)).filter((name) => !BUILTIN_IDS.includes(name));
+    const claims = await claimsInForce(overrides);
+    const folders = workspace === null ? [] : (await folderAgentNames(workspace)).filter((name) => !BUILTIN_IDS.includes(name) && !claims.has(name));
     for (const name of folders) {
       if (isRecordId(name) || unnamable.has(name)) continue;
       unnamable.add(name);
@@ -179,14 +227,14 @@ export function startRoster(options: RosterOptions): Roster {
     for (const id of BUILTIN_IDS) seen.set(id, builtinProfile(id, overrides));
     const usable = (id: string): AgentProfile | null => profiles?.get(id)?.value ?? null;
     /** The folders the profiles name, absolute: a folder named by a profile of another id is that agent's. */
-    const claimed = new Map<string, string>();
+    const named = new Map<string, string>();
     for (const id of profiles?.ids() ?? []) {
       const profile = usable(id);
       const dir = profile === null ? null : resolve(profile.configDir);
-      if (dir !== null) claimed.set(dir, id);
+      if (dir !== null) named.set(dir, id);
     }
     for (const name of folders.filter(isRecordId)) {
-      const owner = workspace === null ? undefined : claimed.get(join(workspace, AGENTS_FOLDER, name));
+      const owner = workspace === null ? undefined : named.get(join(workspace, AGENTS_FOLDER, name));
       if (owner !== undefined && owner !== name) continue;
       // First-sight values are needed only where no usable profile answers (its CLAUDE.md is read then).
       seen.set(name, usable(name) ?? (await folderProfile(workspace ?? "", name, overrides)));
@@ -201,9 +249,18 @@ export function startRoster(options: RosterOptions): Roster {
           .catch((err: unknown) => log(`roster: could not write the profile of ${id}: ${message(err)}`))
           .finally(() => creating.delete(id));
       }
+      // What first sight wrote for a folder before it was claimed.
+      for (const id of claims.keys()) {
+        if (profiles.get(id) === undefined || creating.has(id)) continue;
+        creating.add(id);
+        profiles
+          .remove(id)
+          .catch((err: unknown) => log(`roster: could not remove the profile of ${id}: ${message(err)}`))
+          .finally(() => creating.delete(id));
+      }
     }
 
-    const ids = [...new Set([...seen.keys(), ...(profiles?.ids() ?? [])])].sort(order);
+    const ids = [...new Set([...seen.keys(), ...(profiles?.ids() ?? []).filter((id) => !claims.has(id))])].sort(order);
     const entries: RosterEntry[] = [];
     const facts = new Map<string, RosterAgentFacts>();
     const namers = new Map<string, string[]>();
@@ -229,7 +286,7 @@ export function startRoster(options: RosterOptions): Roster {
       if (answering !== null) facts.set(id, { profile: answering, orphan });
       if (configDir !== null) namers.set(configDir, [...(namers.get(configDir) ?? []), id]);
     }
-    return { entries, facts, namers };
+    return { entries, facts, namers, claims };
   };
 
   /** The agent `id`'s facts as the roster reads them now, when it is an orphan whose profile can be written. */
@@ -248,22 +305,34 @@ export function startRoster(options: RosterOptions): Roster {
   const unclaimedFolders = async (): Promise<UnclaimedFolder[]> => {
     if (profiles === null || workspace === null) return [];
     const overrides = await readPomadeOverrides(workspace, log);
-    const folders = (await folderAgentNames(workspace)).filter((name) => !BUILTIN_IDS.includes(name) && isRecordId(name));
-    const named = new Map<string, string[]>();
-    for (const id of profiles.ids()) {
-      const profile = profiles.get(id)?.value ?? null;
-      const dir = profile === null ? null : resolve(profile.configDir);
-      if (dir !== null) named.set(dir, [...(named.get(dir) ?? []), id]);
-    }
+    const claims = await claimsInForce(overrides);
+    const folders = (await folderAgentNames(workspace)).filter((name) => !BUILTIN_IDS.includes(name) && isRecordId(name) && !claims.has(name));
     const unclaimed: UnclaimedFolder[] = [];
     for (const name of folders) {
-      if ((named.get(join(workspace, AGENTS_FOLDER, name)) ?? []).some((id) => id !== name)) continue;
-      const own = profiles.get(name);
-      // A profile of its own that is unusable, or no longer its first-sight one, makes the folder its agent's.
-      if (own !== undefined && (own.value === null || sightKey(own.value) !== sightKey(await folderProfile(workspace, name, overrides)))) continue;
-      unclaimed.push({ name, configDir: `${AGENTS_FOLDER}/${name}` });
+      if ((await holderOf(name, overrides)) === null) unclaimed.push({ name, configDir: `${AGENTS_FOLDER}/${name}` });
     }
     return unclaimed;
+  };
+
+  const claimProblem = async (folder: string): Promise<string | null> => {
+    if (workspace === null) return null;
+    const at = `${AGENTS_FOLDER}/${folder}`;
+    if (BUILTIN_IDS.includes(folder) || isSkippedAgentFolder(folder)) return `${at} cannot be an app's own folder`;
+    const names = await folderAgentNames(workspace);
+    const other = names.find((name) => name !== folder && name.toLowerCase() === folder.toLowerCase());
+    if (other !== undefined) return `the folder is named ${AGENTS_FOLDER}/${other}`;
+    const holder = await holderOf(folder, await readPomadeOverrides(workspace, log));
+    if (holder !== null) return `${at} is the agent ${JSON.stringify(holder)}, which the user set up`;
+    if (!names.includes(folder) || options.startable === undefined) return null;
+    // An agent made by hand has the profile first sight gave it, and a command that starts it.
+    const command = profiles?.get(folder)?.value?.command ?? folder;
+    let starts: boolean;
+    try {
+      starts = await options.startable(command);
+    } catch (err) {
+      throw new HostError("not-ready", `the user's shell did not say whether ${at} is an agent they start: ${message(err)}`);
+    }
+    return starts ? `${at} is an agent the user set up: ${JSON.stringify(command)} starts it` : null;
   };
 
   /** The agent `id`'s facts; `not-found` for an agent the roster does not hold and for an orphan. */
@@ -283,7 +352,8 @@ export function startRoster(options: RosterOptions): Roster {
   const pass = async (): Promise<void> => {
     const next = await build();
     built = next;
-    const text = JSON.stringify(next.entries);
+    // Whose the sessions of a claimed folder are is part of it.
+    const text = JSON.stringify([next.entries, [...next.claims]]);
     if (text === last) return;
     last = text;
     revision++;
@@ -309,12 +379,13 @@ export function startRoster(options: RosterOptions): Roster {
   };
 
   let settleTimer: NodeJS.Timeout | null = null;
-  const unsubscribe = profiles?.onChange(() => {
+  const refreshSoon = (): void => {
     settleTimer ??= setTimeout(() => {
       settleTimer = null;
       void refresh();
     }, SETTLE_MS);
-  });
+  };
+  const unsubscribe = [profiles?.onChange(refreshSoon), claimed.onChange(refreshSoon)];
   const tick = setInterval(() => void refresh(), options.tickMs ?? TICK_MS);
   void refresh();
 
@@ -343,7 +414,11 @@ export function startRoster(options: RosterOptions): Roster {
 
     agent: (id) => built.facts.get(id),
 
-    storeAgent: ({ configDir, folderAgent }) => storeAgent(built.namers.get(configDir) ?? [], folderAgent),
+    storeAgent: ({ configDir, folderAgent }) => built.claims.get(folderAgent) ?? storeAgent(built.namers.get(configDir) ?? [], folderAgent),
+
+    claimedFolders: () => [...built.claims.keys()],
+
+    claimProblem,
 
     async updateProfile(id, edit) {
       if (profiles === null) throw new HostError("not-ready", noProfiles);
@@ -463,7 +538,7 @@ export function startRoster(options: RosterOptions): Roster {
       stopped = true;
       clearInterval(tick);
       if (settleTimer) clearTimeout(settleTimer);
-      unsubscribe?.();
+      for (const off of unsubscribe) off?.();
     },
   };
 }

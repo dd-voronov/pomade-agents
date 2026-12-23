@@ -70,7 +70,7 @@ export interface SessionDataOptions {
   /** The agent tab each session is bound to. */
   tabs: Pick<BoundTabs, "ofSession" | "onChange">;
   /** What agent providers reported of their sessions. */
-  reports: Pick<Reports, "ofSession" | "describe" | "onSession">;
+  reports: Pick<Reports, "ofSession" | "appOfAgent" | "describe" | "onSession" | "onAgents">;
   /** Folders with symlinks resolved: start folders are compared with project folders that way. */
   realPath: RealPath;
   now: () => Date;
@@ -208,9 +208,11 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     return real;
   };
 
+  /** The app of the provider whose session it is. */
+  const appOf = ({ id, agent }: SessionSummary): string | null => reports.ofSession(id)?.app ?? reports.appOfAgent(agent);
   // Until its start folder is resolved a session is placed by the folder as recorded — right unless a
   // symlink leads into it — and its record is not written.
-  const contextOf = (summary: SessionSummary): RecordContext => ({ summary, realCwd: realCwdOf(summary) ?? summary.cwd, boundIn: boundIn.get(summary.id) ?? null, reported: reports.ofSession(summary.id)?.place ?? null, projects, runnerJob: runnerJobs.get(summary.id) ?? null });
+  const contextOf = (summary: SessionSummary): RecordContext => ({ summary, startedByApp: appOf(summary) !== null, realCwd: realCwdOf(summary) ?? summary.cwd, boundIn: boundIn.get(summary.id) ?? null, reported: reports.ofSession(summary.id)?.place ?? null, projects, runnerJob: runnerJobs.get(summary.id) ?? null });
 
   /** Sessions with a write of the app's own in flight; `true`: asked again meanwhile. */
   const writing = new Map<string, boolean>();
@@ -293,6 +295,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       tab: tabs.ofSession(id),
       hidden: hiddenReason(summary),
       work: isWorkSession({ summary, record }),
+      startedByApp: appOf(summary),
       reported: report === null ? null : reports.describe(report),
     });
   };
@@ -461,6 +464,8 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     for (const id of ids) mark(id);
   });
   const unsubscribeReports = reports.onSession(mark);
+  // Whose folder a transcript is in goes by the providers' agents.
+  const unsubscribeAgents = reports.onAgents(markAll);
   const unsubscribeRecords = records?.onChange((id) => {
     if (id !== null) {
       mark(id);
@@ -572,6 +577,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       unsubscribeTabs();
       unsubscribeRecords?.();
       unsubscribeReports();
+      unsubscribeAgents();
       for (const timer of [flushTimer, notifyTimer]) if (timer) clearTimeout(timer);
     },
   };

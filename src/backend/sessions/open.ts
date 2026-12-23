@@ -110,6 +110,9 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
   }
   // A session holding no message (`hidden: "empty"`, a file only a `/clear` wrote) has nothing to resume.
   if (session.hidden === "empty") throw new HostError("not-found", "It holds no messages, so there is nothing to resume.");
+  if (session.startedByApp !== null && roster.agent(session.summary.agent) === undefined) {
+    throw new HostError("not-found", "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab.");
+  }
   const agent = roster.agent(session.summary.agent);
   if (agent === undefined || agent.orphan) throw new HostError("not-found", `Its agent “${session.summary.agent}” is not in the roster.`);
   const cwd = await folderOf(session, sources);

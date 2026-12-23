@@ -87,6 +87,9 @@ describe("a provider's page", () => {
     expect(openKind({ ...running, tab: { tabId: "t", projectId: "alpha" } })).toBe("tab");
     const run = session({ live: "working", reported: reported("Crewmate", null), record: { id: "s1", provider: "claude-code", agent: "claude", status: "active", startedByRunner: { job: "Nightly" } } });
     expect([openKind(run), openHint(run)]).toEqual(["run", null]);
+    // Over, but run with the provider's own agent, which is none of the roster.
+    const own = session({ reported: reported("Crewmate", null), summary: testSummary({ agent: "harbor-crew" }) });
+    expect([openKind(own), openHint(own)]).toEqual(["resumed", "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab."]);
   });
 
   it.each([

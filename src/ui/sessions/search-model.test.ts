@@ -228,6 +228,7 @@ describe("filters", () => {
 /** A session the provider `app` reported: on the task QUIZ-3, or with `task: null` on none. */
 const reported = (id: string, app: string, patch: Partial<SessionReport> = {}, record: Partial<SessionRecord> = {}): Session => ({
   ...session({ id, first: "Read the brief", record }),
+  startedByApp: app,
   reported: {
     app,
     agent: null,

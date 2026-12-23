@@ -79,7 +79,7 @@ describe("the session data", () => {
     live = createLiveState(() => clock);
     tabs = createBoundTabs();
     const quiet = { present: () => false, launched: () => undefined, reported: () => Promise.resolve(), onChange: () => () => undefined };
-    const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined };
+    const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined, claimProblem: () => Promise.resolve(null) };
     reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, running: startProviderLive({ live, agentOf: () => null, log: (l) => lines.push(l) }), log: (l) => lines.push(l) });
     data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, tabs, reports, realPath: createRealPaths(), now: () => clock, log: (l) => lines.push(l) });
     return data;
@@ -255,6 +255,22 @@ describe("the session data", () => {
     ]);
     await tell("report-first");
     expect(session("report-first")?.live).toBe("closed");
+  });
+
+  it("knows a session of a provider's own folder as its app's, reported or not, and not as one from outside Pomade", async () => {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(join(dataDir, SETTINGS_FILE), `adoptedAt: ${FIRST_RUN}\n`);
+    const source = fakeSource();
+    const d = await start(source);
+    const { agent } = createTestProvider();
+    source.put(summary("known", { agent: agent.id }));
+    await expect.poll(() => session("known")?.startedByApp, SOON).toBeNull();
+    await reports?.reportAgent("harbor", { ...agent, folder: "Harbor-agent" });
+    // The claim reaches a session listed before it.
+    await expect.poll(() => session("known")?.startedByApp, SOON).toBe("harbor");
+    source.put(summary("own", { agent: agent.id, startedAt: "2026-11-18T00:00:00.000Z" }), summary("mine", { startedAt: "2026-11-18T00:00:00.000Z" }));
+    await expect.poll(() => [status("own"), status("mine")], SOON).toEqual(["active", "active"]);
+    expect(d.answer().sessions.filter((s) => s.id !== "known").map((s) => [s.id, s.startedByApp, s.reported, s.record?.outsidePomade]).sort()).toEqual([["mine", null, null, true], ["own", "harbor", null, undefined]]);
   });
 
   it("sets statuses and notes in bulk, renames (telling the name listeners) and moves, writing the records", async () => {

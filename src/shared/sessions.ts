@@ -187,6 +187,9 @@ export type Session = {
   hidden: HiddenReason | null;
   /** True for a work session (ARCHITECTURE §2.9, `isWorkSession`): every count and sum is over these. */
   work: boolean;
+  /** The app of the agent provider whose session it is: the one that reported it, else the one whose own
+   *  agent folder holds its transcript; `null`: no provider's. */
+  startedByApp: string | null;
   /** What the agent provider that runs it reported of it; `null`: none did. */
   reported: SessionReport | null;
 };
@@ -451,6 +454,7 @@ export function isSession(value: unknown): value is Session {
     (v.tab === null || (isObject(v.tab) && isText(v.tab.tabId) && isText(v.tab.projectId))) &&
     (v.hidden === null || v.hidden === "empty") &&
     typeof v.work === "boolean" &&
+    isStringOrNull(v.startedByApp) &&
     (v.reported === null || isSessionReport(v.reported))
   );
 }
