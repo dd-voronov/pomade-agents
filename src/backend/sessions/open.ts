@@ -4,6 +4,8 @@
 //   (`agentTabs.focus`); a tab that left the list meanwhile is resumed past.
 // - A session running unattended in a Runner agent run, with no tab → the run's attached terminal
 //   opens (`tabs.openAttached`); a second agent on the transcript would interleave it.
+// - A session whose provider named a page for it (`reported.page`) → refused: it is worked with there, and a
+//   resume would put a second agent on it. A backend cannot open another app's page; the Sessions tab does.
 // - Otherwise → it resumes in a new agent tab (`agentTabs.resume`) with its agent, in the first
 //   project it shows in (the Workspace project when none) and its start folder, workspace-relative
 //   — the folder its agent's store keys it by. A status other than Active then becomes Active
@@ -97,6 +99,9 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
     return { opened: "run", tabId: null, session: now() };
   }
 
+  if (session.reported !== null && session.reported.page !== null) {
+    throw new HostError("not-found", `It has no agent tab: the app that runs it, ${session.reported.app}, shows it on a page of its own.`);
+  }
   // A session holding no message (`hidden: "empty"`, a file only a `/clear` wrote) has nothing to resume.
   if (session.hidden === "empty") throw new HostError("not-found", "It holds no messages, so there is nothing to resume.");
   const agent = roster.agent(session.summary.agent);

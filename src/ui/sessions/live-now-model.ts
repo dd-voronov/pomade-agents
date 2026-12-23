@@ -9,6 +9,7 @@ import { WORKSPACE_PROJECT_ID, type ProjectRef } from "pomade-kit/protocol";
 import type { LiveGroupRow, LiveRow, LiveRowState, LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
 import { liveRowKey, needsYouCount } from "../../shared/live-now.ts";
 import { LIVE_LABELS } from "../core/live.ts";
+import { roleInText } from "../core/role-text.ts";
 import { namesText } from "../roster/list/provider-model.ts";
 import { sinceStamp } from "./table-model.ts";
 
@@ -104,15 +105,9 @@ export function rowTooltip(row: LiveProjectRow, now: Date): string {
   return `${LIVE_LABELS[row.state]} since ${sinceStamp(row.since, now)} — ${click}`;
 }
 
-/** A provider's label inside a sentence: "First mate" → "first mate"; one that starts with an
- *  abbreviation stays ("QA lead"). */
-export function inSentence(label: string): string {
-  return /^\p{Lu}\p{Lu}/u.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
-}
-
 const atWork = (row: LiveGroupRow): LiveGroupRow["started"] => row.started.filter((s) => s.working > 0);
 /** "1 crewmate", "3 crewmates". */
-const some = ({ role, working }: LiveGroupRow["started"][number]): string => `${working} ${inSentence(working === 1 ? role.label : role.labelMany)}`;
+const some = ({ role, working }: LiveGroupRow["started"][number]): string => `${working} ${roleInText(working === 1 ? role.label : role.labelMany)}`;
 
 /** How many of the sessions it started are Working: "3 crewmates working"; "4 sessions working" over
  *  several roles; "no crewmates working" when it started one role only, else "no sessions working". */
@@ -121,7 +116,7 @@ export function startedText(row: LiveGroupRow): string {
   const [first] = working;
   if (first === undefined) {
     const only = row.started.length === 1 ? row.started[0] : undefined;
-    return `no ${only === undefined ? "sessions" : inSentence(only.role.labelMany)} working`;
+    return `no ${only === undefined ? "sessions" : roleInText(only.role.labelMany)} working`;
   }
   return working.length === 1 ? `${some(first)} working` : `${working.reduce((n, s) => n + s.working, 0)} sessions working`;
 }
@@ -146,11 +141,11 @@ const TARGET_TEXT: Record<GroupRowTarget, (role: string) => string> = {
 export function groupRowTooltip(row: LiveGroupRow, group: string, now: Date): string {
   const working = atWork(row).map(some);
   const busy = working.length === 0 ? "" : `, ${namesText(working)} working`;
-  return `${row.role.label} · ${group}\n${LIVE_LABELS[row.state]} since ${sinceStamp(row.since, now)}${busy} — ${TARGET_TEXT[groupRowTarget(row)](inSentence(row.role.label))}`;
+  return `${row.role.label} · ${group}\n${LIVE_LABELS[row.state]} since ${sinceStamp(row.since, now)}${busy} — ${TARGET_TEXT[groupRowTarget(row)](roleInText(row.role.label))}`;
 }
 
 /** What the panel says when a click on a group's row opened nothing. */
 export function notOpenedText(row: LiveGroupRow): string {
   const what: Record<GroupRowTarget, string> = { page: "page", tab: "tab", session: "session" };
-  return `The ${inSentence(row.role.label)}’s ${what[groupRowTarget(row)]} was not opened.`;
+  return `The ${roleInText(row.role.label)}’s ${what[groupRowTarget(row)]} was not opened.`;
 }

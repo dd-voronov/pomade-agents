@@ -109,11 +109,6 @@ export type LiveGroupRow = {
 /** One row of the panel. */
 export type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow;
 
-/** Whether a reported session works for a group, rather than on a task or in a project. */
-export function worksForGroup(report: SessionReport): report is SessionReport & { group: string } {
-  return report.group !== null && report.task === null;
-}
-
 /** A row's identity among the rows: its tab, or its job and run. */
 export function liveRowKey(row: LiveRow): string {
   return row.kind === "run" ? `run:${row.job}\0${row.run}` : `tab:${row.tabId}`;

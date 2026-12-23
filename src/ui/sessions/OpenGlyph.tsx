@@ -1,4 +1,4 @@
-// Open / Resume's glyph: a box with an arrow out of it for a tab or a run's terminal, a play mark for a resume.
+// Open / Resume's glyph: a box with an arrow out of it for a tab, a run's terminal or a provider's page, a play mark for a resume.
 
 import type { ReactElement } from "react";
 

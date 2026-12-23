@@ -41,7 +41,7 @@ import { WORKSPACE_TARGET, moveTargets, nameToSave } from "./edit-model.ts";
 import { SearchPattern } from "./Highlight.tsx";
 import { isDoubleClick, type RowEvents } from "./row-events.ts";
 import { moveMenuEntries, rowMenuEntries } from "./row-menu.tsx";
-import { providerName, type ReportedNames } from "./reported-model.ts";
+import { ofGroup, providerName, type ReportedNames } from "./reported-model.ts";
 import { listRows, openTab, revealInTable, step, tableOrder, type PickedTab } from "./selection-model.ts";
 import { Reported } from "./SessionMark.tsx";
 import { SessionsList } from "./SessionsList.tsx";
@@ -52,6 +52,7 @@ import { Toolbar } from "./Toolbar.tsx";
 import { Toast } from "./Toast.tsx";
 import styles from "./SessionsTab.module.css";
 import { useSelection } from "./useSelection.ts";
+import { useDaysActive } from "./useDaysActive.ts";
 import { useOpenSession } from "./useOpenSession.ts";
 import { useSessionEdits } from "./useSessionEdits.ts";
 import { useSessions } from "./useSessions.ts";
@@ -135,7 +136,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const { change, failure, dismiss } = useStatusChange(host, update);
   const { move } = useStatusMoves(change, dismiss, copy?.byId, toasts);
   const edits = useSessionEdits(host, update, toasts);
-  const openSession = useOpenSession(host, update, names, toasts);
+  const openSession = useOpenSession(host, update, names, reported.agents, toasts);
   const openById = (id: string): void => {
     const session = copy?.byId.get(id);
     if (session !== undefined) openSession(session);
@@ -178,6 +179,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const candidate = selectedId === null ? undefined : copy?.byId.get(selectedId);
   const selected = candidate !== undefined && inTab(candidate) ? candidate : null;
   const tab = selected === null ? null : openTab(selected, picked);
+  const daysActive = useDaysActive(host, selected !== null && ofGroup(selected) ? selected : null);
   // Only sessions the tab lists stay checked.
   const checked = pruned(checkedSet, (id) => {
     const session = copy?.byId.get(id);
@@ -496,6 +498,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           askMove={moveAsked === selected.id}
           onOpenMove={(anchor) => openMove(selected.id, anchor)}
           onOpen={() => openSession(selected)}
+          daysActive={daysActive}
         />
       </div>
     );

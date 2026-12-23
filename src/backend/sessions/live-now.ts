@@ -16,8 +16,8 @@
 import { randomUUID } from "node:crypto";
 
 import type { LiveNowAnswer, LiveNowChanged, LiveRow, StartedRole } from "../../shared/live-now.ts";
-import { liveRowKey, needsYouCount, worksForGroup } from "../../shared/live-now.ts";
-import type { SessionReport } from "../../shared/providers.ts";
+import { liveRowKey, needsYouCount } from "../../shared/live-now.ts";
+import { worksForGroup, type SessionReport } from "../../shared/providers.ts";
 import type { Roster } from "../roster/roster.ts";
 import type { LiveEntry, LiveState } from "./live-state.ts";
 import type { Reports } from "./reports.ts";

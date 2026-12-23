@@ -125,3 +125,8 @@ export function isProviderAgentsAnswer(v: unknown): v is ProviderAgentsAnswer {
     )
   );
 }
+
+/** Whether a reported session works for a group, rather than on a task or in a project. */
+export function worksForGroup(report: SessionReport): report is SessionReport & { group: string } {
+  return report.group !== null && report.task === null;
+}

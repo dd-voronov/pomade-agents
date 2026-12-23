@@ -125,6 +125,24 @@ describe("Open / Resume", () => {
     expect(calls).toEqual([["openAttached", { session: { app: "pomade-runner", session: "run:job:r1" }, title: "Nightly", projectId: "alpha" }]]);
   });
 
+  it("does not resume a session its provider shows on a page of its own; its tab, had it one, is focused", async () => {
+    const reported: Session["reported"] = {
+      app: "harbor",
+      agent: "harbor-crew",
+      member: "mate",
+      role: { id: "mate", label: "First mate", labelMany: "First mates" },
+      task: null,
+      group: "tools",
+      startedBy: null,
+      page: { screen: { screen: "bridge", key: "tools" } },
+    };
+    const refused = setup(done({ reported }));
+    await expect(refused.open()).rejects.toMatchObject({ code: "not-found", message: "It has no agent tab: the app that runs it, harbor, shows it on a page of its own." });
+    expect(refused.calls).toEqual([]);
+    expect(await setup(done({ reported, tab: { tabId: "t7", projectId: "alpha" } })).open()).toMatchObject({ opened: "tab" });
+    expect(await setup(done({ reported: { ...reported, page: null } })).open()).toMatchObject({ opened: "resumed" });
+  });
+
   it.each<[string, Parameters<typeof setup>, string, string]>([
     ["a session no transcript is known of", [done()], "not-found", "Its transcript is gone."],
     ["an agent not in the roster", [done(), { agents: {} }], "not-found", "Its agent “claude” is not in the roster."],

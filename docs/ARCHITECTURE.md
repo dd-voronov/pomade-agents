@@ -144,6 +144,8 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
     tab first ran each session (`launchedFrom`).
 - **Open / Resume:**
   - If the session is bound to an open tab, that tab is focused.
+  - A session an agent provider shows on a page of its own (§2.10) opens that page, before any of these, and
+    is never resumed in an agent tab: the provider's app is where one works with it.
   - Otherwise the session is resumed in a new agent tab in its project (`pomade:E-033`).
   - Resuming a session whose status isn't Active sets it to **Active**.
 
@@ -300,7 +302,7 @@ selected, the **list with the detail panel** once one is.
 - **Changing a status:** the detail panel, the bulk bar, the row menu (right-click, or ⋯ on
   hover), or dragging rows onto a status (a group header, a status tab). Every change shows a
   toast with **Undo**.
-- **Keys:** ↑ ↓ move, Space checks, Enter opens or resumes, F2 renames, `/` focuses search, Esc
+- **Keys:** ↑ ↓ move, Space checks, Enter opens the page or tab, or resumes, F2 renames, `/` focuses search, Esc
   clears the checks, then closes the detail panel.
 - **Empty states:** no sessions in this scope; nothing matches (with "Clear search and
   filters"); a line in each empty status.
@@ -332,7 +334,9 @@ becomes two panes:
 - **Right, the detail panel**, over the rest of the width:
   - the name (click or F2 to rename in place), close
   - live state and since when, or last active
-  - **Open tab / Resume · Rename · Move to project**
+  - **Open tab / Resume · Rename · Move to project**; for a session with a page in its provider's app the
+    first is that page, named after the role ("Open first mate"), here, in the row and its menu, on Enter and on a double-click. A
+    session for a group has no Move to project: it belongs to no one project
   - for a session a provider runs, its mark in full and a link to the session that started it: "Crewmate ·
     QUIZ-3. Started by First mate · Learning."; "Run by Crew." when none is named; no link to one that is
     not listed
@@ -340,7 +344,7 @@ becomes two panes:
     outside Pomade
   - **Status** as four buttons, with the one-line note field under them
   - facts: project, started in (folder relative to the project, branch), started, last active,
-    agent and provider, model and effort, context %, ~$ est. and how much of it is the sub-agents'
+    days active (a group's session only: the days it spent anything on, over its whole life), agent and provider, model and effort, context %, ~$ est. and how much of it is the sub-agents'
     ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none)
   - **Sessions it started,** when there are any, with their number and ~$: each with its live mark, name,
     mark in full, ~$ and last active, those it started in turn indented under it; at work first, then the
@@ -779,7 +783,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.setStatus({ ids, status, note? })` | sets one status (and the note) on every id; the changed sessions | the Sessions tab, other apps |
 | `sessions.rename({ id, name })` | names or unnames a session and retitles its agent tabs; the changed session | the Sessions tab, other apps |
 | `sessions.moveToProject({ id, project })` | sets the project override, or clears it with `null`; the changed session | the Sessions tab, other apps |
-| `sessions.open({ id })` | focuses the session's agent tab, opens its Runner run's terminal, or resumes it in a new tab: `{ opened, tabId, session }` | the Sessions tab |
+| `sessions.open({ id })` | focuses the session's agent tab, opens its Runner run's terminal, or resumes it in a new tab — not one its provider shows on a page of its own: `{ opened, tabId, session }` | the Sessions tab |
 | `sessions.get({ id })` | `{ session }`: record fields + §2.3 fields + live state + `work` (§2.9) | the command, Runner, git |
 | `sessions.lastMessage({ id })` | `{ message: { text, at } \| null }`: the last agent answer as the agent wrote it (Markdown), capped at 4000 characters; `null` while it has not answered | Runner (result cards) |
 | `sessions.find({ cwd, startedFrom, startedTo, agent? })` | `{ sessions: { id, provider, agent, cwd, startedAt, lastActiveAt }[] }`: sessions started exactly in that folder (symlinks resolved) within that time window, both ends included; earliest start first | Runner (runs without a pre-set id, e.g. Codex) |

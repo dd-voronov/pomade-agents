@@ -2,7 +2,7 @@
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 
-import type { TokenTotals } from "./sessions.ts";
+import { isTokenTotals, type TokenTotals } from "./sessions.ts";
 
 /** The named sessions' tokens and ~$ per day; answers `UsageByDayAnswer`. */
 export const SESSIONS_USAGE_BY_DAY_METHOD = "sessions.usageByDay";
@@ -39,3 +39,28 @@ export type UsageByDayAnswer = {
   /** In the order asked; an id no transcript is known of is left out. */
   sessions: SessionUsage[];
 };
+
+/** On how many of `days` anything was spent: a day with records and no turn does not count. */
+export function daysSpent(days: readonly UsageDay[]): number {
+  return days.filter(({ tokens, costUsd }) => costUsd !== 0 || Object.values(tokens).some((n) => n > 0)).length;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isSpent = (v: unknown): v is Record<string, unknown> => isObject(v) && isTokenTotals(v.tokens) && (v.costUsd === null || typeof v.costUsd === "number");
+
+/** True for a well-formed `sessions.usageByDay` answer. */
+export function isUsageByDayAnswer(value: unknown): value is UsageByDayAnswer {
+  return (
+    isObject(value) &&
+    Array.isArray(value.sessions) &&
+    value.sessions.every(
+      (s: unknown) =>
+        isObject(s) &&
+        typeof s.id === "string" &&
+        isSpent(s.total) &&
+        (s.undated === null || isSpent(s.undated)) &&
+        Array.isArray(s.days) &&
+        s.days.every((day: unknown) => isSpent(day) && typeof day.date === "string"),
+    )
+  );
+}

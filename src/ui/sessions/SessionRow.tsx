@@ -12,7 +12,7 @@ import { MoreIcon, NoteIcon } from "../core/icons.tsx";
 import { LiveMark } from "../core/LiveMark.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { Checkbox } from "./Checkbox.tsx";
-import { OPEN_LABELS, openKind } from "./open-model.ts";
+import { openKind, openLabel } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import type { RowEvents, RowMarks } from "./row-events.ts";
 import { Highlighted, SearchSnippet } from "./Highlight.tsx";
@@ -106,8 +106,8 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
           <button
             type="button"
             className={styles.more}
-            title={OPEN_LABELS[open]}
-            aria-label={OPEN_LABELS[open]}
+            title={openLabel(session)}
+            aria-label={openLabel(session)}
             tabIndex={-1}
             draggable={false}
             data-testid="row-open"

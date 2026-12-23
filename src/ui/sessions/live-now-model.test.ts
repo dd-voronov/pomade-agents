@@ -2,7 +2,8 @@ import type { ProjectRef } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
 import type { LiveGroupRow, LiveRunRow, LiveTabRow, StartedRole } from "../../shared/live-now.ts";
-import { groupRowTarget, groupRowTooltip, groupRows, headerCount, inSentence, notOpenedText, roleSections, rowAgent, rowTitle, rowTooltip, startedText } from "./live-now-model.ts";
+import { roleInText } from "../core/role-text.ts";
+import { groupRowTarget, groupRowTooltip, groupRows, headerCount, notOpenedText, roleSections, rowAgent, rowTitle, rowTooltip, startedText } from "./live-now-model.ts";
 
 const row = (tabId: string, patch: Partial<LiveTabRow> = {}): LiveTabRow => ({
   kind: "tab",
@@ -109,7 +110,7 @@ describe("the sessions that work for a group", () => {
     expect(text(started("Crewmate", 0))).toBe("no crewmates working");
     expect(text(started("Crewmate", 0), started("Lead", 0))).toBe("no sessions working");
     expect(text()).toBe("no sessions working");
-    expect([inSentence("QA lead"), inSentence("Übersetzer"), inSentence("x")]).toEqual(["QA lead", "übersetzer", "x"]);
+    expect([roleInText("QA lead"), roleInText("Übersetzer"), roleInText("x")]).toEqual(["QA lead", "übersetzer", "x"]);
   });
 
   it("open the page the provider reported, else the tab, else the session when no tab strip holds the tab; the tooltip and the failure say which", () => {

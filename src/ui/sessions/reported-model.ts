@@ -2,7 +2,7 @@
 // as the Sessions tab shows it, as pure functions: the mark after the agent's name, who started the
 // session, and the sessions it started. Roles are the provider's own: nothing here knows one.
 
-import { startedByChain, type ReportedAgent, type SessionReport } from "../../shared/providers.ts";
+import { startedByChain, worksForGroup, type ReportedAgent, type SessionReport } from "../../shared/providers.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { byActivity } from "./table-model.ts";
 
@@ -32,10 +32,11 @@ export function markInFull(report: SessionReport, groups: ReportedNames["groups"
   return about === null ? report.role.label : `${report.role.label} · ${about}`;
 }
 
-/** Whether the session works for a group rather than on a task or in a project: its mark is purple. */
-export function isForGroup(report: SessionReport): boolean {
-  return report.task === null && report.group !== null;
-}
+/** Whether the session was reported for a group (`worksForGroup`). */
+export const ofGroup = ({ reported }: Session): boolean => reported !== null && worksForGroup(reported);
+
+/** Whether Move to project is offered: a group's session belongs to no one project. */
+export const canMove = (session: Session): boolean => !ofGroup(session);
 
 // ── The chain ───────────────────────────────────────────────────────────────
 

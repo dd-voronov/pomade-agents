@@ -27,7 +27,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 |---|---|
 | `id` · `name` | `pomade-agents` · Agents |
 | `hostApi` | `0` |
-| `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Roster opens an agent provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
+| `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
 | `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
@@ -163,10 +163,11 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   had chosen (`projectOverride`), else `null` — its automatic project.
 - **Open / Resume** — the detail panel's primary button ("Open tab", "Open run terminal" or
   "Resume", with "Resume sets the status back to Active." under it for a session it will set
-  Active), a table row's hover button before ⋯, the row menu's first entry (the menu on one
+  Active; for a session with a page of its provider's, "Open first mate" after the role), a table row's hover button before ⋯, the row menu's first entry (the menu on one
   session), Enter on the selected row (the marked one in the table), and a double-click — which
-  opens the row its first click was on, since that click turns the table into the list. Each is
-  one `sessions.open` ("Sessions" below; `src/ui/sessions/useOpenSession.ts`): the label follows
+  opens the row its first click was on, since that click turns the table into the list. A session
+  whose report names a `page` opens it in the provider's app with `host.apps.open` ("Agent providers"
+  below). For any other, each is one `sessions.open` ("Sessions" below; `src/ui/sessions/useOpenSession.ts`): the label follows
   `Session.tab` (bound: "Open tab"), else its live state (live with no tab: a Runner run), else
   "Resume". The frame takes the session from the answer; the toast says what was done ("Focused
   the open tab “…”", "Resumed in a new agent tab in <project> · status set to Active", "Opened
@@ -429,6 +430,10 @@ connection the API is served on:
 - No tab, and a Runner agent run of the session is live → `tabs.openAttached` of the run's
   terminal (its job name as the title, in its project; `opened: "run"`): a resume would put a
   second agent on the transcript. A run whose terminal Runner did not name is `not-ready`.
+- No tab, no run, and its provider named a page for it (`reported.page`) → refused, `not-found` ("It has
+  no agent tab: the app that runs it, <app id>, shows it on a page of its own."): a resume would put a
+  second agent on the session, and a backend cannot open another app's page. A caller with a visible frame
+  opens it itself: `host.apps.open(session.reported.app, session.reported.page)`.
 - Otherwise → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
   symlinks resolved; omitted when none is recorded), then a status other than Active becomes
@@ -1385,6 +1390,14 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   resume while its `member` stays, so `startedBy` may name an earlier session of the same member. The
   detail panel links to the session named, and lists under a session what every session of its member
   started (`src/ui/sessions/reported-model.ts`). A session with no `page` is a normal one.
+- **The page** — a session whose report names one opens there, in place of Open tab / Resume: the Sessions tab
+  calls `host.apps.open(reported.app, reported.page)`, which Pomade serves only to a visible frame. The
+  action is named after the role ("Open first mate"; `roleInText` in `src/ui/core/role-text.ts` keeps a first word like
+  "QA"). When Pomade refuses, the toast says so in plain words — `app-absent`, `not-found`, `unknown-method`
+  (a Pomade without the call) — with Pomade's own on hover. `sessions.open` does not resume such a session.
+- **A session for a group** (a `group` and no `task`) is offered no Move to project, in the panel or the row
+  menu; `sessions.moveToProject` itself refuses nothing. Its panel shows **Days active**: the days of the user's
+  calendar on which it spent anything, from `sessions.usageByDay` (`daysSpent`).
 - **The link to another session** in the detail panel selects it when the tab lists it, else opens
   `sessions/<id>` in the Workspace project's tab (`tabs.openApp`).
 - **Reported texts are another app's data.** Show them as text, the icon only as an image (`<img>` with a

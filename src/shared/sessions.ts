@@ -345,7 +345,7 @@ function isTimedTextOrNull(v: unknown): boolean {
   return v === null || (isObject(v) && typeof v.text === "string" && isStringOrNull(v.at));
 }
 
-function isTokenTotals(v: unknown): boolean {
+export function isTokenTotals(v: unknown): boolean {
   return isObject(v) && isCount(v.input) && isCount(v.output) && isCount(v.cacheRead) && isCount(v.cacheWrite);
 }
 

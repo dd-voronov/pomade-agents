@@ -1,9 +1,10 @@
 import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
+import type { SessionReport } from "../../shared/providers.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
-import { notOpenedText, openHint, openKind, openedText } from "./open-model.ts";
+import { notOpenedText, openHint, openKind, openLabel, openTooltip, openedText, pageNotOpenedText } from "./open-model.ts";
 
 const NAMES = new Map([["alpha", "Alpha"]]);
 
@@ -54,5 +55,53 @@ describe("Open / Resume", () => {
     });
     expect(notOpenedText(new HostError("app-not-responding", "timeout after 10000 ms")).text).toBe("The session was not opened. The app's backend did not answer in time.");
     expect(notOpenedText(new Error("boom")).text).toBe("The session was not opened. Something went wrong.");
+  });
+});
+
+describe("a provider's page", () => {
+  const PAGE = { screen: { screen: "bridge", key: "tools" } };
+  const reported = (label: string, page: SessionReport["page"] = PAGE): Session["reported"] => ({
+    app: "harbor",
+    agent: "harbor-crew",
+    member: "m",
+    role: { id: "r", label, labelMany: label },
+    task: null,
+    group: "tools",
+    startedBy: null,
+    page,
+  });
+
+  it("opens before a tab, a run or a resume, with no hint; a report without a page changes nothing", () => {
+    for (const patch of [{}, { live: "working" }, { tab: { tabId: "t", projectId: "alpha" } }, { hidden: "empty" }] satisfies Partial<Session>[]) {
+      const at = session({ ...patch, reported: reported("First mate") });
+      expect(openKind(at)).toBe("page");
+      expect(openHint(at)).toBeNull();
+    }
+    const without = session({ reported: reported("Crewmate", null) });
+    expect([openKind(without), openLabel(without), openTooltip(without)]).toEqual(["resumed", "Resume", "Resume the session in a new agent tab in its project (Enter)"]);
+  });
+
+  it.each([
+    ["First mate", "Open first mate"],
+    ["Écrivain", "Open écrivain"],
+    ["QA lead", "Open QA lead"],
+    ["X-ray reader", "Open X-ray reader"],
+    ["iOS diver", "Open iOS diver"],
+  ])("is named after the role: %s", (label, text) => {
+    expect(openLabel(session({ reported: reported(label) }))).toBe(text);
+  });
+
+  it("says in the tooltip whether it is a screen", () => {
+    expect(openTooltip(session({ reported: reported("First mate") }))).toBe("Open the first mate’s screen (Enter)");
+    expect(openTooltip(session({ reported: reported("QA lead", { tab: { route: "qa" } }) }))).toBe("Open the QA lead’s page (Enter)");
+  });
+
+  it.each([
+    ["app-absent", "Harbor is not installed in Pomade, or cannot run."],
+    ["not-found", "Harbor has no such page."],
+    ["unknown-method", "This version of Pomade cannot open another app’s page."],
+    ["invalid-params", "Something went wrong."],
+  ] as const)("says why it was not opened: %s", (code, cause) => {
+    expect(pageNotOpenedText("First mate", "Harbor", new HostError(code, "Pomade's words"))).toEqual({ text: `The first mate’s page was not opened. ${cause}`, reason: "Pomade's words" });
   });
 });

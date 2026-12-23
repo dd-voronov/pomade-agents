@@ -3,7 +3,8 @@
 // the table, in one too narrow for the Agent column, and in the list beside the panel — under its task's
 // project or the Workspace; the panel links to the session that started it and to those it started,
 // across tabs; the Started by filter works by click and by route; the search finds a task and a role.
-// Reported texts show as text, and a long one breaks no row.
+// Reported texts show as text, and a long one breaks no row. A session with a page of its own opens it in
+// the provider's app, never an agent tab; a group's session shows its days active and has no Move to project.
 
 import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { createTestProvider } from "pomade-kit/fake-host";
@@ -12,7 +13,7 @@ import type { JsonValue, ProviderSession } from "pomade-kit/protocol";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { RUN_STARTED_EVENT, type AgentRunStarted } from "../src/shared/runner-events.ts";
-import { SESSIONS_LIST_METHOD, SESSIONS_RENAME_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
+import { SESSIONS_LIST_METHOD, SESSIONS_OPEN_METHOD, SESSIONS_RENAME_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
 import { sessionsFilterRoute, sessionsRoute } from "../src/ui/core/routes.ts";
 import { expect, test, type Shell } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
@@ -42,6 +43,7 @@ test.use({
       { id: "beta", name: "Beta", root: "Projects/beta", group: "learning" },
     ],
     groups: [{ id: "learning", name: "Learning" }],
+    apps: { harbor: { screens: { bridge: { title: "Bridge" } } } },
   },
 });
 
@@ -226,7 +228,7 @@ test("the search finds a session by its task's label and title, and by its role"
 
 test("a starter the app does not know has no link; after /clear the first mate still has its crewmates; long texts stay text in their row", async ({ page, openShell, pomade, sandbox, backend }) => {
   const label = `<img src=x onerror="document.title='broken'"> ${"A role with a very long name ".repeat(5)}`.trim();
-  const odd: ProviderSession = { ...cards, role: { ...cards.role, label }, task: { id: "long", label: `LONG-${"9".repeat(120)}`, closed: false }, startedBy: "0c061000-0000-4000-8000-00000000dead" };
+  const odd: ProviderSession = { ...cards, role: { ...cards.role, label }, task: { id: "long", label: `LONG-${"9".repeat(120)}`, closed: false }, startedBy: "0c061000-0000-4000-8000-00000000dead", page: { tab: { route: "tasks/long" } } };
   await seedSessions(pomade, sandbox, [mate, timer, odd, { ...mate, id: MATE_AGAIN }]);
   await transcripts(sandbox, [MATE_AGAIN]);
   await expect.poll(async () => (await sessionOf(pomade, MATE_AGAIN))?.reported?.member).toBe("first-mate:1");
@@ -253,6 +255,7 @@ test("a starter the app does not know has no link; after /clear the first mate s
   await expect(panel.getByTestId("reported-note")).toContainText("Started by a session that is not listed.");
   await expect(panel.getByTestId("started-by")).toHaveCount(0);
   await expect(panel.locator('img:not([data-testid="provider-icon"])')).toHaveCount(0);
+  await expect(panel.getByTestId("detail-open")).toHaveText(`Open ${label}`);
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 
   await row(frame, MATE_AGAIN).click();
@@ -260,4 +263,103 @@ test("a starter the app does not know has no link; after /clear the first mate s
   await expect(started(frame)).toHaveCount(1);
   await started(frame).click();
   await expect(panel).toHaveAttribute("data-session-id", TIMER);
+});
+
+test("a first mate opens on its provider's page from the panel, the row, its menu, Enter and a double-click, never in an agent tab; a crewmate resumes as any session", async ({ page, openShell, pomade, sandbox, backend }) => {
+  await seedSessions(pomade, sandbox);
+  const { shell, frame } = await openSessions(page, openShell, pomade, null);
+  await expect(row(frame, MATE), { message: backend.output() }).toBeVisible();
+  const PAGE = { app: "harbor", page: { screen: { screen: "bridge", key: "learning" } } };
+  /** The page came in front once more. */
+  let times = 0;
+  const opened = async (): Promise<void> => {
+    times += 1;
+    await expect.poll(() => pomade.fake.openedPages).toEqual(Array.from({ length: times }, () => PAGE));
+  };
+  /** The Sessions tab in front again, nothing selected in it. */
+  const back = async (): Promise<void> => {
+    await shell.panel.getByTestId("open-sessions").click();
+    await expect(row(frame, MATE)).toBeVisible();
+  };
+  const menu = frame.getByTestId("row-menu");
+  const panel = frame.getByTestId("detail-panel");
+
+  // The table: the row's button, then the menu.
+  await row(frame, MATE).hover();
+  await expect(row(frame, MATE).getByTestId("row-open")).toHaveAttribute("title", "Open first mate");
+  await row(frame, MATE).getByTestId("row-open").click();
+  await opened();
+  await back();
+  await row(frame, MATE).click({ button: "right" });
+  await expect(menu.getByTestId("menu-item-open")).toHaveText("Open first mate");
+  await expect(menu.getByTestId("menu-item-rename")).toBeVisible();
+  await expect(menu.getByTestId("menu-item-move")).toHaveCount(0);
+  await menu.getByTestId("menu-item-open").click();
+  await opened();
+  await back();
+
+  // A double-click, which also selects it; Enter; the panel's button.
+  await row(frame, MATE).dblclick();
+  await opened();
+  await expect(panel).toHaveAttribute("data-session-id", MATE);
+  await back();
+  await row(frame, MATE).click();
+  await page.keyboard.press("Enter");
+  await opened();
+  await back();
+  await row(frame, MATE).click();
+  const open = panel.getByTestId("detail-open");
+  await expect(open).toHaveText("Open first mate");
+  await expect(open).toHaveAttribute("title", "Open the first mate’s screen (Enter)");
+  await expect(panel.getByTestId("detail-move")).toHaveCount(0);
+  await open.click();
+  await opened();
+  await back();
+  expect(pomade.fake.openedAgentTabs).toEqual([]);
+
+  // `sessions.open`, which other apps may call, does not resume it either.
+  await expect(pomade.fake.callApi(SESSIONS_OPEN_METHOD, { id: MATE })).rejects.toMatchObject({ code: "not-found", message: /on a page of its own/ });
+  expect(pomade.fake.openedAgentTabs).toEqual([]);
+
+  // A crewmate reports no page: Resume and Move to project, as any session.
+  await row(frame, TIMER).click();
+  await expect(open).toHaveText("Resume");
+  await expect(panel.getByTestId("detail-move")).toBeVisible();
+  await expect(panel.getByTestId("fact-days-active")).toHaveCount(0);
+  await row(frame, TIMER).click({ button: "right" });
+  await expect(menu.getByTestId("menu-item-open")).toHaveText("Resume");
+  await expect(menu.getByTestId("menu-item-move")).toBeVisible();
+});
+
+test("a page Pomade does not open says why in the toast, Pomade's words on hover", async ({ page, openShell, pomade, sandbox, backend }) => {
+  await seedSessions(pomade, sandbox, [{ ...mate, page: { screen: { screen: "attic" } } }, timer, cards]);
+  const { frame } = await openSessions(page, openShell, pomade, null);
+  await expect(row(frame, MATE), { message: backend.output() }).toBeVisible();
+  await row(frame, MATE).hover();
+  await row(frame, MATE).getByTestId("row-open").click();
+  await expect(frame.getByTestId("toast-text")).toHaveText("The first mate’s page was not opened. Harbor has no such page.");
+  await expect(frame.getByTestId("toast")).toHaveAttribute("title", /attic/);
+  expect(pomade.fake.openedPages).toEqual([]);
+  expect(pomade.fake.openedAgentTabs).toEqual([]);
+});
+
+test("Days active counts the days a first mate spent anything on, over its whole life", async ({ page, openShell, pomade, sandbox, backend }) => {
+  await seedSessions(pomade, sandbox);
+  const cwd = projectFolder(sandbox, "alpha");
+  const noon = (daysAgo: number): string => {
+    const day = new Date();
+    day.setDate(day.getDate() - daysAgo);
+    day.setHours(12, 0, 0, 0);
+    return day.toISOString();
+  };
+  const spent = (daysAgo: number): string => prompt("Go on.", noon(daysAgo), cwd) + answer({ model: "claude-opus-5-6", input: 20_000, output: 1000, at: noon(daysAgo), cwd });
+  // With today, four days with a turn, one of them long ago; a prompt with no answer on a fifth.
+  await claudeSession(sandbox, MATE, spent(40) + spent(3) + spent(3) + prompt("Anyone there?", noon(2), cwd) + spent(1));
+  const { frame } = await openSessions(page, openShell, pomade, null);
+  await row(frame, MATE).click();
+  await expect(frame.getByTestId("fact-days-active"), { message: backend.output() }).toHaveText("4");
+
+  // A turn on another day: the number follows.
+  await claudeSession(sandbox, MATE, spent(5));
+  await expect(frame.getByTestId("fact-days-active")).toHaveText("5");
 });

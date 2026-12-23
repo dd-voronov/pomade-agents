@@ -1,5 +1,5 @@
 // The detail panel (ARCHITECTURE §2.7 "List with the detail panel"): one session's name — renamed in
-// place — its live state and since when (Closed: when it was last active), Open tab / Resume (with its hint), Rename and Move to project, what its provider
+// place — its live state and since when (Closed: when it was last active), Open tab / Resume — or the page its provider named — (with its hint), Rename and Move to project (not for a group's), what its provider
 // reported with a link to the session that started it, its marker notes, its status as four buttons with the one-line note under them, the
 // facts, the sessions it started, and its first message, last message and last agent answer. A refused change says so
 // under the note.
@@ -11,7 +11,7 @@ import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilI
 import { LiveMark } from "../core/LiveMark.tsx";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
 import { ClampedText } from "./ClampedText.tsx";
-import { OPEN_LABELS, OPEN_TOOLTIPS, openHint, openKind } from "./open-model.ts";
+import { openHint, openKind, openLabel, openTooltip } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import {
   CLAMP_LINES,
@@ -25,6 +25,7 @@ import {
   subAgentsShare,
   type MarkerNote,
 } from "./detail-model.ts";
+import { canMove, ofGroup } from "./reported-model.ts";
 import { ReportedNote, StartedSessions } from "./StartedBy.tsx";
 import { StatusMark } from "./StatusGroup.tsx";
 import { STATUS_LABELS, STATUS_SHORT_LABELS, formatMoney, formatStamp, liveTitle, projectLabel, statusOf } from "./table-model.ts";
@@ -67,8 +68,10 @@ export interface DetailPanelProps {
   askMove: boolean;
   /** Open Move to project under `anchor`, the button's box. */
   onOpenMove: (anchor: DOMRect) => void;
-  /** Open the session's tab, or resume it. */
+  /** Open the session's page or tab, or resume it. */
   onOpen: () => void;
+  /** The days a group's session spent anything on; `null` while not known. */
+  daysActive: number | null;
 }
 
 function LiveLine({ session, now }: { session: Session; now: Date }): ReactElement {
@@ -190,28 +193,30 @@ function Actions({ session, moveOpen, askMove, onStartRename, onOpenMove, onOpen
   const open = openKind(session);
   return (
     <div className={styles.actions}>
-      <button type="button" className={`${styles.action} ${styles.primary}`} title={OPEN_TOOLTIPS[open]} data-testid="detail-open" data-open={open} onClick={onOpen}>
+      <button type="button" className={`${styles.action} ${styles.primary}`} title={openTooltip(session)} data-testid="detail-open" data-open={open} onClick={onOpen}>
         <OpenGlyph kind={open} />
-        {OPEN_LABELS[open]}
+        <span className={styles.actionLabel}>{openLabel(session)}</span>
       </button>
       <button type="button" className={styles.action} title="Rename the session — its tab takes the name (F2)" data-testid="detail-rename" onClick={onStartRename}>
         <PencilIcon />
         Rename
       </button>
-      <button
-        ref={moveButton}
-        type="button"
-        className={styles.action}
-        aria-haspopup="menu"
-        aria-expanded={moveOpen}
-        title="Show the session in another project, over the folder it started in"
-        data-testid="detail-move"
-        onClick={(event) => onOpenMove(event.currentTarget.getBoundingClientRect())}
-      >
-        <MoveIcon />
-        Move to project
-        <CaretIcon />
-      </button>
+      {canMove(session) && (
+        <button
+          ref={moveButton}
+          type="button"
+          className={styles.action}
+          aria-haspopup="menu"
+          aria-expanded={moveOpen}
+          title="Show the session in another project, over the folder it started in"
+          data-testid="detail-move"
+          onClick={(event) => onOpenMove(event.currentTarget.getBoundingClientRect())}
+        >
+          <MoveIcon />
+          Move to project
+          <CaretIcon />
+        </button>
+      )}
     </div>
   );
 }
@@ -297,7 +302,7 @@ function StatusButtons({ session, onSetStatus }: Pick<DetailPanelProps, "session
   );
 }
 
-function Facts({ session, now, names, workspaceRoots }: Pick<DetailPanelProps, "session" | "now" | "names" | "workspaceRoots">): ReactElement {
+function Facts({ session, now, names, workspaceRoots, daysActive }: Pick<DetailPanelProps, "session" | "now" | "names" | "workspaceRoots" | "daysActive">): ReactElement {
   const { summary } = session;
   const folder = startedIn(session, workspaceRoots);
   return (
@@ -320,6 +325,14 @@ function Facts({ session, now, names, workspaceRoots }: Pick<DetailPanelProps, "
       <dd data-testid="fact-started">{formatStamp(summary.startedAt, now)}</dd>
       <dt>Last active</dt>
       <dd data-testid="fact-last-active">{formatStamp(summary.lastActiveAt, now)}</dd>
+      {ofGroup(session) && (
+        <>
+          <dt>Days active</dt>
+          <dd title="Days on which it spent anything, over its whole life" data-testid="fact-days-active">
+            {daysActive ?? <span className={styles.faint}>—</span>}
+          </dd>
+        </>
+      )}
       <dt>Agent</dt>
       <dd data-testid="fact-agent">
         {summary.agent}

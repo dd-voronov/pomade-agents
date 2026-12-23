@@ -1,5 +1,5 @@
 // A session row's menu (ARCHITECTURE §2.7): Open / Resume, Rename and Move to project for the one session
-// it was opened on, then Set status. Those three show only when the menu acts on that
+// it was opened on (no Move to project for one reported for a group), then Set status. Those show only when the menu acts on that
 // session alone; Set status acts on every checked session when the row is one of several checked.
 // Also the Move to project menu itself, which the detail panel's button opens.
 
@@ -10,13 +10,14 @@ import { MoveIcon, PencilIcon } from "../core/icons.tsx";
 import type { MenuEntry } from "../core/Menu.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { currentTarget, type MoveTarget } from "./edit-model.ts";
-import { OPEN_LABELS, openKind } from "./open-model.ts";
+import { openKind, openLabel } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
+import { canMove } from "./reported-model.ts";
 import { StatusMark } from "./StatusGroup.tsx";
 import { STATUS_LABELS, statusOf } from "./table-model.ts";
 
 export interface RowMenuActions {
-  /** Open the session's tab, or resume it. */
+  /** Open the session's page or tab, or resume it. */
   open: (session: Session) => void;
   setStatus: (ids: readonly string[], status: SessionStatus) => void;
   /** Select the session and rename it in the detail panel. */
@@ -31,13 +32,12 @@ export function rowMenuEntries(session: Session, targets: readonly string[], act
   const current = statusOf(session);
   const entries: MenuEntry[] = [];
   if (!many) {
-    const kind = openKind(session);
     entries.push(
-      { kind: "item", id: "open", label: OPEN_LABELS[kind], glyph: <OpenGlyph kind={kind} size={14} />, run: () => actions.open(session) },
+      { kind: "item", id: "open", label: openLabel(session), glyph: <OpenGlyph kind={openKind(session)} size={14} />, run: () => actions.open(session) },
       { kind: "item", id: "rename", label: "Rename", glyph: <PencilIcon size={14} />, trail: "F2", run: () => actions.rename(session.id) },
-      { kind: "item", id: "move", label: "Move to project…", glyph: <MoveIcon size={14} />, run: () => actions.move(session.id) },
-      { kind: "separator" },
     );
+    if (canMove(session)) entries.push({ kind: "item", id: "move", label: "Move to project…", glyph: <MoveIcon size={14} />, run: () => actions.move(session.id) });
+    entries.push({ kind: "separator" });
   }
   entries.push({ kind: "head", label: many ? `Set status · ${targets.length} sessions` : "Set status" });
   for (const status of SESSION_STATUSES) {

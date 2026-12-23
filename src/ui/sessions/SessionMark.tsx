@@ -5,9 +5,10 @@
 import { createContext, useContext, type ReactElement } from "react";
 
 import { ProviderIcon } from "../core/ProviderIcon.tsx";
+import { worksForGroup } from "../../shared/providers.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { Highlighted } from "./Highlight.tsx";
-import { NO_NAMES, isForGroup, markInFull, markText, providerName, type ReportedNames } from "./reported-model.ts";
+import { NO_NAMES, markInFull, markText, providerName, type ReportedNames } from "./reported-model.ts";
 import styles from "./SessionMark.module.css";
 
 /** What the ids in the sessions' reports are called; the Sessions tab provides it. */
@@ -28,7 +29,7 @@ export function SessionMark({ session, className }: { session: Session; classNam
     <span
       className={[styles.chip, className].filter(Boolean).join(" ")}
       title={`${markInFull(report, groups)}, started by ${providerName(report.app, agents)}`}
-      data-group={isForGroup(report) ? "" : undefined}
+      data-group={worksForGroup(report) ? "" : undefined}
       data-testid="session-mark"
     >
       <ReportedIcon app={report.app} size={11} />

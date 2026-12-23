@@ -1,35 +1,61 @@
 // Open / Resume as the Sessions tab shows it (ARCHITECTURE §2.1, §2.7), as pure functions: what the
-// action does for a session and its label, the hint under the panel's button, and what the toast
-// says once `sessions.open` answered or refused.
+// action does for a session, its label and tooltip, the hint under the panel's button, and what the
+// toast says once `sessions.open` answered or refused, or Pomade did not open a provider's page.
 
-import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
+import { WORKSPACE_PROJECT_ID, type ErrorCode } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
+import type { SessionReport } from "../../shared/providers.ts";
 import type { Session, SessionsOpenResult } from "../../shared/sessions.ts";
+import { roleInText } from "../core/role-text.ts";
 import { toastName } from "./check-model.ts";
 import { failureText, type FailureText } from "./detail-model.ts";
 import { statusOf } from "./table-model.ts";
 
-/** What Open / Resume does: focus the session's agent tab, open its Runner run's terminal, or resume it in a new agent tab. */
-export type OpenKind = SessionsOpenResult["opened"];
+/** What Open / Resume does: open the page its provider named for the session, focus its agent tab, open
+ *  its Runner run's terminal, or resume it in a new agent tab. */
+export type OpenKind = "page" | SessionsOpenResult["opened"];
 
-/** What Open / Resume would do for `session` now. A session live with no agent tab runs as a Runner run. */
-export function openKind(session: Session): OpenKind {
+/** What `sessions.open` would do for a session with no page. One live with no agent tab runs as a Runner run. */
+function openInPomade(session: Session): SessionsOpenResult["opened"] {
   if (session.tab !== null) return "tab";
   return session.live === "closed" ? "resumed" : "run";
 }
 
-export const OPEN_LABELS: Record<OpenKind, string> = {
+/** What Open / Resume would do for `session` now. A provider's page comes before everything: the session
+ *  is worked with there, and an agent tab of its own would put a second agent on it. */
+export function openKind(session: Session): OpenKind {
+  return pageOf(session) === null ? openInPomade(session) : "page";
+}
+
+/** The page of its provider's app that shows `session`; `null` for a session with none. */
+export function pageOf({ reported }: Session): { app: string; page: NonNullable<SessionReport["page"]>; role: string } | null {
+  return reported === null || reported.page === null ? null : { app: reported.app, page: reported.page, role: reported.role.label };
+}
+
+const OPEN_LABELS: Record<SessionsOpenResult["opened"], string> = {
   tab: "Open tab",
   run: "Open run terminal",
   resumed: "Resume",
 };
 
-export const OPEN_TOOLTIPS: Record<OpenKind, string> = {
+const OPEN_TOOLTIPS: Record<SessionsOpenResult["opened"], string> = {
   tab: "Switch to the agent tab this session runs in (Enter)",
   run: "Open the terminal of the Runner run this session runs in (Enter)",
   resumed: "Resume the session in a new agent tab in its project (Enter)",
 };
+
+/** The action's name on `session`: "Open tab", "Resume", or "Open first mate" after the role whose page opens. */
+export function openLabel(session: Session): string {
+  const at = pageOf(session);
+  return at === null ? OPEN_LABELS[openInPomade(session)] : `Open ${roleInText(at.role)}`;
+}
+
+export function openTooltip(session: Session): string {
+  const at = pageOf(session);
+  if (at === null) return OPEN_TOOLTIPS[openInPomade(session)];
+  return `Open the ${roleInText(at.role)}’s ${"screen" in at.page ? "screen" : "page"} (Enter)`;
+}
 
 /** The hint under the panel's button: a resume sets a status other than Active back to Active; a
  *  session with no messages has nothing to resume. */
@@ -64,4 +90,17 @@ export function notOpenedText(error: unknown): FailureText {
   if (own === "") return failureText("open", error);
   const plain = own.split(" — ")[0] ?? own;
   return { text: `The session was not opened. ${/[.!?]$/.test(plain) ? plain : `${plain}.`}`, reason: own };
+}
+
+/** What the toast says when Pomade did not open the page of a session's provider, `provider` as the user
+ *  knows it; Pomade's own words on hover. */
+export function pageNotOpenedText(role: string, provider: string, error: unknown): FailureText {
+  const causes: Partial<Record<ErrorCode, string>> = {
+    "app-absent": `${provider} is not installed in Pomade, or cannot run.`,
+    "not-found": `${provider} has no such page.`,
+    "unknown-method": "This version of Pomade cannot open another app’s page.",
+  };
+  const cause = (error instanceof HostError ? causes[error.code] : undefined) ?? "Something went wrong.";
+  const reason = (error instanceof Error ? error.message : String(error)).trim();
+  return { text: `The ${roleInText(role)}’s page was not opened. ${cause}`, reason: reason === "" ? cause : reason };
 }
