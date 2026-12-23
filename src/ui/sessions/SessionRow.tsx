@@ -3,7 +3,8 @@
 // panel closed is marked, as where ↑ ↓ go on from. Its checkbox sits before the name, under the
 // group header's chevron, and its live mark between them, under the status mark; at the end,
 // Open / Resume and ⋯, which opens its menu. They show on hover; the checkbox also while any row
-// is checked. The row drags onto a group header.
+// is checked. The mark of a session a provider runs follows the agent, or the name once the Agent
+// column has left. The row drags onto a group header.
 
 import type { ReactElement } from "react";
 
@@ -15,6 +16,7 @@ import { OPEN_LABELS, openKind } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import type { RowEvents, RowMarks } from "./row-events.ts";
 import { Highlighted, SearchSnippet } from "./Highlight.tsx";
+import { SessionMark } from "./SessionMark.tsx";
 import { SessionName } from "./SessionName.tsx";
 import { formatAgo, formatMoney, formatStamp, liveTitle, projectLabel, statusOf, type Columns } from "./table-model.ts";
 import { ContextMeter, Unknown } from "./Values.tsx";
@@ -68,7 +70,7 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
         <div className={`${styles.cell} ${styles.name}`} data-testid="cell-name">
           <Checkbox className={styles.check} checked={marks.checked} label="Check the session" testId="row-check" onToggle={(event) => events.onCheck(session.id, event)} />
           {live !== null && <span className={styles.live}><LiveMark state={session.live} title={live} /></span>}
-          <SessionName session={session} names={names} fork={fork} />
+          <SessionName session={session} names={names} fork={fork} withMark={!columns.agent} />
         </div>
         {columns.project && (
           <div className={`${styles.cell} ${styles.muted}`} title={project} data-testid="cell-project">
@@ -76,8 +78,9 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
           </div>
         )}
         {columns.agent && (
-          <div className={styles.cell} title={summary.agent} data-testid="cell-agent">
-            {summary.agent}
+          <div className={`${styles.cell} ${styles.agentCell}`} title={summary.agent} data-testid="cell-agent">
+            <span className={styles.agent}>{summary.agent}</span>
+            <SessionMark session={session} className={styles.markAfterAgent} />
           </div>
         )}
         {columns.model && (

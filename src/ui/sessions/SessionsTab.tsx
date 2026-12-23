@@ -21,16 +21,17 @@
 // checks, then closes the panel.
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement } from "react";
-import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type ProjectRef, type SessionStatus } from "pomade-kit/protocol";
+import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type ProjectInfo, type SessionStatus } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { SearchIcon, SessionsIcon } from "../core/icons.tsx";
-import { sessionsPresetOf } from "../core/routes.ts";
+import { sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
 import { Menu, type MenuAnchor, type MenuEntry } from "../core/Menu.tsx";
 import { StatePage } from "../core/StatePage.tsx";
 import { useBackendInfo } from "../core/useBackendInfo.ts";
 import { useNow } from "../core/useNow.ts";
-import { useProjects } from "../core/useProjects.ts";
+import { useProjectList } from "../core/useProjects.ts";
+import { useProviderAgents } from "../core/useProviderAgents.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { BulkBar } from "./BulkBar.tsx";
 import { NONE_CHECKED, extended, headerClick, headerState, pruned, targetsOf, toggled as toggledCheck, withAll, withRange, type Checked } from "./check-model.ts";
@@ -40,10 +41,12 @@ import { WORKSPACE_TARGET, moveTargets, nameToSave } from "./edit-model.ts";
 import { SearchPattern } from "./Highlight.tsx";
 import { isDoubleClick, type RowEvents } from "./row-events.ts";
 import { moveMenuEntries, rowMenuEntries } from "./row-menu.tsx";
+import { providerName, type ReportedNames } from "./reported-model.ts";
 import { listRows, openTab, revealInTable, step, tableOrder, type PickedTab } from "./selection-model.ts";
+import { Reported } from "./SessionMark.tsx";
 import { SessionsList } from "./SessionsList.tsx";
 import { SessionsTable } from "./SessionsTable.tsx";
-import { NO_FILTERS, filterMenu, folderLabel, folderOf, isFiltering, matches, searchPattern, type Criteria, type FilterKind, type Filters } from "./search-model.ts";
+import { NO_FILTERS, STARTED_BY_ME, anyFilter, filterMenu, folderLabel, folderOf, isFiltering, matches, searchPattern, startedByMenu, type Criteria, type FilterKind, type Filters } from "./search-model.ts";
 import { formatHeaderSum, groupByStatus, inScope, isListed, statusOf, workCost, workSessions } from "./table-model.ts";
 import { Toolbar } from "./Toolbar.tsx";
 import { Toast } from "./Toast.tsx";
@@ -60,14 +63,14 @@ import { useToast } from "./useToast.ts";
 /** Relative times ("5m") are renewed this often. */
 const CLOCK_MS = 30_000;
 
-const NO_PROJECTS: ReadonlyMap<string, ProjectRef> = new Map();
+const NO_PROJECTS: readonly ProjectInfo[] = [];
 const NO_ROOTS: readonly string[] = [];
 const NO_SESSIONS: readonly Session[] = [];
 /** Every group shows all its rows: a search's or filter's matches are never cut to the latest. */
 const EVERY_STATUS: ReadonlySet<SessionStatus> = new Set(SESSION_STATUSES);
 
-const ALL_LABELS: Record<FilterKind, string> = { project: "All projects", agent: "All agents", folder: "All folders" };
-const FILTER_MENU_LABELS: Record<FilterKind, string> = { project: "Project filter", agent: "Agent filter", folder: "Folder filter" };
+const ALL_LABELS: Record<FilterKind, string> = { project: "All projects", agent: "All agents", startedBy: "Anyone", folder: "All folders" };
+const FILTER_MENU_LABELS: Record<FilterKind, string> = { project: "Project filter", agent: "Agent filter", startedBy: "Started by filter", folder: "Folder filter" };
 
 const toggled = (set: ReadonlySet<SessionStatus>, status: SessionStatus): Set<SessionStatus> => {
   const next = new Set(set);
@@ -94,8 +97,14 @@ type OpenMenu = { kind: "row" | "move"; session: string; anchor: MenuAnchor } | 
 
 export function SessionsTab({ host, route, navigate }: { host: HostClient; route: string; navigate: (route: string) => void }): ReactElement {
   const { copy, update } = useSessions(host);
-  const projects = useProjects(host) ?? NO_PROJECTS;
-  const names = useMemo(() => new Map([...projects].map(([id, p]) => [id, p.name])), [projects]);
+  const projectList = useProjectList(host);
+  const projects = projectList?.projects ?? NO_PROJECTS;
+  const names = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
+  const providerAgents = useProviderAgents(host);
+  const reported: ReportedNames = useMemo(
+    () => ({ agents: new Map(providerAgents?.map((a) => [a.app, a])), groups: new Map(projectList?.groups.map((g) => [g.id, g.name])) }),
+    [providerAgents, projectList],
+  );
   const backend = useBackendInfo(host);
   const workspaceRoots = useMemo(() => {
     if (backend.status !== "running") return NO_ROOTS;
@@ -133,7 +142,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   };
 
   const [query, setQuery] = useState("");
-  // A route may preset the agent and project filters (`sessions?agent=…`, the agent page's Open in Sessions).
+  // A route may preset the agent, project and Started by filters (`sessions?agent=…`: the agent page's Open in Sessions).
   const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTERS, ...sessionsPresetOf(route) }));
   useEffect(() => {
     const preset = sessionsPresetOf(route);
@@ -192,6 +201,16 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     setPicked(null);
     setAnchor(id);
     select(id);
+  };
+
+  /** Show a session of the chain of who started whom: here when the tab lists it, else in the Workspace's
+   *  tab, which lists every one. */
+  const follow = (id: string): void => {
+    const session = copy?.byId.get(id);
+    if (session !== undefined && inTab(session)) return onSelect(id);
+    host.tabs.openApp({ route: sessionsRoute(id), projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => {
+      toasts.show("The session was not shown.", null, err instanceof Error ? err.message : String(err));
+    });
   };
 
   /** Select the session and show its name as a field. */
@@ -368,9 +387,10 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
 
   const menuSession = menu === null || menu.kind === "filter" ? undefined : copy?.byId.get(menu.session);
 
-  /** A filter's menu: "All …", then every value the tab's sessions hold, each with its count. */
+  /** A filter's menu: "All …" ("Anyone"), then every value the tab's sessions hold, each with its count. */
   const filterEntries = (kind: FilterKind): MenuEntry[] => {
-    const { all, options } = filterMenu(kind, scoped, criteria, names);
+    const { all, options } =
+      kind === "startedBy" ? startedByMenu(scoped, criteria, (app) => providerName(app, reported.agents)) : filterMenu(kind, scoped, criteria, names);
     const set = (value: string | null) => () => setFilters((on) => ({ ...on, [kind]: value }));
     return [
       { kind: "item", id: `filter-${kind}-all`, label: ALL_LABELS[kind], checked: filters[kind] === null, trail: String(all), run: set(null) },
@@ -383,6 +403,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
 
   const filterLabels: Record<FilterKind, string | null> = {
     agent: filters.agent,
+    startedBy: filters.startedBy === null ? null : `Started by ${filters.startedBy === STARTED_BY_ME ? "Me" : providerName(filters.startedBy, reported.agents)}`,
     folder: filters.folder === null ? null : folderLabel(filters.folder),
     project: filters.project === null ? null : filters.project === WORKSPACE_PROJECT_ID ? WORKSPACE_TARGET : (names.get(filters.project) ?? filters.project),
   };
@@ -395,7 +416,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
       action={{ label: "Clear search and filters", run: clearSearchAndFilters, testId: "no-match-clear" }}
     >
       {rowsPattern !== null
-        ? `Nothing in names, messages or notes contains “${query.trim()}”${filters.agent !== null || filters.folder !== null || filters.project !== null ? " with these filters" : ""}.`
+        ? `Nothing in names, messages or notes contains “${query.trim()}”${anyFilter(filters) ? " with these filters" : ""}.`
         : "No session has this combination of filters."}
     </StatePage>
   );
@@ -454,6 +475,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
             return session !== undefined && inTab(session);
           }}
           onSelect={onSelect}
+          onFollow={follow}
           onClose={close}
           onSetStatus={(id, status) => void move([id], status, "panel")}
           saveNote={async (id, note) => {
@@ -576,7 +598,9 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           />
         )
       )}
-      <SearchPattern.Provider value={rowsPattern}>{body}</SearchPattern.Provider>
+      <SearchPattern.Provider value={rowsPattern}>
+        <Reported.Provider value={reported}>{body}</Reported.Provider>
+      </SearchPattern.Provider>
       {menu?.kind === "row" && menuSession !== undefined && (
         <Menu
           label="Session"
@@ -592,7 +616,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           testId="move-menu"
           anchor={menu.anchor}
           onClose={closeMenu}
-          entries={moveMenuEntries(menuSession, moveTargets(projects.values()), (target) => edits.moveTo(menuSession, target, onMoved))}
+          entries={moveMenuEntries(menuSession, moveTargets(projects), (target) => edits.moveTo(menuSession, target, onMoved))}
         />
       )}
       {menu?.kind === "filter" && <Menu label={FILTER_MENU_LABELS[menu.filter]} testId="filter-menu" anchor={menu.anchor} onClose={closeMenu} entries={filterEntries(menu.filter)} />}

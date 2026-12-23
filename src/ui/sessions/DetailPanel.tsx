@@ -1,6 +1,7 @@
 // The detail panel (ARCHITECTURE §2.7 "List with the detail panel"): one session's name — renamed in
-// place — its live state and since when (Closed: when it was last active), Open tab / Resume (with its hint), Rename and Move to project, its marker notes, its status as four buttons with the one-line note under them, the
-// facts, and its first message, last message and last agent answer. A refused change says so
+// place — its live state and since when (Closed: when it was last active), Open tab / Resume (with its hint), Rename and Move to project, what its provider
+// reported with a link to the session that started it, its marker notes, its status as four buttons with the one-line note under them, the
+// facts, the sessions it started, and its first message, last message and last agent answer. A refused change says so
 // under the note.
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
@@ -24,6 +25,7 @@ import {
   subAgentsShare,
   type MarkerNote,
 } from "./detail-model.ts";
+import { ReportedNote, StartedSessions } from "./StartedBy.tsx";
 import { StatusMark } from "./StatusGroup.tsx";
 import { STATUS_LABELS, STATUS_SHORT_LABELS, formatMoney, formatStamp, liveTitle, projectLabel, statusOf } from "./table-model.ts";
 import type { Failure } from "./useStatusChange.ts";
@@ -42,6 +44,8 @@ export interface DetailPanelProps {
   /** True for a session this tab lists. */
   inTab: (id: string) => boolean;
   onSelect: (id: string) => void;
+  /** Show a session this tab may not list: the one that started this one, or one it started. */
+  onFollow: (id: string) => void;
   onClose: () => void;
   /** Set the session's status (a toast with Undo follows). */
   onSetStatus: (session: string, status: SessionStatus) => void;
@@ -381,7 +385,7 @@ function Messages({ session }: { session: Session }): ReactElement {
 }
 
 export function DetailPanel(props: DetailPanelProps): ReactElement {
-  const { session, now, names, byId, inTab, onSelect, onClose, failure } = props;
+  const { session, now, names, byId, inTab, onSelect, onFollow, onClose, failure } = props;
   const name = detailName(session);
   const notes = markerNotes(session, byId, names, inTab);
   const hint = openHint(session);
@@ -407,6 +411,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
             {hint}
           </p>
         )}
+        <ReportedNote session={session} byId={byId} onFollow={onFollow} />
         <MarkerNotes notes={notes} onSelect={onSelect} />
         <section className={styles.section}>
           <h3 className={styles.label}>Status</h3>
@@ -422,6 +427,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
         <section className={styles.section}>
           <Facts {...props} />
         </section>
+        <StartedSessions session={session} byId={byId} onFollow={onFollow} now={now} />
         <Messages session={session} />
       </div>
     </aside>

@@ -277,13 +277,22 @@ selected, the **list with the detail panel** once one is.
   Working, a red dot for Needs you, a grey dot for Idle, nothing for Closed.
 - **Name:** the session's name, or the first message in grey when it is unnamed; a fork mark;
   chips for an unattended run (⏱ + job name), "shared folder" and "outside Pomade".
+- **The mark** of a session an agent provider runs (§2.10): a chip after the agent's name with the
+  provider's icon and the task's label ("claude [QUIZ-3]"), or the role's for a session on no task
+  ("claude [First mate]") — purple when it was reported for a group, the accent otherwise. The tooltip
+  says it in full: "Crewmate · QUIZ-3, started by Crew", "First mate · <group>, …". A long label is cut.
 - **Context %** is a bar with the number: amber from 75 %, red from 90 %. A model missing from
   the price table shows "—" for context and cost.
 - **The note** sits under its row.
-- **Search** covers names, the first and last message, the last agent answer and notes; a match
+- **Search** covers names, the first and last message, the last agent answer, notes, and of a
+  provider's report the task's label and title and the role's label; a match
   outside what the row shows adds a snippet line under it ("Last message: …"), and matches are
-  highlighted. **Filters:** agent, folder (workspace-relative paths in the Workspace scope) and,
-  in the Workspace scope, project. While a search or filter is on, the toolbar shows the match
+  highlighted. **Filters:** agent, who started the session, folder (workspace-relative paths in the
+  Workspace scope) and, in the Workspace scope, project. **Started by** offers Anyone, Me and each
+  provider that reported a session of the tab, by its agent's name; an unattended run is neither the
+  user's nor a provider's. Like Agent and Folder it always shows, with Me alone while there is no
+  provider. In a narrow tab the Folder button is its icon and the match count leaves.
+  While a search or filter is on, the toolbar shows the match
   count and "Clear".
 - **Selecting several:** the row's checkbox, Cmd+click, Shift+click or Shift+arrows for a range,
   Space, Cmd+A. While rows are checked a bar replaces the toolbar: "N selected", **Set status**
@@ -310,25 +319,33 @@ selected, the **list with the detail panel** once one is.
 - One 28 px line per session: checkbox · live mark · name · project (Workspace scope) · agent ·
   model · effort · context % · ~$ est. · last active · Open/Resume and ⋯ on hover.
 - As the tab narrows, columns go in this order: effort → model → ~$ est. → context % → agent.
-  The name and last active always stay.
+  The name and last active always stay. Once the agent has left, the mark follows the name, before
+  the other chips.
 
 **List with the detail panel — a session selected.** Clicking a row selects it and the tab
 becomes two panes:
 
 - **Left, the list:** status tabs with counts on top (the selected session's status is the open
   tab); below, that status's sessions as two-line rows — name, agent and last active; then
-  project (Workspace scope) · agent · model · effort, context % and ~$ est. While a search or
+  project (Workspace scope) · agent and its mark · model · effort, context % and ~$ est. While a search or
   filter is on, the list shows the matches of every status, grouped, instead of one tab.
 - **Right, the detail panel**, over the rest of the width:
   - the name (click or F2 to rename in place), close
   - live state and since when, or last active
   - **Open tab / Resume · Rename · Move to project**
+  - for a session a provider runs, its mark in full and a link to the session that started it: "Crewmate ·
+    QUIZ-3. Started by First mate · Learning."; "Run by Crew." when none is named; no link to one that is
+    not listed
   - notes for a Runner-started session, a fork (with a link to its parent), a shared folder,
     outside Pomade
   - **Status** as four buttons, with the one-line note field under them
   - facts: project, started in (folder relative to the project, branch), started, last active,
     agent and provider, model and effort, context %, ~$ est. and how much of it is the sub-agents'
     ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none)
+  - **Sessions it started,** when there are any, with their number and ~$: each with its live mark, name,
+    mark in full, ~$ and last active, those it started in turn indented under it; at work first, then the
+    latest; the first 5 until "Show all N". What an earlier session of the same member started, before a
+    `/clear`, is among them. A click shows the session, in the Workspace's tab when this one does not list it
   - first message, last message, last agent answer — long texts are clamped, "Show more"
     expands in place
 - Closing the panel (its ×, or Esc) returns to the table.

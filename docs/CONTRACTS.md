@@ -52,7 +52,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 | tab | `roster/<agent>/sessions?project=<id>` | Roster — the agent's Sessions tab with its Project filter on `<id>` (`agentSessionsRoute`, `agentProjectOf`) |
 | tab | any other `roster/…` | Roster |
 | tab | `settings` | the app's Settings — the accounts and the models by difficulty ("Model choice" below), the skill folders ("Skills" below) |
-| tab | `sessions?agent=<id>&project=<id>` | Sessions — as `sessions`, with the Agent and Project filters preset (below) |
+| tab | `sessions?agent=<id>&project=<id>&startedBy=<app id>` | Sessions — as `sessions`, with the Agent, Project and Started by filters preset, each part optional (below) |
 
 - **The Roster list's navigation** (`RosterActions`, `src/ui/roster/list/actions.ts`): the name and
   **Open ›** of a card or row navigate the tab to `agentRoute(agent, "overview")`, **Connected to** to
@@ -137,8 +137,9 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   (`not-found`, `outside-workspace`, …) is a toast naming the file.
 - **Open in Sessions** — `tabs.openApp({ route: sessionsFilterRoute({ agent, project? }), projectId:
   "__workspace__" })`: the Workspace project's tab at `sessions?agent=<id>[&project=<id>]` (ids
-  URI-encoded). The Sessions tab starts its Agent and Project filters on those values
-  (`sessionsPresetOf`) — on mount, and again whenever the tab is navigated to such a route; every
+  URI-encoded). The Sessions tab starts its Agent, Project and Started by filters on the route's values
+  (`sessionsPresetOf`; `startedBy` is the app id of an agent provider, and one with no sessions shows as
+  the chosen filter all the same) — on mount, and again whenever the tab is navigated to such a route; every
   other Sessions route leaves the filters as they are.
 - **Status and note** are set through `sessions.setStatus` ("Sessions" below) — a status from the
   detail panel, the bulk bar, the row menu or a drag onto a status, the note from the panel — one
@@ -1351,16 +1352,19 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   holds which closing was followed, so this holds over a restart, and for a session whose record
   comes later than the report. Event C goes out as for any status change, with one exception: a task
   that was closed already in the first report that named it, for whichever session (the report file's
-  `closedBefore`). That
-  is old work a provider tells of late, and no app should act on it. So a provider reports a session
+  `closedBefore`). That is old work a provider tells of late, and no app should act on it. So a provider reports a session
   while its task is open. On this app's first run every session there is becomes Done, one with an open
   task too (`adoptedAt` in `settings.yaml`, below); its closing then moves nothing.
 - **The chain** — `startedBy` may name a session no provider reported or one the app does not know.
   `startedByChain(session, get)` walks it up; a loop ends it. A session's id changes after `/clear` or a
-  resume while its `member` stays, so `startedBy` may name an earlier session of the same member.
+  resume while its `member` stays, so `startedBy` may name an earlier session of the same member. The
+  detail panel links to the session named, and lists under a session what every session of its member
+  started (`src/ui/sessions/reported-model.ts`). A session with no `page` is a normal one.
+- **The link to another session** in the detail panel selects it when the tab lists it, else opens
+  `sessions/<id>` in the Workspace project's tab (`tabs.openApp`).
 - **Reported texts are another app's data.** Show them as text, the icon only as an image (`<img>` with a
   data URL): `ProviderIcon` (`src/ui/core/`), which writes the icon's `currentColor` as the colour of the
-  app's marks, since an image takes none from the page.
+  text it stands in, since an image takes none from the page.
 - **On the Roster** the agent of every present provider has a card and a row (ARCHITECTURE §3.3). Its numbers
   are "Agent counts" `providers`.
 

@@ -1,5 +1,5 @@
 // The Sessions tab's toolbar (ARCHITECTURE §2.7 "Both layouts"): the search field, the filter buttons —
-// Project (the Workspace's tab only), Agent, Folder — each opening its menu, and while a search or
+// Project (the Workspace's tab only), Agent, Started by, Folder — each opening its menu, and while a search or
 // filter is on, "Clear" and the match count. The bulk bar takes its row while rows are checked.
 //
 // Keys in the search field: Esc clears it, then leaves it; ↓ leaves it for the first row.
@@ -18,7 +18,7 @@ export interface ToolbarProps {
   onLeaveDown: () => void;
   /** The Workspace's tab: a Project filter too. */
   workspace: boolean;
-  /** What each filter is set to, as its button names it; `null`: off. */
+  /** What each filter is set to, as its button names it — "Started by …" in full; `null`: off. */
   labels: Record<FilterKind, string | null>;
   /** The filter whose menu is open. */
   openFilter: FilterKind | null;
@@ -28,10 +28,11 @@ export interface ToolbarProps {
   onClear: () => void;
 }
 
-const FILTER_NAMES: Record<FilterKind, string> = { project: "Project", agent: "Agent", folder: "Folder" };
+const FILTER_NAMES: Record<FilterKind, string> = { project: "Project", agent: "Agent", startedBy: "Started by", folder: "Folder" };
 const FILTER_TOOLTIPS: Record<FilterKind, string> = {
   project: "Show one project's sessions",
   agent: "Show one agent's sessions",
+  startedBy: "Show the sessions you or one app started",
   folder: "Show the sessions started in one folder",
 };
 
@@ -54,10 +55,11 @@ export function Toolbar({ searchRef, query, onQuery, onLeaveDown, workspace, lab
       <button
         type="button"
         className={styles.button}
-        title={label === null ? FILTER_TOOLTIPS[kind] : `${FILTER_NAMES[kind]}: ${label}`}
+        title={label === null ? FILTER_TOOLTIPS[kind] : kind === "startedBy" ? label : `${FILTER_NAMES[kind]}: ${label}`}
         aria-haspopup="menu"
         aria-expanded={openFilter === kind}
         data-on={label === null ? undefined : ""}
+        data-kind={kind}
         data-testid={`filter-${kind}`}
         onClick={(event) => onOpenFilter(kind, event.currentTarget.getBoundingClientRect())}
       >
@@ -108,6 +110,7 @@ export function Toolbar({ searchRef, query, onQuery, onLeaveDown, workspace, lab
       </label>
       {workspace && filter("project")}
       {filter("agent")}
+      {filter("startedBy")}
       {filter("folder", <FolderIcon size={14} />)}
       {matches !== null && (
         <>

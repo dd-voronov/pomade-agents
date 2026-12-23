@@ -50,6 +50,23 @@
   padding-left: var(--name-indent);
 }
 
+.agentCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A long mark leaves the start of the agent's name. */
+.markAfterAgent {
+  max-width: calc(100% - 48px);
+}
+
 .effort {
   color: var(--text-faint);
 }

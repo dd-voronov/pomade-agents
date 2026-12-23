@@ -106,3 +106,8 @@
 .split [data-tint="blue"] {
   --tint: var(--row-tint-blue-strong);
 }
+
+/* The icon, in the colour of the app's marks. */
+.click img {
+  color: var(--badge-fg);
+}

@@ -1,0 +1,36 @@
+/* The mark's chip, in the look of an unattended run's. The text before it gives way first; a long label
+   is cut at the width the place allows. */
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+  font-size: 10.5px;
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* For a group: purple, the text a dark shade of the tint. */
+.chip[data-group] {
+  background: var(--row-tint-purple-soft);
+  color: oklch(from var(--row-tint-purple-strong) 0.47 0.13 h);
+}
+
+/* On a selected row, whose own background is the accent's soft one. */
+[aria-selected="true"] .chip:not([data-group]),
+[data-last-selected] .chip:not([data-group]) {
+  background: var(--selection);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

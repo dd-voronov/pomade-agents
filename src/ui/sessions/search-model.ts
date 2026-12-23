@@ -23,19 +23,25 @@ export function searchPattern(query: string): RegExp | null {
 }
 
 /** The texts the search covers, in the order a hit is looked for. */
-export type HitField = "name" | "first" | "last" | "answer" | "note";
+export type HitField = "name" | "task" | "task-title" | "role" | "first" | "last" | "answer" | "note";
 
-export const SNIPPET_LABELS: Record<Exclude<HitField, "name" | "note">, string> = {
+export const SNIPPET_LABELS: Record<Exclude<HitField, "name" | "task" | "note">, string> = {
+  "task-title": "Task",
+  role: "Role",
   first: "First message",
   last: "Last message",
   answer: "Agent",
 };
 
-/** The texts of a session the search covers; the last message only when it is not the first. */
+/** The texts of a session the search covers — of its provider's report, the task's label and title and the
+ *  role's label; the last message only when it is not the first. */
 export function searchTexts(session: Session): [HitField, string][] {
   const { firstMessage, lastMessage, lastAnswer } = session.summary;
   const texts: [HitField, string | undefined][] = [
     ["name", session.record?.name],
+    ["task", session.reported?.task?.label],
+    ["task-title", session.reported?.task?.title],
+    ["role", session.reported?.role.label],
     ["first", firstMessage?.text],
     ["last", sameMessage(firstMessage, lastMessage) ? undefined : lastMessage?.text],
     ["answer", lastAnswer?.text],
@@ -53,10 +59,11 @@ export function searchHits(session: Session, pattern: RegExp): boolean {
  *  into it is taken to show; one further in adds a "First message" snippet. */
 export const FIRST_SHOWN_CHARS = 48;
 
-/** Whether a hit in `field` shows in the row as it is: the name, the note (its own line), or the
- *  start of an unnamed session's first message. */
+/** Whether a hit in `field` shows in the row as it is: the name, the note (its own line), the mark — the
+ *  task's label, or the role of a session on no task — or the start of an unnamed session's first message. */
 function shownInRow(field: HitField, text: string, session: Session, pattern: RegExp): boolean {
-  if (field === "name" || field === "note") return true;
+  if (field === "name" || field === "task" || field === "note") return true;
+  if (field === "role") return session.reported?.task === null;
   if (field !== "first" || session.record?.name !== undefined) return false;
   const index = text.replace(/\s+/g, " ").trim().search(pattern);
   return index >= 0 && index < FIRST_SHOWN_CHARS;
@@ -82,7 +89,7 @@ export function snippetOf(session: Session, pattern: RegExp): Snippet | null {
   const hit = hits[0];
   if (hit === undefined) return null;
   const [field, text] = hit;
-  if (field === "name" || field === "note") return null;
+  if (field === "name" || field === "task" || field === "note") return null;
   const index = text.search(pattern);
   let from = Math.max(0, index - SNIPPET_BEFORE);
   if (from > 0) {
@@ -162,18 +169,29 @@ export function folderOf(session: Session, workspaceScope: boolean, workspaceRoo
 
 // ── Filters ─────────────────────────────────────────────────────────────────
 
-export type FilterKind = "agent" | "folder" | "project";
+export type FilterKind = "agent" | "folder" | "project" | "startedBy";
+
+/** The Started by filter's value for the sessions the user started: no app has this id. */
+export const STARTED_BY_ME = "__me__";
 
 /** The filters that are on: an agent (roster id), a folder (`Folder.key`), a project (stable id, or
- *  `WORKSPACE_PROJECT_ID` for the Workspace bucket); `null` for off. */
+ *  `WORKSPACE_PROJECT_ID` for the Workspace bucket), who started the session (a provider's app id, or
+ *  `STARTED_BY_ME`); `null` for off. */
 export type Filters = Record<FilterKind, string | null>;
 
-export const NO_FILTERS: Filters = { agent: null, folder: null, project: null };
+export const NO_FILTERS: Filters = { agent: null, folder: null, project: null, startedBy: null };
 
 /** The places a session shows in, as the Project filter knows them. */
 export function projectsOf(session: Session): readonly string[] {
   const { projects } = session.attribution;
   return projects.length === 0 ? [WORKSPACE_PROJECT_ID] : projects;
+}
+
+/** Who started a session, as the Started by filter knows it: the provider that reported it, else the user;
+ *  `null` for an unattended run, which is neither's. */
+export function startedByOf(session: Session): string | null {
+  if (session.reported !== null) return session.reported.app;
+  return session.record?.startedByRunner === undefined ? STARTED_BY_ME : null;
 }
 
 /** What the search and filters test a session against. */
@@ -183,17 +201,22 @@ export interface Criteria {
   folder: (session: Session) => Folder;
 }
 
+/** True while any filter is on. */
+export function anyFilter(filters: Filters): boolean {
+  return Object.values(filters).some((value) => value !== null);
+}
+
 /** True while a search or any filter is on. */
 export function isFiltering(criteria: Pick<Criteria, "pattern" | "filters">): boolean {
-  const { agent, folder, project } = criteria.filters;
-  return criteria.pattern !== null || agent !== null || folder !== null || project !== null;
+  return criteria.pattern !== null || anyFilter(criteria.filters);
 }
 
 /** True when the session passes the search and every filter that is on, but `skip`. */
 export function matches(session: Session, criteria: Criteria, skip: FilterKind | null = null): boolean {
-  const { agent, folder, project } = criteria.filters;
+  const { agent, folder, project, startedBy } = criteria.filters;
   if (skip !== "agent" && agent !== null && session.summary.agent !== agent) return false;
   if (skip !== "project" && project !== null && !projectsOf(session).includes(project)) return false;
+  if (skip !== "startedBy" && startedBy !== null && startedByOf(session) !== startedBy) return false;
   if (skip !== "folder" && folder !== null && criteria.folder(session).key !== folder) return false;
   return criteria.pattern === null || searchHits(session, criteria.pattern);
 }
@@ -213,12 +236,30 @@ export interface FilterMenu {
 
 const byLabel = (a: FilterOption, b: FilterOption): number => a.label.localeCompare(b.label);
 
-/** A filter's menu: every value the tab's sessions hold, counted over the sessions that pass the
+/** The Started by filter's menu: the user, then every provider that reported a session of the tab, by name
+ *  (`nameOf` an app id) — and the one the filter is on, which may have none. */
+export function startedByMenu(sessions: readonly Session[], criteria: Criteria, nameOf: (app: string) => string): FilterMenu {
+  const counts = new Map<string, number>([[STARTED_BY_ME, 0]]);
+  if (criteria.filters.startedBy !== null) counts.set(criteria.filters.startedBy, 0);
+  let all = 0;
+  for (const session of sessions) {
+    const counted = matches(session, criteria, "startedBy") ? 1 : 0;
+    all += counted;
+    const key = startedByOf(session);
+    if (key !== null) counts.set(key, (counts.get(key) ?? 0) + counted);
+  }
+  const mine = counts.get(STARTED_BY_ME) ?? 0;
+  counts.delete(STARTED_BY_ME);
+  const apps = [...counts].map(([key, count]) => ({ key, label: nameOf(key), count })).sort(byLabel);
+  return { all, options: [{ key: STARTED_BY_ME, label: "Me", count: mine }, ...apps] };
+}
+
+/** The Agent, Folder or Project filter's menu: every value the tab's sessions hold, counted over the sessions that pass the
  *  search and the other filters. Agents by name; folders with the root first, then the relative
  *  paths, the absolute ones and "no folder recorded";
  *  projects in the order of `names` (Projects panel order), one `names` lacks after them, then the
  *  Workspace bucket. */
-export function filterMenu(kind: FilterKind, sessions: readonly Session[], criteria: Criteria, names: ReadonlyMap<string, string>): FilterMenu {
+export function filterMenu(kind: Exclude<FilterKind, "startedBy">, sessions: readonly Session[], criteria: Criteria, names: ReadonlyMap<string, string>): FilterMenu {
   const labels = new Map<string, string>();
   const counts = new Map<string, number>();
   let all = 0;

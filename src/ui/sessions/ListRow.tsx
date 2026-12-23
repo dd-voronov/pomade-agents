@@ -1,5 +1,5 @@
 // One session in the list beside the detail panel: its checkbox, its live mark, then two lines — the name with
-// its marks and chips, and last active; then project (Workspace scope) · agent · model · effort,
+// its marks and chips, and last active; then project (Workspace scope) · agent with its mark · model · effort,
 // with context % and ~$ est. on the right. Its note sits under them. The checkbox shows on hover
 // and while any row is checked; a double-click opens or resumes the session; the row drags onto a
 // status tab.
@@ -13,6 +13,7 @@ import { Checkbox } from "./Checkbox.tsx";
 import { rowMeta } from "./detail-model.ts";
 import type { RowEvents, RowMarks } from "./row-events.ts";
 import { Highlighted, SearchSnippet } from "./Highlight.tsx";
+import { SessionMark } from "./SessionMark.tsx";
 import { SessionName } from "./SessionName.tsx";
 import { formatAgo, formatMoney, formatStamp, liveTitle, statusOf } from "./table-model.ts";
 import { ContextMeter, Unknown } from "./Values.tsx";
@@ -36,6 +37,8 @@ export interface ListRowProps {
 export function ListRow({ session, workspace, names, fork, now, selected, marks, events, note }: ListRowProps): ReactElement {
   const { summary } = session;
   const meta = rowMeta(session, workspace, names);
+  /** Where the agent is in `meta`: the project comes first in the Workspace's tab. */
+  const agentAt = workspace ? 1 : 0;
   const live = liveTitle(session, now);
   return (
     <div
@@ -76,6 +79,7 @@ export function ListRow({ session, workspace, names, fork, now, selected, marks,
               <span key={i}>
                 {i > 0 && <span className={styles.sep}> · </span>}
                 {part}
+                {i === agentAt && <SessionMark session={session} className={styles.mark} />}
               </span>
             ))}
           </span>

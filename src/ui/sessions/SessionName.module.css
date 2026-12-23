@@ -41,6 +41,11 @@
   margin-right: -6px;
 }
 
+/* A long mark is cut instead: it is the one chip the row must show. */
+.mark {
+  max-width: 100%;
+}
+
 .chip {
   display: inline-flex;
   flex: none;

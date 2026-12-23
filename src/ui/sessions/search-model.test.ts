@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import type { SessionReport } from "../../shared/providers.ts";
 import type { Session, SessionRecord } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import {
   NO_FILTERS,
+  STARTED_BY_ME,
   filterMenu,
   folderOf,
   highlightParts,
@@ -14,6 +16,7 @@ import {
   searchHits,
   searchPattern,
   snippetOf,
+  startedByMenu,
   type Criteria,
 } from "./search-model.ts";
 
@@ -219,5 +222,76 @@ describe("filters", () => {
     expect(matchCount(1)).toBe("1 match");
     expect(matchCount(0)).toBe("0 matches");
     expect(matchCount(12)).toBe("12 matches");
+  });
+});
+
+/** A session the provider `app` reported: on the task QUIZ-3, or with `task: null` on none. */
+const reported = (id: string, app: string, patch: Partial<SessionReport> = {}, record: Partial<SessionRecord> = {}): Session => ({
+  ...session({ id, first: "Read the brief", record }),
+  reported: {
+    app,
+    agent: null,
+    member: id,
+    role: { id: "diver", label: "Diver", labelMany: "Divers" },
+    task: { id: "quiz-3", label: "QUIZ-3", title: "Shuffle the answers", closed: false },
+    group: null,
+    startedBy: null,
+    page: null,
+    ...patch,
+  },
+});
+
+describe("the search over a provider's report", () => {
+  const onTask = reported("a", "harbor");
+  const forGroup = reported("b", "harbor", { task: null, group: "tools" });
+
+  it("finds the task's label and title, and the role", () => {
+    for (const query of ["quiz-3", "shuffle", "diver"]) expect(searchHits(onTask, pattern(query))).toBe(true);
+    expect(searchHits(forGroup, pattern("diver"))).toBe(true);
+    expect(searchHits(forGroup, pattern("quiz-3"))).toBe(false);
+  });
+
+  it("adds a line for what the mark does not say: the title, and the role of a session on a task", () => {
+    expect(snippetOf(onTask, pattern("quiz-3"))).toBeNull();
+    expect(snippetOf(onTask, pattern("shuffle"))).toEqual({ label: "Task", text: "Shuffle the answers" });
+    expect(snippetOf(onTask, pattern("diver"))).toEqual({ label: "Role", text: "Diver" });
+    expect(snippetOf(forGroup, pattern("diver"))).toBeNull();
+  });
+});
+
+describe("the Started by filter", () => {
+  const criteria = (startedBy: string | null, query = ""): Criteria => ({ pattern: searchPattern(query), filters: { ...NO_FILTERS, startedBy }, folder: (s) => folderOf(s, true, []) });
+  const mine = session({ id: "mine", first: "My own" });
+  const run = session({ id: "run", record: { startedByRunner: { job: "Nightly" } } });
+  const all = [mine, run, reported("a", "harbor"), reported("b", "harbor", {}, { startedByRunner: { job: "Nightly" } }), reported("c", "atoll")];
+  const passing = (startedBy: string | null): string[] => all.filter((s) => matches(s, criteria(startedBy))).map((s) => s.id);
+  const nameOf = (app: string): string => (app === "harbor" ? "Aquarium" : app);
+
+  it("leaves the user's sessions, or one provider's; an unattended run is neither's", () => {
+    expect(passing(STARTED_BY_ME)).toEqual(["mine"]);
+    expect(passing("harbor")).toEqual(["a", "b"]);
+    expect(passing(null)).toHaveLength(all.length);
+    expect(isFiltering(criteria("harbor"))).toBe(true);
+  });
+
+  it("offers Me, then the providers by name, counted under the search", () => {
+    expect(startedByMenu(all, criteria(null), nameOf)).toEqual({
+      all: 5,
+      options: [
+        { key: STARTED_BY_ME, label: "Me", count: 1 },
+        { key: "harbor", label: "Aquarium", count: 2 },
+        { key: "atoll", label: "atoll", count: 1 },
+      ],
+    });
+    expect(startedByMenu(all, criteria("harbor", "own"), nameOf)).toMatchObject({ all: 1, options: [{ count: 1 }, { count: 0 }, { count: 0 }] });
+  });
+
+  it("offers Me with no session at all, and the chosen provider with none", () => {
+    expect(startedByMenu([], criteria(null), nameOf).options).toEqual([{ key: STARTED_BY_ME, label: "Me", count: 0 }]);
+    expect(startedByMenu([mine], criteria("harbor"), nameOf).options).toEqual([
+      { key: STARTED_BY_ME, label: "Me", count: 1 },
+      { key: "harbor", label: "Aquarium", count: 0 },
+    ]);
+    expect(startedByMenu([mine], criteria(STARTED_BY_ME), nameOf).options).toHaveLength(1);
   });
 });

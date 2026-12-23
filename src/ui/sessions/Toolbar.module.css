@@ -2,6 +2,7 @@
    takes the same 44 px row. */
 
 .bar {
+  container: toolbar / inline-size;
   display: flex;
   flex: none;
   align-items: center;
@@ -15,7 +16,8 @@
 .search {
   position: relative;
   display: flex;
-  flex: 1 1 200px;
+  /* It gives way before the filters do. */
+  flex: 1 100000 200px;
   align-items: center;
   min-width: 120px;
   max-width: 320px;
@@ -42,6 +44,11 @@
   transition:
     border-color var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast) var(--ease);
+}
+
+.field:placeholder-shown {
+  padding-right: 8px;
+  text-overflow: ellipsis;
 }
 
 .field::placeholder {
@@ -160,4 +167,16 @@
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A narrow tab: the Folder button is its icon and the match count leaves, so the other filters read whole. */
+@container toolbar (max-width: 680px) {
+  .search {
+    min-width: 96px;
+  }
+
+  .count,
+  .button[data-kind="folder"] .buttonLabel {
+    display: none;
+  }
 }

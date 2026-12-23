@@ -114,7 +114,8 @@ export type Columns = { project: boolean } & Record<DroppableColumn, boolean>;
 /** Column widths in px, cell padding included. */
 export const COLUMN_WIDTH = {
   project: 132,
-  agent: 108,
+  /** Holds the agent's name with its mark (`SessionMark`). */
+  agent: 184,
   /** The model with its effort; `modelOnly` when the effort has left. */
   model: 204,
   modelOnly: 140,
