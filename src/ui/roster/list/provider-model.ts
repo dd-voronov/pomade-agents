@@ -2,6 +2,8 @@
 // counts of the sessions it reported, the agents that ran them, and the split by role with a colour for
 // each role. Roles are the provider's own, any number of them.
 
+import type { AppPage } from "pomade-kit/protocol";
+
 import type { ReportedAgent } from "../../../shared/providers.ts";
 import type { ProviderCounts, RoleCounts, WeekCounts } from "../../../shared/work-sessions.ts";
 import { noProviderCounts } from "../agent-counts-model.ts";
@@ -30,6 +32,8 @@ export type ProviderView = {
   role: string;
   /** SVG text of another app: only for `ProviderIcon`. */
   icon: string;
+  /** The page of the provider's app with its settings; `null` while it has none. */
+  settings: AppPage | null;
   lastActiveAt: string | null;
   week: ProviderCounts["week"];
   ranBy: RanBy[];
@@ -66,6 +70,7 @@ export function providerViews(reported: readonly ReportedAgent[], counts: Readon
         name: agent.name,
         role: agent.role,
         icon: agent.icon,
+        settings: agent.settings ?? null,
         lastActiveAt,
         week,
         ranBy: ran.map((id) => ({ id, name: known.get(id)?.name ?? id, page: known.get(id)?.orphan === false })),

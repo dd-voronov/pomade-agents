@@ -1,7 +1,7 @@
 // The Roster's card and list row of an agent provider's agent (ARCHITECTURE §3.3, T-062): over the built
 // backend, with the kit's test provider reporting. Its numbers are this week's, split by role, whatever
 // its sessions spent before; the agent that ran them holds the same sessions, and the header counts
-// each once; a click opens Sessions filtered to it; without sessions it shows zeros; two providers show
+// each once; a click opens Sessions filtered to it; Settings opens the page its provider named, and is not there without one; without sessions it shows zeros; two providers show
 // two; and it shows only in a launch of Pomade its provider reported in. `PROVIDER_SHOTS=<folder>` also
 // writes screenshots of both views at several widths.
 
@@ -88,7 +88,7 @@ function layoutProblems(): string[] {
   }
   for (const card of document.querySelectorAll<HTMLElement>('[data-testid^="provider-card-"]')) {
     const box = card.getBoundingClientRect();
-    for (const el of card.querySelectorAll<HTMLElement>('[data-testid^="provider-sessions-"], [data-testid="split-key"], [data-testid="split-part"], img')) {
+    for (const el of card.querySelectorAll<HTMLElement>('[data-testid^="provider-sessions-"], [data-testid^="provider-settings-"], [data-testid="split-key"], [data-testid="split-part"], img')) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)) out.push(`${el.dataset.testid ?? el.tagName} leaves its card`);
     }
@@ -125,7 +125,7 @@ test.describe("with sessions", () => {
     await expect(tab.getByTestId("agent-week-claude")).toHaveText("3 sessions · ~$8.00");
     await expect(tab.getByTestId("roster-week")).toHaveAttribute("data-sessions", "4");
     await expect(tab.getByTestId("roster-week")).toHaveText(/^This week: 4 sessions · ~\$8\.0\d$/);
-    // Nothing starts or edits it, and no menu offers it.
+    // Nothing starts or edits it, it names no settings page, and no menu offers it.
     await expect(card.getByRole("button")).toHaveText(["Harbor", "Claude", "Sessions"]);
     expect(JSON.stringify(await pomade.fake.callApi(ROSTER_LIST_METHOD))).not.toContain("arbor");
 
@@ -174,6 +174,51 @@ test.describe("with sessions", () => {
     await tab.getByTestId("provider-agent-harbor-claude").click();
     await expect(tab.getByTestId("agent-name")).toHaveText("Claude");
     expect(opened()).toHaveLength(clicks);
+  });
+});
+
+test.describe("a provider with a settings page", () => {
+  const settings = { tab: { route: "settings" } };
+  test.use({ seed: { into: seedSessions }, pomadeSeed: { projects: ROSTER_PROJECTS, activeProject: "agents", apps: { harbor: {} } } });
+
+  test("has a Settings button on the card and the row that opens it, says only which agent it runs on, and says so when the page did not open", async ({ page, pomade, backend }) => {
+    await page.setViewportSize({ width: 1600 + CHROME, height: 960 });
+    await PROVIDER.reportAgent(pomade.fake);
+    await PROVIDER.reportSessions(pomade.fake, REPORTED);
+    const tab = await rosterOf(page, pomade);
+    const button = tab.getByTestId("provider-settings-harbor");
+    await expect(tab.getByTestId("provider-runs-on-harbor"), backend.output()).toHaveText("Runs on the Claude agent, with its settings");
+    await expect(button).toHaveCount(0);
+
+    await PROVIDER.reportAgent(pomade.fake, { ...PROVIDER.agent, settings });
+    await expect(button).toHaveText("Settings");
+    await expect(tab.getByTestId("provider-runs-on-harbor")).toHaveText("Runs on the Claude agent");
+    await expect(tab.getByTestId("provider-runs-on-harbor")).toHaveAttribute("title", "Runs on the Claude agent");
+
+    const opened = { app: "harbor", page: { tab: { route: "settings", projectId: "agents" } } };
+    for (const [i, view] of (["cards", "list"] as const).entries()) {
+      await tab.getByTestId(`roster-view-${view}`).click();
+      await expect(button).toHaveAttribute("title", "Open Harbor’s settings");
+      for (const width of [1600, 1094, 700, 560, 400, 356]) {
+        await page.setViewportSize({ width: width + CHROME, height: 960 });
+        await expect.poll(() => tab.locator("body").evaluate(layoutProblems), { message: `${view}, tab ${width} px wide` }).toEqual([]);
+        await shoot(page, `settings-${view}-${width}`);
+      }
+      await page.setViewportSize({ width: 1600 + CHROME, height: 960 });
+      await button.click();
+      await expect.poll(() => pomade.fake.openedPages).toEqual(Array.from({ length: i + 1 }, () => opened));
+    }
+    // The click is the button's own: Sessions did not open.
+    expect(pomade.fake.openedTabs.filter((t) => t.kind === "app" && t.route.startsWith("sessions"))).toEqual([]);
+    await expect(tab.getByTestId("toast")).toHaveCount(0);
+
+    // A page the provider's app does not have.
+    await PROVIDER.reportAgent(pomade.fake, { ...PROVIDER.agent, settings: { screen: { screen: "gone" } } });
+    await expect(async () => {
+      await button.click();
+      await expect(tab.getByTestId("toast-text")).toHaveText("Harbor’s settings were not opened.", { timeout: 500 });
+    }).toPass();
+    await expect(tab.getByTestId("toast")).toHaveAttribute("title", /gone/);
   });
 });
 

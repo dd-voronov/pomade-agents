@@ -17,8 +17,14 @@ const AGENTS = [
 describe("a provider's agent in the Roster", () => {
   it("shows while its provider is present, with zeros while it has no session", () => {
     expect(providerViews([reported("a", false), reported("b")], new Map(), AGENTS)).toEqual([
-      { app: "b", name: "B", role: "Works", icon: "<svg/>", lastActiveAt: null, week: { ...NONE, days: 0 }, ranBy: [], split: [] },
+      { app: "b", name: "B", role: "Works", icon: "<svg/>", settings: null, lastActiveAt: null, week: { ...NONE, days: 0 }, ranBy: [], split: [] },
     ]);
+  });
+
+  it("has the settings page its provider named", () => {
+    const one = reported("harbor");
+    const settings = { tab: { route: "settings" } };
+    expect(providerViews([{ ...one, agent: { ...one.agent, settings } }], new Map(), AGENTS)[0]?.settings).toEqual(settings);
   });
 
   it("names the agents that ran its sessions, with a page for the ones the roster has", () => {

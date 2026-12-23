@@ -508,15 +508,18 @@ that is there (§2.10) has an entry too.
 - **Sessions:** the Sessions tab in the Workspace scope with the Agent filter set.
 - **Orphan:** **Re-link** to an unclaimed agent folder, or **Remove**.
 - **A provider's agent** shows what its provider reported — icon, name, role line — and:
-  - the agents that ran its sessions, by name, each a link to its page: it runs with their settings, and its
-    sessions also count under them. "Pomade app" while it has none
+  - the agents that ran its sessions, by name, each a link to its page, and that its sessions also
+    count under them. "Pomade app" while it has none. It runs with their settings, and says so, until it names a
+    settings page of its own
   - last active; the days active this week; this week's work sessions and ~$
   - this week's ~$ split by role: a bar, each part as wide as its share, and a legend. A role without a known ~$ has no
     part in the bar, and its sessions in the legend. A list row has the split as text in place of the role line.
   - **a role's colour** goes by its place among all the provider's roles, in the order of their first
     sessions: a role that began with a session for a group is purple, like the marks of such sessions; the others take
     accent, teal, amber, green, red, blue, then the same darker. No role is known by name.
-  - a click anywhere opens the Workspace's Sessions tab filtered to what it started. It has no Start session, no page and no ⋯ menu,
+  - **Settings**, beside Sessions, when it named a settings page: opens that page of the provider's app. In a list
+    row it is the gear alone.
+  - a click anywhere else opens the Workspace's Sessions tab filtered to what it started. It has no Start session, no page and no ⋯ menu,
     and is in no "+" menu: the provider starts its sessions itself.
 - **No workspace open:** the two built-ins, read-only.
 

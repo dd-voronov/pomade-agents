@@ -2,12 +2,12 @@
 // (ARCHITECTURE §3.3), in the frames of `AgentCard` and `AgentRow`: its icon, name and role line, the
 // agents that ran its sessions, when it was last active, on how many days this week, this week's work
 // sessions and ~$, and the ~$ split by the provider's roles. A click anywhere opens the Sessions tab
-// filtered to what it started; the agents it runs on open their own pages. It is not an agent to start
-// or to edit. Everything the provider reported is shown as text, its icon as an image.
+// filtered to what it started; the agents it runs on open their own pages, and Settings the page the
+// provider named for them, if it did. It is not an agent to start or to edit. Everything the provider reported is shown as text, its icon as an image.
 
 import { Fragment, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
-import { SessionsIcon } from "../../core/icons.tsx";
+import { GearIcon, SessionsIcon } from "../../core/icons.tsx";
 import { ProviderIcon } from "../../core/ProviderIcon.tsx";
 import { formatMoney } from "../../sessions/table-model.ts";
 import type { RosterTools } from "./AgentCard.tsx";
@@ -35,8 +35,11 @@ const inner =
 const openTitle = (provider: ProviderView): string => `Show the sessions ${provider.name} started`;
 const daysText = (n: number): string => `${n} day${n === 1 ? "" : "s"}`;
 const namesOf = (provider: ProviderView): string => namesText(provider.ranBy.map((agent) => agent.name));
-/** What follows the names in "Runs on the … agent, with its settings". */
-const agentsWord = (provider: ProviderView): string => (provider.ranBy.length === 1 ? "agent, with its settings" : "agents, with their settings");
+/** What follows the names in "Runs on the … agent, with its settings"; a provider with a settings page has its own. */
+const agentsWord = ({ ranBy, settings }: ProviderView): string => {
+  const [word, whose] = ranBy.length === 1 ? ["agent", "its"] : ["agents", "their"];
+  return settings === null ? `${word}, with ${whose} settings` : word;
+};
 const runsOnText = (provider: ProviderView): string => `Runs on the ${namesOf(provider)} ${agentsWord(provider)}`;
 
 /** The names of the agents that ran its sessions, each a link to its page. */
@@ -96,6 +99,24 @@ function SessionsButton({ provider, open, small }: { provider: ProviderView; ope
   );
 }
 
+/** Opens the provider's settings page: a button on the card, its icon alone in a row. Nothing without a page. */
+function SettingsButton({ provider, tools, small }: { provider: ProviderView; tools: RosterTools; small?: boolean }): ReactElement | null {
+  const { app, name, settings } = provider;
+  if (settings === null) return null;
+  const title = `Open ${name}’s settings`;
+  const open = inner(() => tools.commands.openProviderSettings(app, name, settings));
+  return small === true ? (
+    <button type="button" className={controls.iconBtn} title={title} aria-label={title} data-testid={`provider-settings-${app}`} onClick={open}>
+      <GearIcon />
+    </button>
+  ) : (
+    <button type="button" className={controls.btn} title={title} data-testid={`provider-settings-${app}`} onClick={open}>
+      <GearIcon size={14} />
+      Settings
+    </button>
+  );
+}
+
 export function ProviderCard({ provider, tools, now }: ProviderProps): ReactElement {
   const { app, name, role, icon, ranBy, week } = provider;
   const open = (): void => tools.commands.openProviderSessions(app);
@@ -138,6 +159,7 @@ export function ProviderCard({ provider, tools, now }: ProviderProps): ReactElem
       <Split provider={provider} />
       <div className={card.actions}>
         <SessionsButton provider={provider} open={open} />
+        <SettingsButton provider={provider} tools={tools} />
       </div>
     </article>
   );
@@ -197,6 +219,7 @@ export function ProviderRow({ provider, tools, now }: ProviderProps): ReactEleme
       </div>
       <div className={list.actions}>
         <SessionsButton provider={provider} open={open} small />
+        <SettingsButton provider={provider} tools={tools} small />
       </div>
     </div>
   );

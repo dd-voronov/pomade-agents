@@ -1,13 +1,13 @@
 // What an agent's actions do, one implementation for a card, a list row and the agent's page:
 // start a session in a project (`agentTabs.launch` — Pomade builds the command line from
-// `roster.launchSpec`), open its sessions, or those a provider started, in the Workspace's Sessions tab, hide it from Pomade's "+"
+// `roster.launchSpec`), open its sessions, or those a provider started, in the Workspace's Sessions tab, open a provider's own settings page, hide it from Pomade's "+"
 // menu or show it there again (with Undo), open its files in Pomade's editor, and, for an orphan,
 // re-link it to an unclaimed agent folder or remove its profile. A toast says what was done, or what
 // was not and why; the backend's own words show on hover. A launch says nothing when it works:
 // Pomade switches to the new tab.
 
 import { useCallback, useMemo } from "react";
-import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
+import { WORKSPACE_PROJECT_ID, type AppPage } from "pomade-kit/protocol";
 import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import {
@@ -39,6 +39,8 @@ export interface AgentCommands {
   openSessions: (agent: string) => void;
   /** The Workspace's Sessions tab with its Started by filter on the provider `app` (its app id). */
   openProviderSessions: (app: string) => void;
+  /** The settings page of the provider `app` (its app id), whose agent is called `name`. */
+  openProviderSettings: (app: string, name: string, page: AppPage) => void;
   /** Leave the agent out of Pomade's "+" menu, or offer it there again; the toast offers Undo. */
   setHidden: (agent: string, name: string, hidden: boolean) => void;
   /** Open an absolute path in Pomade's editor. */
@@ -73,6 +75,13 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
   );
   const openSessions = useCallback<AgentCommands["openSessions"]>((agent) => openFiltered({ agent }), [openFiltered]);
   const openProviderSessions = useCallback<AgentCommands["openProviderSessions"]>((app) => openFiltered({ startedBy: app }), [openFiltered]);
+
+  const openProviderSettings = useCallback<AgentCommands["openProviderSettings"]>(
+    (app, name, page) => {
+      host.apps.open(app, page).catch((err: unknown) => show(`${name}’s settings were not opened.`, null, reasonOf(err)));
+    },
+    [host, show],
+  );
 
   const setHidden = useCallback<AgentCommands["setHidden"]>(
     (agent, name, hidden) => {
@@ -136,5 +145,5 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
     [call, show],
   );
 
-  return useMemo(() => ({ launch, openSessions, openProviderSessions, setHidden, openFile, unclaimedFolders, relink, removeOrphan }), [launch, openSessions, openProviderSessions, setHidden, openFile, unclaimedFolders, relink, removeOrphan]);
+  return useMemo(() => ({ launch, openSessions, openProviderSessions, openProviderSettings, setHidden, openFile, unclaimedFolders, relink, removeOrphan }), [launch, openSessions, openProviderSessions, openProviderSettings, setHidden, openFile, unclaimedFolders, relink, removeOrphan]);
 }

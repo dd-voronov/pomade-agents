@@ -29,9 +29,9 @@ interface Fixtures {
   workspaceLink: boolean;
   /** What the fake Pomade has at start besides the fixture projects — its agent tabs, the sessions
    *  `agentTabs.resume` finds, the workspace's files, its projects with the agents each offers and
-   *  the roster `agentTabs.launch` accepts (`test.use({ pomadeSeed: { agentTabs: [...] } })`);
+   *  its groups, the other apps, and the roster `agentTabs.launch` accepts (`test.use({ pomadeSeed: { agentTabs: [...] } })`);
    *  nothing by default, the projects `alpha` and `beta`. */
-  pomadeSeed: Pick<FakeHostOptions, "agentTabs" | "sessions" | "files" | "projects" | "groups" | "activeProject" | "roster">;
+  pomadeSeed: Pick<FakeHostOptions, "agentTabs" | "sessions" | "files" | "projects" | "groups" | "apps" | "activeProject" | "roster">;
   manifest: AppManifest;
   sandbox: Sandbox;
   pomade: FakePomade;
