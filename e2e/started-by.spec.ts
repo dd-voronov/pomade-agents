@@ -250,6 +250,17 @@ test("a starter the app does not know has no link; after /clear the first mate s
 
   await row(frame, CARDS).click();
   await fits("row-meta");
+  // However narrow the list, both marks stay whole: what stands around them gives way.
+  for (const width of [1500, 1160, 1080]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const id of [MATE, TIMER]) {
+      const [chip, around] = [await box(mark(row(frame, id))), await box(row(frame, id).getByTestId("row-meta"))];
+      expect(chip.right, `${id} in a window ${width} px wide`).toBeLessThanOrEqual(around.right);
+      expect(await row(frame, id).locator('[data-part="agent"]').evaluate((el) => el.scrollWidth - el.clientWidth), `the agent of ${id} at ${width} px`).toBe(0);
+      expect(await mark(row(frame, id)).evaluate((el) => [...el.querySelectorAll("*")].every((part) => part.scrollWidth <= part.clientWidth || part.tagName !== "SPAN"))).toBe(true);
+    }
+  }
+  await page.setViewportSize({ width: 1500, height: 800 });
   const panel = frame.getByTestId("detail-panel");
   await expect(panel.getByTestId("reported-note")).toContainText(label);
   await expect(panel.getByTestId("reported-note")).toContainText("Started by a session that is not listed.");

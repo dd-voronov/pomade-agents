@@ -96,6 +96,29 @@
   text-overflow: ellipsis;
 }
 
+/* With a mark, the mark stays whole: the model and effort give way first, then the project, then the
+   agent. The weights are so far apart that a part still whole loses no width: a hair less already cuts its text. */
+.meta[data-marked] {
+  display: flex;
+  align-items: center;
+}
+
+.meta[data-marked] > [data-part] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.meta[data-marked] > [data-part="project"] {
+  flex-shrink: 1e5;
+}
+
+.meta[data-marked] > [data-part="model"] {
+  flex-shrink: 1e10;
+}
+
 .sep {
   color: var(--border-strong);
 }

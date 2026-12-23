@@ -4,7 +4,7 @@
 // and while any row is checked; a double-click opens or resumes the session; the row drags onto a
 // status tab.
 
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement } from "react";
 
 import { NoteIcon } from "../core/icons.tsx";
 import { LiveMark } from "../core/LiveMark.tsx";
@@ -74,13 +74,15 @@ export function ListRow({ session, workspace, names, fork, now, selected, marks,
           </span>
         </div>
         <div className={styles.second}>
-          <span className={styles.meta} title={meta.join(" · ")} data-testid="row-meta">
+          <span className={styles.meta} title={meta.join(" · ")} data-marked={session.reported === null ? undefined : ""} data-testid="row-meta">
             {meta.map((part, i) => (
-              <span key={i}>
-                {i > 0 && <span className={styles.sep}> · </span>}
-                {part}
+              <Fragment key={i}>
+                <span data-part={i < agentAt ? "project" : i === agentAt ? "agent" : "model"}>
+                  {i > 0 && <span className={styles.sep}> · </span>}
+                  {part}
+                </span>
                 {i === agentAt && <SessionMark session={session} className={styles.mark} />}
-              </span>
+              </Fragment>
             ))}
           </span>
           <span className={styles.numbers}>
