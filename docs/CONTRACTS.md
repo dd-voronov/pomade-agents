@@ -1392,7 +1392,8 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
     and after any break in its connection to Pomade, no provider's session is live until its provider
     reports again, at `provider.ready`.
   - **A provider that is gone runs nothing.** `app.backend { app, state: "stopped" }` ends its sessions at
-    once. For a Pomade that does not send it: while nobody listens to `provider.ready` (Pomade tells that of an
+    once. A Pomade that knows the source `provider` ("The sessions contract (git)" above) also sends it, and nobody listening
+    ends nothing there. For a Pomade that does not send it: while nobody listens to `provider.ready` (Pomade tells that of an
     app's own events), the sessions of a provider that has not reported for 60 s end. Silence alone ends
     nothing, so **a provider stays subscribed to `provider.ready` for as long as it runs**. With two
     providers on such a Pomade, the sessions of one that is gone stay live while the other listens.

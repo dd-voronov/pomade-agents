@@ -96,6 +96,24 @@ describe("the sessions agent providers run", () => {
     expect(ids()).toEqual([]);
   });
 
+  it("stay live though nobody listens, with a Pomade that says when a backend stopped", () => {
+    running.reported("harbor", [CREW]);
+    running.heard(false);
+    pass(UNHEARD_MS - 1);
+    // Known only once Pomade answered: the time counted so far is void.
+    running.toldOfStops(true);
+    running.reported("harbor", [MATE]);
+    pass(24 * 60 * UNHEARD_MS);
+    expect(ids()).toEqual([CREW.id, MATE.id]);
+    running.backend({ app: "harbor", state: "stopped" });
+    expect(ids()).toEqual([]);
+    // The next Pomade may be an older one.
+    running.drop();
+    running.reported("harbor", [CREW]);
+    pass(UNHEARD_MS);
+    expect(ids()).toEqual([]);
+  });
+
   it("stay live when a provider listens again in time", () => {
     running.reported("harbor", [CREW]);
     running.heard(false);

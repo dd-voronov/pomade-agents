@@ -275,6 +275,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
    *  Pomade it is comes first: `provider.agents` says who reported in it. */
   async function serve(connected: HostClient, api: ReturnType<typeof createApi>): Promise<void> {
     gitKnowsProviders = await knowsProviderSessions(connected);
+    // The two came to Pomade together: one that knows such sessions also sends `app.backend`.
+    running.toldOfStops(gitKnowsProviders);
     if (!gitKnowsProviders) log("this Pomade does not know of sessions agent providers run themselves; sessions.liveIn leaves them out");
     try {
       starts.launched((await connected.info()).startId);

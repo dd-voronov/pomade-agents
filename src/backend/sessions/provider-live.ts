@@ -7,7 +7,7 @@
 // - **Only in memory.** No file says that a session runs, and nothing is held over a connection to
 //   Pomade: a provider reports again at every `provider.ready`.
 // - **A provider that is gone runs nothing.** Pomade says that an app's backend stopped (`app.backend`),
-//   and its sessions end at once. Where Pomade does not say it, nobody listening to `provider.ready` is
+//   and its sessions end at once. Only where Pomade does not say it is nobody listening to `provider.ready`
 //   the sign: a provider listens to it for as long as it runs. Then the sessions of a provider that has
 //   not reported for `UNHEARD_MS` end. Silence alone ends nothing: a provider reports only changes.
 
@@ -16,7 +16,8 @@ import { WORKSPACE_PROJECT_ID, isAppBackendPayload, type ProviderSession } from 
 import type { LiveFacts, LiveState } from "./live-state.ts";
 import { REAL_TIMERS, type Timers } from "./status-window.ts";
 
-/** How long the sessions of a provider stay live while nobody listens to `provider.ready` and it reports nothing. */
+/** With a Pomade that does not send `app.backend`: how long the sessions of a provider stay live while nobody
+ *  listens to `provider.ready` and it reports nothing. */
 export const UNHEARD_MS = 60_000;
 
 export interface ProviderLiveOptions {
@@ -36,6 +37,8 @@ export interface ProviderLive {
   agentChanged(app: string): void;
   /** Pomade's `app.backend`, as it crossed the bus. */
   backend(payload: unknown): void;
+  /** Whether the connected Pomade sends `app.backend`; until it is known, it is taken not to. */
+  toldOfStops(told: boolean): void;
   /** Whether anybody listens to `provider.ready` now. */
   heard(listening: boolean): void;
   /** Let go of every session: the connection to Pomade ended. */
@@ -56,6 +59,7 @@ export function startProviderLive({ live, agentOf, log, timers = REAL_TIMERS }: 
   /** While nobody listens: when each app's sessions end. */
   const ends = new Map<string, unknown>();
   let listening = true;
+  let told = false;
 
   const factsOf = ({ app, session }: Running): LiveFacts => ({
     sessionId: session.id,
@@ -82,10 +86,10 @@ export function startProviderLive({ live, agentOf, log, timers = REAL_TIMERS }: 
     timers.clear(ends.get(app));
     ends.delete(app);
   };
-  /** Count the time `app` may stay unheard from now on, while nobody listens. */
+  /** Count the time `app` may stay unheard from now on, while nobody listens and Pomade would not tell. */
   const wait = (app: string): void => {
     stay(app);
-    if (listening || idsOf(app).length === 0) return;
+    if (told || listening || idsOf(app).length === 0) return;
     ends.set(
       app,
       timers.set(() => {
@@ -94,7 +98,12 @@ export function startProviderLive({ live, agentOf, log, timers = REAL_TIMERS }: 
       }, UNHEARD_MS),
     );
   };
+  /** Count anew for every app. */
+  const recount = (): void => {
+    for (const app of new Set([...ends.keys(), ...[...running.values()].map((one) => one.app)])) wait(app);
+  };
   const drop = (): void => {
+    told = false;
     for (const app of [...ends.keys()]) stay(app);
     for (const id of [...running.keys()]) end(id);
   };
@@ -129,9 +138,14 @@ export function startProviderLive({ live, agentOf, log, timers = REAL_TIMERS }: 
       endAll(payload.app, `the backend of ${payload.app} stopped`);
     },
 
+    toldOfStops(is) {
+      told = is;
+      recount();
+    },
+
     heard(is) {
       listening = is;
-      for (const app of new Set([...ends.keys(), ...[...running.values()].map((one) => one.app)])) wait(app);
+      recount();
     },
 
     drop,
