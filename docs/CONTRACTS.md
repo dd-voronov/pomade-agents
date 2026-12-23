@@ -29,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -205,7 +205,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts` and `src/shared/work-sessions.ts`; the sessions contract's and `RosterAgent` are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -253,6 +253,9 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `roster.relink` | `RosterRelinkParams` `{ agent, folder }` | `RosterRelinkResult` `{ profile: AgentProfile, undo: RelinkUndo }` (the app's own frames) |
 | `roster.removeOrphan` | `RemoveOrphanParams` `{ agent }` | `RemoveOrphanResult` `{ agent }` (the app's own frames) |
 | `roster.undoRelink` | `RelinkUndo` `{ agent, agentText, folder, profileText }` | `RosterUpdateProfileResult` `{ profile: AgentProfile }` (the app's own frames) |
+| `provider.reportAgent` | the kit's `ProviderAgent` | `{}` (agent providers) |
+| `provider.reportSessions` | the kit's `{ sessions: ProviderSession[] }`, at most 200 | the kit's `{ refused: { index, id?, message }[] }` (agent providers) |
+| `provider.agents` | — | `ProviderAgentsAnswer` `{ epoch, revision, agents: ReportedAgent[] }` (the app's own frames, other apps) |
 
 ```ts
 interface AppInfo {
@@ -296,12 +299,12 @@ type SessionSummary = {
 type SessionRecord = {                // the record file's keys (below); an absent key is absent here
   id; provider; agent; name?; status /* the kit's SessionStatus */; note?;
   project?; projectRoot?; projectOverride?: true; launchedFrom?; forkedFrom?;
-  startedByRunner?: { job }; outsidePomade?: true; transcript?; cwd?; updated?;
+  startedByRunner?: { job }; closedTask?: { id; madeDone?: true }; outsidePomade?: true; transcript?; cwd?; updated?;
 };
 
 type Attribution = {
   projects: string[];                 // stable project ids, sidebar order; [] = the Workspace bucket
-  by: "override" | "launched" | "folder" | "remembered" | "workspace";
+  by: "override" | "reported" | "launched" | "folder" | "remembered" | "workspace";
   sharedFolder: boolean;              // several projects share the start folder's root: shown in each
 };
 
@@ -319,6 +322,7 @@ type Session = {
                                       // first, then the first listed); null: none
   hidden: "empty" | null;             // why the Sessions tab hides it (`HiddenReason`); null: shown
   work: boolean;                      // a work session: it counts (`isWorkSession`, below)
+  reported: SessionReport | null;     // what the agent provider that runs it said of it ("Agent providers" below); null: none did
 };
 
 type SessionsAnswer = {
@@ -389,11 +393,12 @@ type SessionsOpenResult = {
   of its rows, every status alike.
 
 **Attribution** (`src/backend/sessions/attribution.ts`), in order: Move to project (`override`;
-no project = the Workspace) → the project of the first Pomade tab seen bound to the session
-(`launched`) → the deepest project folder holding the start folder, every project on it when
+no project = the Workspace) → the place its agent provider reported (`reported`: a project, or, for
+a group or `"__workspace__"`, the Workspace, whatever the folder) → the project of the first Pomade
+tab seen bound to the session (`launched`) → the deepest project folder holding the start folder, every project on it when
 several share it (`folder`, `sharedFolder`) → the project the record names, when no project folder
 holds the start folder any more — the project was renamed or moved (`remembered`) → the Workspace.
-A project that no longer exists never holds a session; a Move to it is dropped. The start folder
+A project that no longer exists never holds a session; a Move to it is dropped, and a report for it is passed over. The start folder
 and the project folders are compared absolute with symlinks resolved (the workspace's and the
 project root's alike); each start folder is resolved once per backend run — until it is, the
 session is placed by the folder as recorded and its record is not written — and one that does not
@@ -407,8 +412,9 @@ characters, the tab title's limit), `null` or empty for unnamed; the record chan
 agent tab bound to the session is retitled ("Tab titles" below). `sessions.moveToProject` — a project id, `"__workspace__"` for the Workspace
 bucket, or `null` for the automatic project again; an unknown project is `not-found`. Errors:
 `invalid-params` for malformed params, `not-ready` without a workspace or before the session has a
-record, `io-error` when its record file cannot be used. Every status change goes through
-`SessionData.changeStatus`.
+record, `io-error` when its record file cannot be used. Every status change, by this call, a resume
+or a provider's task ("Agent providers" below), goes one way (`changeWithStatus` in
+`session-data.ts`), so each gives event C.
 
 **Open / Resume — `sessions.open`** (`src/backend/sessions/open.ts`; ARCHITECTURE §2.1), through the
 connection the API is served on:
@@ -1277,6 +1283,75 @@ type SessionsOfTabResult = {
 
 An empty or non-string `tabId` is `invalid-params`.
 
+### Agent providers
+
+An **agent provider** is an app that runs agents, as Crew does. It tells this app who its agent is and
+which sessions are its own. The two calls, their shapes, limits and checks are `pomade-kit/protocol`'s
+(`ProviderAgent`, `ProviderSession`; the kit's README "Agent providers"); what the app says of them is in
+`src/shared/providers.ts`; `src/backend/sessions/reports.ts` keeps them.
+
+```ts
+type SessionReport = {                // Session.reported
+  app: string;                        // the provider's app id
+  agent: string | null;               // its agent's id; null while it has reported none
+  member: string;                     // who is at work: the same over that one's sessions
+  role: { id; label; labelMany };     // the provider's own: "Crewmate", "Crewmates"
+  task: { id; label; title?; closed } | null;
+  group: string | null;               // the Pomade group it was reported for; null: a project (attribution)
+  startedBy: string | null;           // the session that started it; null: unknown, or the user
+  page: AppPage | null;               // the kit's: { tab } or { screen } of the provider's app
+};
+
+type ReportedAgent = {                // provider.agents, by app id
+  app: string;
+  agent: ProviderAgent;               // { id, name, role, icon, settings? }, the kit's
+  present: boolean;                   // reported in this launch of Pomade: the provider's app is there
+  idTaken: boolean;                   // the roster has an agent of the same id since
+};
+```
+
+**When to report.** A provider reports its agent and its sessions when it starts, **and again at every
+`pomade-agents:provider.ready`**. The backend publishes that event (payload `{}`) each time it has begun
+to serve its API: at its start, a restart within one launch of Pomade included, and on every new
+connection. A provider that starts first gets `app-absent` until then, and an event is not replayed, so
+neither alone is enough. Afterwards it reports a session whenever its facts change. A repeated report
+costs next to nothing: no file is written, no revision moves, no event goes out.
+
+- **Whose report it is** is the broker's caller. A session belongs to the provider that reported it
+  first; another provider's report of it is refused. In `refused` with the kit's own refusals: a
+  session id that cannot name a file (`[A-Za-z0-9][A-Za-z0-9._-]*`), and one whose file cannot be used
+  or written. The other sessions of the call are kept. A whole call is refused with `invalid-params`
+  when it is malformed, `not-ready` when no workspace is open.
+- **A report is the whole of a session's facts** and replaces the one before; `own.usage` alone is
+  merged by quarter of an hour. Unknown projects, groups, accounts and agents are kept as told.
+- **The agent's id** may not be one the roster has (hidden agents and orphans included) or another
+  provider's: `invalid-params`. The New agent page refuses a reported id as it does a roster agent's
+  (`roster.checkName`: `agent`). An agent folder made by hand under a reported id is an agent of the
+  roster all the same: `idTaken` is then `true`, the log says so, and the provider's next report of
+  that id is refused. A reported agent is in no other read: not in `roster.list`, `roster.agents` or
+  any "+" menu.
+- **`present`** — the app cannot ask Pomade which apps there are, so a report of the agent in this
+  launch (`host.info`'s `startId`) is the sign. It holds over a restart of the backend, and is
+  `false` after a new launch until the provider reports. What is known of the agent and its sessions stays.
+- **`provider.changed`** — published with `{ epoch, revision }` whenever `provider.agents` answers otherwise,
+  `present` included.
+- **A session with a transcript** joins its report: `Session.reported`. `summary.agent` stays the
+  agent that ran it, so it counts once, for that agent. A report that comes before the transcript is
+  kept and joins when the transcript appears.
+- **A session with `own`** (no transcript) is accepted and kept with its usage, and **appears nowhere yet**:
+  no read lists it or counts what it spent. Should a transcript of it appear, the session is the transcript's.
+- **Place** — "Attribution" above, `reported`.
+- **The task** — when it is first reported closed, its session becomes Done if it is Active or On
+  hold. When it is reported open again, the session becomes Active if that closing made it Done and
+  its status has not changed since. The same report again moves nothing. The record's `closedTask`
+  holds which closing was followed, so this holds over a restart, and for a session whose record
+  comes later than the report.
+- **The chain** — `startedBy` may name a session no provider reported or one the app does not know.
+  `startedByChain(session, get)` walks it up; a loop ends it. A session's id changes after `/clear` or a
+  resume while its `member` stays, so `startedBy` may name an earlier session of the same member.
+- **Reported texts are another app's data.** Show them as text, the icon only as an image (`<img>` with a
+  data URL).
+
 ### Agent counts
 
 `sessions.agentCounts` — each agent's counts over work sessions ("Sessions" above), for the
@@ -1675,6 +1750,11 @@ type AgentRunFinished = AgentRunStarted & {
     only by `roster.relink` (the folder's first-sight one) and `roster.removeOrphan`: the file, then
     its `agents/<id>/` folder when nothing else is in it. `FileSet.restore` puts a removed text back
     (`roster.undoRelink`), never one that is not a usable file of the id.
+  - `reports/<session-id>.yaml` — what an agent provider reported of one session: `app` and the kit's
+    `ProviderSession`; `providers/<app-id>.yaml` — `id` (the app's) and `agent`, the kit's `ProviderAgent`
+    ("Agent providers" above). Under the same rules as a record, and held to the kit's checks when read, so a
+    hand edit is taken when it is a valid report; the next report of the session replaces it. They are
+    beside the records, not in them: a report may come before its session has a record.
   - `settings.yaml` — `levels`: the model of each level, an absent one its starting model, and `accounts`: by
     account id, `name` and `automatic` ("Model choice" above), an entry kept when the account signs out.
     An account's first `automatic` is written when the round of reads that found it ends: `true` when no account
@@ -1755,6 +1835,9 @@ type AgentRunFinished = AgentRunStarted & {
   new one. Valid only for the same `PARSER_VERSION` and price-table
   fingerprint; anything else, or a corrupt file, is a cold start. Saved at most every 5 s while
   summaries change, and on stop; it stays when the backend stops.
+- **Providers of this launch** (`src/backend/sessions/provider-starts.ts`) — `<stateDir>/providers.json`:
+  `{ startId, apps }`, the apps that reported their agent in that launch of Pomade. Machine-local: an
+  app is installed per Mac. Written once per launch and provider.
 - **Run record** — `<stateDir>/backend.json`: `{ pid, version, startedAt }`, written atomically at
   start and removed on a requested stop. A record left behind names a backend that crashed or was
   killed.

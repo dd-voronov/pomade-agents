@@ -16,6 +16,7 @@ import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type RosterCreating } from
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
 import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
 import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
+import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade } from "../interfaces/platform.ts";
@@ -35,6 +36,8 @@ import { createBoundTabs } from "../sessions/bound-tabs.ts";
 import { createLiveState, followTabs } from "../sessions/live-state.ts";
 import { openSession } from "../sessions/open.ts";
 import { startRunnerRuns } from "../sessions/runner-runs.ts";
+import { openProviderStarts } from "../sessions/provider-starts.ts";
+import { startReports } from "../sessions/reports.ts";
 import { startSessionData } from "../sessions/session-data.ts";
 import { startSessionEvents } from "../sessions/session-events.ts";
 import { startTabTitles } from "../sessions/tab-titles.ts";
@@ -114,7 +117,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const tabs = followTabs(live);
   const bound = createBoundTabs();
   const realPath = createRealPaths();
-  const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, realPath, now: options.now, log });
+  const starts = await openProviderStarts(locations.stateDir, log);
+  const reports = startReports({ store: records, noRecords, roster, starts, log });
+  const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, now: options.now, log });
   const liveNow = startLiveNow({ live, sessions, roster });
   const badge = keepBadge(liveNow, log);
 
@@ -129,6 +134,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   liveNow.onChange((changed) => {
     host?.events.publish(LIVE_NOW_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${LIVE_NOW_CHANGED_EVENT}: ${message(err)}`));
+  });
+  reports.onAgents((changed) => {
+    host?.events.publish(PROVIDER_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${PROVIDER_CHANGED_EVENT}: ${message(err)}`));
   });
   // Events B and C go to other apps through the connection that is up when they are due.
   const events = startSessionEvents({
@@ -203,10 +211,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, log },
           );
-        connected.api.serve(createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, creation })).then(
-          ({ methods }) => log(`serving ${methods.join(", ")}`),
-          (err: unknown) => log(`could not serve the API: ${message(err)}`),
-        );
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, reports, creation });
+        void serve(connected, api);
         badge.connected((count) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, count, urgent: true }));
         followPomade(
           connected,
@@ -248,6 +254,23 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     },
   );
 
+  /** Serve the API on a new connection, then tell the agent providers to report. Which launch of
+   *  Pomade it is comes first: `provider.agents` says who reported in it. */
+  async function serve(connected: HostClient, api: ReturnType<typeof createApi>): Promise<void> {
+    try {
+      starts.launched((await connected.info()).startId);
+    } catch (err) {
+      log(`could not ask Pomade which launch this is: ${message(err)}`);
+    }
+    try {
+      const { methods } = await connected.api.serve(api);
+      log(`serving ${methods.join(", ")}`);
+      await connected.events.publish(PROVIDER_READY_EVENT, {});
+    } catch (err) {
+      log(`could not serve the API: ${message(err)}`);
+    }
+  }
+
   /** Creating agents needs the workspace and its profiles; the rc file and the shell come from the
    *  environment Pomade started the backend with. Projects are connected and progress published
    *  through whichever Pomade connection is up. */
@@ -257,7 +280,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       workspace: locations.workspace,
       dataDir: locations.dataDir,
       profiles: records.profiles,
-      rosterIds: () => roster.answer().agents.map((a) => a.id),
+      rosterIds: () => [...roster.answer().agents.map((a) => a.id), ...reports.agentIds()],
       refreshRoster: () => roster.refresh(),
       connect: async (projectId, agent) => {
         if (host === null) throw new Error("Pomade is not connected");
@@ -309,6 +332,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       await events.stop();
       connection.stop();
       sessions.stop();
+      reports.stop();
       roster.stop();
       await records?.stop();
       await store.stop();

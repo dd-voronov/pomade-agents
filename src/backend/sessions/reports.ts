@@ -1,0 +1,227 @@
+// What agent providers report of their agent and their sessions (docs/CONTRACTS.md "Agent
+// providers"), kept in the app's data folder beside the session records: `providers/<app id>.yaml`
+// and `reports/<session id>.yaml`. The kit checks the reports; here is what only this app can say.
+//
+// - **Whose it is.** The provider is the broker's caller. A session belongs to the provider that
+//   reported it first: its one file, named by the session, says which, so another provider's report
+//   of it is refused, also when both come at once.
+// - **A report replaces the one before,** its usage merged by quarter. The same one again writes
+//   nothing and reads nothing: what is held in memory says it already.
+// - **An agent's id is its own.** One the roster or another provider has is refused. An agent folder
+//   that appears later under a reported id is a fact of the disk, so the roster holds it; the
+//   provider's agent then says `idTaken`, and the log does.
+// - **A report needs no transcript**: it is kept, and joins the session when its transcript appears.
+//
+// Reported texts are data. The ids that name files are held to the rule of record ids.
+
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+
+import { APP_ID_RE, checkReportAgentParams, checkReportSessionsParams, mergeUsageQuarters, type ProviderSession, type RefusedSession } from "pomade-kit/protocol";
+import { HostError } from "pomade-kit/sdk";
+
+import type { ProviderAgentsAnswer, ProviderAgentsChanged, ReportedAgent, SessionReport } from "../../shared/providers.ts";
+import type { KeptProvider, KeptReport } from "../records/record-file.ts";
+import type { FileSet } from "../records/record-store.ts";
+import type { Roster } from "../roster/roster.ts";
+import type { ProviderStarts } from "./provider-starts.ts";
+import { isRecordId } from "./rules.ts";
+
+/** Sessions of one report kept at once. */
+const KEEP_BATCH = 32;
+
+export interface ReportsOptions {
+  /** The files; `null` when they cannot be kept, `noRecords` says why. */
+  store: { reports: FileSet<KeptReport>; providers: FileSet<KeptProvider> } | null;
+  noRecords: string;
+  roster: Pick<Roster, "answer" | "refresh" | "onChange">;
+  starts: ProviderStarts;
+  log: (line: string) => void;
+}
+
+export interface Reports {
+  /** `provider.reportAgent` by the app `app`. Rejects with `HostError`: `invalid-params` (malformed, or
+   *  the id is taken), `not-ready` (nothing is kept), `io-error`. */
+  reportAgent(app: string, params: unknown): Promise<void>;
+  /** `provider.reportSessions` by the app `app`; the sessions not taken, by their place in the call.
+   *  Rejects with `HostError` for a call refused whole: `invalid-params`, `not-ready`. */
+  reportSessions(app: string, params: unknown): Promise<RefusedSession[]>;
+  /** The agent each provider reported (`provider.agents`). */
+  agents(): ProviderAgentsAnswer;
+  /** The ids of the agents reported. */
+  agentIds(): string[];
+  /** The report of session `id`; `null` when none is kept. */
+  ofSession(id: string): KeptReport | null;
+  /** What a session says of its report. */
+  describe(report: KeptReport): SessionReport;
+  /** Called with a session whose report, or whose provider's agent, changed; returns an unsubscribe function. */
+  onSession(listener: (id: string) => void): () => void;
+  /** Called with the new revision whenever `agents` answers otherwise; returns an unsubscribe function. */
+  onAgents(listener: (changed: ProviderAgentsChanged) => void): () => void;
+  stop(): void;
+}
+
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** A session some other provider reported. */
+class OthersSession extends Error {}
+
+export function startReports({ store, noRecords, roster, starts, log }: ReportsOptions): Reports {
+  const epoch = randomUUID();
+  let revision = 0;
+  let agents: ReportedAgent[] = [];
+  let held = "[]";
+  const sessionListeners = new Set<(id: string) => void>();
+  const agentListeners = new Set<(changed: ProviderAgentsChanged) => void>();
+
+  const kept = (): NonNullable<ReportsOptions["store"]> => {
+    if (store === null) throw new HostError("not-ready", noRecords);
+    return store;
+  };
+  const checkCaller = (app: string): void => {
+    if (!APP_ID_RE.test(app)) throw new HostError("invalid-params", `${JSON.stringify(app)} is not an app id`);
+  };
+  const agentOf = (app: string): string | null => store?.providers.get(app)?.value?.agent.id ?? null;
+  const inRoster = (): Set<string> => new Set(roster.answer().agents.map((agent) => agent.id));
+
+  const build = (): void => {
+    const taken = inRoster();
+    const next = (store?.providers.ids() ?? []).sort().flatMap((app): ReportedAgent[] => {
+      const agent = store?.providers.get(app)?.value?.agent;
+      return agent === undefined ? [] : [{ app, agent: { ...agent }, present: starts.present(app), idTaken: taken.has(agent.id) }];
+    });
+    const json = JSON.stringify(next);
+    if (json === held) return;
+    for (const { app, agent, idTaken } of next) {
+      if (idTaken && !agents.some((before) => before.app === app && before.agent.id === agent.id && before.idTaken)) {
+        log(`providers: the agent id ${JSON.stringify(agent.id)}, reported by ${app}, is an agent of the roster too`);
+      }
+    }
+    held = json;
+    agents = next;
+    revision += 1;
+    for (const listener of agentListeners) listener({ epoch, revision });
+  };
+
+  const sessionChanged = (id: string): void => {
+    for (const listener of sessionListeners) listener(id);
+  };
+
+  /** Keep one session's report; the message it is refused with, or `null` once it is kept. */
+  const keep = async (app: string, session: ProviderSession): Promise<string | null> => {
+    const { reports } = kept();
+    if (!isRecordId(session.id)) return '"id" must be letters, digits, ".", "_" or "-", starting with a letter or digit: it names a file';
+    const whole = (known: ProviderSession["own"]): KeptReport => ({
+      app,
+      ...session,
+      ...(session.own === undefined ? {} : { own: { ...session.own, usage: mergeUsageQuarters(known?.usage ?? [], session.own.usage) } }),
+    });
+    try {
+      const held = reports.get(session.id);
+      if (held?.value?.app === app && isDeepStrictEqual(held.value, whole(held.value.own))) return null;
+      if (held === undefined) await reports.create(whole(undefined));
+      // The file that is there now may be another provider's, written a moment ago.
+      await reports.update(session.id, (known) => {
+        if (known.app !== app) throw new OthersSession('"id" is a session another app reported');
+        return whole(known.own);
+      });
+      return null;
+    } catch (err) {
+      if (!(err instanceof OthersSession)) log(`providers: could not keep ${app}'s report of session ${session.id}: ${message(err)}`);
+      return message(err);
+    }
+  };
+
+  /** Agent reports run one after another: two providers cannot both find an id free. */
+  let agentReport: Promise<unknown> = Promise.resolve();
+
+  const unsubscribe = [
+    store?.reports.onChange(sessionChanged),
+    store?.providers.onChange((app) => {
+      build();
+      for (const id of store.reports.ids()) if (store.reports.get(id)?.value?.app === app) sessionChanged(id);
+    }),
+    roster.onChange(build),
+    starts.onChange(build),
+  ];
+  build();
+
+  return {
+    reportAgent(app, params) {
+      const run = agentReport.then(async () => {
+        const { providers } = kept();
+        checkCaller(app);
+        const checked = checkReportAgentParams(params);
+        if (!checked.ok) throw new HostError("invalid-params", checked.message);
+        const agent = checked.value;
+        await roster.refresh();
+        if (inRoster().has(agent.id)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is an agent of the roster`);
+        if (providers.ids().some((other) => other !== app && agentOf(other) === agent.id)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is another app's agent`);
+        try {
+          const held = providers.get(app);
+          if (held === undefined) await providers.create({ id: app, agent });
+          if (!isDeepStrictEqual(held?.value?.agent, agent)) await providers.update(app, () => ({ id: app, agent }));
+        } catch (err) {
+          throw new HostError("io-error", message(err));
+        }
+        await starts.reported(app);
+      });
+      agentReport = run.catch(() => undefined);
+      return run;
+    },
+
+    async reportSessions(app, params) {
+      kept();
+      checkCaller(app);
+      const checked = checkReportSessionsParams(params);
+      if (!checked.ok) throw new HostError("invalid-params", checked.message);
+      const { sessions, refused } = checked.value;
+      // The good ones keep the call's order: their places are those no refused one has.
+      const bad = new Set(refused.map((r) => r.index));
+      const places = Array.from({ length: sessions.length + refused.length }, (_, i) => i).filter((i) => !bad.has(i));
+      const out = [...refused];
+      for (let from = 0; from < sessions.length; from += KEEP_BATCH) {
+        await Promise.all(
+          sessions.slice(from, from + KEEP_BATCH).map(async (session, i) => {
+            const problem = await keep(app, session);
+            if (problem !== null) out.push({ index: places[from + i] ?? 0, id: session.id, message: problem });
+          }),
+        );
+      }
+      return out.sort((a, b) => a.index - b.index);
+    },
+
+    agents: () => ({ epoch, revision, agents }),
+
+    agentIds: () => agents.map(({ agent }) => agent.id),
+
+    ofSession: (id) => store?.reports.get(id)?.value ?? null,
+
+    describe: ({ app, member, role, task, place, startedBy, page }) => ({
+      app,
+      agent: agentOf(app),
+      member,
+      role: { ...role },
+      task: task === undefined ? null : { ...task },
+      group: "group" in place ? place.group : null,
+      startedBy: startedBy ?? null,
+      page: page ?? null,
+    }),
+
+    onSession(listener) {
+      sessionListeners.add(listener);
+      return () => sessionListeners.delete(listener);
+    },
+
+    onAgents(listener) {
+      agentListeners.add(listener);
+      return () => agentListeners.delete(listener);
+    },
+
+    stop() {
+      for (const off of unsubscribe) off?.();
+      sessionListeners.clear();
+      agentListeners.clear();
+    },
+  };
+}

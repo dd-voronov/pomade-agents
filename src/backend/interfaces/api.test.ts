@@ -68,6 +68,17 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     list: () => LISTED,
     get: (id) => LISTED.find((s) => s.id === id),
   };
+  const reports: ApiSources["reports"] = {
+    reportAgent: (app, params) => {
+      calls.push(["reportAgent", app, params]);
+      return Promise.resolve();
+    },
+    reportSessions: (app, params) => {
+      calls.push(["reportSessions", app, params]);
+      return Promise.resolve([{ index: 1, message: "no" }]);
+    },
+    agents: () => ({ epoch: "p", revision: 0, agents: [] }),
+  };
   const usage: ApiSources["usage"] = { spendingOf: (transcript) => SPENDING[transcript] ?? null };
   const live = { entries: () => [] };
   const info = { version: "0", startedAt: "", workspace: null, workspaceReal: null, dataDir: null, stateDir: "/s" };
@@ -115,7 +126,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
   };
   const tabs: ApiSources["tabs"] = { ofTab: (tabId) => TABS[tabId] ?? null };
-  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), roster, projects, open: (id) => {
+  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -163,6 +174,18 @@ describe("the API's params", () => {
     expect(calls).toEqual([]);
     expect(handlers["limits.refresh"]?.({}, ctx)).toEqual({ ...LIMITS, reading: true });
     expect(calls).toEqual([["refresh"]]);
+  });
+
+  it("takes a provider's reports as its caller's, whatever the params say", async () => {
+    const { handlers, calls } = api();
+    const ctx = { from: "harbor" };
+    expect(await handlers["provider.reportAgent"]?.({ app: "other" }, ctx)).toEqual({});
+    expect(await handlers["provider.reportSessions"]?.({ from: "other", sessions: [] }, ctx)).toEqual({ refused: [{ index: 1, message: "no" }] });
+    expect(calls).toEqual([
+      ["reportAgent", "harbor", { app: "other" }],
+      ["reportSessions", "harbor", { from: "other", sessions: [] }],
+    ]);
+    expect(handlers["provider.agents"]?.({}, ctx)).toEqual({ epoch: "p", revision: 0, agents: [] });
   });
 
   it("passes a well-formed choice and well-formed model settings on, and refuses the rest", () => {

@@ -1,7 +1,7 @@
 // The app's own API as the UI and the backend both know it: the methods the backend serves through
 // Pomade's broker (the manifest's `api`) and the shapes they answer. docs/CONTRACTS.md describes it.
 
-import { SESSIONS_FOR_REPO_METHOD, SESSIONS_LIVE_IN_METHOD } from "pomade-kit/protocol";
+import { PROVIDER_REPORT_AGENT_METHOD, PROVIDER_REPORT_SESSIONS_METHOD, SESSIONS_FOR_REPO_METHOD, SESSIONS_LIVE_IN_METHOD } from "pomade-kit/protocol";
 
 import {
   SESSIONS_FIND_METHOD,
@@ -17,6 +17,7 @@ import {
 import { LIVE_NOW_LIST_METHOD } from "./live-now.ts";
 import { LIMITS_LIST_METHOD, LIMITS_REFRESH_METHOD } from "./limits.ts";
 import { MODELS_CHOOSE_METHOD, SETTINGS_MODEL_CHOICE_METHOD, SETTINGS_SET_ACCOUNT_METHOD, SETTINGS_SET_LEVEL_MODEL_METHOD } from "./model-choice.ts";
+import { PROVIDER_AGENTS_METHOD } from "./providers.ts";
 import { ROSTER_OPTIONS_METHOD } from "./start-options.ts";
 import { SESSIONS_USAGE_BY_DAY_METHOD } from "./usage-by-day.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD } from "./work-sessions.ts";
@@ -91,6 +92,9 @@ export const API_METHODS = [
   SETTINGS_MODEL_CHOICE_METHOD,
   SETTINGS_SET_ACCOUNT_METHOD,
   SETTINGS_SET_LEVEL_MODEL_METHOD,
+  PROVIDER_REPORT_AGENT_METHOD,
+  PROVIDER_REPORT_SESSIONS_METHOD,
+  PROVIDER_AGENTS_METHOD,
 ] as const;
 
 export interface AppInfo {

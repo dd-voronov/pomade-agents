@@ -7,6 +7,7 @@
 
 import { AGENT_TAB_TITLE_MAX, SESSION_LIVE_STATES, SESSION_STATUSES, type SessionLiveState, type SessionStatus } from "pomade-kit/protocol";
 
+import { isSessionReport, type SessionReport } from "./providers.ts";
 import type { Spent } from "./usage-by-day.ts";
 
 /** Answers `SessionsAnswer`: every session, or the changes since a revision. */
@@ -121,6 +122,9 @@ export type SessionRecord = {
   forkedFrom?: string;
   /** Absent: started by the user. */
   startedByRunner?: { job: string };
+  /** The closing of its provider's task the status followed (`rules.ts`, `followTask`): the task's id,
+   *  and whether the closing made the session Done with the status unchanged since. */
+  closedTask?: { id: string; madeDone?: true };
   /** Created after the app's first run and never bound to a Pomade tab. */
   outsidePomade?: true;
   /** The transcript file, absolute. */
@@ -131,10 +135,11 @@ export type SessionRecord = {
   updated?: string;
 };
 
-/** Which rule placed a session (ARCHITECTURE §2.6): Move to project; the project of the tab that first ran
+/** Which rule placed a session (ARCHITECTURE §2.6): Move to project; the project or group its agent
+ *  provider reported it for; the project of the tab that first ran
  *  it; the deepest project root holding its start folder; the project it was placed in before, when
  *  no project root holds the folder any more (the project was renamed or moved); the Workspace. */
-export type AttributionRule = "override" | "launched" | "folder" | "remembered" | "workspace";
+export type AttributionRule = "override" | "reported" | "launched" | "folder" | "remembered" | "workspace";
 
 /** Where a session shows. */
 export type Attribution = {
@@ -158,7 +163,8 @@ export type SessionTab = {
 export type HiddenReason = "empty";
 
 /** One session: what its transcript says, its record, where it shows, what it is doing now, the
- *  agent tab bound to it, why the Sessions tab hides it, and whether it counts. */
+ *  agent tab bound to it, why the Sessions tab hides it, whether it counts, and what its agent
+ *  provider reported of it. */
 export type Session = {
   id: string;
   /** The session's latest transcript. */
@@ -181,6 +187,8 @@ export type Session = {
   hidden: HiddenReason | null;
   /** True for a work session (ARCHITECTURE §2.9, `isWorkSession`): every count and sum is over these. */
   work: boolean;
+  /** What the agent provider that runs it reported of it; `null`: none did. */
+  reported: SessionReport | null;
 };
 
 /** Where a caller's copy stands: the `epoch` and `revision` of the last answer it applied. */
@@ -380,6 +388,7 @@ export const SESSION_RECORD_KEYS = [
   "launchedFrom",
   "forkedFrom",
   "startedByRunner",
+  "closedTask",
   "outsidePomade",
   "transcript",
   "cwd",
@@ -392,6 +401,7 @@ export function isSessionRecord(value: unknown): value is SessionRecord {
   const v = value;
   const oneLine = (x: unknown): boolean => x === undefined || (isText(x) && !/[\r\n]/.test(x));
   const runner = v.startedByRunner;
+  const closed = v.closedTask;
   return (
     Object.keys(v).every((key) => (SESSION_RECORD_KEYS as readonly string[]).includes(key)) &&
     isText(v.id) &&
@@ -406,6 +416,7 @@ export function isSessionRecord(value: unknown): value is SessionRecord {
     isOptionalText(v.launchedFrom) &&
     isOptionalText(v.forkedFrom) &&
     (runner === undefined || (isObject(runner) && Object.keys(runner).length === 1 && isText(runner.job))) &&
+    (closed === undefined || (isObject(closed) && Object.keys(closed).every((key) => key === "id" || key === "madeDone") && isText(closed.id) && (closed.madeDone === undefined || closed.madeDone === true))) &&
     (v.outsidePomade === undefined || v.outsidePomade === true) &&
     isOptionalText(v.transcript) &&
     isOptionalText(v.cwd) &&
@@ -413,7 +424,7 @@ export function isSessionRecord(value: unknown): value is SessionRecord {
   );
 }
 
-const ATTRIBUTION_RULES: readonly unknown[] = ["override", "launched", "folder", "remembered", "workspace"] satisfies AttributionRule[];
+const ATTRIBUTION_RULES: readonly unknown[] = ["override", "reported", "launched", "folder", "remembered", "workspace"] satisfies AttributionRule[];
 
 function isAttribution(v: unknown): v is Attribution {
   return (
@@ -439,7 +450,8 @@ export function isSession(value: unknown): value is Session {
     isStringOrNull(v.liveSince) &&
     (v.tab === null || (isObject(v.tab) && isText(v.tab.tabId) && isText(v.tab.projectId))) &&
     (v.hidden === null || v.hidden === "empty") &&
-    typeof v.work === "boolean"
+    typeof v.work === "boolean" &&
+    (v.reported === null || isSessionReport(v.reported))
   );
 }
 

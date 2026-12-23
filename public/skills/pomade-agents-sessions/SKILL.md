@@ -15,7 +15,7 @@ for one session's complete, current picture.
 - **Read only.** Only the app writes the records — through its UI, its API and its command. Never
   edit, create, rename or delete a record file: the app keeps tab titles and events in step with
   them, and a hand edit bypasses that.
-- **Status is the user's.** Only the user sets it, in the Agents UI. There is no command or file
+- **Status is the user's.** The user sets it, in the Agents UI. There is no command or file
   edit that sets it — don't look for one.
 - **Derived numbers are not in the files.** Tokens, ~$ cost, context fill, messages and live state
   come from the transcripts, through `pomade-agents show --json`.
@@ -39,7 +39,7 @@ for one session's complete, current picture.
 
 ## Record format
 
-YAML, one flat mapping (`startedByRunner` is the one nested mapping). Example:
+YAML, one flat mapping (`startedByRunner` and `closedTask` are nested mappings). Example:
 
 ```yaml
 id: 7b5c3451-0370-4bf9-b6fd-617d56545a78
@@ -70,6 +70,7 @@ updated: 2026-11-09T14:32:00.000Z
 | `launchedFrom` | no | the project of the Pomade tab the session was first seen in; `__workspace__` for a tab in the Workspace | never seen in a Pomade tab |
 | `forkedFrom` | no | the id of the session it was forked from; the app writes it when an agent tab moves to a fork | — |
 | `startedByRunner` | no | `{ job: <job name> }`: started by a Pomade Runner job | started by the user |
+| `closedTask` | no | `{ id: <task id>, madeDone: true }`: the app that runs the session said its task is closed; `madeDone` while the session is `done` because of that | its task is open, or it has none |
 | `outsidePomade` | no | `true`: started outside Pomade and never bound to a Pomade tab | — |
 | `transcript` | no | the transcript file, absolute | — |
 | `cwd` | no | the folder the session started in, absolute | — |
@@ -97,7 +98,9 @@ Reading rules:
 | `done-skip` | Done–skip/Failed | finished but not worth counting: failed, abandoned, a throwaway |
 
 - **Done–skip sessions are not work sessions** (below): they count nowhere.
-- Nothing but the user (and a resume, which sets Active) changes a status. It is not the live state:
+- Only three things change a status: the user; a resume, which sets Active; and the task of a session
+  another app runs (`reported` below): when the task closes, an `active` or `on-hold` session becomes
+  `done`, and when it opens again, `active`, unless the status was changed in between. It is not the live state:
   whether an agent is running now (Working, Needs you, Idle, Closed) is detected, not recorded —
   `show` reports it.
 
@@ -154,13 +157,22 @@ The JSON document (the app's `Session`):
                                     // the record file's keys as above; null when it has none yet or it cannot be read
   "recordProblem": null,            // why the record file cannot be read
   "attribution": { "projects": ["V1StGXR8_Z5jdHi6B-myT"], "by": "folder", "sharedFolder": false },
-                                    // projects it shows in ([] = the Workspace); by: override · launched · folder · remembered · workspace
+                                    // projects it shows in ([] = the Workspace); by: override · reported · launched · folder · remembered · workspace
   "folderInProject": "",            // start folder relative to that project's folder; null when outside it
   "live": "idle",                   // working · needs-you · idle · closed
   "liveSince": "2026-11-09T14:30:41.000Z",  // null: closed and not seen running since the app started
   "tab": { "tabId": "…", "projectId": "…" },  // the Pomade agent tab bound to it; null when none
   "hidden": null,                   // "empty": it holds no message yet (the Sessions tab hides it)
-  "work": true                      // a work session: it counts (every session but Done–skip)
+  "work": true,                     // a work session: it counts (every session but Done–skip)
+  "reported": {                     // what the app that runs the session (an agent provider) said of it; null when none did
+    "app": "harbor", "agent": "harbor-crew",        // the app's id; its agent's id, null when not reported
+    "member": "crewmate:quiz-3",                    // who is at work: the same over that one's sessions
+    "role": { "id": "crewmate", "label": "Crewmate", "labelMany": "Crewmates" },
+    "task": { "id": "quiz-3", "label": "QUIZ-3", "title": "Shuffle the answers", "closed": false },  // null: no task; title may be absent
+    "group": null,                                  // the Pomade group it works for; null: a project (attribution)
+    "startedBy": "2c1e7a90-…",                      // the session that started it; null: unknown, or the user
+    "page": { "tab": { "route": "task/quiz-3" } }   // where the app shows it; null: nowhere
+  }
 }
 ```
 

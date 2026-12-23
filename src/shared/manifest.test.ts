@@ -12,6 +12,7 @@ import { API_METHODS } from "./api.ts";
 import { LIMITS_CHANGED_EVENT } from "./limits.ts";
 import { MODELS_CHANGED_EVENT } from "./model-choice.ts";
 import { LIVE_NOW_CHANGED_EVENT } from "./live-now.ts";
+import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "./providers.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT } from "./roster.ts";
 import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT } from "./runner-events.ts";
 import { SESSION_CLOSED_EVENT, SESSION_STATUS_CHANGED_EVENT, SESSION_TURN_FINISHED_EVENT } from "./session-events.ts";
@@ -40,8 +41,8 @@ describe("manifest.json", () => {
     // tick on the page.
     expect(parsed.manifest.capabilities).toEqual(["project.read", "agentTabs.read", "agentTabs.write", "tabs.open", "files.read", "project.write"]);
     expect(parsed.manifest.events).toEqual({
-      publish: ["sessions.changed", ROSTER_CHANGED_EVENT, LIVE_NOW_CHANGED_EVENT, SESSION_TURN_FINISHED_EVENT, SESSION_CLOSED_EVENT, SESSION_STATUS_CHANGED_EVENT, SKILLS_CHANGED_EVENT, ROSTER_CREATING_EVENT, LIMITS_CHANGED_EVENT, MODELS_CHANGED_EVENT],
-      subscribe: ["pomade-agents:sessions.changed", "pomade-agents:roster.changed", `pomade-agents:${LIVE_NOW_CHANGED_EVENT}`, "pomade.ready", "project.created", "project.renamed", "project.removed", "project.updated", "agentTab.changed", "agentTab.exited", RUN_STARTED_EVENT, RUN_FINISHED_EVENT, `pomade-agents:${SKILLS_CHANGED_EVENT}`, `pomade-agents:${ROSTER_CREATING_EVENT}`, `pomade-agents:${LIMITS_CHANGED_EVENT}`, `pomade-agents:${MODELS_CHANGED_EVENT}`],
+      publish: ["sessions.changed", ROSTER_CHANGED_EVENT, LIVE_NOW_CHANGED_EVENT, SESSION_TURN_FINISHED_EVENT, SESSION_CLOSED_EVENT, SESSION_STATUS_CHANGED_EVENT, SKILLS_CHANGED_EVENT, ROSTER_CREATING_EVENT, LIMITS_CHANGED_EVENT, MODELS_CHANGED_EVENT, PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT],
+      subscribe: ["pomade-agents:sessions.changed", "pomade-agents:roster.changed", `pomade-agents:${LIVE_NOW_CHANGED_EVENT}`, "pomade.ready", "project.created", "project.renamed", "project.removed", "project.updated", "agentTab.changed", "agentTab.exited", RUN_STARTED_EVENT, RUN_FINISHED_EVENT, `pomade-agents:${SKILLS_CHANGED_EVENT}`, `pomade-agents:${ROSTER_CREATING_EVENT}`, `pomade-agents:${LIMITS_CHANGED_EVENT}`, `pomade-agents:${MODELS_CHANGED_EVENT}`, `pomade-agents:${PROVIDER_CHANGED_EVENT}`],
     });
   });
 
@@ -69,7 +70,7 @@ describe("manifest.json", () => {
     const roster = { answer: () => ({ epoch: "e", revision: 0, agents: [], profilesOff: null }), list: () => [], agent: () => undefined, updateProfile: none, permissions: none, memory: none, modelConfig: none, setModel: none, unclaimedFolders: none, relink: none, removeOrphan: none, undoRelink: none };
     const projects = { projects: none, visibleAgents: none };
     const limits = { answer: () => ({ epoch: "m", revision: 0, reading: false, checkedAt: null, problem: null, accounts: [], agents: [] }), refresh: () => limits.answer() };
-    expect(Object.keys(createApi({ info, sessions, usage: { spendingOf: () => null }, live, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p: string) => Promise.resolve(p), roster, projects, open: none, tabs: { ofTab: () => null }, skills: { read: none, setFolders: none, link: none, unlink: none }, limits, models: { choose: notCalled, options: notCalled, settings: notCalled, setAccount: none, setLevelModel: none } }))).toEqual(api);
+    expect(Object.keys(createApi({ info, sessions, usage: { spendingOf: () => null }, live, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p: string) => Promise.resolve(p), reports: { reportAgent: none, reportSessions: none, agents: () => ({ epoch: "p", revision: 0, agents: [] }) }, roster, projects, open: none, tabs: { ofTab: () => null }, skills: { read: none, setFolders: none, link: none, unlink: none }, limits, models: { choose: notCalled, options: notCalled, settings: notCalled, setAccount: none, setLevelModel: none } }))).toEqual(api);
   });
 
   it("declares the pomade-agents command, built from the command's entry", () => {

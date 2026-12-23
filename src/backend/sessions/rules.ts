@@ -5,7 +5,12 @@
 // before the adoption is Done too (its record went missing, or it ran on another Mac), and any other
 // is Active and "outside Pomade" until a Pomade tab is seen bound to it. A session a Runner agent
 // run started carries the job's name (`startedByRunner`) from the moment the app hears of the run.
+//
+// The task an agent provider reported a session for moves its status once per closing (`followTask`):
+// a closed task makes an Active or On hold session Done, and the task opening again takes that back
+// unless the status was changed since. The record's `closedTask` holds which closing was followed.
 
+import type { SessionPlace, SessionTask } from "pomade-kit/protocol";
 
 import type { SessionRecord, SessionSummary } from "../../shared/sessions.ts";
 import { attribute, type ProjectPlace } from "./attribution.ts";
@@ -18,6 +23,8 @@ export interface RecordContext {
   realCwd: string | null;
   /** The project of the first Pomade tab seen bound to the session (`"__workspace__"` for the Workspace scope); `null`: never seen bound. */
   boundIn: string | null;
+  /** The place its agent provider reported it for; `null`: none did. */
+  reported: SessionPlace | null;
   /** Pomade's projects in sidebar order; `null` while not known. */
   projects: readonly ProjectPlace[] | null;
   /** The name of the Runner job whose agent run started the session; `null`: none known this backend run. */
@@ -50,11 +57,33 @@ export function newRecord(context: RecordContext, adoptedAt: string | null): Ses
   return refreshRecord(record, context);
 }
 
+/** The record with `status` set. A status changed since its task's closing made the session Done is no
+ *  longer the closing's: the task opening again leaves it. */
+export function withStatus(record: SessionRecord, status: SessionRecord["status"]): SessionRecord {
+  const next = { ...record, status };
+  if (next.closedTask !== undefined && status !== record.status) next.closedTask = { id: next.closedTask.id };
+  return next;
+}
+
+/** The record after what its report says of its task: the same one when that was followed already. */
+export function followTask(record: SessionRecord, task: SessionTask | undefined): SessionRecord {
+  const followed = record.closedTask;
+  if (task === undefined || task.closed === (followed?.id === task.id)) return record;
+  if (task.closed) {
+    const makesDone = record.status === "active" || record.status === "on-hold";
+    return makesDone ? { ...record, status: "done", closedTask: { id: task.id, madeDone: true } } : { ...record, closedTask: { id: task.id } };
+  }
+  const next: SessionRecord = { ...record };
+  delete next.closedTask;
+  if (followed?.madeDone && record.status === "done") next.status = "active";
+  return next;
+}
+
 /** The record with the fields the app keeps current: the agent its store belongs to, the transcript
  *  and start folder, the first binding to a tab, the Runner job that started it, and the effective
  *  project with its root as Pomade names it now. Everything else — name, status, note, a Move to
  *  project — stays as it is. */
-export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn, projects, runnerJob }: RecordContext): SessionRecord {
+export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn, reported, projects, runnerJob }: RecordContext): SessionRecord {
   const next: SessionRecord = { ...record, agent: summary.agent, transcript: summary.transcript };
   if (summary.cwd !== null) next.cwd = summary.cwd;
   if (runnerJob !== null) next.startedByRunner = { job: runnerJob };
@@ -62,10 +91,12 @@ export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn
     delete next.outsidePomade;
     if (next.launchedFrom === undefined) next.launchedFrom = boundIn;
   }
+  // A status set by hand in the file is a change of it like any other.
+  if (next.closedTask?.madeDone && next.status !== "done") next.closedTask = { id: next.closedTask.id };
   if (projects === null) return next;
   // A Move to a project that no longer exists is void: the session goes back to its automatic project.
   if (next.projectOverride && next.project !== undefined && !projects.some((p) => p.id === next.project)) delete next.projectOverride;
-  const [first] = attribute({ cwd: realCwd ?? next.cwd ?? null, record: next, projects }).projects;
+  const [first] = attribute({ cwd: realCwd ?? next.cwd ?? null, record: next, reported, projects }).projects;
   const place = projects.find((p) => p.id === first);
   if (place) {
     next.project = place.id;

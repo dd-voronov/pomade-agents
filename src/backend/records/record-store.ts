@@ -1,7 +1,8 @@
 // The app's files on disk, `<workspace>/Apps/pomade-agents/` (ARCHITECTURE §3.2, §4) — the session
-// records, the agent profiles and the app settings — mirrored in memory and kept in step with the
-// disk (PLATFORM rule 8: the file is the truth). Records and profiles are two sets of files kept by
-// one machinery: every guarantee below holds for both.
+// records, the agent profiles, what agent providers reported of their sessions and agents, and the
+// app settings — mirrored in memory and kept in step with the disk (PLATFORM rule 8: the file is the
+// truth). All but the settings are sets of files kept by one machinery: every guarantee below holds
+// for each.
 //
 // The backend writes these files itself rather than through the Host API's file methods
 // (PLATFORM rule 3 allows a backend either): the records must be written whether or not Pomade's
@@ -30,20 +31,30 @@ import type { SessionRecord } from "../../shared/sessions.ts";
 import { isRecordId, sameRecord } from "../sessions/rules.ts";
 import {
   parseProfile,
+  parseProvider,
   parseRecord,
+  parseReport,
   parseSettings,
   renderProfile,
+  renderProvider,
   renderRecord,
+  renderReport,
   rewriteProfile,
+  rewriteProvider,
   rewriteRecord,
+  rewriteReport,
   settingsWithAdoptedAt,
   type AppSettings,
+  type KeptProvider,
+  type KeptReport,
   type Parsed,
 } from "./record-file.ts";
 
 export const SESSIONS_FOLDER = "sessions";
 export const AGENTS_FOLDER = "agents";
 export const PROFILE_FILE = "agent.yaml";
+export const REPORTS_FOLDER = "reports";
+export const PROVIDERS_FOLDER = "providers";
 export const SETTINGS_FILE = "settings.yaml";
 
 /** How long watch events gather before the files they name are read. */
@@ -117,6 +128,10 @@ export interface RecordStore {
   onChange(listener: (id: string | null) => void): () => void;
   /** The agent profiles, `agents/<id>/agent.yaml`. */
   readonly profiles: FileSet<AgentProfile>;
+  /** What agent providers reported of their sessions, `reports/<session id>.yaml`. */
+  readonly reports: FileSet<KeptReport>;
+  /** The agent each provider reported, `providers/<app id>.yaml`. */
+  readonly providers: FileSet<KeptProvider>;
   /** Stop watching; resolves once the writes in flight are done. */
   stop(): Promise<void>;
   /** `settings.yaml`'s text as last read; `null` when there is no file. */
@@ -135,6 +150,8 @@ interface FileKind<T extends { id: string }> {
   /** What one file is, and whose it is, for messages. */
   what: string;
   owner: string;
+  /** Each id has a folder of its own in the kind's folder; else its file is right there. */
+  ownFolders: boolean;
   /** The file of `id`, relative to the kind's folder. */
   fileOf(id: string): string;
   /** The id a path relative to the kind's folder names, if it is one of its files. */
@@ -149,17 +166,26 @@ interface FileKind<T extends { id: string }> {
   stamp(value: T, at: string): T;
 }
 
+/** The id a file `<id>.yaml` names. */
+const flatId = (relative: string): string | null => {
+  if (relative.includes(sep) || !relative.endsWith(".yaml")) return null;
+  const id = relative.slice(0, -".yaml".length);
+  return isRecordId(id) ? id : null;
+};
+
+/** How a kind whose files are `<folder>/<id>.yaml` is named. */
+const FLAT = {
+  ownFolders: false,
+  fileOf: (id: string): string => `${id}.yaml`,
+  idAt: flatId,
+  scan: async (folder: string): Promise<string[]> => (await readdir(folder)).flatMap((name) => flatId(name) ?? []),
+};
+
 const RECORDS: FileKind<SessionRecord> = {
+  ...FLAT,
   folder: SESSIONS_FOLDER,
   what: "record",
   owner: "Session",
-  fileOf: (id) => `${id}.yaml`,
-  idAt: (relative) => {
-    if (relative.includes(sep) || !relative.endsWith(".yaml")) return null;
-    const id = relative.slice(0, -".yaml".length);
-    return isRecordId(id) ? id : null;
-  },
-  scan: async (folder) => (await readdir(folder)).flatMap((name) => RECORDS.idAt(name) ?? []),
   parse: parseRecord,
   render: renderRecord,
   rewrite: rewriteRecord,
@@ -171,6 +197,7 @@ const PROFILES: FileKind<AgentProfile> = {
   folder: AGENTS_FOLDER,
   what: "profile",
   owner: "Agent",
+  ownFolders: true,
   fileOf: (id) => join(id, PROFILE_FILE),
   idAt: (relative) => {
     const parts = relative.split(sep);
@@ -194,6 +221,30 @@ const PROFILES: FileKind<AgentProfile> = {
   rewrite: rewriteProfile,
   same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   stamp: (profile) => profile,
+};
+
+const REPORTS: FileKind<KeptReport> = {
+  ...FLAT,
+  folder: REPORTS_FOLDER,
+  what: "report",
+  owner: "Session",
+  parse: parseReport,
+  render: renderReport,
+  rewrite: rewriteReport,
+  same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  stamp: (report) => report,
+};
+
+const PROVIDERS: FileKind<KeptProvider> = {
+  ...FLAT,
+  folder: PROVIDERS_FOLDER,
+  what: "agent",
+  owner: "Agent provider",
+  parse: parseProvider,
+  render: renderProvider,
+  rewrite: rewriteProvider,
+  same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  stamp: (provider) => provider,
 };
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -277,11 +328,17 @@ interface Shared {
   recheckLater: (key: string, reread: () => Promise<void>) => void;
 }
 
-/** A kind's files, mirrored in memory. */
-interface Mirror<T> extends FileSet<T> {
+/** What a change on disk under a kind's folder is told to. */
+interface Watched {
+  folder: string;
+  /** What a path relative to the folder names: one id's file, every file, or none. */
+  names(relative: string): { id: string } | "all" | null;
   reload(id: string): Promise<void>;
   reloadAll(): Promise<void>;
 }
+
+/** A kind's files, mirrored in memory. */
+type Mirror<T> = FileSet<T> & Watched;
 
 function openFileSet<T extends { id: string }>(kind: FileKind<T>, shared: Shared, emit: (id: string) => void): Mirror<T> {
   const { dataDir, now, log, queue, recheckLater } = shared;
@@ -320,6 +377,13 @@ function openFileSet<T extends { id: string }>(kind: FileKind<T>, shared: Shared
   const reload = (id: string): Promise<void> => queue(keyOf(id), () => load(id));
 
   return {
+    folder: kind.folder,
+    names(relative) {
+      const id = kind.idAt(relative);
+      if (id !== null) return { id };
+      // An id's own folder appearing or going away names no file: every file is read again.
+      return kind.ownFolders && !relative.includes(sep) ? "all" : null;
+    },
     reload,
     async reloadAll() {
       let found: string[] = [];
@@ -439,6 +503,9 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
   const shared: Shared = { dataDir, now: options.now, log, queue, recheckLater };
   const records = openFileSet(RECORDS, shared, emit);
   const profiles = openFileSet(PROFILES, shared, () => undefined);
+  const reports = openFileSet(REPORTS, shared, () => undefined);
+  const providers = openFileSet(PROVIDERS, shared, () => undefined);
+  const sets: readonly Watched[] = [records, profiles, reports, providers];
 
   // ── Settings ─────────────────────────────────────────────────────────────
 
@@ -456,7 +523,7 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
     });
 
   const reloadAll = async (): Promise<void> => {
-    await Promise.all([records.reloadAll(), profiles.reloadAll()]);
+    await Promise.all(sets.map((set) => set.reloadAll()));
     await reloadSettings();
   };
 
@@ -465,49 +532,43 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
   let watcher: FSWatcher | null = null;
   let rewatchTimer: NodeJS.Timeout | null = null;
   let settleTimer: NodeJS.Timeout | null = null;
-  /** What the gathered events name: everything (`null`), or ids per set and the settings. */
-  let pending: { records: Set<string>; profiles: Set<string>; allRecords: boolean; allProfiles: boolean; settings: boolean } | null = null;
-  const nothingPending = (): NonNullable<typeof pending> => ({ records: new Set(), profiles: new Set(), allRecords: false, allProfiles: false, settings: false });
+  /** What the gathered events name: of each set, ids or all its files; the settings; everything. */
+  const pending = new Map<Watched, Set<string> | "all">();
+  let settingsPending = false;
   let everything = false;
 
   const settle = (): void => {
     settleTimer ??= setTimeout(() => {
       settleTimer = null;
       const work: Promise<void>[] = [];
-      const p = pending ?? nothingPending();
       if (everything) work.push(reloadAll());
       else {
-        if (p.allRecords) work.push(records.reloadAll());
-        else for (const id of p.records) work.push(records.reload(id));
-        if (p.allProfiles) work.push(profiles.reloadAll());
-        else for (const id of p.profiles) work.push(profiles.reload(id));
-        if (p.settings) work.push(reloadSettings());
+        for (const [set, ids] of pending) {
+          if (ids === "all") work.push(set.reloadAll());
+          else for (const id of ids) work.push(set.reload(id));
+        }
+        if (settingsPending) work.push(reloadSettings());
       }
-      pending = null;
+      pending.clear();
+      settingsPending = false;
       everything = false;
       void Promise.all(work).catch((err: unknown) => log(`records: could not read ${dataDir}: ${message(err)}`));
     }, SETTLE_MS);
   };
 
   const onEvent = (filename: string | null): void => {
-    const p = (pending ??= nothingPending());
-    const under = (folder: string): string | null => (filename?.startsWith(folder + sep) ? filename.slice(folder.length + 1) : null);
     if (filename === null || filename === "") everything = true;
-    else if (filename === SETTINGS_FILE) p.settings = true;
-    else if (filename === SESSIONS_FOLDER) p.allRecords = true;
-    else if (filename === AGENTS_FOLDER) p.allProfiles = true;
-    else if (under(SESSIONS_FOLDER) !== null) {
-      const id = RECORDS.idAt(under(SESSIONS_FOLDER) ?? "");
-      if (id === null) return;
-      p.records.add(id);
-    } else if (under(AGENTS_FOLDER) !== null) {
-      // An agent's folder appearing or going away names no file: read every profile again.
-      const relative = under(AGENTS_FOLDER) ?? "";
-      const id = PROFILES.idAt(relative);
-      if (id !== null) p.profiles.add(id);
-      else if (!relative.includes(sep)) p.allProfiles = true;
-      else return;
-    } else return;
+    else if (filename === SETTINGS_FILE) settingsPending = true;
+    else {
+      const set = sets.find((s) => filename === s.folder || filename.startsWith(s.folder + sep));
+      if (set === undefined) return;
+      const named = filename === set.folder ? "all" : set.names(filename.slice(set.folder.length + 1));
+      if (named === null) return;
+      const ids = pending.get(set);
+      if (named === "all") pending.set(set, "all");
+      else if (ids === undefined) pending.set(set, new Set([named.id]));
+      else if (ids !== "all") ids.add(named.id);
+    }
     settle();
   };
 
@@ -553,6 +614,8 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
     create: records.create,
     update: records.update,
     profiles,
+    reports,
+    providers,
 
     adopt(adoptedAt) {
       return queue(SETTINGS_KEY, async () => {

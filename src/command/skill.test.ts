@@ -8,7 +8,7 @@ import { SESSION_STATUSES } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
 import { SESSION_RECORD_KEYS } from "../shared/sessions.ts";
-import { testSummary } from "../shared/test-sessions.ts";
+import { testSession, testSummary } from "../shared/test-sessions.ts";
 import { isWorkSession } from "../shared/work-sessions.ts";
 import { EXIT, RECORDS_FOLDER } from "./cli.ts";
 
@@ -33,6 +33,10 @@ describe("the pomade-agents-sessions skill", () => {
     expect(SESSION_STATUSES.filter((status) => !counted.includes(status))).toEqual(["done-skip"]);
     expect(SKILL).toContain("**Every session is a work session unless its status\nis `done-skip`**");
     expect(SKILL).toContain('"work": true');
+  });
+
+  it("shows every key of the session `show --json` prints", () => {
+    for (const key of Object.keys(testSession())) expect(SKILL, key).toContain(`\n  "${key}": `);
   });
 
   it("gives every exit status the command has", () => {

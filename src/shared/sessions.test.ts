@@ -82,6 +82,7 @@ describe("sessions shapes", () => {
       launchedFrom: "p1",
       forkedFrom: "6a4b",
       startedByRunner: { job: "Morning summary" },
+      closedTask: { id: "quiz-3", madeDone: true },
       outsidePomade: true,
       transcript: "/h/.claude/projects/-w/7b5c.jsonl",
       cwd: "/w",
@@ -94,6 +95,8 @@ describe("sessions shapes", () => {
     expect(isSessionRecord({ ...record, name: " " })).toBe(false);
     expect(isSessionRecord({ ...record, projectOverride: false })).toBe(false);
     expect(isSessionRecord({ ...record, startedByRunner: { job: "x", extra: 1 } })).toBe(false);
+    expect(isSessionRecord({ ...record, closedTask: { id: "quiz-3" } })).toBe(true);
+    expect(isSessionRecord({ ...record, closedTask: { madeDone: true } })).toBe(false);
     expect(isSessionRecord({ ...record, color: "red" })).toBe(false);
     const { agent: _agent, ...noAgent } = record;
     expect(isSessionRecord(noAgent)).toBe(false);

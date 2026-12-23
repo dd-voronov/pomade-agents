@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionRecord } from "../../shared/sessions.ts";
 import { testSummary } from "../../shared/test-sessions.ts";
 import type { ProjectPlace } from "./attribution.ts";
-import { isRecordId, latestSummary, newRecord, refreshRecord, sameRecord, type RecordContext } from "./rules.ts";
+import { followTask, isRecordId, latestSummary, newRecord, refreshRecord, sameRecord, withStatus, type RecordContext } from "./rules.ts";
 
 const ADOPTED = "2026-11-17T12:00:00.000Z";
 const PROJECTS: ProjectPlace[] = [
@@ -16,6 +16,7 @@ const context = (patch: Partial<RecordContext> = {}, summary: Parameters<typeof 
   summary: testSummary({ id: "s1", cwd: "/ws/Projects/beta/src", transcript: "/t/s1.jsonl", ...summary }),
   realCwd: null,
   boundIn: null,
+  reported: null,
   projects: PROJECTS,
   runnerJob: null,
   ...patch,
@@ -133,6 +134,45 @@ describe("keeping a record current", () => {
   it("places a session by its start folder with symlinks resolved, keeping the folder as recorded", () => {
     const through = refreshRecord(record, context({ realCwd: "/ws/Projects/alpha/src" }, { cwd: "/link/alpha/src" }));
     expect(through).toMatchObject({ cwd: "/link/alpha/src", project: "alpha", projectRoot: "Projects/alpha" });
+  });
+});
+
+describe("following a provider's task", () => {
+  const open = { id: "quiz-3", label: "QUIZ-3", closed: false };
+  const closed = { ...open, closed: true };
+  const at = (status: SessionRecord["status"]): SessionRecord => ({ id: "s1", provider: "claude-code", agent: "claude", status });
+
+  it.each<[SessionRecord["status"], SessionRecord["status"], true | undefined, SessionRecord["status"]]>([
+    ["active", "done", true, "active"],
+    ["on-hold", "done", true, "active"],
+    ["done", "done", undefined, "done"],
+    ["done-skip", "done-skip", undefined, "done-skip"],
+  ])("a session %s is %s when its task closes, and %s once it opens again", (before, during, madeDone, after) => {
+    const followed = followTask(at(before), closed);
+    expect(followed).toEqual({ ...at(during), closedTask: { id: "quiz-3", ...(madeDone ? { madeDone } : {}) } });
+    expect(followTask(followed, closed)).toBe(followed);
+    expect(followTask(followed, open)).toEqual(at(after));
+  });
+
+  it("leaves a status changed since the closing, set back to Done or by hand in the file too, and closes anew after an opening", () => {
+    const followed = followTask(at("active"), closed);
+    const back = withStatus(followed, "active");
+    expect(followTask(back, closed)).toBe(back);
+    expect(followTask(withStatus(back, "done"), open)).toEqual(at("done"));
+    expect(followTask(withStatus(followed, "done"), open)).toEqual(at("active"));
+    const byHand = refreshRecord({ ...followed, status: "on-hold" }, context());
+    expect(byHand.closedTask).toEqual({ id: "quiz-3" });
+    expect(followTask(byHand, open).status).toBe("on-hold");
+    expect(followTask(followTask(back, open), closed).status).toBe("done");
+  });
+
+  it("does nothing for a session with no task, an open task never closed, or another task open", () => {
+    const active = at("active");
+    expect(followTask(active, undefined)).toBe(active);
+    expect(followTask(active, open)).toBe(active);
+    const followed = followTask(active, closed);
+    expect(followTask(followed, { ...open, id: "quiz-4" })).toBe(followed);
+    expect(followTask(followed, undefined)).toBe(followed);
   });
 });
 

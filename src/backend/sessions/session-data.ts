@@ -12,10 +12,13 @@
 //   Runner mark for a session not known yet, or without its record yet, is held until the record
 //   is there and holds it.
 // - **Changes in.** Status, note, name and Move to project go to the record file and nowhere else;
-//   every status change goes through `changeStatus`, which tells its listeners each session whose
-//   status it changed, and every name change through `rename` — a fork's first name through
+//   every status change goes through `changeWithStatus`, which tells its listeners each session
+//   whose status it changed, and every name change through `rename` — a fork's first name through
 //   `recordFork`, the name an unnamed session takes from its tab through `nameUnnamed` — which
 //   tells its listeners the name.
+// - **Provider reports** (`reports.ts`) place their sessions and are told in `Session.reported`; a
+//   task reported closed or open again moves its session's status once (`followTask`), as every
+//   status change goes. One about a session with no transcript yet waits for it.
 // - **Changes out.** Each session carries a revision; the API answers the changes since a
 //   caller's revision, and a change notice goes out at most every `NOTIFY_MS`.
 //
@@ -43,7 +46,8 @@ import { attribute, folderInProject, type ProjectPlace } from "./attribution.ts"
 import type { BoundTabs } from "./bound-tabs.ts";
 import { hiddenReason } from "./hidden.ts";
 import type { LiveState } from "./live-state.ts";
-import { isRecordId, latestSummary, newRecord, refreshRecord, sameRecord, type RecordContext } from "./rules.ts";
+import type { Reports } from "./reports.ts";
+import { followTask, isRecordId, latestSummary, newRecord, refreshRecord, sameRecord, withStatus, type RecordContext } from "./rules.ts";
 
 const NOTIFY_MS = 150;
 /** Records written at once while the first run adopts the sessions. */
@@ -64,13 +68,15 @@ export interface SessionDataOptions {
   live: Pick<LiveState, "ofSession" | "onChange">;
   /** The agent tab each session is bound to. */
   tabs: Pick<BoundTabs, "ofSession" | "onChange">;
+  /** What agent providers reported of their sessions. */
+  reports: Pick<Reports, "ofSession" | "describe" | "onSession">;
   /** Folders with symlinks resolved: start folders are compared with project folders that way. */
   realPath: RealPath;
   now: () => Date;
   log: (line: string) => void;
 }
 
-/** A status `changeStatus` changed. */
+/** A session's status changed. */
 export interface StatusChange {
   id: string;
   from: SessionStatus;
@@ -98,7 +104,7 @@ export interface SessionData {
   markStartedByRunner(sessionId: string, job: string): void;
   /** Set the status of sessions — the one way a status changes. `note`: a string sets it, `null` removes it, omitted keeps it. */
   changeStatus(ids: readonly string[], status: SessionStatus, note?: string | null): Promise<Session[]>;
-  /** Called after `changeStatus` changed a session's status; returns an unsubscribe function. */
+  /** Called after a session's status changed, by `changeStatus` or with its provider's task; returns an unsubscribe function. */
   onStatusChange(listener: (change: StatusChange) => void): () => void;
   /** Name a session; `null`: unnamed. */
   rename(id: string, name: string | null): Promise<Session>;
@@ -123,7 +129,7 @@ interface Entry {
 }
 
 export function startSessionData(options: SessionDataOptions): SessionData {
-  const { summaries: source, records, noRecords, live, tabs, realPath, now, log } = options;
+  const { summaries: source, records, noRecords, live, tabs, reports, realPath, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -202,7 +208,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
 
   // Until its start folder is resolved a session is placed by the folder as recorded — right unless a
   // symlink leads into it — and its record is not written.
-  const contextOf = (summary: SessionSummary): RecordContext => ({ summary, realCwd: realCwdOf(summary) ?? summary.cwd, boundIn: boundIn.get(summary.id) ?? null, projects, runnerJob: runnerJobs.get(summary.id) ?? null });
+  const contextOf = (summary: SessionSummary): RecordContext => ({ summary, realCwd: realCwdOf(summary) ?? summary.cwd, boundIn: boundIn.get(summary.id) ?? null, reported: reports.ofSession(summary.id)?.place ?? null, projects, runnerJob: runnerJobs.get(summary.id) ?? null });
 
   /** Sessions with a write of the app's own in flight; `true`: asked again meanwhile. */
   const writing = new Map<string, boolean>();
@@ -270,8 +276,10 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     } else if (record !== null && resolved && !sameRecord(refreshRecord(record, contextOf(summary)), record)) {
       refresh(id);
     }
+    const report = reports.ofSession(id);
+    if (record !== null && followTask(record, report?.task) !== record) follow(id);
     const cwd = realCwd ?? summary.cwd;
-    const attribution = attribute({ cwd, record, projects });
+    const attribution = attribute({ cwd, record, reported: report?.place ?? null, projects });
     put(id, {
       id,
       summary,
@@ -283,6 +291,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       tab: tabs.ofSession(id),
       hidden: hiddenReason(summary),
       work: isWorkSession({ summary, record }),
+      reported: report === null ? null : reports.describe(report),
     });
   };
 
@@ -389,6 +398,27 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     return entry.session;
   };
 
+  /** Apply a change that may move the status, and tell the status listeners when it did. */
+  const changeWithStatus = async (id: string, apply: (record: SessionRecord) => SessionRecord): Promise<Session> => {
+    let moved: { from: SessionStatus; to: SessionStatus } | null = null as { from: SessionStatus; to: SessionStatus } | null;
+    const session = await change(id, (record) => {
+      const next = apply(record);
+      moved = record.status === next.status ? null : { from: record.status, to: next.status };
+      return next;
+    });
+    if (moved !== null) {
+      const at = now().toISOString();
+      for (const listener of statusListeners) listener({ id, ...moved, at });
+    }
+    return session;
+  };
+
+  /** Follow what the session's report says of its task now. */
+  const follow = (id: string): void =>
+    writeOnce(id, () =>
+      changeWithStatus(id, (record) => followTask(record, reports.ofSession(id)?.task)).catch((err: unknown) => log(`sessions: could not follow the task of ${id}: ${message(err)}`)),
+    );
+
   const withText = (record: SessionRecord, key: "name" | "note", text: string | null | undefined): SessionRecord => {
     if (text === undefined) return record;
     const next = { ...record };
@@ -417,6 +447,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   const unsubscribeTabs = tabs.onChange((ids) => {
     for (const id of ids) mark(id);
   });
+  const unsubscribeReports = reports.onSession(mark);
   const unsubscribeRecords = records?.onChange((id) => {
     if (id !== null) {
       mark(id);
@@ -475,19 +506,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     async changeStatus(ids, status, note) {
       for (const id of ids) requireRecord(id);
       const out: Session[] = [];
-      for (const id of ids) {
-        let from: SessionStatus = status;
-        out.push(
-          await change(id, (record) => {
-            from = record.status;
-            return withText({ ...record, status }, "note", note);
-          }),
-        );
-        if (from !== status) {
-          const at = now().toISOString();
-          for (const listener of statusListeners) listener({ id, from, to: status, at });
-        }
-      }
+      for (const id of ids) out.push(await changeWithStatus(id, (record) => withText(withStatus(record, status), "note", note)));
       return out;
     },
 
@@ -539,6 +558,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       unsubscribeLive();
       unsubscribeTabs();
       unsubscribeRecords?.();
+      unsubscribeReports();
       for (const timer of [flushTimer, notifyTimer]) if (timer) clearTimeout(timer);
     },
   };

@@ -1,14 +1,16 @@
 // The app's files in `<workspace>/Apps/pomade-agents/` as text (ARCHITECTURE §3.2, §4): a session
-// record, `sessions/<id>.yaml`; an agent profile, `agents/<id>/agent.yaml`; and the app settings,
-// `settings.yaml`.
+// record, `sessions/<id>.yaml`; an agent profile, `agents/<id>/agent.yaml`; what an agent provider
+// reported of a session, `reports/<session id>.yaml`, and of its agent, `providers/<app id>.yaml`; and
+// the app settings, `settings.yaml`.
 //
 // YAML through the `yaml` library: its document model rewrites a file key by key, so a record a
 // person edited keeps their comments, their extra keys, their key order and their quoting on every
-// later write of the app — only the keys whose values change are touched. Both kinds of file are
+// later write of the app — only the keys whose values change are touched. Every kind of file is
 // read and rewritten the same way; only their keys and checks differ. Values are read with the
 // YAML 1.2 core schema, so `updated: 2026-11-09T14:32:00Z` stays a string. A key with no value
 // (`name:`) reads as absent, as does `false` for the flags that are only ever `true`.
 
+import { APP_ID_RE, checkReportAgentParams, checkReportSessionsParams, type ProviderAgent, type ProviderSession } from "pomade-kit/protocol";
 import { isMap, parseDocument, stringify } from "yaml";
 
 import { AGENT_PROFILE_KEYS, MODE_IDS, isAgentProfile, type AgentProfile } from "../../shared/roster.ts";
@@ -133,6 +135,65 @@ export function renderProfile(profile: AgentProfile): string {
 /** `text` (a profile `parseProfile` accepts) holding `next`, changing only the keys whose values differ. */
 export function rewriteProfile(text: string, next: AgentProfile): string {
   return rewriteKeys(text, AGENT_PROFILE_KEYS, profileValues, next);
+}
+
+/** What an agent provider reported of one session, and which app that is. */
+export type KeptReport = ProviderSession & { app: string };
+
+/** The agent an agent provider reported; `id` is the app's. */
+export interface KeptProvider {
+  id: string;
+  agent: ProviderAgent;
+}
+
+const REPORT_KEYS = ["id", "app", "member", "role", "task", "place", "startedBy", "page", "own"] as const satisfies readonly (keyof KeptReport)[];
+const PROVIDER_KEYS = ["id", "agent"] as const satisfies readonly (keyof KeptProvider)[];
+
+/** The mapping's values under `keys`, valueless ones left out. */
+function valuesUnder(keys: readonly string[], mapping: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(keys.flatMap((key) => (mapping[key] === null || mapping[key] === undefined ? [] : [[key, mapping[key]]])));
+}
+
+/** The report in `reports/<id>.yaml`, held to the kit's rules for a report, or why the app cannot use it. */
+export function parseReport(id: string, text: string): Parsed<KeptReport> {
+  const mapping = readMapping(text);
+  if (!mapping.ok) return mapping;
+  const { app, ...session } = valuesUnder(REPORT_KEYS, mapping.value);
+  if (session.id !== id) return { ok: false, problem: `its id is not ${JSON.stringify(id)}, the session its file name names` };
+  if (typeof app !== "string" || !APP_ID_RE.test(app)) return { ok: false, problem: "its app is not an app id" };
+  const checked = checkReportSessionsParams({ sessions: [session] });
+  if (!checked.ok) return { ok: false, problem: checked.message };
+  const [value] = checked.value.sessions;
+  return value === undefined ? { ok: false, problem: checked.value.refused[0]?.message ?? "it is not a report" } : { ok: true, value: { app, ...value } };
+}
+
+/** A new report file. */
+export function renderReport(report: KeptReport): string {
+  return stringify(valuesUnder(REPORT_KEYS, { ...report }), STRINGIFY);
+}
+
+/** `text` (a report `parseReport` accepts) holding `next`, changing only the keys whose values differ. */
+export function rewriteReport(text: string, next: KeptReport): string {
+  return rewriteKeys(text, REPORT_KEYS, (mapping) => valuesUnder(REPORT_KEYS, mapping), { ...next });
+}
+
+/** The agent in `providers/<id>.yaml`, or why the app cannot use it. */
+export function parseProvider(id: string, text: string): Parsed<KeptProvider> {
+  const mapping = readMapping(text);
+  if (!mapping.ok) return mapping;
+  if (mapping.value.id !== id) return { ok: false, problem: `its id is not ${JSON.stringify(id)}, the app its file name names` };
+  const checked = checkReportAgentParams(mapping.value.agent);
+  return checked.ok ? { ok: true, value: { id, agent: checked.value } } : { ok: false, problem: `its agent is not valid: ${checked.message}` };
+}
+
+/** A new provider file. */
+export function renderProvider(provider: KeptProvider): string {
+  return stringify(valuesUnder(PROVIDER_KEYS, { ...provider }), STRINGIFY);
+}
+
+/** `text` (a provider file `parseProvider` accepts) holding `next`, changing only the keys whose values differ. */
+export function rewriteProvider(text: string, next: KeptProvider): string {
+  return rewriteKeys(text, PROVIDER_KEYS, (mapping) => valuesUnder(PROVIDER_KEYS, mapping), { ...next });
 }
 
 export function parseSettings(text: string): Parsed<AppSettings> {

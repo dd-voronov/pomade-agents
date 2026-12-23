@@ -30,7 +30,9 @@
       "skills.changed",
       "roster.creating",
       "limits.changed",
-      "models.changed"
+      "models.changed",
+      "provider.changed",
+      "provider.ready"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -48,7 +50,8 @@
       "pomade-agents:skills.changed",
       "pomade-agents:roster.creating",
       "pomade-agents:limits.changed",
-      "pomade-agents:models.changed"
+      "pomade-agents:models.changed",
+      "pomade-agents:provider.changed"
     ]
   },
   "backend": {
@@ -99,7 +102,10 @@
     "models.choose",
     "settings.modelChoice",
     "settings.setAccount",
-    "settings.setLevelModel"
+    "settings.setLevelModel",
+    "provider.reportAgent",
+    "provider.reportSessions",
+    "provider.agents"
   ],
   "commands": [
     {

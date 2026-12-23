@@ -8,7 +8,7 @@ const place = (id: string, root: string): ProjectPlace => ({ id, root, folder: r
 /** Sidebar order: pomade and its docs project, two projects sharing one root, a project at the workspace root. */
 const PROJECTS = [place("pomade", "Projects/Pomade"), place("docs", "Projects/Pomade/docs"), place("a", "Projects/shared"), place("b", "Projects/shared")];
 
-const input = (patch: Partial<AttributionInput>): AttributionInput => ({ cwd: `${W}/Projects/Pomade`, record: null, projects: PROJECTS, ...patch });
+const input = (patch: Partial<AttributionInput>): AttributionInput => ({ cwd: `${W}/Projects/Pomade`, record: null, reported: null, projects: PROJECTS, ...patch });
 
 describe("project attribution", () => {
   it.each<[string, Partial<AttributionInput>, string[], string]>([
@@ -23,6 +23,12 @@ describe("project attribution", () => {
     ["the Workspace bucket when launched from a tab in the Workspace scope", { record: { launchedFrom: "__workspace__" } }, [], "launched"],
     ["the override over the launching tab", { record: { projectOverride: true, project: "a", launchedFrom: "docs" } }, ["a"], "override"],
     ["the Workspace when moved there", { record: { projectOverride: true } }, [], "override"],
+    ["the reported project over the launching tab and the folder", { reported: { project: "a" }, record: { launchedFrom: "docs" } }, ["a"], "reported"],
+    ["the override over the reported project", { reported: { project: "a" }, record: { projectOverride: true, project: "b" } }, ["b"], "override"],
+    ["the Workspace for a reported group, whatever the folder", { reported: { group: "tools" }, record: { launchedFrom: "docs" } }, [], "reported"],
+    ["the Workspace when reported for no project", { reported: { project: "__workspace__" } }, [], "reported"],
+    ["the automatic project when the reported one does not exist", { reported: { project: "gone" }, record: { launchedFrom: "docs" } }, ["docs"], "launched"],
+    ["the reported project alone on a root several share", { cwd: `${W}/Projects/shared`, reported: { project: "b" } }, ["b"], "reported"],
     ["the folder when the override's project is gone", { record: { projectOverride: true, project: "gone" } }, ["pomade"], "folder"],
     ["the folder when the launching tab's project is gone", { record: { launchedFrom: "gone" } }, ["pomade"], "folder"],
     ["the folder over the project it was in before", { record: { project: "a" } }, ["pomade"], "folder"],

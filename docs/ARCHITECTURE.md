@@ -211,13 +211,15 @@ Two separate columns:
 
 | | Values | Set by |
 |---|---|---|
-| **Status** | Active · On hold · Done · Done–skip/Failed | the user only, in the Agents UI (row, detail panel, bulk) |
+| **Status** | Active · On hold · Done · Done–skip/Failed | the user, in the Agents UI (row, detail panel, bulk); a resume; the closing of an agent provider's task (§2.10) |
 | **Live state** | Working · Needs you · Idle · Closed | detected: the platform's live state per agent tab (`pomade:E-033`); Runner agent runs from its events — Working while the run runs, unless a tab attached to the session says otherwise; anything not running is Closed |
 
 - **New sessions start Active.**
 - **On the app's first run, every session that already exists is set to Done**, silently.
 - **An optional one-line note** attaches to any status.
-- **Resuming** a non-Active session sets it to Active. Nothing else ever changes a status.
+- **Resuming** a non-Active session sets it to Active.
+- **A provider's task** (§2.10): its closing makes an Active or On hold session Done, and its opening
+  again takes that back unless the status was changed since. Nothing else ever changes a status.
 - **Done–skip/Failed** is excluded from cost roll-ups (a toggle includes it), and readers like
   the Session Analyzer treat it separately.
 
@@ -238,15 +240,17 @@ Two separate columns:
 
 In order:
 1. **Move to project** override, if set.
-2. **The project of the Pomade tab that first ran it** (`launchedFrom`), when known. A tab in the
+2. **The place its agent provider reported** (§2.10): a project that exists; for a group, the
+   **Workspace**, whatever the folder, and never split over projects.
+3. **The project of the Pomade tab that first ran it** (`launchedFrom`), when known. A tab in the
    Workspace scope means the session belongs to the **Workspace**, in no project: ad-hoc
    questions, work on the workspace itself.
-3. **The deepest project whose root contains the start folder.**
+4. **The deepest project whose root contains the start folder.**
    - If several projects share that root, the session shows in each, with a "shared folder"
      marker.
-4. **The record's last project**, if it still exists (a project folder moved, so no root holds
+5. **The record's last project**, if it still exists (a project folder moved, so no root holds
    the start folder any more).
-5. **None of the above** → the **Workspace** bucket.
+6. **None of the above** → the **Workspace** bucket.
 
 Also:
 - The detail panel shows the start folder relative to the project root ("started in `docs/`").
@@ -365,6 +369,20 @@ parse index keeps usage per quarter of an hour in UTC, the finest step any time 
 falls on; the zone comes with the question, so a daylight-saving change or a Mac that moved needs
 nothing parsed again. A model without a price leaves the days it ran on without a cost, not the others. Money no turn
 accounts for (§2.3 "Claude Code's own total") counts on its day and in its week like a turn, without tokens.
+
+### 2.10 Agent providers
+
+An app that runs agents (Crew first) reports its one agent and its sessions; this app calls no
+provider. A session then has two facts: the agent that ran it (`summary.agent`, unchanged: it counts
+once) and what the provider said of it (`Session.reported`): the role, a provider's own id with its
+labels, never one of a fixed list; who is at work; the task; the group; the session that started it, so a chain has any
+length; the page that shows it.
+
+- What is told is kept in the app's data folder and stays when the provider is closed or removed.
+- Whether the provider's app is there is known by its report in this launch of Pomade.
+- A session without a transcript is kept with its usage and shown nowhere yet.
+
+The calls, the read and the rules: [CONTRACTS](CONTRACTS.md) "Agent providers".
 
 ## 3. Roster
 
@@ -666,6 +684,8 @@ data (`app-state/pomade-agents/`).
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
 | app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; the skill folders, §3.8; the accounts and the models by difficulty, §3.10) | yes |
+| what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
+| which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
 **Session record.** One per session, written the first time the app sees the session and on
@@ -684,6 +704,7 @@ projectOverride: true            # set when the user used Move to project
 launchedFrom: <project id>       # project of the Pomade tab that first ran it
 forkedFrom: <session id>
 startedByRunner: { job: Morning summary }   # absent = started by the user
+closedTask: { id: quiz-3, madeDone: true }  # its provider's task is closed (§2.10); madeDone: that made it Done
 outsidePomade: true              # never bound to a Pomade tab (created after adoptedAt)
 transcript: /Users/…/7b5c3451-….jsonl
 cwd: /Users/…/Projects/Pomade
@@ -699,7 +720,7 @@ updated: 2026-11-09T14:32:00Z
 ## 5. Published API
 
 Registered with Pomade's broker (`pomade:E-028`). Callers reach it through the Host API. Every
-method is in the manifest's `api`; the handlers do not tell callers apart, so "Callers" names who
+method is in the manifest's `api`; only the two report calls tell callers apart (a report is its caller's), so "Callers" names who
 reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Published API".
 
 | Call | Returns | Callers |
@@ -746,6 +767,8 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `settings.setSkillFolders({ folders })` | replaces the list of skill folders; the catalog, or the folder refused and why | the Settings page |
 | `skills.link({ agent, name, target })` | makes a symlink in an agent's `skills/`; the catalog after the write | the agent page's Skills tab |
 | `skills.unlink({ agent, name })` | takes a symlink away from an agent's `skills/`; the catalog after the write | the agent page's Skills tab |
+| `provider.reportAgent(agent)` · `provider.reportSessions({ sessions })` | an agent provider's agent · its sessions, the answer naming the refused ones (§2.10); `provider.ready` says when to report | agent providers (Crew) |
+| `provider.agents()` | each provider's agent as last reported, whether it reported in this launch, whether the roster has its id; `provider.changed` says when they change | the app's own frames, other apps |
 
 **The sessions contract.** `sessions.forRepo` and `sessions.liveIn` are a contract shared with
 Pomade, fixed in `pomade-kit/protocol` (`agent-sessions.ts`). The app imports its types and
@@ -783,15 +806,16 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 |---|---|---|
 | **A** `session.turnFinished` | an agent answered and waits | declared; not emitted (P-013). When it is, only while someone subscribes |
 | **B** `session.closed` | the session's process ended: `/exit`, tab closed, crash, a Runner run finished | yes |
-| **C** `session.statusChanged` | the user changed a status (bulk = one event per session), 5 s after the change | yes |
+| **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session), a resume or a provider's task (§2.10), 5 s after the change | yes |
+| `provider.ready` | the backend has begun to serve its API: agent providers report now (§2.10). Payload `{}` | yes |
 
-The app's own frames hear six more, published unqualified by the backend: change notices
-`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed` and `limits.changed`, each
-`{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`, `liveNow.list`,
-`skills.catalog`, `limits.list`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
+The app's own frames hear seven more, published unqualified by the backend: change notices
+`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `limits.changed` and
+`provider.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
+`liveNow.list`, `skills.catalog`, `limits.list`, `provider.agents`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
 Create (§3.6) as they start and end.
 
-**Payload, every event:**
+**Payload of A, B and C:**
 - `sessionId`, `provider`, `agent` (roster id), `project` (`{ id, root }`, root
   workspace-relative; `null` for the Workspace bucket)
 - `cwd`, `transcript` (the session's transcript file, absolute — Runner's hooks hand it to
@@ -812,7 +836,7 @@ inside the window (the Sessions tab's Undo) publishes nothing; several changes i
 one event, from the first `from` to the last `to`. A requested stop publishes the pending ones.
 
 Runner's loop guard (it never fires its "agent session finished" hook for its own runs) reads
-`startedByRunner`. C always fires: it's a user action. Example use: Done → Runner runs the
+`startedByRunner`. C always fires, whatever changed the status. Example use: Done → Runner runs the
 Session Analyzer script on that transcript.
 
 **Subscribed:**
@@ -821,7 +845,7 @@ Session Analyzer script on that transcript.
   `project.removed` (the backend, which reads the project list again, and the frames, for project
   names) and `project.updated` (the frames only: a project's offered agents, group or name)
 - its own notices `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed`, `limits.changed` and `roster.creating`, by the frames
+  `skills.changed`, `limits.changed`, `provider.changed` and `roster.creating`, by the frames
 - Runner's run started / run finished of agent runs (`pomade-runner:run.started`,
   `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,
   `liveIn` and B. A run without a session id is matched to its session by folder and start time.

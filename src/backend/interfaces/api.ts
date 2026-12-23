@@ -5,9 +5,12 @@
 import {
   AGENT_PROMPT_MAX,
   parseAgentTabsParams,
+  PROVIDER_REPORT_AGENT_METHOD,
+  PROVIDER_REPORT_SESSIONS_METHOD,
   SESSIONS_FOR_REPO_METHOD,
   SESSIONS_LIVE_IN_METHOD,
   type JsonValue,
+  type ReportSessionsResult,
   type SessionsForRepoParams,
   type SessionsForRepoResult,
   type SessionsLiveInParams,
@@ -18,6 +21,7 @@ import { HostError, type ApiHandler } from "pomade-kit/sdk";
 import { APP_INFO_METHOD, type AppInfo } from "../../shared/api.ts";
 import { LIVE_NOW_LIST_METHOD } from "../../shared/live-now.ts";
 import { LIMITS_LIST_METHOD, LIMITS_REFRESH_METHOD } from "../../shared/limits.ts";
+import { PROVIDER_AGENTS_METHOD } from "../../shared/providers.ts";
 import {
   ROSTER_AGENTS_FOR_METHOD,
   ROSTER_AGENTS_METHOD,
@@ -110,6 +114,7 @@ import { liveSessions, repoSessions } from "../sessions/for-git.ts";
 import { foundSessions } from "../sessions/for-runner.ts";
 import type { LiveNow } from "../sessions/live-now.ts";
 import type { LiveState } from "../sessions/live-state.ts";
+import type { Reports } from "../sessions/reports.ts";
 import type { SessionData } from "../sessions/session-data.ts";
 import { SETTINGS_SET_SKILL_FOLDERS_METHOD, SKILLS_CATALOG_METHOD, SKILLS_LINK_METHOD, SKILLS_UNLINK_METHOD } from "../../shared/skills.ts";
 import type { SessionStore } from "../stores/session-store.ts";
@@ -137,6 +142,8 @@ export interface ApiSources {
   limits: Pick<Limits, "answer" | "refresh">;
   /** Choosing a model, and the settings it follows (`models.ts`). */
   models: Pick<Models, "choose" | "options" | "settings" | "setAccount" | "setLevelModel">;
+  /** What agent providers report, and what is kept of it (`reports.ts`). */
+  reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
   /** Creating agents (`create-agent.ts`), its progress published as `roster.creating`; absent or
    *  `null` when no profiles are kept (no workspace open). */
   creation?: AgentCreationSource | null;
@@ -370,9 +377,9 @@ function setLevelModelParams(raw: unknown): SetLevelModelParams {
 }
 
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
-const json = (value: SessionsForRepoResult | SessionsLiveInResult): JsonValue => value as unknown as JsonValue;
+const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, reports, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -549,5 +556,12 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     [SETTINGS_MODEL_CHOICE_METHOD]: () => models.settings(),
     [SETTINGS_SET_ACCOUNT_METHOD]: (raw) => models.setAccount(setAccountParams(raw)),
     [SETTINGS_SET_LEVEL_MODEL_METHOD]: (raw) => models.setLevelModel(setLevelModelParams(raw)),
+    // Whose report it is comes from the broker, never from a field.
+    [PROVIDER_REPORT_AGENT_METHOD]: async (raw, { from }) => {
+      await reports.reportAgent(from, raw);
+      return {};
+    },
+    [PROVIDER_REPORT_SESSIONS_METHOD]: async (raw, { from }) => json({ refused: await reports.reportSessions(from, raw) }),
+    [PROVIDER_AGENTS_METHOD]: () => reports.agents(),
   };
 }

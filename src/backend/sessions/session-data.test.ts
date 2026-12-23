@@ -13,6 +13,7 @@ import type { SummariesAnswer } from "../stores/session-store.ts";
 import type { ProjectPlace } from "./attribution.ts";
 import { createBoundTabs, type BoundTabs } from "./bound-tabs.ts";
 import { createLiveState, followTabs, type LiveState } from "./live-state.ts";
+import { startReports, type Reports } from "./reports.ts";
 import { startSessionData, type SessionData, type SummarySource } from "./session-data.ts";
 
 const SOON = { timeout: 2000, interval: 20 };
@@ -55,6 +56,7 @@ describe("the session data", () => {
   let ws: string;
   let records: RecordStore | null = null;
   let data: SessionData | null = null;
+  let reports: Reports | null = null;
   let live: LiveState = createLiveState(() => clock);
   let tabs: BoundTabs = createBoundTabs();
   let clock = new Date(FIRST_RUN);
@@ -73,7 +75,10 @@ describe("the session data", () => {
     records = withRecords ? await openRecordStore({ dataDir, now: () => clock, log: (l) => lines.push(l) }) : null;
     live = createLiveState(() => clock);
     tabs = createBoundTabs();
-    data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, tabs, realPath: createRealPaths(), now: () => clock, log: (l) => lines.push(l) });
+    const quiet = { present: () => false, launched: () => undefined, reported: () => Promise.resolve(), onChange: () => () => undefined };
+    const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined };
+    reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, log: (l) => lines.push(l) });
+    data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, tabs, reports, realPath: createRealPaths(), now: () => clock, log: (l) => lines.push(l) });
     return data;
   }
 
@@ -91,6 +96,8 @@ describe("the session data", () => {
   afterEach(async () => {
     data?.stop();
     data = null;
+    reports?.stop();
+    reports = null;
     await records?.stop();
     records = null;
     await rm(dir, { recursive: true, force: true });
@@ -184,6 +191,47 @@ describe("the session data", () => {
     const others = (t: string): string[] => t.split("\n").filter((line) => !line.startsWith("updated:") && !line.startsWith("startedByRunner:") && !line.startsWith("  job:"));
     expect(others(marked)).toEqual(others(text));
     expect(marked).toContain("startedByRunner:\n  job: Nightly\n");
+  });
+
+  it("joins a report made before the transcript, follows its task once per closing, and tells the status listeners", async () => {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(join(dataDir, SETTINGS_FILE), `adoptedAt: ${FIRST_RUN}\n`);
+    const source = fakeSource();
+    const d = await start(source);
+    d.setProjects(PROJECTS());
+    const moves: [string, string][] = [];
+    d.onStatusChange(({ from, to }) => moves.push([from, to]));
+    const role = { id: "crewmate", label: "Crewmate", labelMany: "Crewmates" };
+    const task = { id: "quiz-3", label: "QUIZ-3" };
+    const report = (closed: boolean) => ({ sessions: [{ id: "crew", member: "m", role, task: { ...task, closed }, place: { project: "alpha" }, startedBy: "mine" }] });
+    const tell = (closed: boolean) => reports?.reportSessions("harbor", report(closed));
+
+    expect(await tell(true)).toEqual([]);
+    expect(session("crew")).toBeUndefined();
+    source.put(summary("crew", { startedAt: "2026-11-18T00:00:00.000Z" }));
+    await expect.poll(() => status("crew"), SOON).toBe("done");
+    expect(session("crew")).toMatchObject({
+      attribution: { projects: ["alpha"], by: "reported" },
+      record: { project: "alpha", projectRoot: "Projects/alpha", closedTask: { id: "quiz-3", madeDone: true } },
+      reported: { app: "harbor", agent: null, member: "m", role, task: { ...task, closed: true }, group: null, startedBy: "mine", page: null },
+    });
+    await tell(false);
+    await expect.poll(() => status("crew"), SOON).toBe("active");
+    await tell(true);
+    await expect.poll(() => status("crew"), SOON).toBe("done");
+    await d.changeStatus(["crew"], "on-hold");
+    // The same report again: nothing moves, the revision included.
+    const { revision } = d.answer();
+    await tell(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([d.answer().revision, status("crew")]).toEqual([revision, "on-hold"]);
+    await tell(false);
+    await expect.poll(() => session("crew")?.record?.closedTask, SOON).toBeUndefined();
+    expect(status("crew")).toBe("on-hold");
+    expect(moves).toEqual([["active", "done"], ["done", "active"], ["active", "done"], ["done", "on-hold"]]);
+
+    expect((await d.moveToProject("crew", "beta")).attribution).toMatchObject({ projects: ["beta"], by: "override" });
+    expect((await d.moveToProject("crew", null)).attribution).toMatchObject({ projects: ["alpha"], by: "reported" });
   });
 
   it("sets statuses and notes in bulk, renames (telling the name listeners) and moves, writing the records", async () => {
