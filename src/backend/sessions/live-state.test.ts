@@ -37,6 +37,20 @@ function setup() {
 }
 
 describe("the live state", () => {
+  it("takes a session's state from its tab before its provider, and from its provider before a run", () => {
+    const { state, tabs } = setup();
+    const facts = { sessionId: "s1", agent: "harbor-crew", cwd: null, projectId: "alpha", job: null, terminal: null };
+    state.put("run", "job/1", { ...facts, state: "working" });
+    state.put("provider", "s1", { ...facts, state: "idle" });
+    expect(state.ofSession("s1").live).toBe("idle");
+    tabs.list([tab({ tabId: "t1", sessionId: "s1", state: "needs-you" })]);
+    expect(state.ofSession("s1").live).toBe("needs-you");
+    state.put("provider", "s1", { ...facts, state: "working" });
+    expect(state.ofSession("s1").live).toBe("needs-you");
+    tabs.list([]);
+    expect(state.ofSession("s1").live).toBe("working");
+  });
+
   it("takes each session's state from the agent tab bound to it, and dates it when it changes", () => {
     const { state, tabs, heard, at } = setup();
     expect(state.ofSession("s1")).toEqual({ live: "closed", liveSince: null });

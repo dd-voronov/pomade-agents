@@ -19,7 +19,7 @@ import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
-import { followPomade } from "../interfaces/platform.ts";
+import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
 import { createClaudeCli } from "../limits/claude-cli.ts";
 import { createCodexCli } from "../limits/codex-cli.ts";
 import { readRecorded } from "../limits/codex-usage.ts";
@@ -37,6 +37,7 @@ import { createLiveState, followTabs } from "../sessions/live-state.ts";
 import { openSession } from "../sessions/open.ts";
 import { startRunnerRuns } from "../sessions/runner-runs.ts";
 import { openProviderStarts } from "../sessions/provider-starts.ts";
+import { startProviderLive } from "../sessions/provider-live.ts";
 import { startReports } from "../sessions/reports.ts";
 import { startSessionData } from "../sessions/session-data.ts";
 import { startSessionEvents } from "../sessions/session-events.ts";
@@ -118,7 +119,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const bound = createBoundTabs();
   const realPath = createRealPaths();
   const starts = await openProviderStarts(locations.stateDir, log);
-  const reports = startReports({ store: records, noRecords, roster, starts, log });
+  const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
+  const reports = startReports({ store: records, noRecords, roster, starts, running, log });
   const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, now: options.now, log });
   const liveNow = startLiveNow({ live, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
@@ -126,6 +128,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   // The UI frames subscribe to the app's own `sessions.changed`; the backend publishes it to them
   // through whichever Pomade connection is up.
   let host: HostClient | null = null;
+  /** Whether the connected Pomade takes a session whose source is a provider (`knowsProviderSessions`). */
+  let gitKnowsProviders = false;
   sessions.onChange((changed) => {
     host?.events.publish(SESSIONS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SESSIONS_CHANGED_EVENT}: ${message(err)}`));
   });
@@ -211,7 +215,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, log },
           );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, reports, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         badge.connected((count) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, count, urgent: true }));
         followPomade(
@@ -232,6 +236,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             tabExited: (exited) => events.tabExited(exited),
             runStarted: (payload) => runs.started(payload),
             runFinished: (payload) => runs.finished(payload),
+            appBackend: (payload) => running.backend(payload),
+            providersListen: (listening) => running.heard(listening),
             ready: () => badge.ready(),
           },
           { workspace: locations.workspace, log },
@@ -241,11 +247,13 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         host = null;
         badge.disconnected();
         // Pomade's agents end with it; a Pomade that comes back lists its tabs again. Runner's run
-        // finished is not heard while the connection is down, so no run is held across it.
+        // finished and a provider's reports are not heard while the connection is down, so no run and no
+        // provider's session is held across it.
         tabs.list([]);
         bound.list([]);
         titles.connect(null);
         runs.drop();
+        running.drop();
         log("Pomade went away; reconnecting");
       },
       onRejected(reason) {
@@ -257,6 +265,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   /** Serve the API on a new connection, then tell the agent providers to report. Which launch of
    *  Pomade it is comes first: `provider.agents` says who reported in it. */
   async function serve(connected: HostClient, api: ReturnType<typeof createApi>): Promise<void> {
+    gitKnowsProviders = await knowsProviderSessions(connected);
+    if (!gitKnowsProviders) log("this Pomade does not know of sessions agent providers run themselves; sessions.liveIn leaves them out");
     try {
       starts.launched((await connected.info()).startId);
     } catch (err) {
@@ -324,6 +334,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       modelSettings.stop();
       limitCalls.abort();
       runs.stop();
+      running.stop();
       titles.stop();
       skills.stop();
       skillFolders.stop();

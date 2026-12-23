@@ -144,6 +144,8 @@ export interface ApiSources {
   models: Pick<Models, "choose" | "options" | "settings" | "setAccount" | "setLevelModel">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
+  /** Whether the connected Pomade takes a session an agent provider runs in `sessions.liveIn`'s answer. */
+  gitKnowsProviders: () => boolean;
   /** Creating agents (`create-agent.ts`), its progress published as `roster.creating`; absent or
    *  `null` when no profiles are kept (no workspace open). */
   creation?: AgentCreationSource | null;
@@ -379,7 +381,7 @@ function setLevelModelParams(raw: unknown): SetLevelModelParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, reports, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -434,7 +436,7 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
       return updated(sessions.moveToProject(idOf(params.id, "id"), project).then((s) => [s]));
     },
     [SESSIONS_FOR_REPO_METHOD]: async (raw) => json({ sessions: await repoSessions(sessions.list(), forRepoParams(raw), realPath) }),
-    [SESSIONS_LIVE_IN_METHOD]: async (raw) => json(await liveSessions(live.entries(), liveInParams(raw), realPath)),
+    [SESSIONS_LIVE_IN_METHOD]: async (raw) => json(await liveSessions(live.entries(), liveInParams(raw), realPath, { providers: gitKnowsProviders() })),
     [SESSIONS_GET_METHOD]: (raw): SessionsGetResult => ({ session: sessionOf(raw) }),
     [SESSIONS_LAST_MESSAGE_METHOD]: (raw): SessionsLastMessageResult => ({ message: sessionOf(raw).summary.lastAnswer }),
     [SESSIONS_FIND_METHOD]: async (raw): Promise<SessionsFindResult> => ({ sessions: await foundSessions(sessions.list(), findParams(raw), realPath) }),

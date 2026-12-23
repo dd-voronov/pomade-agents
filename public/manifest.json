@@ -39,6 +39,7 @@
       "pomade-agents:roster.changed",
       "pomade-agents:liveNow.changed",
       "pomade.ready",
+      "app.backend",
       "project.created",
       "project.renamed",
       "project.removed",

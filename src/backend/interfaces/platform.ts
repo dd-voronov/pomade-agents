@@ -7,6 +7,8 @@
 // and every end of an agent process in a tab, with the session bound to it then (`agentTab.exited`).
 // Runner's run started / run finished (`pomade-runner:run.started`, `pomade-runner:run.finished`)
 // come through the same bus, as Runner publishes them; the app never calls Runner.
+// Of the agent providers it learns that one's backend stopped (`app.backend`), and whether anybody
+// listens to `provider.ready`.
 // Subscriptions end with the connection; the next one sets them up again.
 
 import { realpath } from "node:fs/promises";
@@ -16,6 +18,7 @@ import type { AgentTabChange, AgentTabExitedPayload, AgentTabInfo, AgentTabSessi
 import type { HostClient } from "pomade-kit/sdk";
 
 import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT } from "../../shared/runner-events.ts";
+import { PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import type { ProjectPlace } from "../sessions/attribution.ts";
 
 /** Where the facts go: the session data and the live state. */
@@ -33,6 +36,10 @@ export interface PlatformFacts {
   runStarted(payload: unknown): void;
   /** Runner's run finished, its payload as it crossed the bus. */
   runFinished(payload: unknown): void;
+  /** Some app's backend began or ended, the payload as it crossed the bus. */
+  appBackend(payload: unknown): void;
+  /** Whether anybody listens to `provider.ready` now. */
+  providersListen(listening: boolean): void;
   /** Pomade finished starting (`pomade.ready`). */
   ready(): void;
 }
@@ -60,6 +67,19 @@ export async function placesOf(projects: readonly ProjectInfo[], workspace: stri
   return Promise.all(projects.map(async (p) => ({ id: p.id, root: p.root, folder: await resolved(join(root, p.root)) })));
 }
 
+/** Whether `host` takes a session of source `provider` in `sessions.liveIn`'s answer. An older Pomade
+ *  refuses the whole answer over it, the tabs' sessions with it, and nothing it says of itself tells which it
+ *  is. Every kit with the `power` calls has that source too, so a Pomade that serves one of them does;
+ *  `power.release` with nothing held, as here, changes nothing. */
+export async function knowsProviderSessions(host: { power: Pick<HostClient["power"], "release"> }): Promise<boolean> {
+  try {
+    await host.power.release();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function followPomade(host: HostClient, facts: PlatformFacts, { workspace, log }: FollowOptions): void {
   /** Only the latest listing lands: an older one answering late is dropped. */
   let asked = 0;
@@ -81,6 +101,17 @@ export function followPomade(host: HostClient, facts: PlatformFacts, { workspace
     task().catch((err: unknown) => log(`pomade: could not ${what}: ${message(err)}`));
   };
 
+  run("ask who listens to provider.ready", async () => {
+    const changes: boolean[] = [];
+    host.events.onSubscribersChange((name, subscribed) => {
+      if (name !== PROVIDER_READY_EVENT) return;
+      changes.push(subscribed);
+      facts.providersListen(subscribed);
+    });
+    const listening = await host.events.hasSubscribers(PROVIDER_READY_EVENT);
+    // A change told meanwhile is newer than the answer.
+    if (changes.length === 0) facts.providersListen(listening);
+  });
   run("follow its projects and agent tabs", async () => {
     await Promise.all([
       host.events.subscribe("project.created", () => run("list the projects", loadProjects)),
@@ -93,6 +124,7 @@ export function followPomade(host: HostClient, facts: PlatformFacts, { workspace
       host.events.subscribe("agentTab.exited", (exited) => facts.tabExited(exited)),
       host.events.subscribe(RUN_STARTED_EVENT, (payload) => facts.runStarted(payload)),
       host.events.subscribe(RUN_FINISHED_EVENT, (payload) => facts.runFinished(payload)),
+      host.events.subscribe("app.backend", (payload) => facts.appBackend(payload)),
       host.events.subscribe("pomade.ready", () => {
         facts.ready();
         run("list the projects", loadProjects);

@@ -51,7 +51,7 @@ describe("Runner's runs", () => {
     held.push(...sessions);
     for (const listener of listeners) listener({ epoch: "e", revision: held.length });
   };
-  const liveIn = (folder: string) => liveSessions(live.entries(), { folder }, realPath);
+  const liveIn = (folder: string) => liveSessions(live.entries(), { folder }, realPath, { providers: true });
 
   beforeEach(() => {
     live = createLiveState(() => new Date(START));

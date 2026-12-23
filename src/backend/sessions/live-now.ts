@@ -147,7 +147,7 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
 
   const build = (): void => {
     const names = new Map(roster.answer().agents.map((agent) => [agent.id, agent.name]));
-    const entries = live.entries().map((entry) => {
+    const entries = live.entries().filter((entry) => entry.source !== "provider").map((entry) => {
       const report = entry.source === "run" || entry.sessionId === null ? null : reports.ofSession(entry.sessionId);
       return { entry, report: report === null ? null : reports.describe(report) };
     });

@@ -13,6 +13,7 @@ import type { SummariesAnswer } from "../stores/session-store.ts";
 import type { ProjectPlace } from "./attribution.ts";
 import { createBoundTabs, type BoundTabs } from "./bound-tabs.ts";
 import { createLiveState, followTabs, type LiveState } from "./live-state.ts";
+import { startProviderLive } from "./provider-live.ts";
 import { startReports, type Reports } from "./reports.ts";
 import { startSessionData, type SessionData, type SummarySource } from "./session-data.ts";
 
@@ -77,7 +78,7 @@ describe("the session data", () => {
     tabs = createBoundTabs();
     const quiet = { present: () => false, launched: () => undefined, reported: () => Promise.resolve(), onChange: () => () => undefined };
     const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined };
-    reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, log: (l) => lines.push(l) });
+    reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, running: startProviderLive({ live, agentOf: () => null, log: (l) => lines.push(l) }), log: (l) => lines.push(l) });
     data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, tabs, reports, realPath: createRealPaths(), now: () => clock, log: (l) => lines.push(l) });
     return data;
   }

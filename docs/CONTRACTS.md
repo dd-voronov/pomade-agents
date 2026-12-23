@@ -832,10 +832,20 @@ kit's `checkRepoSessions` / `checkLiveIn` unchanged. Pomade asks them as the cal
   activity times or without a usable record is left out.
 - **`liveIn`** — one `LiveSession` per live entry whose folder is `folder` or inside it: an agent
   tab is `{ sessionId (null before its first prompt), agent: the tab's agentId, cwd, source: "tab",
-  job: null }`, a tab whose folder is not known yet left out; a running Runner agent run is
+  job: null, state }`, a tab whose folder is not known yet left out; a running Runner agent run is
   `{ sessionId (null while not known), agent: the run's agent, cwd: the run's cwd, source: "run",
   job: the job's name }` — one per run, beside a tab attached to the same session. Script, git and
   service runs are never listed. `live` is true exactly when `sessions` is not empty.
+- **A session an agent provider runs itself** ("Agent providers" below, `live`) is `{ sessionId, agent:
+  the provider's agent, cwd: live.cwd, source: "provider", job: null, state, pids? }`. One reported
+  without a `cwd` changes no folder and is in no answer; one that a tab in the answer runs too is the
+  tab's. From the moment `provider.reportSessions` has answered a report without `live`, the session is
+  in no answer, so its provider may merge or remove the folder then.
+- **An older Pomade** refuses a whole answer that holds a source it does not know, and goes by its own
+  terminals. So on every connection, before it serves, the app calls `power.release`, which only a
+  Pomade that knows `provider` serves (nothing is held, so it does nothing); without it the providers'
+  sessions are left out and the log says so. To such a Pomade a folder in which only a provider's
+  session works is free: Pomade is released before the app whose provider reports `live.cwd`.
 
 ### Reads for Runner
 
@@ -1360,6 +1370,20 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   when it is malformed, `not-ready` when no workspace is open.
 - **A report is the whole of a session's facts** and replaces the one before; `own.usage` alone is
   merged by quarter of an hour. Unknown projects, groups, accounts and agents are kept as told.
+- **`live`** — the provider runs the session now, in a process of its own: a third source of live state
+  beside tabs and Runner's runs (`src/backend/sessions/provider-live.ts`). A tab bound to the same
+  session wins over it, and it wins over a run.
+  - **In effect by the answer**, both ways: it is taken before anything of the call is written, in the
+    order the calls came, however slow a file is. A session this app cannot write (`refused` with the
+    file's problem) is live all the same, and ends the same way. A refused session of another provider never is.
+  - **In memory only.** The report file does not say that the session runs. After a restart of this app,
+    and after any break in its connection to Pomade, no provider's session is live until its provider
+    reports again, at `provider.ready`.
+  - **A provider that is gone runs nothing.** `app.backend { app, state: "stopped" }` ends its sessions at
+    once. For a Pomade that does not send it: while nobody listens to `provider.ready` (Pomade tells that of an
+    app's own events), the sessions of a provider that has not reported for 60 s end. Silence alone ends
+    nothing, so **a provider stays subscribed to `provider.ready` for as long as it runs**. With two
+    providers on such a Pomade, the sessions of one that is gone stay live while the other listens.
 - **The agent's id** may not be one the roster has (hidden agents and orphans included) or another
   provider's: `invalid-params`. The New agent page refuses a reported id as it does a roster agent's
   (`roster.checkName`: `agent`). An agent folder made by hand under a reported id is an agent of the
@@ -1741,6 +1765,9 @@ change** (`STATUS_WINDOW_MS`, `src/backend/sessions/status-window.ts`):
   lets go of Pomade; a backend killed or crashed loses them.
 
 ## Subscribed events
+
+Pomade's own `app.backend` ends the sessions of an agent provider whose backend stopped ("Agent
+providers" above). A Pomade that does not know the event accepts the subscription and never sends it.
 
 Runner's run events (`src/shared/runner-events.ts`: `RUN_STARTED_EVENT`, `RUN_FINISHED_EVENT`, the
 readers `readRunStarted` / `readRunFinished`), declared in the manifest's `events.subscribe` and
