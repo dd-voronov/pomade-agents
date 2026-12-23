@@ -255,8 +255,8 @@ In order:
 Also:
 - The detail panel shows the start folder relative to the project root ("started in `docs/`").
 - Every agent counts, whether or not it's connected to the project.
-- A session created after the first run and never bound to a Pomade tab is marked **"outside
-  Pomade"**. Its live state is always Closed.
+- A session created after the first run, never bound to a Pomade tab and reported by no agent
+  provider (§2.10) is marked **"outside Pomade"**. Its live state is always Closed.
 
 ### 2.7 Sessions tab
 
@@ -721,7 +721,7 @@ launchedFrom: <project id>       # project of the Pomade tab that first ran it
 forkedFrom: <session id>
 startedByRunner: { job: Morning summary }   # absent = started by the user
 closedTask: { id: quiz-3, madeDone: true }  # its provider's task is closed (§2.10); madeDone: that made it Done
-outsidePomade: true              # never bound to a Pomade tab (created after adoptedAt)
+outsidePomade: true              # never bound to a Pomade tab nor reported by a provider (created after adoptedAt)
 transcript: /Users/…/7b5c3451-….jsonl
 cwd: /Users/…/Projects/Pomade
 updated: 2026-11-09T14:32:00Z

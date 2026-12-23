@@ -3,7 +3,7 @@
 //
 // First sight: on the first run (the adoption) every session is Done; later, a session started
 // before the adoption is Done too (its record went missing, or it ran on another Mac), and any other
-// is Active and "outside Pomade" until a Pomade tab is seen bound to it. A session a Runner agent
+// is Active and "outside Pomade" until a Pomade tab is seen bound to it or an agent provider reports it. A session a Runner agent
 // run started carries the job's name (`startedByRunner`) from the moment the app hears of the run.
 //
 // The task an agent provider reported a session for moves its status once per closing (`followTask`):
@@ -91,6 +91,8 @@ export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn
     delete next.outsidePomade;
     if (next.launchedFrom === undefined) next.launchedFrom = boundIn;
   }
+  // A provider is an app of Pomade: what it reports was started in Pomade, its tab seen or not.
+  if (reported !== null) delete next.outsidePomade;
   // A status set by hand in the file is a change of it like any other.
   if (next.closedTask?.madeDone && next.status !== "done") next.closedTask = { id: next.closedTask.id };
   if (projects === null) return next;

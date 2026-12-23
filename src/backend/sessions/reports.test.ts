@@ -114,6 +114,19 @@ describe("what agent providers report", () => {
     expect([before(MATE), before(CREW)]).toEqual([undefined, true]);
   });
 
+  it("knows a task as open from another session of it, and not from another provider's", async () => {
+    const on = (id: string, task: string, closed: boolean): ProviderSession => ({ ...CREW, id, task: { id: task, label: task, closed } });
+    const before = (id: string) => reports.ofSession(id)?.closedBefore;
+    await tell([on("a1", "t-1", false)]);
+    // The member goes on under another id, reported once the task is closed; the first one's report comes with it.
+    await tell([on("a2", "t-1", true), on("a1", "t-1", true)]);
+    expect([before("a1"), before("a2")]).toEqual([undefined, undefined]);
+    // Two sessions of a task no one saw open; and the first task under another provider.
+    await tell([on("b1", "t-2", true), on("b2", "t-2", true)]);
+    await tell([on("c1", "t-1", true)], "other-app");
+    expect([before("b1"), before("b2"), before("c1")]).toEqual([true, true, true]);
+  });
+
   it("refuses a bad session by its place beside good ones, an id no file can have, and another provider's session", async () => {
     await tell([MATE], "other-app");
     const refused = await tell([{ ...CREW, member: "" }, CREW, { ...LOOKOUT, id: "a:b" }, MATE, LOOKOUT]);

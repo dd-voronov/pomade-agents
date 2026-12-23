@@ -71,7 +71,7 @@ updated: 2026-11-09T14:32:00.000Z
 | `forkedFrom` | no | the id of the session it was forked from; the app writes it when an agent tab moves to a fork | — |
 | `startedByRunner` | no | `{ job: <job name> }`: started by a Pomade Runner job | started by the user |
 | `closedTask` | no | `{ id: <task id>, madeDone: true }`: the app that runs the session said its task is closed; `madeDone` while the session is `done` because of that | its task is open, or it has none |
-| `outsidePomade` | no | `true`: started outside Pomade and never bound to a Pomade tab | — |
+| `outsidePomade` | no | `true`: started outside Pomade: never bound to a Pomade tab, and no Pomade app says it started it | — |
 | `transcript` | no | the transcript file, absolute | — |
 | `cwd` | no | the folder the session started in, absolute | — |
 | `updated` | no | when the app last wrote the record, ISO 8601 UTC | — |

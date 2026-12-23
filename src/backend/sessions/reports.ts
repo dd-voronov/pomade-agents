@@ -63,12 +63,14 @@ export interface Reports {
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** Whether the task `next` reports closed was closed already when the app first heard of it: `known`,
- *  the report before, did not have it open. */
-function wasClosedBefore(known: KeptReport | undefined, next: ProviderSession): boolean {
+/** Whether the task `next` reports closed was closed already when the app first heard of it. `known`: the
+ *  session's report before; a task new to the session may be known from `others`, the reports of its
+ *  provider's other sessions, as when a member goes on under a new session id. */
+function wasClosedBefore(known: KeptReport | undefined, next: ProviderSession, others: () => Iterable<KeptReport>): boolean {
   if (!next.task?.closed) return false;
-  if (known?.task?.id !== next.task.id) return true;
-  return known.task.closed && known.closedBefore === true;
+  if (known?.task?.id === next.task.id) return known.task.closed && known.closedBefore === true;
+  for (const { task, closedBefore } of others()) if (task?.id === next.task.id && closedBefore !== true) return false;
+  return true;
 }
 
 /** A session some other provider reported. */
@@ -119,10 +121,15 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
   const keep = async (app: string, session: ProviderSession): Promise<string | null> => {
     const { reports } = kept();
     if (!isRecordId(session.id)) return '"id" must be letters, digits, ".", "_" or "-", starting with a letter or digit: it names a file';
+    const others = (): KeptReport[] =>
+      reports.ids().flatMap((id) => {
+        const other = id === session.id ? null : reports.get(id)?.value;
+        return other?.app === app ? [other] : [];
+      });
     const whole = (known?: KeptReport): KeptReport => ({
       app,
       ...session,
-      ...(wasClosedBefore(known, session) ? { closedBefore: true } : {}),
+      ...(wasClosedBefore(known, session, others) ? { closedBefore: true } : {}),
       ...(session.own === undefined ? {} : { own: { ...session.own, usage: mergeUsageQuarters(known?.own?.usage ?? [], session.own.usage) } }),
     });
     try {

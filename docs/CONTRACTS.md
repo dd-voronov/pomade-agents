@@ -1350,9 +1350,11 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   its status has not changed since. The same report again moves nothing. The record's `closedTask`
   holds which closing was followed, so this holds over a restart, and for a session whose record
   comes later than the report. Event C goes out as for any status change, with one exception: a task
-  that was closed already in the first report that named it (the report file's `closedBefore`). That
+  that was closed already in the first report that named it, for whichever session (the report file's
+  `closedBefore`). That
   is old work a provider tells of late, and no app should act on it. So a provider reports a session
-  while its task is open.
+  while its task is open. On this app's first run every session there is becomes Done, one with an open
+  task too (`adoptedAt` in `settings.yaml`, below); its closing then moves nothing.
 - **The chain** — `startedBy` may name a session no provider reported or one the app does not know.
   `startedByChain(session, get)` walks it up; a loop ends it. A session's id changes after `/clear` or a
   resume while its `member` stays, so `startedBy` may name an earlier session of the same member.
@@ -1799,7 +1801,7 @@ type AgentRunFinished = AgentRunStarted & {
     run waits for the first walk of the stores, writes a Done record for every session found (no
     notice, no prompt), then sets `adoptedAt`, keeping anything else in the file. Afterwards a
     session without a record gets one: Done when it started before `adoptedAt`, else Active and
-    `outsidePomade` until a tab is seen bound to it. An unusable `settings.yaml` stops new records
+    `outsidePomade` until a tab is seen bound to it or an agent provider reports it. An unusable `settings.yaml` stops new records
     (`recordsOff` says why) and is never written over.
   - The backend writes these files itself, not through the Host API's file methods (PLATFORM
     rule 3 allows either): records must be written whether or not the socket is up — the first

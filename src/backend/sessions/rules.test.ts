@@ -87,6 +87,11 @@ describe("keeping a record current", () => {
     expect(refreshRecord(relinked, context({}, { agent: "claude-writer-v2", transcript: "/t/old.jsonl" })).agent).toBe("claude-writer-v2");
   });
 
+  it("is not outside Pomade once an agent provider reported it, its tab never seen", () => {
+    expect(refreshRecord(record, context({ reported: { project: "alpha" } })).outsidePomade).toBeUndefined();
+    expect(newRecord(context({ reported: { group: "tools" } }, { startedAt: "2026-11-18T00:00:00.000Z" }), ADOPTED).outsidePomade).toBeUndefined();
+  });
+
   it("records the first binding: no longer outside Pomade, launched from that project, which places it", () => {
     const bound = refreshRecord(record, context({ boundIn: "alpha" }));
     expect(bound).toMatchObject({ launchedFrom: "alpha", project: "alpha", projectRoot: "Projects/alpha" });

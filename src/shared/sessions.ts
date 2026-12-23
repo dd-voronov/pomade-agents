@@ -125,7 +125,7 @@ export type SessionRecord = {
   /** The closing of its provider's task the status followed (`rules.ts`, `followTask`): the task's id,
    *  and whether the closing made the session Done with the status unchanged since. */
   closedTask?: { id: string; madeDone?: true };
-  /** Created after the app's first run and never bound to a Pomade tab. */
+  /** Created after the app's first run, never bound to a Pomade tab and reported by no agent provider. */
   outsidePomade?: true;
   /** The transcript file, absolute. */
   transcript?: string;
