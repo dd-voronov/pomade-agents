@@ -8,9 +8,9 @@ import { useEffect, useRef, useState } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { SESSIONS_CHANGED_EVENT, isSessionsChanged } from "../../shared/sessions.ts";
-import { SESSIONS_AGENT_COUNTS_METHOD, countsSince, isAgentCountsAnswer, type AgentCounts, type AgentCountsAnswer, type AgentCountsParams } from "../../shared/work-sessions.ts";
+import { SESSIONS_AGENT_COUNTS_METHOD, countsSince, isAgentCountsAnswer, type AgentCounts, type AgentCountsAnswer, type AgentCountsParams, type ProviderCounts } from "../../shared/work-sessions.ts";
 import { isBehind } from "../sessions/sessions-copy.ts";
-import { countsByAgent } from "./agent-counts-model.ts";
+import { countsByAgent, countsByProvider } from "./agent-counts-model.ts";
 
 const ANSWER_TIMEOUT_MS = 5000;
 const RETRY_MS = 1000;
@@ -18,6 +18,8 @@ const RETRY_MS = 1000;
 export interface AgentCountsView {
   /** By roster id; an agent missing has no work session (`noCounts`). */
   byAgent: ReadonlyMap<string, AgentCounts>;
+  /** By provider's app id; a provider missing has no session the app lists (`noProviderCounts`). */
+  byProvider: ReadonlyMap<string, ProviderCounts>;
   /** The first walk of the stores is still running: the counts are partial. */
   indexing: boolean;
   /** Every agent with at least one session of any status (`AgentCountsAnswer.withSessions`). */
@@ -25,10 +27,10 @@ export interface AgentCountsView {
 }
 
 /** The counts within `windows` (`rosterWindows`); `null` until the first answer. */
-export function useAgentCounts(host: HostClient, windows: AgentCountsParams): AgentCountsView | null {
+export function useAgentCounts(host: HostClient, windows: Required<AgentCountsParams>): AgentCountsView | null {
   const [view, setView] = useState<AgentCountsView | null>(null);
   const current = useRef<AgentCountsAnswer | null>(null);
-  const { weekFrom, projectsFrom } = windows;
+  const { weekFrom, projectsFrom, timeZone } = windows;
 
   useEffect(() => {
     let cancelled = false;
@@ -45,12 +47,12 @@ export function useAgentCounts(host: HostClient, windows: AgentCountsParams): Ag
       asking = true;
       clearTimeout(retry);
       try {
-        const params: AgentCountsParams = { weekFrom, projectsFrom };
+        const params: AgentCountsParams = { weekFrom, projectsFrom, timeZone };
         const answer = await host.apps.call(host.welcome.appId, SESSIONS_AGENT_COUNTS_METHOD, params, { timeoutMs: ANSWER_TIMEOUT_MS });
         if (cancelled) return;
         if (!isAgentCountsAnswer(answer)) throw new Error("malformed answer");
         current.current = answer;
-        setView({ byAgent: countsByAgent(answer), indexing: answer.indexing, withSessions: new Set(answer.withSessions) });
+        setView({ byAgent: countsByAgent(answer), byProvider: countsByProvider(answer), indexing: answer.indexing, withSessions: new Set(answer.withSessions) });
       } catch {
         if (!cancelled) retry = setTimeout(() => void ask(), RETRY_MS);
       } finally {
@@ -76,7 +78,7 @@ export function useAgentCounts(host: HostClient, windows: AgentCountsParams): Ag
       clearTimeout(retry);
       void subscription.then((s) => s.close()).catch(() => undefined);
     };
-  }, [host, weekFrom, projectsFrom]);
+  }, [host, weekFrom, projectsFrom, timeZone]);
 
   return view;
 }

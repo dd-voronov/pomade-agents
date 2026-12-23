@@ -7,7 +7,7 @@ import type { SessionProvider } from "../../shared/sessions.ts";
 import { applyChunk } from "./parser.ts";
 import { summarize, type SessionState } from "./session-state.ts";
 import { fixture, parse, summaryOf } from "./test-helpers.ts";
-import { calendarIn, costSince, usageByDay as byCalendar, type Timeline } from "./timeline.ts";
+import { calendarIn, costSince, daysSpentSince, usageByDay as byCalendar, type Timeline } from "./timeline.ts";
 
 const line = (record: unknown): string => `${JSON.stringify(record)}\n`;
 
@@ -145,5 +145,22 @@ describe("the ~$ from a time on", () => {
 
   it("leaves out what no time is known for", () => {
     expect(since(turn(undefined, 50_000) + turn("2026-12-22T00:00:00.000Z", 50_000), "2026-12-21T00:00:00.000Z")).toBe(1);
+  });
+});
+
+describe("the days anything was spent on, from a time on", () => {
+  const since = (text: string, from: string, timeZone: string, beyond = {}): string[] => [...new Set(daysSpentSince({ turns: parse("claude-code", text).timeline, beyond }, Date.parse(from), calendarIn(timeZone)))].sort();
+  const text = turn("2026-12-20T10:00:00.000Z", 9) + turn("2026-12-21T23:30:00.000Z", 9) + turn("2026-12-22T10:00:00.000Z", 9);
+
+  it("are the zone's days, that time's included and none before it", () => {
+    expect(since(text, "2026-12-21T00:00:00.000Z", "UTC")).toEqual(["2026-12-21", "2026-12-22"]);
+    expect(since(text, "2026-12-20T23:00:00.000Z", "Europe/Madrid")).toEqual(["2026-12-22"]);
+  });
+
+  it("hold a model without a price and money beyond turns, not a day with a prompt alone or a turn of no known time", () => {
+    const from = "2026-12-21T00:00:00.000Z";
+    expect(since(turn("2026-12-21T10:00:00.000Z", 9, "mystery-1") + prompt("2026-12-22T10:00:00.000Z"), from, "UTC")).toEqual(["2026-12-21"]);
+    expect(since(turn(undefined, 9), from, "UTC")).toEqual([]);
+    expect(since("", from, "UTC", { [Date.parse("2026-12-23T00:00:00.000Z") / 900_000]: 1, undated: 2 })).toEqual(["2026-12-23"]);
   });
 });

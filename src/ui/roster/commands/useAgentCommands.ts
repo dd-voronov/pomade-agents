@@ -1,6 +1,6 @@
 // What an agent's actions do, one implementation for a card, a list row and the agent's page:
 // start a session in a project (`agentTabs.launch` — Pomade builds the command line from
-// `roster.launchSpec`), open its sessions in the Workspace's Sessions tab, hide it from Pomade's "+"
+// `roster.launchSpec`), open its sessions, or those a provider started, in the Workspace's Sessions tab, hide it from Pomade's "+"
 // menu or show it there again (with Undo), open its files in Pomade's editor, and, for an orphan,
 // re-link it to an unclaimed agent folder or remove its profile. A toast says what was done, or what
 // was not and why; the backend's own words show on hover. A launch says nothing when it works:
@@ -24,7 +24,7 @@ import {
   type ModeId,
   type UnclaimedFolder,
 } from "../../../shared/roster.ts";
-import { sessionsFilterRoute } from "../../core/routes.ts";
+import { sessionsFilterRoute, type SessionsPreset } from "../../core/routes.ts";
 import type { ShowToast } from "../../sessions/useToast.ts";
 import { useOpenFile } from "../agent-page/open-file.ts";
 import type { WorkspaceRoots } from "../agent-page/agent-model.ts";
@@ -37,6 +37,8 @@ export interface AgentCommands {
   launch: (agent: string, mode: ModeId, projectId: string) => void;
   /** The Workspace's Sessions tab with its Agent filter on `agent`. */
   openSessions: (agent: string) => void;
+  /** The Workspace's Sessions tab with its Started by filter on the provider `app` (its app id). */
+  openProviderSessions: (app: string) => void;
   /** Leave the agent out of Pomade's "+" menu, or offer it there again; the toast offers Undo. */
   setHidden: (agent: string, name: string, hidden: boolean) => void;
   /** Open an absolute path in Pomade's editor. */
@@ -63,12 +65,14 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
     [host, show],
   );
 
-  const openSessions = useCallback<AgentCommands["openSessions"]>(
-    (agent) => {
-      host.tabs.openApp({ route: sessionsFilterRoute({ agent }), projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => show("Sessions was not opened.", null, reasonOf(err)));
+  const openFiltered = useCallback(
+    (preset: SessionsPreset): void => {
+      host.tabs.openApp({ route: sessionsFilterRoute(preset), projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => show("Sessions was not opened.", null, reasonOf(err)));
     },
     [host, show],
   );
+  const openSessions = useCallback<AgentCommands["openSessions"]>((agent) => openFiltered({ agent }), [openFiltered]);
+  const openProviderSessions = useCallback<AgentCommands["openProviderSessions"]>((app) => openFiltered({ startedBy: app }), [openFiltered]);
 
   const setHidden = useCallback<AgentCommands["setHidden"]>(
     (agent, name, hidden) => {
@@ -132,5 +136,5 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
     [call, show],
   );
 
-  return useMemo(() => ({ launch, openSessions, setHidden, openFile, unclaimedFolders, relink, removeOrphan }), [launch, openSessions, setHidden, openFile, unclaimedFolders, relink, removeOrphan]);
+  return useMemo(() => ({ launch, openSessions, openProviderSessions, setHidden, openFile, unclaimedFolders, relink, removeOrphan }), [launch, openSessions, openProviderSessions, setHidden, openFile, unclaimedFolders, relink, removeOrphan]);
 }

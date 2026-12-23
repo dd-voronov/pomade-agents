@@ -79,6 +79,10 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   `roster.undoRelink` with the answer's `undo`. **Remove** asks in place
     first (the card's notice, the row's second line, **Remove** and **Cancel**), then
     `roster.removeOrphan`.
+  - **A provider's agent** (`ProviderCard.tsx`: `ProviderCard`, `ProviderRow`) — a click anywhere on it,
+    on its name or on **Sessions** is `tabs.openApp({ route: sessionsFilterRoute({ startedBy: <app id> }),
+    projectId: "__workspace__" })`: `sessions?startedBy=<app id>`. The name of an agent it runs on navigates
+    to that agent's page.
   - **The role line and tags on a card** are the agent page's `RoleLine` (cut to two lines; its field
     grows over what follows while edited) and `TagList` (one row, `add="hover"`) with
     `useProfileEdit`, in a room of fixed height: hovering or editing moves nothing. A list row shows
@@ -234,7 +238,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `roster.options` | `StartOptionsParams` `{ project?: string }` | `StartOptions` (other apps) |
 | `roster.agents` | — | `RosterAgentsAnswer` (the app's own frames) |
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
-| `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom }` | `AgentCountsAnswer` (the app's own frames) |
+| `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom, timeZone? }` | `AgentCountsAnswer` (the app's own frames) |
 | `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps) |
 | `skills.catalog` | — | `SkillsCatalog` (the app's own frames) |
 | `settings.setSkillFolders` | `SetSkillFoldersParams` `{ folders: string[] }` | `SetSkillFoldersResult` (the app's own frames) |
@@ -1353,7 +1357,10 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   `startedByChain(session, get)` walks it up; a loop ends it. A session's id changes after `/clear` or a
   resume while its `member` stays, so `startedBy` may name an earlier session of the same member.
 - **Reported texts are another app's data.** Show them as text, the icon only as an image (`<img>` with a
-  data URL).
+  data URL): `ProviderIcon` (`src/ui/core/`), which writes the icon's `currentColor` as the colour of the
+  app's marks, since an image takes none from the page.
+- **On the Roster** the agent of every present provider has a card and a row (ARCHITECTURE §3.3). Its numbers
+  are "Agent counts" `providers`.
 
 ### Agent counts
 
@@ -1365,6 +1372,7 @@ Roster's frames (ARCHITECTURE §3.3, §3.4); shapes and the counting (`agentCoun
 type AgentCountsParams = {
   weekFrom: string;      // ISO 8601 with a zone: `week` counts the work sessions active, and the ~$ spent, from then on
   projectsFrom: string;  // ISO 8601 with a zone: `ProjectCounts.sessions` counts those active from then on
+  timeZone?: string;     // IANA name, the user's: whose days `ProviderCounts.week.days` counts; without it `providers` is []
 };
 
 type AgentCountsAnswer = {
@@ -1372,6 +1380,7 @@ type AgentCountsAnswer = {
   revision: number;
   indexing: boolean;     // the first walk of the stores is still running: the counts are partial
   agents: AgentCounts[]; // every agent with a work session; one missing has none
+  providers: ProviderCounts[]; // every provider that reported a session the app lists, by app id, present or not
   withSessions: string[]; // every agent with a session of any status, Skip/Failed included, by id
 };
 
@@ -1389,6 +1398,20 @@ type ProjectCounts = {
   sessions: number;      // its work sessions in the project active in the window
   lastAt: string | null; // the last activity of its latest work session in the project, ever
 };
+
+type ProviderCounts = {  // the part of those same sessions one agent provider reported
+  app: string;           // the provider's app id
+  lastActiveAt: string | null;
+  agents: string[];      // the agents that ran its work sessions, ever: most sessions first, then by id
+  week: { sessions: number; costUsd: number | null; days: number };
+  roles: RoleCounts[];   // every role of a session of any status, ever, by the role's first session
+};
+
+type RoleCounts = {
+  id: string; label: string; labelMany: string;       // the provider's own, as in its latest session
+  group: boolean;        // its first session was reported for a group, not for a task or a project
+  week: { sessions: number; costUsd: number | null };
+};
 ```
 
 - **Active in a window:** a session's last activity — its `lastActiveAt`, else its `startedAt` —
@@ -1400,12 +1423,19 @@ type ProjectCounts = {
 - **Projects** are the session's `attribution.projects` (`[]`: the Workspace bucket), so a
   session follows Move to project; a shared-folder session counts in each of its projects, and
   once in `week`. `projects` is ordered by `sessions`, most first, then by `lastAt`, latest first.
+- **A provider's sessions are in both lists:** in `agents` under the agent that ran them, and in
+  `providers`. A sum over everything is over `agents` alone.
+- **A provider's week** is counted as an agent's; the roles' weeks add up to it. `days` are the distinct
+  days of `timeZone` from `weekFrom` on when its work sessions or their sub-agents spent anything, a
+  model without a price and money beyond turns included; a day with a prompt alone is none.
+- **Roles keep their order** whatever the week holds, so a colour given by place stays. A role with nothing in the
+  week is there with `{ sessions: 0, costUsd: null }`.
 - **Kept current:** the answer names the sessions' `{ epoch, revision }`; a frame asks again when
   `sessions.changed` is past them, and when its windows change. `useAgentCounts`
   (`src/ui/roster/useAgentCounts.ts`) does both; `rosterWindows` (`agent-counts-model.ts`) gives
   the Roster's windows — the local calendar week from Monday 00:00, and the last 90 days from 00:00
-  local — the same all day.
-- Errors: `invalid-params` when either time is missing or not ISO 8601 with a zone.
+  local — the same all day, and the user's time zone.
+- Errors: `invalid-params` when either time is missing or not ISO 8601 with a zone, or `timeZone` names no time zone.
 
 ### Usage by day
 

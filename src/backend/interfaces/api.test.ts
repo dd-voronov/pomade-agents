@@ -341,11 +341,12 @@ describe("the API's params", () => {
       revision: 0,
       indexing: false,
       agents: [{ agent: "claude", lastActiveAt: "2026-11-17T10:05:00.000Z", week: { sessions: 2, costUsd: 1 }, projects: [{ project: "__workspace__", sessions: 2, lastAt: "2026-11-17T10:05:00.000Z" }] }],
+      providers: [],
       withSessions: ["claude"],
     });
   });
 
-  it.each([null, {}, { weekFrom: "2026-11-16T00:00:00Z" }, { weekFrom: "monday", projectsFrom: "2026-08-18T00:00:00Z" }, { weekFrom: 1, projectsFrom: 2 }])(
+  it.each([null, {}, { weekFrom: "2026-11-16T00:00:00Z" }, { weekFrom: "monday", projectsFrom: "2026-08-18T00:00:00Z" }, { weekFrom: 1, projectsFrom: 2 }, { weekFrom: "2026-11-16T00:00:00Z", projectsFrom: "2026-08-18T00:00:00Z", timeZone: "Mars/Olympus" }])(
     "refuses sessions.agentCounts with %j as invalid-params",
     async (params) => {
       await expect(Promise.resolve().then(() => call("sessions.agentCounts", params))).rejects.toMatchObject({ code: "invalid-params" });

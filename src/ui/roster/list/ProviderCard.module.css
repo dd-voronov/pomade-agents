@@ -1,0 +1,108 @@
+.click {
+  cursor: pointer;
+}
+
+/* At most the two lines the role line of every card has. */
+.role {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* As high as the tags of the other cards, so the facts start on one line. */
+.also {
+  flex: none;
+  height: 20px;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The split of this week's cost by role. */
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+
+.bar span {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 2px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.key i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.keyLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A role's colour. `--round` counts how often its tint was taken before: each time it is darker. */
+.bar span,
+.key i {
+  background: color-mix(in srgb, var(--text) min(80%, var(--round) * 22%), var(--tint));
+}
+
+.split [data-tint="purple"] {
+  --tint: var(--row-tint-purple-strong);
+}
+
+.split [data-tint="accent"] {
+  --tint: var(--accent);
+}
+
+.split [data-tint="teal"] {
+  --tint: var(--row-tint-teal-medium);
+}
+
+.split [data-tint="amber"] {
+  --tint: var(--row-tint-amber-strong);
+}
+
+.split [data-tint="green"] {
+  --tint: var(--row-tint-green-strong);
+}
+
+.split [data-tint="red"] {
+  --tint: var(--row-tint-red-strong);
+}
+
+.split [data-tint="blue"] {
+  --tint: var(--row-tint-blue-strong);
+}

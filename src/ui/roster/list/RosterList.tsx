@@ -1,7 +1,8 @@
 // The Roster tab's list state (ARCHITECTURE §3.3): every agent as a card or a row — the built-ins first,
-// then by id, hidden ones in a collapsible section at the end — over what the roster, the
-// connections, the projects and the agents' counts say. A state page shows until all four have
-// answered. The cards' and rows' actions (`commands/`) say what they did in the tab's toast.
+// then the agents of the agent providers that are there, then the others by id, hidden ones in a
+// collapsible section at the end — over what the roster, the connections, the projects, the agents'
+// counts and the providers say. A state page shows until all five have answered. The cards' and rows'
+// actions (`commands/`) say what they did in the tab's toast.
 
 import { useMemo, useState, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
@@ -11,6 +12,7 @@ import { StatePage } from "../../core/StatePage.tsx";
 import { useBackendInfo } from "../../core/useBackendInfo.ts";
 import { useNow } from "../../core/useNow.ts";
 import { useProjects } from "../../core/useProjects.ts";
+import { useProviderAgents } from "../../core/useProviderAgents.ts";
 import { useLimits } from "../../limits/useLimits.ts";
 import { Toast } from "../../sessions/Toast.tsx";
 import { useToast } from "../../sessions/useToast.ts";
@@ -22,6 +24,8 @@ import { useRoster } from "../useRoster.ts";
 import type { RosterActions } from "./actions.ts";
 import { AgentCard, type RosterTools } from "./AgentCard.tsx";
 import { AgentList } from "./AgentList.tsx";
+import { ProviderCard } from "./ProviderCard.tsx";
+import { beforeProviders, providerViews, type ProviderView } from "./provider-model.ts";
 import { agentViews, sections, type AgentView, type RosterView } from "./roster-model.ts";
 import { PlusIcon } from "./list-icons.tsx";
 import { RosterHeader } from "./RosterHeader.tsx";
@@ -33,14 +37,19 @@ import styles from "./RosterList.module.css";
 const CLOCK_MS = 30_000;
 
 const NO_PROJECTS = new Map();
+const NO_PROVIDERS: readonly ProviderView[] = [];
 
-function Agents({ section, agents, view, tools, now }: { section: "shown" | "hidden"; agents: readonly AgentView[]; view: RosterView; tools: RosterTools; now: Date }): ReactElement {
-  if (view === "list") return <AgentList section={section} agents={agents} tools={tools} now={now} />;
+function Agents({ section, agents, providers, view, tools, now }: { section: "shown" | "hidden"; agents: readonly AgentView[]; providers: readonly ProviderView[]; view: RosterView; tools: RosterTools; now: Date }): ReactElement {
+  if (view === "list") return <AgentList section={section} agents={agents} providers={providers} tools={tools} now={now} />;
+  const at = beforeProviders(agents);
+  const card = (agent: AgentView): ReactElement => <AgentCard key={agent.id} agent={agent} tools={tools} now={now} />;
   return (
     <div className={styles.cards} data-testid={`roster-cards-${section}`}>
-      {agents.map((agent) => (
-        <AgentCard key={agent.id} agent={agent} tools={tools} now={now} />
+      {agents.slice(0, at).map(card)}
+      {providers.map((provider) => (
+        <ProviderCard key={provider.app} provider={provider} tools={tools} now={now} />
       ))}
+      {agents.slice(at).map(card)}
     </div>
   );
 }
@@ -66,6 +75,7 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
   const projects = useProjects(host);
   const now = useNow(CLOCK_MS);
   const counts = useAgentCounts(host, rosterWindows(now));
+  const reported = useProviderAgents(host);
   const limits = useLimits(host);
   const [view, setView] = useRosterView();
   const [hiddenOpen, setHiddenOpen] = useState(true);
@@ -87,8 +97,9 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
     () => (answer === null || connections === null || counts === null ? null : agentViews(answer, counts.byAgent, connections, names, counts)),
     [answer, connections, counts, names],
   );
+  const providers = useMemo(() => (reported === null || counts === null || agents === null ? null : providerViews(reported, counts.byProvider, agents)), [reported, counts, agents]);
 
-  if (answer === null || projects === null || counts === null || agents === null) {
+  if (answer === null || projects === null || counts === null || agents === null || providers === null) {
     return (
       <StatePage icon={<RosterIcon size={20} />} title="Reading the roster…" testId="roster-reading">
         The agents show here once the app's background part has read them.
@@ -104,7 +115,7 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
 
   return (
     <div className={styles.roster} data-testid="roster" data-view={view}>
-      <RosterHeader agents={agents.length} week={week} indexing={counts.indexing} limits={limits} now={now} view={view} onView={setView} newDisabled={noWorkspace} onNewAgent={actions.newAgent} />
+      <RosterHeader agents={agents.length + providers.length} week={week} indexing={counts.indexing} limits={limits} now={now} view={view} onView={setView} newDisabled={noWorkspace} onNewAgent={actions.newAgent} />
       {noWorkspace && (
         <div className={styles.banner} data-tone="warn" data-testid="roster-no-workspace">
           <WarningIcon size={14} />
@@ -114,7 +125,7 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
         </div>
       )}
       <div className={styles.body} data-testid="roster-body">
-        <Agents section="shown" agents={shown} view={view} tools={tools} now={now} />
+        <Agents section="shown" agents={shown} providers={providers} view={view} tools={tools} now={now} />
         {first !== null && <div className={styles.first1}>{first}</div>}
         {hidden.length > 0 && (
           <>
@@ -129,7 +140,7 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
                 </span>
               </button>
             </div>
-            {hiddenOpen && <Agents section="hidden" agents={hidden} view={view} tools={tools} now={now} />}
+            {hiddenOpen && <Agents section="hidden" agents={hidden} providers={NO_PROVIDERS} view={view} tools={tools} now={now} />}
           </>
         )}
       </div>

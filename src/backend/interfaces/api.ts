@@ -99,7 +99,7 @@ import {
   type SessionsSince,
   type SessionsUpdated,
 } from "../../shared/sessions.ts";
-import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
+import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, providerCounts, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
@@ -118,7 +118,7 @@ import type { Reports } from "../sessions/reports.ts";
 import type { SessionData } from "../sessions/session-data.ts";
 import { SETTINGS_SET_SKILL_FOLDERS_METHOD, SKILLS_CATALOG_METHOD, SKILLS_LINK_METHOD, SKILLS_UNLINK_METHOD } from "../../shared/skills.ts";
 import type { SessionStore } from "../stores/session-store.ts";
-import { calendarIn, costSince, usageByDay, type Calendar } from "../stores/timeline.ts";
+import { calendarIn, costSince, daysSpentSince, usageByDay, type Calendar } from "../stores/timeline.ts";
 import type { SkillsCatalogService } from "../roster/skills-catalog.ts";
 
 export interface ApiSources {
@@ -393,6 +393,11 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     const spending = usage.spendingOf(session.summary.transcript);
     return spending === null ? null : costSince(spending, from);
   };
+  /** The days of `calendar` a session and its sub-agents spent anything on, from `from` on. */
+  const daysSpent = (calendar: Calendar) => (session: Session, from: number): Iterable<string> => {
+    const spending = usage.spendingOf(session.summary.transcript);
+    return spending === null ? [] : daysSpentSince(spending, from, calendar);
+  };
   /** The agent `{ agent }` names, when the roster answers for it and it is not an orphan. */
   const agentOf = (id: string): NonNullable<ReturnType<Roster["agent"]>> => {
     const agent = roster.agent(id);
@@ -468,8 +473,10 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     [SESSIONS_AGENT_COUNTS_METHOD]: (raw): AgentCountsAnswer => {
       const params = paramsOf(raw);
       const windows = { weekFrom: timeOf(params, "weekFrom"), projectsFrom: timeOf(params, "projectsFrom") };
+      const calendar = params.timeZone === undefined ? null : calendarOf(params.timeZone);
       const { epoch, revision, indexing, sessions: all } = sessions.answer();
-      return { epoch, revision, indexing, agents: agentCounts(all, windows, spentSince), withSessions: agentsWithSessions(all) };
+      const providers = calendar === null ? [] : providerCounts(all, windows.weekFrom, spentSince, daysSpent(calendar));
+      return { epoch, revision, indexing, agents: agentCounts(all, windows, spentSince), providers, withSessions: agentsWithSessions(all) };
     },
     [SESSIONS_USAGE_BY_DAY_METHOD]: (raw): UsageByDayAnswer => {
       const { ids, calendar } = usageByDayParams(raw);

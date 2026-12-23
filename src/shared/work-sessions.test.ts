@@ -3,7 +3,7 @@ import type { SessionStatus } from "pomade-kit/protocol";
 
 import type { Session } from "./sessions.ts";
 import { testSession, testSummary } from "./test-sessions.ts";
-import { agentCounts as countAgents, agentsWithSessions, isAgentCountsAnswer, isWorkSession, type AgentCountsParams, type CostSince } from "./work-sessions.ts";
+import { agentCounts as countAgents, agentsWithSessions, isAgentCountsAnswer, isWorkSession, providerCounts, type AgentCountsParams, type CostSince, type DaysSince } from "./work-sessions.ts";
 
 const WINDOWS: AgentCountsParams = { weekFrom: "2026-11-23T00:00:00.000Z", projectsFrom: "2026-08-26T00:00:00.000Z" };
 
@@ -139,13 +139,80 @@ describe("agent counts", () => {
 
   it("checks an answer", () => {
     const agents = agentCounts([session("a", { projects: ["alpha"], cost: 1 })], WINDOWS);
-    const base = { epoch: "e", revision: 3, indexing: false, withSessions: ["claude"] };
+    const base = { epoch: "e", revision: 3, indexing: false, providers: [], withSessions: ["claude"] };
     expect(isAgentCountsAnswer({ ...base, agents })).toBe(true);
     expect(isAgentCountsAnswer({ ...base, agents: [], withSessions: [] })).toBe(true);
     expect(isAgentCountsAnswer({ ...base, revision: -1, agents })).toBe(false);
     expect(isAgentCountsAnswer({ ...base, agents: [{ ...agents[0], week: { sessions: 1 } }] })).toBe(false);
     expect(isAgentCountsAnswer({ ...base, agents: [{ ...agents[0], projects: [{ project: "", sessions: 1, lastAt: null }] }] })).toBe(false);
-    expect(isAgentCountsAnswer({ epoch: "e", revision: 3, indexing: false, agents })).toBe(false);
+    expect(isAgentCountsAnswer({ epoch: "e", revision: 3, indexing: false, providers: [], agents })).toBe(false);
     expect(isAgentCountsAnswer({ ...base, agents, withSessions: [""] })).toBe(false);
+    const role = { id: "r", label: "One", labelMany: "Many", group: false, week: { sessions: 1, costUsd: null } };
+    const provider = { app: "harbor", lastActiveAt: null, agents: ["claude"], week: { sessions: 1, costUsd: 2, days: 1 }, roles: [role] };
+    const withProvider = (patch: object): unknown => ({ ...base, agents, providers: [{ ...provider, ...patch }] });
+    expect(isAgentCountsAnswer(withProvider({}))).toBe(true);
+    expect(isAgentCountsAnswer(withProvider({ week: { sessions: 1, costUsd: 2 } }))).toBe(false);
+    expect(isAgentCountsAnswer(withProvider({ roles: [{ ...role, labelMany: "" }] }))).toBe(false);
+    expect(isAgentCountsAnswer({ ...base, agents, providers: undefined })).toBe(false);
+  });
+});
+
+describe("provider counts", () => {
+  type Told = Parameters<typeof session>[1] & { app?: string; role?: string; many?: string; group?: string };
+  const told = (id: string, { app = "harbor", role = "hand", many = `${role}s`, group, ...opts }: Told = {}): Session => ({
+    ...session(id, opts),
+    reported: { app, agent: null, member: id, role: { id: role, label: role, labelMany: many }, task: null, group: group ?? null, startedBy: null, page: null },
+  });
+  const dayActive: DaysSince = (s, from) => (Date.parse(s.summary.lastActiveAt ?? "") >= from ? [(s.summary.lastActiveAt ?? "").slice(0, 10)] : []);
+  const counts = (sessions: Session[], spent: CostSince = spentWhenLastActive) => providerCounts(sessions, WINDOWS.weekFrom, spent, dayActive);
+  const OLD = "2026-11-01T10:00:00.000Z";
+
+  it("hold each reported work session once, split by role, whichever agent ran it; the others not at all", () => {
+    const [harbor, ...rest] = counts([
+      session("mine", { cost: 50 }),
+      told("a", { role: "chief", group: "tools", cost: 2, started: "2026-11-23T08:00:00.000Z" }),
+      told("b", { cost: 3, at: "2026-11-25T10:00:00.000Z", projects: ["alpha", "beta"], started: "2026-11-24T08:00:00.000Z" }),
+      told("c", { cost: 4, agent: "codex", started: "2026-11-24T09:00:00.000Z" }),
+      told("skipped", { cost: 9, status: "done-skip", at: "2026-11-26T10:00:00.000Z", started: "2026-11-25T09:00:00.000Z" }),
+      told("old", { cost: 7, at: OLD, started: OLD, role: "retired" }),
+    ]);
+    expect(rest).toEqual([]);
+    expect(harbor).toEqual({
+      app: "harbor",
+      lastActiveAt: "2026-11-25T10:00:00.000Z",
+      agents: ["claude", "codex"],
+      week: { sessions: 3, costUsd: 9, days: 2 },
+      roles: [
+        { id: "retired", label: "retired", labelMany: "retireds", group: false, week: { sessions: 0, costUsd: null } },
+        { id: "chief", label: "chief", labelMany: "chiefs", group: true, week: { sessions: 1, costUsd: 2 } },
+        { id: "hand", label: "hand", labelMany: "hands", group: false, week: { sessions: 2, costUsd: 7 } },
+      ],
+    });
+  });
+
+  it("leave what has no price out of the sums, unknown when nothing has one", () => {
+    const [harbor] = counts([told("a", { cost: 2 }), told("b"), told("c", { role: "scout" })]);
+    expect(harbor?.week).toMatchObject({ sessions: 3, costUsd: 2 });
+    expect(harbor?.roles.map((r) => [r.id, r.week])).toEqual([["hand", { sessions: 2, costUsd: 2 }], ["scout", { sessions: 1, costUsd: null }]]);
+  });
+
+  it("add what an idle session's sub-agents spent in the week, without the session", () => {
+    expect(counts([told("a", { at: OLD })], () => 5)[0]?.week).toMatchObject({ sessions: 0, costUsd: 5 });
+  });
+
+  it("keep a role's place and kind by its first session, a skipped one too, and take its latest labels", () => {
+    const roles = (sessions: Session[]) => counts(sessions)[0]?.roles.map((r) => [r.id, r.group, r.labelMany]);
+    const first = told("z", { role: "x", many: "Xs", group: "tools", status: "done-skip", at: OLD, started: OLD });
+    const second = told("a", { role: "y", many: "Ys", started: "2026-11-02T10:00:00.000Z" });
+    const third = told("b", { role: "x", many: "New Xs", started: "2026-11-03T10:00:00.000Z" });
+    expect(roles([third, second, first])).toEqual([["x", true, "New Xs"], ["y", false, "Ys"]]);
+  });
+
+  it("are per provider, by app id; one with skipped sessions alone has zeros", () => {
+    const got = counts([told("a", { app: "z-app", cost: 1 }), told("b", { app: "a-app", cost: 2, status: "done-skip" })]);
+    expect(got.map((p) => [p.app, p.lastActiveAt, p.agents, p.week])).toEqual([
+      ["a-app", null, [], { sessions: 0, costUsd: null, days: 0 }],
+      ["z-app", "2026-11-24T10:00:00.000Z", ["claude"], { sessions: 1, costUsd: 1, days: 1 }],
+    ]);
   });
 });

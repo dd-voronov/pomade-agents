@@ -110,7 +110,8 @@ export function sections(agents: readonly AgentView[]): { shown: AgentView[]; hi
 /** The header's "7 agents". */
 export const agentCount = (n: number): string => `${n} agent${n === 1 ? "" : "s"}`;
 
-const sessionCount = (n: number): string => `${n} session${n === 1 ? "" : "s"}`;
+/** "11 sessions". */
+export const sessionCount = (n: number): string => `${n} session${n === 1 ? "" : "s"}`;
 
 /** "11 sessions · ~$9.85": this week's work sessions and ~$; the ~$ is left out when none is known. */
 export function weekText(week: AgentCounts["week"]): string {

@@ -74,6 +74,15 @@ export function costSince({ turns, beyond }: Spending, from: number): number | n
   return known === null && more === 0 ? null : (known ?? 0) + more;
 }
 
+/** The dates of `dateOf` on which anything was spent, from `from` (ms) on, the quarter it falls in
+ *  included: turns of any model, priced or not, and money beyond turns. A date can come twice. */
+export function* daysSpentSince({ turns, beyond }: Spending, from: number, dateOf: Calendar): Iterable<string> {
+  const first = quarterOf(from);
+  const since = (quarter: string): boolean => quarter !== UNDATED && Number(quarter) >= first;
+  for (const [quarter, usage] of Object.entries(turns)) if (since(quarter) && Object.values(totalsOf(usage)).some((n) => n > 0)) yield dateOf(Number(quarter));
+  for (const [quarter, usd] of Object.entries(beyond)) if (since(quarter) && usd > 0) yield dateOf(Number(quarter));
+}
+
 /** All of `dollars`, whenever it was. */
 export const sumOf = (dollars: Dollars): number => Object.values(dollars).reduce((sum, usd) => sum + usd, 0);
 

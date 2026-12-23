@@ -381,6 +381,9 @@ length; the page that shows it.
 - What is told is kept in the app's data folder and stays when the provider is closed or removed.
 - Whether the provider's app is there is known by its report in this launch of Pomade.
 - A session without a transcript is kept with its usage and shown nowhere yet.
+- The Roster shows the agent while the provider is there (§3.3), with the numbers of the sessions it reported.
+  They are the same work sessions the agents that ran them count (§2.9): a view of a part, never added to a
+  total.
 
 The calls, the read and the rules: [CONTRACTS](CONTRACTS.md) "Agent providers".
 
@@ -448,13 +451,15 @@ modes:
 ### 3.3 Roster tab
 
 One entry per agent, in two views the user switches between with two icon buttons left of
-**New agent** — **cards** and a **list** — the choice remembered on this Mac.
+**New agent** — **cards** and a **list** — the choice remembered on this Mac. The agent of each agent provider
+that is there (§2.10) has an entry too.
 
-- **Header:** the agent count; this week's work sessions (§2.9) and ~$ across agents; the accounts'
+- **Header:** the agent count, providers' agents included; this week's work sessions (§2.9) and ~$ across agents,
+  each session once: a provider's are in the numbers of the agents that ran them; the accounts'
   limits (§3.9); the view switch; **New agent**; the gear of the app's Settings (§3.8) sits at the
   right of the Sessions | Roster bar. In a narrow tab This week goes first, then the count, then
   accounts from the end ("+2" says how many), then New agent's label.
-- **Order:** the built-ins first, then by id. Hidden agents are in their own collapsible section
+- **Order:** the built-ins first, then the providers' agents, then by id. Hidden agents are in their own collapsible section
   at the end. An orphan and an agent with an unusable `agent.yaml` stay in place, marked.
 - **A card shows:**
   - name (a link to the agent's page), provider, default model + effort
@@ -485,6 +490,17 @@ One entry per agent, in two views the user switches between with two icon button
   Off for a hidden agent (Pomade launches only what its "+" menu offers) and an orphan.
 - **Sessions:** the Sessions tab in the Workspace scope with the Agent filter set.
 - **Orphan:** **Re-link** to an unclaimed agent folder, or **Remove**.
+- **A provider's agent** shows what its provider reported — icon, name, role line — and:
+  - the agents that ran its sessions, by name, each a link to its page: it runs with their settings, and its
+    sessions also count under them. "Pomade app" while it has none
+  - last active; the days active this week; this week's work sessions and ~$
+  - this week's ~$ split by role: a bar, each part as wide as its share, and a legend. A role without a known ~$ has no
+    part in the bar, and its sessions in the legend. A list row has the split as text in place of the role line.
+  - **a role's colour** goes by its place among all the provider's roles, in the order of their first
+    sessions: a role that began with a session for a group is purple, like the marks of such sessions; the others take
+    accent, teal, amber, green, red, blue, then the same darker. No role is known by name.
+  - a click anywhere opens the Workspace's Sessions tab filtered to what it started. It has no Start session, no page and no ⋯ menu,
+    and is in no "+" menu: the provider starts its sessions itself.
 - **No workspace open:** the two built-ins, read-only.
 
 ### 3.4 Agent detail page
@@ -737,7 +753,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.forRepo({ folder, branch? })` | `{ sessions: RepoSession[] }`: sessions whose start folder is `folder` or inside it (a repo or worktree) and, with `branch`, whose recorded branch is that one; newest activity first | git (branch ↔ session link) |
 | `sessions.liveIn({ folder })` | `{ live, sessions: LiveSession[] }`: agent tabs and Runner agent runs (`kind: agent`; never script, git or service runs) running at or below `folder` now, including an agent tab not yet prompted; `live` is true exactly when `sessions` is non-empty | git (merge block, In progress rows), `pomade-git` (skip scheduled commit) |
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
-| `sessions.agentCounts({ weekFrom, projectsFrom })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session (§2.9) | the Roster's frames |
+| `sessions.agentCounts({ weekFrom, projectsFrom, timeZone? })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session, and per agent provider the part it reported, with its days active and its split by role (§2.9, §2.10) | the Roster's frames |
 | `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab: its project, session, agent, live state and since when, the session's name and first message; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
