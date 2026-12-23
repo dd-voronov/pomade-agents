@@ -803,7 +803,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.lastMessage({ id })` | `{ message: { text, at } \| null }`: the last agent answer as the agent wrote it (Markdown), capped at 4000 characters; `null` while it has not answered | Runner (result cards) |
 | `sessions.find({ cwd, startedFrom, startedTo, agent? })` | `{ sessions: { id, provider, agent, cwd, startedAt, lastActiveAt }[] }`: sessions started exactly in that folder (symlinks resolved) within that time window, both ends included; earliest start first | Runner (runs without a pre-set id, e.g. Codex) |
 | `sessions.forRepo({ folder, branch? })` | `{ sessions: RepoSession[] }`: sessions whose start folder is `folder` or inside it (a repo or worktree) and, with `branch`, whose recorded branch is that one; newest activity first | git (branch ↔ session link) |
-| `sessions.liveIn({ folder })` | `{ live, sessions: LiveSession[] }`: agent tabs, Runner agent runs (`kind: agent`; never script, git or service runs) and the sessions agent providers run themselves (§2.10), running at or below `folder` now, including an agent tab not yet prompted; `live` is true exactly when `sessions` is non-empty | git (merge block, In progress rows), `pomade-git` (skip scheduled commit) |
+| `sessions.liveIn({ folder })` | `{ live, sessions: LiveSession[] }`: agent tabs, Runner agent runs (`kind: agent`; never script, git or service runs) and the sessions agent providers run themselves (§2.10), running at or below `folder` now, including an agent tab not yet prompted, and, wherever they run, the providers' sessions that change no folder (`cwd: null`); `live` is true exactly when a session with a folder is in `sessions` | git (merge block, In progress rows), `pomade-git` (skip scheduled commit) |
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom, timeZone? })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session, and per agent provider the part it reported, with its days active and its split by role (§2.9, §2.10) | the Roster's frames |
 | `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
@@ -849,7 +849,9 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
   - `live`: `working` · `needs-you` · `idle` · `closed` (§2.4)
   - `name: null` = unnamed; `branch: null` = the provider records none (Codex); `project: null` =
     the Workspace bucket
-- **`LiveSession`** = `{ sessionId | null, agent, cwd, source, job | null, state?, pids? }`.
+- **`LiveSession`** = `{ sessionId | null, agent, cwd | null, source, job | null, state?, pids? }`.
+  - `cwd: null`, only with `pids` = a provider's session that changes no folder: in every answer, so that git
+    does not wait for its processes; it does not make `live` true
   - `sessionId: null` = an agent tab not prompted yet
   - `source`: `tab` (a Pomade agent tab), `run` (an unattended Runner run) or `provider` (a session an agent
     provider runs itself; only for a Pomade that knows this source); `job` is the Runner job's name for a

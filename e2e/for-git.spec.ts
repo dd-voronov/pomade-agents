@@ -188,7 +188,7 @@ test("liveIn has a session its provider runs itself from the answer to the repor
     sessions: [{ sessionId: crewmate.id, agent: "harbor-crew", cwd, source: "provider", job: null, state: "working", pids: [424242] }],
   };
   await provider.reportAgent(pomade.fake);
-  // The first mate changes no folder: it is live, and in no answer.
+  // The first mate changes no folder and names no `pids`: it is live, and in no answer.
   expect(await provider.reportSessions(pomade.fake, [mate, working])).toEqual([]);
   expect(await liveIn(pomade, repo)).toEqual(running);
   expect(await liveIn(pomade, sandbox.workspace)).toEqual(running);

@@ -144,6 +144,22 @@ describe("the answers for git", () => {
     expect(await liveSessions(entries.slice(0, 1), { folder: repo }, real, { providers: false })).toEqual({ live: false, sessions: [] });
   });
 
+  it("answers a provider's session that changes no folder for any folder, by its processes, as nobody live", async () => {
+    const bare: LiveEntry = { source: "provider", key: "bare", projectId: "alpha", sessionId: "bare", agent: "harbor-crew", cwd: null, state: "working", job: null, terminal: null, since: "2026-11-21T10:00:00.000Z" };
+    const mate: LiveEntry = { ...bare, key: "mate", sessionId: "mate", pids: [4242] };
+    const idle: LiveEntry = { ...mate, key: "idle", sessionId: "idle", state: "idle", pids: [4250] };
+    const nameless: LiveEntry[] = [bare, { ...bare, key: "none", sessionId: "none", pids: [] }];
+    const told = { sessionId: "mate", agent: "harbor-crew", cwd: null, source: "provider", job: null, state: "working", pids: [4242] };
+    for (const folder of [repo, other]) {
+      const answer = await liveSessions([mate, idle, ...nameless], { folder }, real, HEARS);
+      expect(answer).toEqual({ live: false, sessions: [told, { ...told, sessionId: "idle", state: "idle", pids: [4250] }] });
+      expect(checkLiveIn(answer)).toEqual({ ok: true, result: answer });
+    }
+    const crew: LiveEntry = { ...mate, key: "crew", sessionId: "crew", cwd: repo, pids: [4300] };
+    expect(await liveSessions([mate, crew], { folder: repo }, real, HEARS)).toMatchObject({ live: true, sessions: [{ sessionId: "mate" }, { sessionId: "crew", cwd: repo }] });
+    expect(await liveSessions([mate, idle], { folder: repo }, real, { providers: false })).toEqual({ live: false, sessions: [] });
+  });
+
   it("answers well inside Pomade's 1.5 s with a large store", async () => {
     const many = Array.from({ length: 20_000 }, (_, i) => session(`s${i}`, join(i % 2 === 0 ? repo : other, `d${i % 300}`)));
     const started = performance.now();

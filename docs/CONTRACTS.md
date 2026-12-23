@@ -845,11 +845,12 @@ kit's `checkRepoSessions` / `checkLiveIn` unchanged. Pomade asks them as the cal
   job: null, state }`, a tab whose folder is not known yet left out; a running Runner agent run is
   `{ sessionId (null while not known), agent: the run's agent, cwd: the run's cwd, source: "run",
   job: the job's name }` — one per run, beside a tab attached to the same session. Script, git and
-  service runs are never listed. `live` is true exactly when `sessions` is not empty.
+  service runs are never listed. `live` is true exactly when a session with a folder is in `sessions`.
 - **A session an agent provider runs itself** ("Agent providers" below, `live`) is `{ sessionId, agent:
-  the provider's agent, cwd: live.cwd, source: "provider", job: null, state, pids? }`. One reported
-  without a `cwd` changes no folder and is in no answer; one that a tab in the answer runs too is the
-  tab's. From the moment `provider.reportSessions` has answered a report without `live`, the session is
+  the provider's agent, cwd: live.cwd, source: "provider", job: null, state, pids? }`. One that a tab in the answer runs too is the
+  tab's. One reported without a `cwd` changes no folder: with `pids` it is in every answer, whatever folder was
+  asked, with `cwd: null`, and does not make `live` true — it tells git not to wait for its processes, which
+  `pomade-git` finds by itself; without `pids` it is in no answer. From the moment `provider.reportSessions` has answered a report without `live`, the session is
   in no answer, so its provider may merge or remove the folder then.
 - **An older Pomade** refuses a whole answer that holds a source it does not know, and goes by its own
   terminals. So on every connection, before it serves, the app calls `power.release`, which only a
