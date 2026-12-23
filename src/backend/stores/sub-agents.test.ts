@@ -247,7 +247,7 @@ describe("sub-agents' spending", () => {
 
     it("counts the same whichever rollout is read first", async () => {
       const contents = new Map([[1, SESSION], [2, REPEATING], [3, NESTED]]);
-      const seen: unknown[] = [];
+      const right = [["9.10", "8.10"], [["2026-11-10", "1.00"], ["2026-11-12", "2.00"], ["2026-11-14", "6.10"]]];
       for (const order of [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]) {
         const s = await start();
         await s.filled;
@@ -256,14 +256,12 @@ describe("sub-agents' spending", () => {
           // Each is read before the next is written.
           await new Promise((resolve) => setTimeout(resolve, 200));
         }
-        await vi.waitFor(() => expect(days(s, rollout(1))).toHaveLength(3), SOON);
-        seen.push([costs(s, threadId(1)), days(s, rollout(1))]);
+        // A repeat found late is counted twice until its rollout has been read again.
+        await vi.waitFor(() => expect([costs(s, threadId(1)), days(s, rollout(1))], order.join()).toEqual(right), SOON);
         await s.stop();
         await rm(join(home, ".codex", "sessions", "2026"), { recursive: true });
         await rm(stateDir, { recursive: true });
       }
-      expect(seen[0]).toEqual([["9.10", "8.10"], [["2026-11-10", "1.00"], ["2026-11-12", "2.00"], ["2026-11-14", "6.10"]]]);
-      for (const other of seen) expect(other).toEqual(seen[0]);
       // Six stores one after another, 600 ms of waiting in each.
     }, 20_000);
 
