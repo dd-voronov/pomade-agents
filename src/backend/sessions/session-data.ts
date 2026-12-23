@@ -18,7 +18,8 @@
 //   tells its listeners the name.
 // - **Provider reports** (`reports.ts`) place their sessions and are told in `Session.reported`; a
 //   task reported closed or open again moves its session's status once (`followTask`), as every
-//   status change goes. One about a session with no transcript yet waits for it.
+//   status change goes, except that a task closed before the app first heard of it tells no listener.
+//   One about a session with no transcript yet waits for it.
 // - **Changes out.** Each session carries a revision; the API answers the changes since a
 //   caller's revision, and a change notice goes out at most every `NOTIFY_MS`.
 //
@@ -104,7 +105,8 @@ export interface SessionData {
   markStartedByRunner(sessionId: string, job: string): void;
   /** Set the status of sessions — the one way a status changes. `note`: a string sets it, `null` removes it, omitted keeps it. */
   changeStatus(ids: readonly string[], status: SessionStatus, note?: string | null): Promise<Session[]>;
-  /** Called after a session's status changed, by `changeStatus` or with its provider's task; returns an unsubscribe function. */
+  /** Called after a session's status changed, by `changeStatus` or with its provider's task, unless that
+   *  one was closed before the app first heard of it; returns an unsubscribe function. */
   onStatusChange(listener: (change: StatusChange) => void): () => void;
   /** Name a session; `null`: unnamed. */
   rename(id: string, name: string | null): Promise<Session>;
@@ -398,26 +400,37 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     return entry.session;
   };
 
-  /** Apply a change that may move the status, and tell the status listeners when it did. */
-  const changeWithStatus = async (id: string, apply: (record: SessionRecord) => SessionRecord): Promise<Session> => {
+  /** Apply a change that may move the status, and tell the status listeners when it did, unless `quiet`
+   *  answers true once it is applied. */
+  const changeWithStatus = async (id: string, apply: (record: SessionRecord) => SessionRecord, quiet = (): boolean => false): Promise<Session> => {
     let moved: { from: SessionStatus; to: SessionStatus } | null = null as { from: SessionStatus; to: SessionStatus } | null;
     const session = await change(id, (record) => {
       const next = apply(record);
       moved = record.status === next.status ? null : { from: record.status, to: next.status };
       return next;
     });
-    if (moved !== null) {
+    if (moved !== null && !quiet()) {
       const at = now().toISOString();
       for (const listener of statusListeners) listener({ id, ...moved, at });
     }
     return session;
   };
 
-  /** Follow what the session's report says of its task now. */
+  /** Follow what the session's report says of its task now. A task closed before the app first heard of
+   *  it is no news: other apps would act on work that ended long ago. */
   const follow = (id: string): void =>
-    writeOnce(id, () =>
-      changeWithStatus(id, (record) => followTask(record, reports.ofSession(id)?.task)).catch((err: unknown) => log(`sessions: could not follow the task of ${id}: ${message(err)}`)),
-    );
+    writeOnce(id, () => {
+      let closedBefore = false;
+      return changeWithStatus(
+        id,
+        (record) => {
+          const report = reports.ofSession(id);
+          closedBefore = report?.closedBefore === true;
+          return followTask(record, report?.task);
+        },
+        () => closedBefore,
+      ).catch((err: unknown) => log(`sessions: could not follow the task of ${id}: ${message(err)}`));
+    });
 
   const withText = (record: SessionRecord, key: "name" | "note", text: string | null | undefined): SessionRecord => {
     if (text === undefined) return record;

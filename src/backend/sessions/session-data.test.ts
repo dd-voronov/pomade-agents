@@ -193,7 +193,7 @@ describe("the session data", () => {
     expect(marked).toContain("startedByRunner:\n  job: Nightly\n");
   });
 
-  it("joins a report made before the transcript, follows its task once per closing, and tells the status listeners", async () => {
+  it("joins a report made before the transcript, follows its task once per closing, and tells the status listeners all but a closing from before the first report", async () => {
     await mkdir(dataDir, { recursive: true });
     await writeFile(join(dataDir, SETTINGS_FILE), `adoptedAt: ${FIRST_RUN}\n`);
     const source = fakeSource();
@@ -228,7 +228,7 @@ describe("the session data", () => {
     await tell(false);
     await expect.poll(() => session("crew")?.record?.closedTask, SOON).toBeUndefined();
     expect(status("crew")).toBe("on-hold");
-    expect(moves).toEqual([["active", "done"], ["done", "active"], ["active", "done"], ["done", "on-hold"]]);
+    expect(moves).toEqual([["done", "active"], ["active", "done"], ["done", "on-hold"]]);
 
     expect((await d.moveToProject("crew", "beta")).attribution).toMatchObject({ projects: ["beta"], by: "override" });
     expect((await d.moveToProject("crew", null)).attribution).toMatchObject({ projects: ["alpha"], by: "reported" });

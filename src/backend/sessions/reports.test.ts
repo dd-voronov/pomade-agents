@@ -63,7 +63,7 @@ describe("what agent providers report", () => {
   const kept = (id: string): ProviderSession | undefined => {
     const report = reports.ofSession(id);
     if (report === null) return undefined;
-    const { app: _app, ...session } = report;
+    const { app: _app, closedBefore: _closedBefore, ...session } = report;
     return session;
   };
   const tell = (sessions: unknown, app = "harbor") => reports.reportSessions(app, { sessions });
@@ -98,6 +98,20 @@ describe("what agent providers report", () => {
     expect(kept(LOOKOUT.id)).toEqual(bare);
     await tell([LOOKOUT]);
     expect(kept(LOOKOUT.id)?.own?.usage).toHaveLength(3);
+  });
+
+  it("knows a task closed before its first report from one it saw open, over a restart and the same report again", async () => {
+    const closed = (session: ProviderSession, is: boolean, id = "t-1"): ProviderSession => ({ ...session, task: { id, label: id, closed: is } });
+    const before = (session: ProviderSession) => reports.ofSession(session.id)?.closedBefore;
+    await tell([closed(MATE, true), closed(CREW, false)]);
+    expect([before(MATE), before(CREW)]).toEqual([true, undefined]);
+    await start();
+    await tell([closed({ ...MATE, member: "other" }, true), closed(CREW, true)]);
+    expect([before(MATE), before(CREW)]).toEqual([true, undefined]);
+    // Opened again it is known as open; another task, closed at first sight, is not.
+    await tell([closed(MATE, false), closed(CREW, true, "t-2")]);
+    await tell([closed(MATE, true)]);
+    expect([before(MATE), before(CREW)]).toEqual([undefined, true]);
   });
 
   it("refuses a bad session by its place beside good ones, an id no file can have, and another provider's session", async () => {

@@ -414,7 +414,7 @@ bucket, or `null` for the automatic project again; an unknown project is `not-fo
 `invalid-params` for malformed params, `not-ready` without a workspace or before the session has a
 record, `io-error` when its record file cannot be used. Every status change, by this call, a resume
 or a provider's task ("Agent providers" below), goes one way (`changeWithStatus` in
-`session-data.ts`), so each gives event C.
+`session-data.ts`), so each gives event C, except a closing from before the task's first report.
 
 **Open / Resume — `sessions.open`** (`src/backend/sessions/open.ts`; ARCHITECTURE §2.1), through the
 connection the API is served on:
@@ -1345,7 +1345,10 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   hold. When it is reported open again, the session becomes Active if that closing made it Done and
   its status has not changed since. The same report again moves nothing. The record's `closedTask`
   holds which closing was followed, so this holds over a restart, and for a session whose record
-  comes later than the report.
+  comes later than the report. Event C goes out as for any status change, with one exception: a task
+  that was closed already in the first report that named it (the report file's `closedBefore`). That
+  is old work a provider tells of late, and no app should act on it. So a provider reports a session
+  while its task is open.
 - **The chain** — `startedBy` may name a session no provider reported or one the app does not know.
   `startedByChain(session, get)` walks it up; a loop ends it. A session's id changes after `/clear` or a
   resume while its `member` stays, so `startedBy` may name an earlier session of the same member.
@@ -1649,8 +1652,8 @@ it. `reason` is the platform's, or `run-finished`:
   handing the shell back, and `state: "exited"` carries no cause.
 - Subscribers treat a `reason` they do not know as an end too.
 
-**C `session.statusChanged`** — every status change `SessionData.changeStatus` makes (the UI's,
-another app's `sessions.setStatus`), per session, published **5 s after the session's last
+**C `session.statusChanged`** — every status change (the UI's, another app's `sessions.setStatus`, a
+resume's, a provider's task's but for a closing from before its first report), per session, published **5 s after the session's last
 change** (`STATUS_WINDOW_MS`, `src/backend/sessions/status-window.ts`):
 
 - A setting that leaves the status as it was is no change.
@@ -1750,8 +1753,8 @@ type AgentRunFinished = AgentRunStarted & {
     only by `roster.relink` (the folder's first-sight one) and `roster.removeOrphan`: the file, then
     its `agents/<id>/` folder when nothing else is in it. `FileSet.restore` puts a removed text back
     (`roster.undoRelink`), never one that is not a usable file of the id.
-  - `reports/<session-id>.yaml` — what an agent provider reported of one session: `app` and the kit's
-    `ProviderSession`; `providers/<app-id>.yaml` — `id` (the app's) and `agent`, the kit's `ProviderAgent`
+  - `reports/<session-id>.yaml` — what an agent provider reported of one session: `app`, `closedBefore` ("The
+    task" above) and the kit's `ProviderSession`; `providers/<app-id>.yaml` — `id` (the app's) and `agent`, the kit's `ProviderAgent`
     ("Agent providers" above). Under the same rules as a record, and held to the kit's checks when read, so a
     hand edit is taken when it is a valid report; the next report of the session replaces it. They are
     beside the records, not in them: a report may come before its session has a record.

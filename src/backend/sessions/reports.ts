@@ -63,6 +63,14 @@ export interface Reports {
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+/** Whether the task `next` reports closed was closed already when the app first heard of it: `known`,
+ *  the report before, did not have it open. */
+function wasClosedBefore(known: KeptReport | undefined, next: ProviderSession): boolean {
+  if (!next.task?.closed) return false;
+  if (known?.task?.id !== next.task.id) return true;
+  return known.task.closed && known.closedBefore === true;
+}
+
 /** A session some other provider reported. */
 class OthersSession extends Error {}
 
@@ -111,19 +119,20 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
   const keep = async (app: string, session: ProviderSession): Promise<string | null> => {
     const { reports } = kept();
     if (!isRecordId(session.id)) return '"id" must be letters, digits, ".", "_" or "-", starting with a letter or digit: it names a file';
-    const whole = (known: ProviderSession["own"]): KeptReport => ({
+    const whole = (known?: KeptReport): KeptReport => ({
       app,
       ...session,
-      ...(session.own === undefined ? {} : { own: { ...session.own, usage: mergeUsageQuarters(known?.usage ?? [], session.own.usage) } }),
+      ...(wasClosedBefore(known, session) ? { closedBefore: true } : {}),
+      ...(session.own === undefined ? {} : { own: { ...session.own, usage: mergeUsageQuarters(known?.own?.usage ?? [], session.own.usage) } }),
     });
     try {
       const held = reports.get(session.id);
-      if (held?.value?.app === app && isDeepStrictEqual(held.value, whole(held.value.own))) return null;
-      if (held === undefined) await reports.create(whole(undefined));
+      if (held?.value?.app === app && isDeepStrictEqual(held.value, whole(held.value))) return null;
+      if (held === undefined) await reports.create(whole());
       // The file that is there now may be another provider's, written a moment ago.
       await reports.update(session.id, (known) => {
         if (known.app !== app) throw new OthersSession('"id" is a session another app reported');
-        return whole(known.own);
+        return whole(known);
       });
       return null;
     } catch (err) {

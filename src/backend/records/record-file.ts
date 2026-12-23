@@ -137,8 +137,9 @@ export function rewriteProfile(text: string, next: AgentProfile): string {
   return rewriteKeys(text, AGENT_PROFILE_KEYS, profileValues, next);
 }
 
-/** What an agent provider reported of one session, and which app that is. */
-export type KeptReport = ProviderSession & { app: string };
+/** What an agent provider reported of one session, and which app that is. `closedBefore`: the task was
+ *  closed already when this app first heard of it. */
+export type KeptReport = ProviderSession & { app: string; closedBefore?: true };
 
 /** The agent an agent provider reported; `id` is the app's. */
 export interface KeptProvider {
@@ -146,7 +147,7 @@ export interface KeptProvider {
   agent: ProviderAgent;
 }
 
-const REPORT_KEYS = ["id", "app", "member", "role", "task", "place", "startedBy", "page", "own"] as const satisfies readonly (keyof KeptReport)[];
+const REPORT_KEYS = ["id", "app", "member", "role", "task", "closedBefore", "place", "startedBy", "page", "own"] as const satisfies readonly (keyof KeptReport)[];
 const PROVIDER_KEYS = ["id", "agent"] as const satisfies readonly (keyof KeptProvider)[];
 
 /** The mapping's values under `keys`, valueless ones left out. */
@@ -158,13 +159,13 @@ function valuesUnder(keys: readonly string[], mapping: Record<string, unknown>):
 export function parseReport(id: string, text: string): Parsed<KeptReport> {
   const mapping = readMapping(text);
   if (!mapping.ok) return mapping;
-  const { app, ...session } = valuesUnder(REPORT_KEYS, mapping.value);
+  const { app, closedBefore, ...session } = valuesUnder(REPORT_KEYS, mapping.value);
   if (session.id !== id) return { ok: false, problem: `its id is not ${JSON.stringify(id)}, the session its file name names` };
   if (typeof app !== "string" || !APP_ID_RE.test(app)) return { ok: false, problem: "its app is not an app id" };
   const checked = checkReportSessionsParams({ sessions: [session] });
   if (!checked.ok) return { ok: false, problem: checked.message };
   const [value] = checked.value.sessions;
-  return value === undefined ? { ok: false, problem: checked.value.refused[0]?.message ?? "it is not a report" } : { ok: true, value: { app, ...value } };
+  return value === undefined ? { ok: false, problem: checked.value.refused[0]?.message ?? "it is not a report" } : { ok: true, value: { app, ...value, ...(closedBefore === true ? { closedBefore } : {}) } };
 }
 
 /** A new report file. */

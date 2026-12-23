@@ -2,7 +2,7 @@
 // its sessions through the fake Pomade's broker to the built backend: a chain of three keeps role,
 // project and link over a restart; a session without a transcript is kept and listed nowhere; a report
 // may come before its transcript; a member's session id may change; a task's closing makes its session
-// Done once, with the event a status change gives; Move to project wins; a bad session is refused by
+// Done once, with the event a status change gives unless it was closed before its first report; Move to project wins; a bad session is refused by
 // itself; another provider cannot take a session; and whether the provider is there is told per launch
 // of Pomade, with `provider.ready` asking it to report.
 
@@ -160,6 +160,21 @@ test("a task closed makes its session Done, opened again Active, unless the user
   await PROVIDER.reportSessions(pomade.fake, PROVIDER.reports.taskReopened);
   await expect.poll(async () => (await sessionOf(pomade, CREW))?.record?.closedTask).toBeUndefined();
   expect(await statusOf(pomade, CREW)).toBe("on-hold");
+});
+
+test("a task closed before its first report makes its session Done, and no other app hears it", async ({ pomade, sandbox, backend }) => {
+  await ready(pomade, backend);
+  const heard: JsonValue[] = [];
+  pomade.fake.subscribeAs("pomade-runner", SESSION_STATUS_CHANGED_EVENT, heard);
+  for (const id of [CREW, LOOKOUT]) await transcript(sandbox, id);
+  for (const id of [CREW, LOOKOUT]) await expect.poll(() => statusOf(pomade, id)).toBe("active");
+
+  await PROVIDER.reportSessions(pomade.fake, PROVIDER.reports.taskClosed);
+  await expect.poll(() => statusOf(pomade, CREW)).toBe("done");
+  // A change made after it is heard, and is the only one.
+  await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [LOOKOUT], status: "on-hold" });
+  await expect.poll(() => heard.length, { timeout: STATUS_WINDOW_MS + 3000 }).toBeGreaterThan(0);
+  expect(heard).toEqual([expect.objectContaining({ sessionId: LOOKOUT, to: "on-hold" })]);
 });
 
 test("Move to project wins over the reported one; a bad session is refused by itself, and another provider's too", async ({ pomade, sandbox, backend }) => {

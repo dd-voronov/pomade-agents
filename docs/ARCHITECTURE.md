@@ -806,7 +806,7 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 |---|---|---|
 | **A** `session.turnFinished` | an agent answered and waits | declared; not emitted (P-013). When it is, only while someone subscribes |
 | **B** `session.closed` | the session's process ended: `/exit`, tab closed, crash, a Runner run finished | yes |
-| **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session), a resume or a provider's task (§2.10), 5 s after the change | yes |
+| **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session), a resume or a provider's task (§2.10; not one closed before its first report), 5 s after the change | yes |
 | `provider.ready` | the backend has begun to serve its API: agent providers report now (§2.10). Payload `{}` | yes |
 
 The app's own frames hear seven more, published unqualified by the backend: change notices
@@ -836,7 +836,7 @@ inside the window (the Sessions tab's Undo) publishes nothing; several changes i
 one event, from the first `from` to the last `to`. A requested stop publishes the pending ones.
 
 Runner's loop guard (it never fires its "agent session finished" hook for its own runs) reads
-`startedByRunner`. C always fires, whatever changed the status. Example use: Done → Runner runs the
+`startedByRunner`. C does not depend on it. Example use: Done → Runner runs the
 Session Analyzer script on that transcript.
 
 **Subscribed:**
