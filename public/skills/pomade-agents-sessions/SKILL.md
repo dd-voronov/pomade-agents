@@ -60,7 +60,7 @@ updated: 2026-11-09T14:32:00.000Z
 |---|---|---|---|
 | `id` | yes | the session id; equals the file name without `.yaml` | — |
 | `provider` | yes | `claude-code` or `codex` | — |
-| `agent` | yes | the roster id of the agent whose profile holds the session's transcript store: `claude`, `codex`, or a folder agent's id — the name of its folder under `Agents/`, unless its profile was re-linked to a renamed folder; the app keeps it current | — |
+| `agent` | yes | the roster id of the agent whose profile holds the session's transcript store: `claude`, `codex`, or a folder agent's id — the name of its folder under `Agents/`, unless its profile was re-linked to a renamed folder; for a transcript in a Pomade app's own folder, the id of that app's agent, which is not in the roster; the app keeps it current | — |
 | `name` | no | the session's name, one line (also its Pomade tab's title) | unnamed |
 | `status` | yes | `active`, `on-hold`, `done` or `done-skip` (below) | — |
 | `note` | no | a one-line note the user attached to the status | no note |
@@ -164,6 +164,7 @@ The JSON document (the app's `Session`):
   "tab": { "tabId": "…", "projectId": "…" },  // the Pomade agent tab bound to it; null when none
   "hidden": null,                   // "empty": it holds no message yet (the Sessions tab hides it)
   "work": true,                     // a work session: it counts (every session but Done–skip)
+  "startedByApp": "harbor",         // the Pomade app whose session it is: it reported it, or the transcript is in the app's own folder; null: none's
   "reported": {                     // what the app that runs the session (an agent provider) said of it; null when none did
     "app": "harbor", "agent": "harbor-crew",        // the app's id; its agent's id, null when not reported
     "member": "crewmate:quiz-3",                    // who is at work: the same over that one's sessions
