@@ -114,11 +114,12 @@ describe("the Sessions route's preset filters", () => {
   it("names the agent and the project after `sessions?`", () => {
     expect(sessionsFilterRoute({ agent: "claude-libra" })).toBe("sessions?agent=claude-libra");
     expect(sessionsFilterRoute({ agent: "a", project: "p-1" })).toBe("sessions?agent=a&project=p-1");
+    expect(sessionsFilterRoute({ startedBy: "pomade-crew" })).toBe("sessions?startedBy=pomade-crew");
     expect(sessionsFilterRoute({})).toBe("sessions");
   });
 
   it("round-trips ids with characters a route cannot hold as they are, and shows the Sessions view", () => {
-    const preset = { agent: "a/b&c=d", project: "ünï %41" };
+    const preset = { agent: "a/b&c=d", project: "ünï %41", startedBy: "pomade-crew" };
     expect(sessionsPresetOf(sessionsFilterRoute(preset))).toEqual(preset);
     expect(viewFor("tab", sessionsFilterRoute(preset))).toBe("sessions");
     expect(selectedSessionOf(sessionsFilterRoute(preset))).toBeNull();
