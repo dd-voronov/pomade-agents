@@ -430,10 +430,11 @@ connection the API is served on:
 - No tab, and a Runner agent run of the session is live → `tabs.openAttached` of the run's
   terminal (its job name as the title, in its project; `opened: "run"`): a resume would put a
   second agent on the transcript. A run whose terminal Runner did not name is `not-ready`.
-- No tab, no run, and its provider named a page for it (`reported.page`) → refused, `not-found` ("It has
-  no agent tab: the app that runs it, <app id>, shows it on a page of its own."): a resume would put a
-  second agent on the session, and a backend cannot open another app's page. A caller with a visible frame
-  opens it itself: `host.apps.open(session.reported.app, session.reported.page)`.
+- No tab to focus (none, or a group's own session, which is in no tab strip), no run, and its provider named a
+  page for it (`reported.page`) → refused, `not-found` ("No agent tab shows it: the app that runs it, <app id>,
+  has a page of its own for it."): a resume would put a second agent on the session, and a backend cannot open
+  another app's page. A caller with a visible frame opens it itself:
+  `host.apps.open(session.reported.app, session.reported.page)`.
 - Otherwise → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
   symlinks resolved; omitted when none is recorded), then a status other than Active becomes

@@ -137,10 +137,15 @@ describe("Open / Resume", () => {
       page: { screen: { screen: "bridge", key: "tools" } },
     };
     const refused = setup(done({ reported }));
-    await expect(refused.open()).rejects.toMatchObject({ code: "not-found", message: "It has no agent tab: the app that runs it, harbor, shows it on a page of its own." });
+    await expect(refused.open()).rejects.toMatchObject({ code: "not-found", message: "No agent tab shows it: the app that runs it, harbor, has a page of its own for it." });
     expect(refused.calls).toEqual([]);
     expect(await setup(done({ reported, tab: { tabId: "t7", projectId: "alpha" } })).open()).toMatchObject({ opened: "tab" });
     expect(await setup(done({ reported: { ...reported, page: null } })).open()).toMatchObject({ opened: "resumed" });
+    // A group's own session: its tab is in no tab strip, and Pomade refuses to focus it.
+    const inNoStrip = { focus: () => Promise.reject(new HostError("invalid-params", "it is in no tab strip")) };
+    const tab = { tabId: "t7", projectId: "__workspace__" };
+    await expect(setup(done({ reported, tab }), { host: inNoStrip }).open()).rejects.toMatchObject({ code: "not-found" });
+    await expect(setup(done({ tab }), { host: inNoStrip }).open()).rejects.toMatchObject({ code: "invalid-params" });
   });
 
   it.each<[string, Parameters<typeof setup>, string, string]>([

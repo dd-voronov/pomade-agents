@@ -87,8 +87,10 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
       await host.focus(session.tab.tabId);
       return { opened: "tab", tabId: session.tab.tabId, session: now() };
     } catch (err) {
-      // The tab closed since Pomade last said so: the session resumes instead.
-      if (!(err instanceof HostError && err.code === "not-found")) throw err;
+      // The tab closed since Pomade last said so: the session resumes instead. A group's own session is in no
+      // tab strip and Pomade focuses none (`invalid-params`): its provider's page, below, is where it shows.
+      const code = err instanceof HostError ? err.code : null;
+      if (code !== "not-found" && !(code === "invalid-params" && session.reported?.page)) throw err;
     }
   }
 
@@ -100,7 +102,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
   }
 
   if (session.reported !== null && session.reported.page !== null) {
-    throw new HostError("not-found", `It has no agent tab: the app that runs it, ${session.reported.app}, shows it on a page of its own.`);
+    throw new HostError("not-found", `No agent tab shows it: the app that runs it, ${session.reported.app}, has a page of its own for it.`);
   }
   // A session holding no message (`hidden: "empty"`, a file only a `/clear` wrote) has nothing to resume.
   if (session.hidden === "empty") throw new HostError("not-found", "It holds no messages, so there is nothing to resume.");
