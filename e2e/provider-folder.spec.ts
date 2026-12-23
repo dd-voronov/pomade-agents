@@ -79,7 +79,7 @@ test("a claimed folder is no agent to start, and its sessions count once, under 
 
   // Its sessions, the one it has not told of too.
   await tab.getByTestId("provider-sessions-harbor").click();
-  await expect(tab.getByTestId("session-row")).toHaveCount(2);
+  await expect(shell.tabFrame("__workspace__").getByTestId("session-row")).toHaveCount(2);
   await shoot(page, "sessions");
 });
 
