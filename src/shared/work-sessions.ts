@@ -12,6 +12,7 @@
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import { worksForGroup } from "./providers.ts";
 import type { Session, SessionsSince } from "./sessions.ts";
 
 /** The per-agent counts over work sessions; answers `AgentCountsAnswer`. */
@@ -69,7 +70,7 @@ export type RoleCounts = {
   id: string;
   label: string;
   labelMany: string;
-  /** Its first session was reported for a group, not for a task or a project (`SessionReport.group`). */
+  /** Its first session was reported for a group, not for a task or a project (`worksForGroup`). */
   group: boolean;
   week: WeekCounts;
 };
@@ -199,8 +200,8 @@ export function providerCounts(sessions: Iterable<Session>, weekFrom: string, co
       const ordered = mine.map((session) => ({ session, began: beganAt(session) })).sort((a, b) => (a.began === b.began ? byText(a.session.id, b.session.id) : a.began - b.began));
       for (const { session } of ordered) {
         if (session.reported === null) continue;
-        const { role: named, group } = session.reported;
-        const role = roles.get(named.id) ?? { ...named, group: group !== null, week: emptyWeek() };
+        const { role: named } = session.reported;
+        const role = roles.get(named.id) ?? { ...named, group: worksForGroup(session.reported), week: emptyWeek() };
         roles.set(named.id, { ...role, label: named.label, labelMany: named.labelMany });
         if (!session.work) continue;
         const at = activeAt(session);

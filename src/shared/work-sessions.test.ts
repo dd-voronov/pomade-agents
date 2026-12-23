@@ -158,10 +158,10 @@ describe("agent counts", () => {
 });
 
 describe("provider counts", () => {
-  type Told = Parameters<typeof session>[1] & { app?: string; role?: string; many?: string; group?: string };
-  const told = (id: string, { app = "harbor", role = "hand", many = `${role}s`, group, ...opts }: Told = {}): Session => ({
+  type Told = Parameters<typeof session>[1] & { app?: string; role?: string; many?: string; group?: string; task?: string };
+  const told = (id: string, { app = "harbor", role = "hand", many = `${role}s`, group, task, ...opts }: Told = {}): Session => ({
     ...session(id, opts),
-    reported: { app, agent: null, member: id, role: { id: role, label: role, labelMany: many }, task: null, group: group ?? null, startedBy: null, page: null },
+    reported: { app, agent: null, member: id, role: { id: role, label: role, labelMany: many }, task: task === undefined ? null : { id: task, label: task, closed: false }, group: group ?? null, startedBy: null, page: null },
   });
   const dayActive: DaysSince = (s, from) => (Date.parse(s.summary.lastActiveAt ?? "") >= from ? [(s.summary.lastActiveAt ?? "").slice(0, 10)] : []);
   const counts = (sessions: Session[], spent: CostSince = spentWhenLastActive) => providerCounts(sessions, WINDOWS.weekFrom, spent, dayActive);
@@ -206,6 +206,8 @@ describe("provider counts", () => {
     const second = told("a", { role: "y", many: "Ys", started: "2026-11-02T10:00:00.000Z" });
     const third = told("b", { role: "x", many: "New Xs", started: "2026-11-03T10:00:00.000Z" });
     expect(roles([third, second, first])).toEqual([["x", true, "New Xs"], ["y", false, "Ys"]]);
+    // On a task it is the task's, in a group too: as its mark in Sessions.
+    expect(roles([told("t", { role: "x", group: "tools", task: "T-1" })])).toEqual([["x", false, "xs"]]);
   });
 
   it("are per provider, by app id; one with skipped sessions alone has zeros", () => {
