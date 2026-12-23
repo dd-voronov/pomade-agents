@@ -126,6 +126,18 @@ describe("what agent providers report", () => {
     expect(await liveIn()).toEqual([]);
   });
 
+  it("leaves a session over when an earlier call that said it runs is answered after the one that ended it", async () => {
+    let write = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (write = resolve));
+    beforeWrite = (id) => (id === LOOKOUT.id ? slow : Promise.resolve());
+    const earlier = tell([CREW, LOOKOUT]);
+    expect(await tell([still(CREW)])).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+    write();
+    expect(await earlier).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+  });
+
   it("ends a session in the order of the calls, also when both are made before either is answered", async () => {
     await Promise.all([tell([CREW]), tell([still(CREW)])]);
     expect(await liveIn()).toEqual([]);
