@@ -33,6 +33,8 @@ const inner =
   };
 
 const openTitle = (provider: ProviderView): string => `Show the sessions ${provider.name} started`;
+/** What the week's numbers leave out for certain; whether they hold everything else is not known here. */
+const NOT_COUNTED = "Small background calls aren’t counted.";
 const daysText = (n: number): string => `${n} day${n === 1 ? "" : "s"}`;
 const namesOf = (provider: ProviderView): string => namesText(provider.ranBy.map((agent) => agent.name));
 /** What follows the names in "Runs on the … agent, with its settings"; a provider with a settings page has its own. */
@@ -157,6 +159,9 @@ export function ProviderCard({ provider, tools, now }: ProviderProps): ReactElem
         </dd>
       </dl>
       <Split provider={provider} />
+      <div className={styles.note} data-testid={`provider-not-counted-${app}`}>
+        {NOT_COUNTED}
+      </div>
       <div className={card.actions}>
         <SessionsButton provider={provider} open={open} />
         <SettingsButton provider={provider} tools={tools} />
@@ -170,7 +175,7 @@ export function ProviderRow({ provider, tools, now }: ProviderProps): ReactEleme
   const open = (): void => tools.commands.openProviderSessions(app);
   const second = split.length === 0 ? role : split.map((share) => `${share.label} ${shareText(share)}`).join(" · ");
   const quiet = week.sessions === 0 && week.costUsd === null;
-  const also = ranBy.length === 0 ? "" : `. They also count under ${namesOf(provider)}.`;
+  const also = ranBy.length === 0 ? "" : ` They also count under ${namesOf(provider)}.`;
   return (
     <div className={`${list.row} ${styles.click}`} title={openTitle(provider)} data-testid={`provider-card-${app}`} onClick={open}>
       <div className={list.agent}>
@@ -207,7 +212,7 @@ export function ProviderRow({ provider, tools, now }: ProviderProps): ReactEleme
           </div>
         )}
       </div>
-      <div className={list.week} title={`Work sessions this week, and their cost${also}`} data-testid={`provider-week-${app}`}>
+      <div className={list.week} title={`Work sessions this week, and their cost.${also} ${NOT_COUNTED}`} data-testid={`provider-week-${app}`}>
         {quiet ? (
           <span className={list.faint}>—</span>
         ) : (

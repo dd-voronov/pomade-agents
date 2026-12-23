@@ -2,7 +2,8 @@
 // both know it: what runs now — one row per live agent tab, with what the panel shows of its
 // session, and one per Runner agent run while it runs; the method that answers it and the event
 // that says it changed. Of the sessions an agent provider reported, one that works for a group has a
-// row of its own kind, and one on a task or in a project has none: its provider tells the user of it.
+// row of its own kind — in an agent tab or run by the provider itself — and one on a task or in a
+// project has none: its provider tells the user of it.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 
@@ -77,17 +78,19 @@ export type StartedRole = {
   working: number;
 };
 
-/** An agent tab whose session an agent provider reported for a group (`worksForGroup`). */
+/** A session an agent provider reported for a group (`worksForGroup`), live in an agent tab or run by its
+ *  provider itself. */
 export type LiveGroupRow = {
   kind: "group";
-  tabId: string;
+  /** Its agent tab; `null` when its provider runs it, in no tab. */
+  tabId: string | null;
   /** The tab is in a project's tab strip, so `agentTabs.focus` can bring it to the front; `false` for a
-   *  group's own session, whose tab is in none. */
+   *  group's own session, whose tab is in none, and without a tab. */
   focusable: boolean;
-  /** The tab's project; `"__workspace__"` for a group's own session. */
+  /** The tab's project; `"__workspace__"` for a group's own session and one its provider runs. */
   project: string;
   sessionId: string;
-  /** Roster id of the agent that runs it. */
+  /** The agent that runs it: a roster id, or its provider's agent. */
   agent: string;
   /** The agent's name in the roster; its id when the roster has none. */
   agentName: string;
@@ -109,9 +112,10 @@ export type LiveGroupRow = {
 /** One row of the panel. */
 export type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow;
 
-/** A row's identity among the rows: its tab, or its job and run. */
+/** A row's identity among the rows: its tab, its job and run, or the session its provider runs. */
 export function liveRowKey(row: LiveRow): string {
-  return row.kind === "run" ? `run:${row.job}\0${row.run}` : `tab:${row.tabId}`;
+  if (row.kind === "run") return `run:${row.job}\0${row.run}`;
+  return row.tabId === null ? `session:${row.sessionId}` : `tab:${row.tabId}`;
 }
 
 export type LiveNowAnswer = {
@@ -150,9 +154,10 @@ function isLiveRow(value: unknown): value is LiveRow {
   const v = value;
   const common = isText(v.project) && isStringOrNull(v.sessionId) && isText(v.agent) && isText(v.agentName) && isText(v.since);
   if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && v.state === "working" && isStringOrNull(v.terminal);
-  if (!common || !isText(v.tabId) || !isLiveState(v.state)) return false;
+  if (!common || !isLiveState(v.state)) return false;
   if (v.kind === "group") {
     return (
+      (isText(v.tabId) || (v.tabId === null && v.focusable === false)) &&
       typeof v.focusable === "boolean" &&
       isText(v.sessionId) &&
       isText(v.app) &&
@@ -163,7 +168,7 @@ function isLiveRow(value: unknown): value is LiveRow {
       v.started.every(isStartedRole)
     );
   }
-  return v.kind === "tab" && isStringOrNull(v.name) && isStringOrNull(v.firstMessage);
+  return v.kind === "tab" && isText(v.tabId) && isStringOrNull(v.name) && isStringOrNull(v.firstMessage);
 }
 
 /** True for a well-formed `liveNow.list` answer. */

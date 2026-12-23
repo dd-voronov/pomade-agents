@@ -134,7 +134,8 @@ test("a report waits for its transcript, one without a transcript is kept and li
   expect((await sessionOf(pomade, CREW))?.reported?.startedBy).toBe(MATE);
   expect((await sessions(pomade)).sessions).toHaveLength(known + 3);
   expect(await sessionOf(pomade, LOOKOUT)).toBeUndefined();
-  expect(await pomade.fake.callApi(LIVE_NOW_LIST_METHOD)).toMatchObject({ rows: [] });
+  // The first mate runs under its new id; nobody but the provider tells of a crewmate or a lookout.
+  expect(await pomade.fake.callApi(LIVE_NOW_LIST_METHOD)).toMatchObject({ rows: [{ kind: "group", tabId: null, sessionId: MATE_AGAIN }] });
 });
 
 test("a task closed makes its session Done, opened again Active, unless the user changed the status since; other apps hear it", async ({ pomade, sandbox, backend }) => {

@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HostError } from "pomade-kit/sdk";
+import { createTestProvider } from "pomade-kit/fake-host";
+import type { ProviderSession } from "pomade-kit/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Session, SessionSummary, SessionsChanged } from "../../shared/sessions.ts";
@@ -233,6 +235,26 @@ describe("the session data", () => {
 
     expect((await d.moveToProject("crew", "beta")).attribution).toMatchObject({ projects: ["beta"], by: "override" });
     expect((await d.moveToProject("crew", null)).attribution).toMatchObject({ projects: ["alpha"], by: "reported" });
+  });
+
+  it("lists a session with a transcript once and by its transcript, whether it or a report with \"own\" came first, and by its report's live state", async () => {
+    const source = fakeSource();
+    const d = await start(source);
+    const [, , lookout] = createTestProvider({ projectId: "alpha" }).reports.started as [unknown, unknown, ProviderSession];
+    expect(lookout.own?.usage.length).toBeGreaterThan(0);
+    const { live: _live, ...over } = lookout;
+    const tell = (id: string, live?: "working") => reports?.reportSessions("harbor", { sessions: [{ ...over, id, member: id, ...(live === undefined ? {} : { live: { state: live } }) }] });
+    expect(await tell("report-first", "working")).toEqual([]);
+    expect(d.answer().sessions).toEqual([]);
+    for (const id of ["report-first", "transcript-first"]) source.put(summary(id, { costUsd: 1.5 }));
+    expect(await tell("transcript-first", "working")).toEqual([]);
+
+    await expect.poll(() => d.answer().sessions.map((s) => [s.id, s.summary.agent, s.summary.costUsd, s.reported?.member, s.live]).sort(), SOON).toEqual([
+      ["report-first", "claude", 1.5, "report-first", "working"],
+      ["transcript-first", "claude", 1.5, "transcript-first", "working"],
+    ]);
+    await tell("report-first");
+    expect(session("report-first")?.live).toBe("closed");
   });
 
   it("sets statuses and notes in bulk, renames (telling the name listeners) and moves, writing the records", async () => {

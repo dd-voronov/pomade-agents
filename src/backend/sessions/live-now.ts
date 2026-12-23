@@ -5,10 +5,11 @@
 // number of Needs you rows — because it runs from Pomade's start, while the panel's frame exists
 // only once its icon was shown.
 //
-// A tab whose session an agent provider reported (`reports.ts`) is a row of its own kind when the
-// session works for a group, with the page that shows it and how many of the sessions it started are
-// Working; on a task or in a project it is no row, and so not in the badge either: its provider tells
-// the user of it. The report is read where it is kept, as a session has one before its transcript.
+// A session an agent provider reported (`reports.ts`), in a tab or run by the provider itself
+// (`provider-live.ts`), is a row of its own kind when it works for a group, with the page that shows it and
+// how many of the sessions it started are Working; on a task or in a project it is no row, and so not in
+// the badge either: its provider tells the user of it. The report is read where it is kept, as a session
+// has one before its transcript. One its provider runs while a tab holds it too is the tab's row.
 //
 // Rows are built again whenever the live entries, the sessions, the reports or the roster change; a
 // different answer is a new revision, which `onChange` hears and `liveNow.changed` tells the frames.
@@ -91,10 +92,11 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
     return new Map([...started].map(([member, roles]) => [member, [...roles].sort(([ka, a], [kb, b]) => byText(a.role.label, b.role.label) || byText(ka, kb)).map(([, role]) => role)]));
   };
 
-  /** An entry's row; `null` for a session reported on a task or in a project. */
+  /** An entry's row; `null` for a session reported on a task or in a project, and for one its provider
+   *  runs whose report is not kept yet. */
   const rowOf = (entry: LiveEntry, report: SessionReport | null, names: ReadonlyMap<string, string>, started: ReadonlyMap<string, StartedRole[]>): LiveRow | null => {
     const session = entry.sessionId === null ? undefined : sessions.get(entry.sessionId);
-    // A known session's agent is the one its store belongs to; the tab or run names its own until then.
+    // A known session's agent is the one its store belongs to; the tab, run or provider names its own until then.
     const agent = session?.summary.agent ?? entry.agent;
     const agentName = names.get(agent) ?? agent;
     if (entry.source === "run") {
@@ -115,8 +117,8 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
       if (!worksForGroup(report)) return null;
       return {
         kind: "group",
-        tabId: entry.key,
-        focusable: entry.groupId === undefined,
+        tabId: entry.source === "tab" ? entry.key : null,
+        focusable: entry.source === "tab" && entry.groupId === undefined,
         project: entry.projectId,
         sessionId: entry.sessionId,
         agent,
@@ -130,6 +132,7 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
         started: started.get(memberKey(report)) ?? [],
       };
     }
+    if (entry.source === "provider") return null;
     const first = session?.summary.firstMessage?.text;
     return {
       kind: "tab",
@@ -147,7 +150,10 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
 
   const build = (): void => {
     const names = new Map(roster.answer().agents.map((agent) => [agent.id, agent.name]));
-    const entries = live.entries().filter((entry) => entry.source !== "provider").map((entry) => {
+    const running = live.entries();
+    const inTabs = new Set(running.flatMap((entry) => (entry.source === "tab" ? [entry.sessionId] : [])));
+    const shown = running.filter((entry) => entry.source !== "provider" || !inTabs.has(entry.sessionId));
+    const entries = shown.map((entry) => {
       const report = entry.source === "run" || entry.sessionId === null ? null : reports.ofSession(entry.sessionId);
       return { entry, report: report === null ? null : reports.describe(report) };
     });

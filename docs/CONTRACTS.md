@@ -435,6 +435,8 @@ connection the API is served on:
   has a page of its own for it."): a resume would put a second agent on the session, and a backend cannot open
   another app's page. A caller with a visible frame opens it itself:
   `host.apps.open(session.reported.app, session.reported.page)`.
+- No tab, no run, no page, and its provider runs it now → refused, `not-ready` ("The app that started it
+  runs it now, so it cannot be resumed."), for the same reason. The Sessions tab says it under Resume.
 - Otherwise → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
   symlinks resolved; omitted when none is recorded), then a status other than Active becomes
@@ -491,7 +493,7 @@ listed, `exited` included (a tab restored from an earlier run revives when focus
 it is a session change: a new revision, and `sessions.changed`.
 
 **Live state** (`src/backend/sessions/live-state.ts`) — detected, never set. The backend keeps one
-entry per live thing, each from its live source. Two sources:
+entry per live thing, each from its live source. Three sources:
 
 - **Agent tabs** (`agentTabs.list` on each connection and on `pomade.ready`, then every
   `agentTab.changed`; the tabs are dropped when the connection ends). A tab is live while its
@@ -499,9 +501,11 @@ entry per live thing, each from its live source. Two sources:
 - **Runner's agent runs** (`src/backend/sessions/runner-runs.ts`, "Subscribed events" below). A
   run is `working` from its run started to its run finished, bound to its session once that is
   known.
+- **The sessions agent providers run themselves** (`src/backend/sessions/provider-live.ts`, "Agent
+  providers" below, `live`), from the report that says so to the one that doesn't.
 
-A session's `live` is the state of the entry bound to it — a tab bound to it over a run of it (the
-tab sees the agent wait or ask; a run only that it runs), else the most urgent of several:
+A session's `live` is the state of the entry bound to it — a tab bound to it over its provider's word,
+and that over a run of it (the tab sees the agent wait or ask; a run only that it runs), else the most urgent of several:
 `needs-you`, `working`, `idle` — else `closed`. `liveSince` is when the backend saw the session enter that state: one already there
 at a listing is dated then, a state that stays across listings keeps its date, a session that
 stops running is `closed` since that moment, and one never seen live this run is `closed` since
@@ -539,13 +543,13 @@ type LiveRunRow = {
   since: string;              // ISO 8601: when the backend heard it start
   terminal: string | null;    // its session in Runner's keeper: what a click attaches to; null: not named
 };
-type LiveGroupRow = {         // a tab whose session an agent provider reported for a group ("Agent providers" below)
+type LiveGroupRow = {         // a session an agent provider reported for a group ("Agent providers" below), in a tab or run by it
   kind: "group";
-  tabId: string;
-  focusable: boolean;         // false: a group's own session (AgentTabInfo.groupId), in no tab strip; agentTabs.focus refuses it
-  project: string;            // the tab's project id; "__workspace__" for a group's own session
+  tabId: string | null;       // null: its provider runs it itself, in no tab
+  focusable: boolean;         // false: a group's own session (AgentTabInfo.groupId), in no tab strip; agentTabs.focus refuses it; or no tab
+  project: string;            // the tab's project id; "__workspace__" for a group's own session and one its provider runs
   sessionId: string;
-  agent: string;              // as LiveTabRow's: the agent that runs it
+  agent: string;              // as LiveTabRow's: the agent that runs it; its provider's agent until its transcript is known
   agentName: string;
   state: "working" | "needs-you" | "idle";
   since: string;
@@ -563,13 +567,14 @@ type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // e
   session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
   events" below). The answer is unordered; the panel groups and orders
   (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and never in Needs you.
-- **Reported sessions** — a tab whose session has a report is a `group` row when the report names a group
-  and no task (`worksForGroup`), and no row otherwise. The report is read as it is kept, so a session
+- **Reported sessions** — a tab whose session has a report, and a session its provider runs itself, is a
+  `group` row when the report names a group and no task (`worksForGroup`), and no row otherwise. A session
+  both in a live tab and run by its provider is one row, the tab's. The report is read as it is kept, so a session
   without a transcript yet follows it too. A Runner run stays a run row, reported or not.
 - **`started`** — over the reported sessions whose chain of `startedBy` leads to a session of the row's
   member (same `app` and `member`), at any depth: by role, how many of them are live and `working`. Each
   session counts once; one of the member itself does not count; an id without a report, or a loop,
-  ends the chain. A session without a transcript (`own`) is not live here.
+  ends the chain. A session without a transcript (`own`) counts while its provider reports it `live`.
 - **Clicks** — a group row: `apps.open(app, page)`; without a page `agentTabs.focus`, or, when it is not
   `focusable`, `tabs.openApp` of `sessions/<sessionId>` in the Workspace. A click that opened nothing is
   told in the panel. A tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
@@ -1399,7 +1404,8 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   agent that ran it, so it counts once, for that agent. A report that comes before the transcript is
   kept and joins when the transcript appears.
 - **A session with `own`** (no transcript) is accepted and kept with its usage, and **appears nowhere yet**:
-  no read lists it or counts what it spent. Should a transcript of it appear, the session is the transcript's.
+  no read lists it or counts what it spent. Should a transcript of it appear, or be there already, the session
+  is the transcript's, once: `own` is not read, its usage neither.
 - **Place** — "Attribution" above, `reported`.
 - **The task** — when it is first reported closed, its session becomes Done if it is Active or On
   hold. When it is reported open again, the session becomes Active if that closing made it Done and
@@ -1429,7 +1435,8 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   data URL): `ProviderIcon` (`src/ui/core/`), which writes the icon's `currentColor` as the colour of the
   text it stands in, since an image takes none from the page.
 - **On the Roster** the agent of every present provider has a card and a row (ARCHITECTURE §3.3). Its numbers
-  are "Agent counts" `providers`. With `settings` it has a Settings button: `apps.open(app, settings)`.
+  are "Agent counts" `providers`; the card says that small background calls aren't counted, and nothing of the
+  rest being complete. With `settings` it has a Settings button: `apps.open(app, settings)`.
 
 ### Agent counts
 
@@ -1810,8 +1817,8 @@ type AgentRunFinished = AgentRunStarted & {
   when the session's record is written — a session whose transcript is not read yet is marked on
   first sight. Without it, the run is **placed**: the earliest session of the run's `agent`
   started exactly in `cwd` (symlinks resolved) from 5 s before `startedAt` to 60 s after
-  (`PLACE_BEFORE_MS`, `PLACE_AFTER_MS`, the `sessions.find` matching), that no other run and no
-  agent tab holds — tried again whenever the sessions change, until the run is placed or finishes.
+  (`PLACE_BEFORE_MS`, `PLACE_AFTER_MS`, the `sessions.find` matching), that no other run, no
+  agent tab and no provider holds — tried again whenever the sessions change, until the run is placed or finishes.
 - **Run finished** — its live entry goes; B with `reason: "run-finished"` ("Published events"
   above) for the payload's `sessionId`, else the session the app placed, else one placed now by
   the same rule; that session gets the mark too. A run finished the app never heard start (it

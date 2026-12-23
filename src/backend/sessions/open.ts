@@ -6,6 +6,7 @@
 //   opens (`tabs.openAttached`); a second agent on the transcript would interleave it.
 // - A session whose provider named a page for it (`reported.page`) → refused: it is worked with there, and a
 //   resume would put a second agent on it. A backend cannot open another app's page; the Sessions tab does.
+// - A session its provider runs now, in no tab and with no page → refused, for the same reason.
 // - Otherwise → it resumes in a new agent tab (`agentTabs.resume`) with its agent, in the first
 //   project it shows in (the Workspace project when none) and its start folder, workspace-relative
 //   — the folder its agent's store keys it by. A status other than Active then becomes Active
@@ -103,6 +104,9 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
 
   if (session.reported !== null && session.reported.page !== null) {
     throw new HostError("not-found", `No agent tab shows it: the app that runs it, ${session.reported.app}, has a page of its own for it.`);
+  }
+  if (live.entries().some((entry) => entry.source === "provider" && entry.sessionId === id)) {
+    throw new HostError("not-ready", "The app that started it runs it now, so it cannot be resumed.");
   }
   // A session holding no message (`hidden: "empty"`, a file only a `/clear` wrote) has nothing to resume.
   if (session.hidden === "empty") throw new HostError("not-found", "It holds no messages, so there is nothing to resume.");

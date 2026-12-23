@@ -148,7 +148,7 @@ describe("Live now", () => {
     setAgents([entry("claude", "Claude Code"), entry("claude-writer", "claude-writer"), entry("claude-writer-v2", "claude-writer-v2")]);
     tabs.list([tab({ tabId: "t1", sessionId: "s1", agentId: "claude-writer-v2" }), tab({ tabId: "t2", sessionId: "unknown", agentId: "claude-writer-v2" })]);
     live.put("run", "j\0r1", { sessionId: "s1", agent: "claude-writer-v2", cwd: "/w", projectId: "alpha", state: "working", job: "Nightly", terminal: null });
-    const agents = (): [string, string][] => liveNow.answer().rows.map((row) => [row.kind === "run" ? row.run : row.tabId, row.agent]);
+    const agents = (): [string | null, string][] => liveNow.answer().rows.map((row) => [row.kind === "run" ? row.run : row.tabId, row.agent]);
     expect(agents()).toEqual([["r1", "claude-writer-v2"], ["t1", "claude-writer-v2"], ["t2", "claude-writer-v2"]]);
     putSession(testSession({ id: "s1", summary: testSummary({ id: "s1", agent: "claude-writer" }) }));
     expect(agents()).toEqual([["r1", "claude-writer"], ["t1", "claude-writer"], ["t2", "claude-writer-v2"]]);
@@ -248,6 +248,33 @@ describe("Live now", () => {
 
     tabs.changed(tab({ tabId: "scout", sessionId: "scout", state: "needs-you" }), false);
     expect(started()["chief-2"]).toEqual([["hand", 2], ["scout", 0]]);
+  });
+
+  it("gives a session its provider runs itself the same row without a tab, and none on a task, in a project or without a report", async () => {
+    const { live, tabs, liveNow, putReports } = setup();
+    const running = (id: string, state: "idle" | "working" | "needs-you"): void =>
+      live.put("provider", id, { sessionId: id, agent: "harbor-crew", cwd: null, projectId: "__workspace__", state, job: null, terminal: null });
+    const page = { screen: { screen: "bridge", key: "tools" } };
+    running("chief", "idle");
+    running("hand", "working");
+    expect(liveNow.answer().rows).toEqual([]);
+    await putReports(report("chief", "chief", { page }), report("hand", "hand", { ...IN_PROJECT, startedBy: "chief" }));
+    const row = { kind: "group", tabId: null, focusable: false, project: "__workspace__", sessionId: "chief", agent: "harbor-crew", app: "harbor", state: "idle", since: T0, group: "tools", page };
+    expect(liveNow.answer().rows).toEqual([expect.objectContaining({ ...row, started: [expect.objectContaining({ working: 1 })] })]);
+    expect(isLiveNowAnswer(JSON.parse(JSON.stringify(liveNow.answer())))).toBe(true);
+
+    // What a crewmate needs is its provider's to tell; what the first mate needs is in the badge.
+    running("hand", "needs-you");
+    expect(liveNow.needsYou()).toBe(0);
+    running("chief", "needs-you");
+    expect(liveNow.needsYou()).toBe(1);
+
+    // Resumed in a tab too it is the tab's row, once.
+    tabs.list([tab({ tabId: "t1", sessionId: "chief", state: "working" })]);
+    expect(liveNow.answer().rows).toEqual([expect.objectContaining({ ...row, tabId: "t1", focusable: true, project: "alpha", agent: "claude", state: "working" })]);
+    tabs.list([]);
+    live.put("provider", "chief", null);
+    expect(liveNow.answer().rows).toEqual([]);
   });
 
   it("ends on a loop that goes through a group's session, and counts the others in it", async () => {

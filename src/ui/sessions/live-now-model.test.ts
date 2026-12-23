@@ -120,6 +120,8 @@ describe("the sessions that work for a group", () => {
     const tab = mate("m", { since, page: null, focusable: true });
     const session = mate("m", { since, page: null });
     expect([page, tab, session].map(groupRowTarget)).toEqual(["page", "tab", "session"]);
+    // Run by its provider, in no tab.
+    expect([mate("m", { tabId: null }), mate("m", { tabId: null, page: null })].map(groupRowTarget)).toEqual(["page", "session"]);
     expect(groupRowTooltip(page, "Learning", now)).toBe("First mate · Learning\nWorking since 09:05, 3 crewmates and 1 lead working — opens the first mate’s page");
     expect(groupRowTooltip(tab, "Learning", now)).toBe("First mate · Learning\nIdle since 09:05 — switches project and focuses the tab");
     expect(groupRowTooltip(session, "Learning", now)).toBe("First mate · Learning\nIdle since 09:05 — opens the session in Sessions");
