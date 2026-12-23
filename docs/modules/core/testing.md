@@ -61,15 +61,29 @@ app's data, a wrong key refused.
   each frame to the fake host. One fake host therefore answers both the backend's socket and the frames,
   so a frame's `apps.call` reaches the backend that called `api.serve`. The frames are not sandboxed.
 - **Tabs** are the fake host's: `tabs.openApp` opens, focuses or navigates, `tabs.setRoute` records a
-  route; `fake.openedTabs` (every call), `fake.appTabs` (open tabs with their routes), `fake.badges`
-  and `fake.callApi` are what specs assert on. A frame reloaded in a tab opens at that tab's recorded
+  route; `fake.openedTabs` (every call), `fake.appTabs` (open tabs with their routes), `fake.badges`,
+  `fake.openedAgentTabs`, `fake.focusedAgentTabs`, `fake.openedPages` (every `apps.open`) and
+  `fake.callApi` are what specs assert on. A frame reloaded in a tab opens at that tab's recorded
   route, as in Pomade.
 - The window and the app are served on **different origins**, as Pomade serves an app on its own origin.
 
 `FakeHostOptions` pass through `host`: `projects`, `activeProject`, `workspaceRoot`, `pomadeVersion`,
 `hostApi` (a newer one shows the "needs an update" state), `agentTabs`, `sessions` (what
-`agentTabs.resume` finds) and `files`. Fixture projects are `alpha` and `beta` (`FIXTURE_PROJECTS`);
+`agentTabs.resume` finds), `files`, `groups`, `roster`, `startId` (which launch of Pomade it is) and
+`apps` (the other installed apps: their API, tab kinds and screens; `apps.open` of an app not listed
+is `app-absent`). Fixture projects are `alpha` and `beta` (`FIXTURE_PROJECTS`);
 `FIXTURE_AGENTS` is the roster the fixture home and workspace give (`claude`, `codex`, `claude-libra`).
+
+### The test provider
+
+An agent provider in a test is the kit's `createTestProvider` (`pomade-kit/fake-host`): an invented
+app, `harbor` unless named, with one agent and a chain of three sessions (`reports.started`, and the
+later steps of the story), whose `reportAgent(fake)` and `reportSessions(fake, sessions)` call the
+app under test through `fake.callApi` as that app. The options name its app id, project, group,
+session ids (to match seeded transcripts) and start time. The backend serves a moment after it
+connects, so a spec awaits `apiServed(pomade, output)` (`e2e/fixtures.ts`) before the first report.
+`src/backend/sessions/reports.test.ts` uses the same provider. To have the provider's pages open, a
+spec lists its app in `apps`.
 
 ## The sandbox
 
@@ -130,7 +144,7 @@ set with `test.use`:
 |---|---|---|
 | `seed` | `null` | `{ into(sandbox) }` writes into the sandbox before the backend starts (transcripts, records) |
 | `workspaceLink` | `false` | the workspace is named through a symlink |
-| `pomadeSeed` | `{}` | what the fake Pomade has at start: `agentTabs`, `sessions`, `files`, and — in place of the fixture projects `alpha` and `beta` — `projects` (each with the agents it offers), `groups`, `activeProject`, and the `roster` that `agentTabs.launch` accepts |
+| `pomadeSeed` | `{}` | what the fake Pomade has at start: `agentTabs`, `sessions`, `files`, and — in place of the fixture projects `alpha` and `beta` — `projects` (each with the agents it offers), `groups`, `apps`, `activeProject`, and the `roster` that `agentTabs.launch` accepts |
 
 A spec that does not use `backend` runs with none, which is how "backend not answering" is tested.
 `e2e/transcripts.ts` writes Claude Code transcript lines into a sandbox (`prompt`, `answer`,
@@ -207,4 +221,4 @@ once, says what it was started with (`AGENT_ARGS[…]`), echoes every prompt, wr
 on its first prompt (with an answer on its `--model` and `--effort`, when given), takes `--resume <id>`, and on the prompt `/show` runs `pomade-agents show --json` into `<store>/show.json`
 and says `AGENT_SHOWED <exit status>`. The specs kill any backend pid still alive in `afterAll`.
 
-Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054.
+Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054, T-060, T-061, T-062, T-063.

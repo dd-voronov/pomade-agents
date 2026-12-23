@@ -241,7 +241,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `roster.agents` | — | `RosterAgentsAnswer` (the app's own frames) |
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
 | `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom, timeZone? }` | `AgentCountsAnswer` (the app's own frames) |
-| `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps) |
+| `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps; the Sessions tab, for Days active) |
 | `skills.catalog` | — | `SkillsCatalog` (the app's own frames) |
 | `settings.setSkillFolders` | `SetSkillFoldersParams` `{ folders: string[] }` | `SetSkillFoldersResult` (the app's own frames) |
 | `roster.checkName` | `{ name }` | `NameVerdict` `{ name, problem, detail }` (the app's own frames) |
@@ -1806,8 +1806,8 @@ type AgentRunFinished = AgentRunStarted & {
   - `HOME` — where the built-in agents' stores are.
   - `ZDOTDIR`, else `HOME` — where the rc file a new agent's alias goes into is; with `SHELL` (a
     zsh, else `/bin/zsh`) and `PATH`, the environment every zsh the backend asks runs with.
-- **App data** (`src/backend/records/`) — `<workspace>/Apps/pomade-agents/`; session records and
-  agent profiles are two sets of files kept by one machinery (`FileSet`), with one set of
+- **App data** (`src/backend/records/`) — `<workspace>/Apps/pomade-agents/`; session records,
+  agent profiles, reports of sessions and providers' agents ("Agent providers") are sets of files kept by one machinery (`FileSet`), with one set of
   guarantees:
   - `sessions/<session-id>.yaml` — one record per session (ARCHITECTURE §4), written when the app first
     sees the session and on every change. YAML 1.2 core schema (times stay strings); a key with no
@@ -1964,7 +1964,7 @@ type AgentRunFinished = AgentRunStarted & {
   backend starts (`null` by default) — `workspaceLink` (`false` by default) and `pomadeSeed` — what
   the fake Pomade has at start besides the fixture projects: its agent tabs, the sessions
   `agentTabs.resume` finds and its workspace files (folders a resume runs in),
-  `test.use({ pomadeSeed: { agentTabs: [...], sessions: [...], files: {...} } })` (nothing by default).
+  `test.use({ pomadeSeed: { agentTabs: [...], sessions: [...], files: {...} } })` (nothing by default); also its projects and groups, the active project, the roster and the other apps with their screens. A spec that reports as a provider waits for `apiServed` first.
 - The Pomade smoke (`e2e/pomade/`, `npm run e2e:pomade`): `e2e/pomade/pomade.ts` launches a built
   Pomade on a sandbox (`launchPomade(sandbox, devApps?, pomadeHome?)` — with `pomadeHome` its
   commands are on: shims in `<pomadeHome>/bin`, first on its terminals' `PATH`; `pomadeApps`), connects Pomade's own client

@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/sessions/sessions-tab.md
 audience: engineers, product
-holds: the Sessions tab — layouts, selection and checks, work-session counts and sums, status changes and Undo, rename and move, search and filters (and the filters a route presets), hidden sessions, Open / Resume, live marks; the model files and the specs that cover them
+holds: the Sessions tab — layouts, selection and checks, work-session counts and sums, status changes and Undo, rename and move, search and filters (and the filters a route presets), hidden sessions, Open / Resume and a provider's page, live marks, sessions an agent provider runs; the model files and the specs that cover them
 kind: reference
 ---
 
@@ -13,7 +13,7 @@ rule lives in a pure `*-model.ts` file beside it; components only draw. The data
 `useSessions` (below); changes go out through `useStatusChange`, `useSessionEdits` and
 `useOpenSession`, each an `apps.call` to the app's own backend ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)).
 Backend side: [session-data](session-data.md). The tab's route grammar (`sessions`, `sessions/<id>`,
-`sessions?agent=<id>&project=<id>`) is in [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes);
+`sessions?agent=<id>&project=<id>&startedBy=<app id>`) is in [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes);
 the layout intent is [ARCHITECTURE](../../ARCHITECTURE.md) §2.7, the counting rule §2.9.
 
 ## Data in the UI
@@ -23,7 +23,9 @@ notice whose revision is ahead of its copy, and every second while the backend d
 (`ANSWER_TIMEOUT_MS` 5 s). `sessions-copy.ts` folds a whole answer (`full`) or a delta (`removed` + changed
 sessions) into one `Map` by id. A change method's answer is folded in at once (`update`), so a row
 moves before the next notice; nothing changes before the answer, so a refused change leaves every row
-as it was. `copy === null` shows "Reading the session stores…"; an empty scope shows "No sessions in
+as it was. What a report's ids are called comes from `useProviderAgents` (`provider.agents`, asked again
+on `provider.changed`) and Pomade's project list (`useProjectList`: group names), handed to the rows and
+the panel as the `Reported` context. `copy === null` shows "Reading the session stores…"; an empty scope shows "No sessions in
 … yet" (with "still being read" while `indexing`); `recordsOff` shows a line under the header.
 
 ## Scope, groups, counts
@@ -128,24 +130,30 @@ One path: `useStatusMoves.move(ids, status, from)` → `useStatusChange.change` 
 `search-model.ts`; `Toolbar`, `Highlight`.
 
 - **Search** — one phrase, case-insensitive, any run of spaces matching any white space (`searchPattern`).
-  Covers name, first message, last message (when different), last agent answer and note
-  (`searchTexts`). The field is deferred (`useDeferredValue`) so typing stays quick on thousands of rows.
-- **Snippet line** — a hit the row does not already show adds "First message / Last message / Agent: …"
-  under it (`snippetOf`); an unnamed row's first message counts as shown for a hit in its first 48
+  Covers name, first message, last message (when different), last agent answer and note, and of a
+  provider's report the task's label and title and the role's label (`searchTexts`). The field is deferred
+  (`useDeferredValue`) so typing stays quick on thousands of rows.
+- **Snippet line** — a hit the row does not already show adds "Task / Role / First message / Last message
+  / Agent: …" under it (`snippetOf`; the mark shows the task's label, or the role of a session on no task);
+  an unnamed row's first message counts as shown for a hit in its first 48
   characters (`FIRST_SHOWN_CHARS`). Matches are marked with `<mark>` (`Highlighted`, via the
   `SearchPattern` context).
-- **Filters** — Project (Workspace's tab only), Agent, Folder; each a menu "All …" + every value with
-  a count computed over the search and the other filters (`filterMenu`). Folder keys: `p:<rel>` relative
+- **Filters** — Project (Workspace's tab only), Agent, Started by, Folder; each a menu "All …" ("Anyone"
+  for Started by) + every value with a count computed over the search and the other filters (`filterMenu`,
+  `startedByMenu`). **Started by** offers "Me" and each provider that reported a session of the tab, by its
+  agent's name (its app id while it has reported no agent), and the one the filter is on even with none; a
+  session is the provider's that reported it, else the user's, and an unattended run without a report is
+  neither's (`startedByOf`). Its button reads "Started by Me" / "Started by <name>". Folder keys: `p:<rel>` relative
   to the project, `w:<rel>` to the workspace, `a:<abs>`, `none` (`folderOf`; project-relative uses
   `Session.folderInProject`, workspace-relative the workspace root as named and symlink-resolved).
-- **Preset by the route** — a route `sessions?agent=<id>&project=<id>` (`sessionsFilterRoute`,
-  `sessionsPresetOf` in `src/ui/core/routes.ts`) starts the Agent and Project filters on those values
-  (the Folder filter reset, the search untouched): in the tab's first state, and again whenever its
+- **Preset by the route** — a route `sessions?agent=<id>&project=<id>&startedBy=<app id>`
+  (`sessionsFilterRoute`, `sessionsPresetOf` in `src/ui/core/routes.ts`) starts those filters on those
+  values (every filter it does not name off, the search untouched): in the tab's first state, and again whenever its
   `route` becomes such a route. A route that presets nothing — `sessions`, `sessions/<id>` — leaves the
   filters as the user has them, so selecting a session keeps them. The filters are state, not route:
   after a reload the tab shows the preset only while the route still is one, and a filter the user
   picked is lost. A preset Project filter applies in a project's own tab too, although that tab shows
-  no Project button. Tests: `agent-page.spec.ts`.
+  no Project button. Tests: `agent-page.spec.ts`, `started-by.spec.ts`.
 - **While filtering** the table shows every match per group; the list drops its status tabs' selection
   (`aria-selected` false) and shows the matches in collapsible groups; opening a status tab clears the
   search and filters. Nothing matching shows "No sessions match" with "Clear search and filters".
@@ -165,14 +173,44 @@ still focused. Its first message or answer makes it a normal row.
 ## Open / Resume
 
 `open-model.ts`, `useOpenSession.ts`; backend `sessions.open` ([session-data](session-data.md)).
-`openKind` mirrors the backend's choice from `Session.tab` and `Session.live`: **Open tab** (bound
-tab), **Open run terminal** (live with no tab: a Runner run), **Resume** (Closed). Entry points: the
+`openKind`: a session whose report names a page (`pageOf`) is **Open <role>** ("Open first mate",
+`roleInText`), whatever tab it has, and hands `reported.app` and `reported.page` to `host.apps.open`, not
+`sessions.open`; a toast shows only when Pomade did not open it ("The first mate’s page was not opened. …",
+`pageNotOpenedText`, Pomade's words on hover). Any other mirrors the backend's choice from `Session.tab`
+and `Session.live`: **Open tab** (bound tab), **Open run terminal** (live with no tab: a Runner run),
+**Resume** (Closed). Entry points: the
 panel's primary button, the row's hover button, the row menu's first item, Enter on the key row, a
 double-click (the first click of a double-click turns the table into the list, so the second may land on
 another row; `onTabClick` opens the row the first click was on). The toast names what was done
 (`openedText`, "· status set to Active" when a resume changed the status) or why not (`notOpenedText`:
 the backend's plain words, Pomade's own words after " — " as hover). The timeout is 10 s: a resume
 waits for Pomade to start the agent's tab.
+
+## Sessions an agent provider runs
+
+`Session.reported` ([CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers)); rules in
+`reported-model.ts`, drawn by `SessionMark.tsx` and `StartedBy.tsx`. Reported texts are another app's data:
+shown as text, the icon only as an image (`ProviderIcon`). No role is known by name.
+
+- **Mark** — a chip with the provider's icon and the task's label, else the role's; its tooltip is
+  "Crewmate · QUIZ-3, started by <provider's agent>" (the group's name in place of a task); purple for a
+  session reported for a group, the accent otherwise. In the table after the agent, or after the name once
+  the Agent column has left; in the list after the agent on the second line.
+- **Panel note** — the mark in full and "Started by <mark or name>." linking to the starter; "Started by a
+  session that is not listed." for one the UI does not hold or a hidden one; "Run by <provider>." when the
+  report names none (`starterOf`).
+- **Sessions it started** — for a session that started others: every one at any depth, each indented under
+  its starter, at work first then the latest, with live mark, name, mark in full, ~$ and last active
+  (`startedSessions`; hidden ones left out; what any session of the same member started counts, so a
+  `/clear` loses none). The head gives their number and the ~$ of the work sessions among them. More than
+  six show as the first five with "Show all N".
+- **A link** to another session selects it when this tab lists it, else opens `sessions/<id>` in the
+  Workspace's tab ("The session was not shown." when that fails).
+- **A group's session** (a group and no task, `ofGroup`) has no Move to project, in the panel or the row
+  menu, and its panel shows **Days active**: the days of the user's calendar on which it spent anything
+  (`useDaysActive`, `sessions.usageByDay`, `daysSpent`), "—" until known.
+
+Tickets: T-061.
 
 ## Live marks
 
@@ -192,7 +230,8 @@ the tab lists it), shared folder, outside Pomade; the same facts show as chips a
 | `edit-model.ts` | name to save, move targets, move back, rename and move toasts |
 | `detail-model.ts` | panel texts, marker notes, started-in folder, note to save, failure texts |
 | `search-model.ts` | search pattern, snippets, folders, filters and their menus |
-| `open-model.ts` | open kind, labels, hint, toast texts |
+| `open-model.ts` | open kind, a provider's page, labels, hint, toast texts |
+| `reported-model.ts` | mark texts, who started a session, the sessions it started, whether Move to project is offered |
 | `sessions-copy.ts` | the UI's copy of the answers |
 | `row-menu.tsx` | row menu and Move to project menu entries |
 
@@ -214,7 +253,8 @@ Unit specs sit beside each model (`*-model.test.ts`, `sessions-copy.test.ts`); `
 | `hidden-sessions.spec.ts` | the "N hidden" toggle and the rule |
 | `open-resume.spec.ts`, `pomade/open-resume.spec.ts` | Open tab / Resume / run terminal, Enter, double-click, refusals (fake host; real Pomade) |
 | `live-marks.spec.ts` | live marks and the panel's live line |
+| `started-by.spec.ts` | a provider's sessions: marks, panel links and started sessions, Started by, search by task and role, its page from every entry point, Days active |
 | `look.spec.ts` | screenshots of every state |
 | `tab-titles.spec.ts`, `pomade/tab-titles.spec.ts` | names = tab names |
 
-Tickets: T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-022, T-029, T-030, T-033, T-034.
+Tickets: T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-022, T-029, T-030, T-033, T-034, T-061.

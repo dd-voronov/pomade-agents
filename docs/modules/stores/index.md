@@ -9,7 +9,7 @@ kind: reference
 
 Turns the agents' transcript files into one `SessionSummary` per session and keeps them current.
 It is the only reader of the transcripts; the `sessions` module takes summaries from it and adds
-records, attribution and live state. Code: `src/backend/stores/`. The summary's shape:
+records, attribution, live state and what an agent provider reported. Code: `src/backend/stores/`. The summary's shape:
 [CONTRACTS "Sessions"](../../CONTRACTS.md#sessions); the store's place in the backend:
 [CONTRACTS "Backend"](../../CONTRACTS.md#backend).
 
@@ -110,7 +110,9 @@ A state keeps its usage per quarter of an hour, counted from the UTC epoch, so t
 are sums of whole quarters and the index holds no zone. A quarter is there when the session wrote any
 record in it, spent or not: the quarters are also when it was active. Usage without a time counts at the
 latest time before it, or as `undated`. `usageByDay` answers `sessions.usageByDay`; `costSince` gives
-`sessions.agentCounts` the cost of a week: only what was spent in it, whenever the session began.
+`sessions.agentCounts` the cost of a week: only what was spent in it, whenever the session began, and
+`daysSpentSince` the days of an agent provider's week: those with tokens or money, a day with records
+alone not counted.
 
 ## Sub-agents (`families.ts`, `counted.ts`)
 
@@ -193,4 +195,4 @@ read the synthetic transcripts in `harness/fixtures/transcripts/` (invented text
 record structure) through `test-helpers.ts`; the e2e sandbox seeds its stores from the same
 fixtures (`e2e/transcripts.ts`, `harness/sandbox.ts`).
 
-Tickets: T-003, T-052, T-057, T-058, T-059.
+Tickets: T-003, T-052, T-057, T-058, T-059, T-062.

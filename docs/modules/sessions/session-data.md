@@ -1,23 +1,24 @@
 ---
 doc: docs/modules/sessions/session-data.md
 audience: engineers, product
-holds: the backend side of sessions — record files, first run, how a session is joined (work flag included), attribution and symlinks, live state, bound tabs, tab titles, the hidden rule, the work-session rule, sessions.open, events B and C, Runner runs, reads for other apps
+holds: the backend side of sessions — record files, first run, how a session is joined (work flag included), attribution and symlinks, live state, bound tabs, tab titles, agent providers' reports and task-driven status, the hidden rule, the work-session rule, sessions.open, events B and C, Runner runs, reads for other apps
 kind: reference
 ---
 
 # Session data (backend)
 
 `src/backend/sessions/` joins what the stores know (`SessionSummary`, from the `stores` module) with
-what the app keeps (the record) and what Pomade says (projects, agent tabs, Runner runs) into one
-`Session` per id ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)); `src/backend/records/` is the
+what the app keeps (the record), what Pomade says (projects, agent tabs, Runner runs) and what an agent
+provider reported into one `Session` per id ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)); `src/backend/records/` is the
 files. Wiring and lifetime: `src/backend/core/backend.ts` ([CONTRACTS "Backend"](../../CONTRACTS.md#backend)).
 UI side: [sessions-tab](sessions-tab.md), [live-now](live-now.md).
 
 ## Records on disk
 
 `<workspace>/Apps/pomade-agents/sessions/<id>.yaml`, plus `agents/<id>/agent.yaml` (profiles, the
-`roster` module) and `settings.yaml` (`adoptedAt`, and keys other modules keep there, written through
-`rewriteSettings`); one machinery (`record-store.ts`) serves sessions and profiles. The file is the truth (PLATFORM rule 8); the backend writes it itself, not through the Host
+`roster` module), `reports/<session-id>.yaml` and `providers/<app-id>.yaml` ("Agent providers" below) and
+`settings.yaml` (`adoptedAt`, and keys other modules keep there, written through `rewriteSettings`); one
+machinery (`record-store.ts`) serves sessions, profiles, reports and providers. The file is the truth (PLATFORM rule 8); the backend writes it itself, not through the Host
 API, so records are kept whether or not Pomade's socket is up.
 
 - **Atomic and ordered** — written to a temp file and renamed; a new record is hard-linked into place so
@@ -41,14 +42,16 @@ API, so records are kept whether or not Pomade's socket is up.
 `SESSION_RECORD_KEYS` (`src/shared/sessions.ts`) lists them in file order. The user's: `name`, `status`,
 `note`, `projectOverride` with `project` (Move to project). The app keeps current (`refreshRecord`,
 `rules.ts`): `transcript`, `cwd`, `launchedFrom` (the project of the first tab seen bound to it;
-`"__workspace__"` for a Workspace-scope tab), `startedByRunner: { job }`, `outsidePomade`, and the
+`"__workspace__"` for a Workspace-scope tab), `startedByRunner: { job }`, `outsidePomade`,
+`closedTask` (the closing of a provider's task the status followed, "Agent providers" below), and the
 effective `project` with its `projectRoot` (as Pomade names it now). `forkedFrom`, the session a fork
 was made from, is written once, when Pomade says a tab moved to a fork ("Names are tab names" below).
 
 ## First sight and the first run
 
 `newRecord` (`rules.ts`): a session starting after the first run's `adoptedAt` is Active and
-`outsidePomade` until a tab is seen bound to it; one that started before it is Done (an old record went
+`outsidePomade` until a tab is seen bound to it or an agent provider reports it (a provider is an app
+of Pomade, so a reported session is never "outside Pomade"); one that started before it is Done (an old record went
 missing, or it ran on another Mac). The **first run** (`adoptOnFirstRun`, no `adoptedAt` in
 `settings.yaml`) waits for the stores' first walk to finish, resolves start folders, writes a Done
 record for every session found in batches of 16, and only then writes `adoptedAt` — one cut short starts
@@ -58,9 +61,9 @@ shows with the problem "its session id cannot name a file".
 ## Joining and revisions
 
 `session-data.ts` keeps an entry per session id: the latest transcript's summary (`latestSummary`: last
-active, then path), the record, attribution, `folderInProject`, live state, bound tab, hidden reason and
-the work flag (`Session.work`, below). Work
-is marked dirty and reconciled in one pass; an entry whose JSON did not change keeps its revision.
+active, then path), the record, attribution, `folderInProject`, live state, bound tab, hidden reason, the
+work flag (`Session.work`, below) and the provider's report (`Session.reported`). A session is
+marked dirty and reconciled in one pass; an entry whose JSON did not change keeps its revision.
 `answer(since)` gives the changes after the caller's revision (or all, `full`, for another epoch);
 change notices go out at most every 150 ms. A session whose transcripts are gone leaves the answer; its
 record stays on disk and joins again if a transcript returns. Writes of the app's own are one per
@@ -84,7 +87,9 @@ Spec: `relink-sessions.spec.ts`. Tickets: T-036.
 ## Attribution
 
 `attribution.ts`. In order: `projectOverride`
-(+ `project`; without `project`, the Workspace bucket) → `launchedFrom` → the deepest project root
+(+ `project`; without `project`, the Workspace bucket) → the place its agent provider reported (a
+project that exists; a group or the Workspace is the Workspace bucket, whatever the folder) →
+`launchedFrom` → the deepest project root
 holding the start folder (all projects on that root when several share it: `sharedFolder`) → the
 `project` remembered in the record, when no root holds the folder any more (ids are stable across
 rename or move, pomade:E-030) → the Workspace bucket (`projects: []`). A project that no longer exists
@@ -102,8 +107,10 @@ Tickets: T-030.
 ## Changes in
 
 Status, note, name and Move to project go to the record file and nowhere else (`change` → `records.update`
-→ reconcile → the answer is the session as it is now). `changeStatus` is the one way a status changes
-and tells its listeners each session whose status actually changed (event C's source); `rename` tells
+→ reconcile → the answer is the session as it is now). Every status change the app makes goes through
+`changeWithStatus` — `changeStatus` for the user's and a resume's, `follow` for a provider's task — which
+tells its listeners each session whose status actually changed (event C's source), except a task closed
+before the app first heard of it; `rename` tells
 its listeners the name (tab titles), as does `recordFork`, which writes a fork's `forkedFrom` and first name. Name and note are trimmed, one line, empty removes the key.
 Errors: no record file yet → `not-ready`; unknown session → `not-found`; unreadable file → `io-error`.
 
@@ -111,7 +118,8 @@ Errors: no record file yet → `not-ready`; unknown session → `not-found`; unr
 
 `live-state.ts` keeps one entry per live thing from two sources — agent tabs (`agentTabs.list`, then
 `agentTab.changed`; live while `working`, `needs-you` or `idle`) and Runner runs (`source: "run"`, always
-Working). A session's live state is the most urgent of its entries (needs-you, working, idle), a bound tab
+Working). The entry of a tab that is a group's own session carries the `groupId`: such a tab is in no tab
+strip. A session's live state is the most urgent of its entries (needs-you, working, idle), a bound tab
 winning over a run; none means Closed. `since` is when the backend saw the session enter the state (a state
 present at first listing is dated then; a Closed session never seen live this run has `since: null`).
 It is detected, never set. Entries are replaced per source; an entry keeps its `since` while its state and
@@ -142,6 +150,29 @@ session only while it has no name (`nameUnnamed`), and never replaces one. Claud
 way is applied, and one that already shows what it should is left alone. Specs: `tab-titles.spec.ts`,
 `pomade/tab-titles.spec.ts`. Tickets: T-013, T-048.
 
+## Agent providers
+
+Another app that runs agents reports its one agent and its sessions; this app calls no provider. The
+calls, shapes, checks and rules: [CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers); the
+design: [ARCHITECTURE](../../ARCHITECTURE.md) §2.10.
+
+- **Keeping** — `reports.ts` holds `provider.reportAgent` and `provider.reportSessions`: a session is the
+  provider's that reported it first, a report replaces the one before (usage of a session without a
+  transcript merged by quarter of an hour), and the same report again writes nothing. A report waits for
+  its transcript; a session without one is in no session read. `provider.agents` answers each provider's
+  agent, with `present` and `idTaken`.
+- **Presence** — `provider-starts.ts` keeps which providers reported in this launch of Pomade, in
+  `<stateDir>/providers.json` (machine-local). On each connection the backend notes the launch
+  (`host.info`'s `startId`), serves its API, then publishes `provider.ready` for providers to report.
+- **Task and status** (`followTask`, `rules.ts`) — a task's closing makes its session Done if it is Active
+  or On hold; the task reported open again makes it Active if that closing made it Done and the status
+  has not been changed since. Each closing is followed once, held in the record's `closedTask`
+  (`{ id, madeDone? }`), so a repeated report or a restart moves nothing.
+- **Without an event** — a change that follows a task closed already in the first report that named it,
+  for whichever session (the report file's `closedBefore`), publishes no `session.statusChanged`.
+
+Tests: `reports.test.ts`, `rules.test.ts`, `provider-reports.spec.ts`. Tickets: T-060.
+
 ## Work-session rule
 
 `isWorkSession` (`src/shared/work-sessions.ts`), the only place ([ARCHITECTURE](../../ARCHITECTURE.md) §2.9,
@@ -155,7 +186,8 @@ Every count and sum reads the field: the Sessions tab's header and group sums
 and the known ~$ spent within the caller's week (sub-agents' included, whenever the session began, so an
 agent may have a cost and no session), and per project (`attribution.projects`, `[]` → the Workspace
 bucket; a shared-folder session counts in each) the sessions within the caller's window and the last
-activity ever; `agentsWithSessions` lists every agent with a session of any status, which is how the
+activity ever; `providerCounts` tallies the part of the same sessions each provider reported, split by its
+roles ([CONTRACTS "Agent counts"](../../CONTRACTS.md#agent-counts)); `agentsWithSessions` lists every agent with a session of any status, which is how the
 Roster knows an agent never ran. The windows are the caller's, never the rule's. A hidden session is a
 work session here: only the Sessions tab leaves it out of its own count. Specs: `work-sessions.spec.ts`,
 `work-sessions.test.ts`. Tickets: T-033.
@@ -171,17 +203,21 @@ Spec: `hidden-sessions.spec.ts`. Tickets: T-011.
 
 `open.ts`, in this order: a session with a bound tab → `agentTabs.focus` (`opened: "tab"`; a tab that
 left meanwhile falls through) → a live Runner run of it → `tabs.openAttached` its terminal in the run's
-project (`"run"`; no terminal known → `not-ready`) → otherwise `agentTabs.resume` with its agent, in its
+project (`"run"`; no terminal known → `not-ready`) → a session whose provider named a page is refused
+(`not-found`: a resume would put a second agent on it; a backend cannot open another app's page, the
+Sessions tab does) → otherwise `agentTabs.resume` with its agent, in its
 first project (the Workspace when none) and its start folder workspace-relative, then a status other than
 Active becomes Active through `changeStatus` (`"resumed"`; a failure of that is logged, the resume stands).
 Refusals change nothing: unknown session (`not-found`), no messages (hidden as `empty`), an agent not in
 the roster or orphaned, a start folder outside the workspace (`outside-workspace`), Pomade's own refusals
-(plain words, Pomade's after " — "). Spec: `open-resume.spec.ts`. Tickets: T-010.
+(plain words, Pomade's after " — "). Specs: `open-resume.spec.ts`, `open.test.ts`, `started-by.spec.ts`.
+Tickets: T-010, T-061.
 
 ## Events B and C
 
 `session-events.ts`, `status-window.ts` ([CONTRACTS "Published events"](../../CONTRACTS.md#published-events)).
-**C** `session.statusChanged` goes out `STATUS_WINDOW_MS` = 5 s after the session's last change; a
+**C** `session.statusChanged` goes out `STATUS_WINDOW_MS` = 5 s after the session's last change — the
+user's, a resume's or a provider's task's ("Agent providers" above) — and a
 change inside the window restarts it and keeps the first `from`, one that brings the status back to
 that `from` drops it; `stop` publishes what is pending. **B** `session.closed` comes from `agentTab.exited`
 (`quit` and an exit with no session publish nothing) and from a Runner run finishing (`run-finished`,
@@ -209,4 +245,4 @@ started in one folder within a time window). All compare real paths. Contracts: 
 contract (git)"](../../CONTRACTS.md#the-sessions-contract-git), ["Reads for Runner"](../../CONTRACTS.md#reads-for-runner).
 Specs: `for-git.spec.ts`, `for-runner.spec.ts`, `records.spec.ts`.
 
-Tickets: T-004, T-005, T-010, T-011, T-013, T-015, T-027, T-030, T-033, T-036.
+Tickets: T-004, T-005, T-010, T-011, T-013, T-015, T-027, T-030, T-033, T-036, T-060.

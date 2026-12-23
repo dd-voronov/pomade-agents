@@ -22,11 +22,11 @@ closed.
 | Shift+↑ Shift+↓ | Check the key row and its neighbour and move on; in the list the selection moves too, in the table the panel stays closed |
 | Space | Check or uncheck the key row |
 | Cmd+A | Check every row shown |
-| Enter | **Open tab** / **Resume** the key row |
+| Enter | **Open tab** / **Resume** the key row; for a session that has a page in the app that runs it, open that page |
 | F2 | Rename the key row in the panel |
 | / | Focus the search field and select its text |
 | Esc | Clear the checks; with none, close the panel |
-| Double-click a row | Open tab / Resume it |
+| Double-click a row | Open it, as Enter does |
 | Click a row | Select it |
 | Cmd+click a row | Check or uncheck it |
 | Shift+click a row or a checkbox | Check the range from the last checked or clicked row |
@@ -84,8 +84,8 @@ The row menu, **Move to project**, the filter menus, and the Roster's **Start se
 
 | Shortcut | Source |
 |---|---|
-| Esc, `/`, F2, Enter, Cmd+A, Space, ↑ ↓, Shift+↑↓ | `src/ui/sessions/SessionsTab.tsx:301`, `:308`, `:314`, `:322`, `:329`, `:335`, `:344` |
-| Click, Cmd+click, Shift+click, double-click | `src/ui/sessions/SessionsTab.tsx:258` (`onTabClick`), `:269` (`events.onClick`), `:284` (`events.onCheck`) |
+| Esc, `/`, F2, Enter, Cmd+A, Space, ↑ ↓, Shift+↑↓ | `src/ui/sessions/SessionsTab.tsx:322`, `:329`, `:335`, `:343`, `:350`, `:356`, `:364` |
+| Click, Cmd+click, Shift+click, double-click | `src/ui/sessions/SessionsTab.tsx:279` (`onTabClick`), `:290` (`events.onClick`), `:305` (`events.onCheck`) |
 | Search field's Esc and ↓ | `src/ui/sessions/Toolbar.tsx:40`, `:44` |
 | Name and note fields | `src/ui/sessions/DetailPanel.tsx:147`, `:234` |
 | Menus | `src/ui/core/Menu.tsx:103` |

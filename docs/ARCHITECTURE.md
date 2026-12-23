@@ -348,7 +348,7 @@ becomes two panes:
     ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none)
   - **Sessions it started,** when there are any, with their number and ~$: each with its live mark, name,
     mark in full, ~$ and last active, those it started in turn indented under it; at work first, then the
-    latest; the first 5 until "Show all N". What an earlier session of the same member started, before a
+    latest; more than six show as the first 5 until "Show all N". What an earlier session of the same member started, before a
     `/clear`, is among them. A click shows the session, in the Workspace's tab when this one does not list it
   - first message, last message, last agent answer — long texts are clamped, "Show more"
     expands in place

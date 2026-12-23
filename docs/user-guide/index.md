@@ -13,9 +13,9 @@ works, and how it is set up.
 
 | Page | What it covers |
 |---|---|
-| [sessions](sessions.md) | The Sessions tab: reading the table and a session's panel, setting a status and a note, changing several sessions at once, renaming, moving to another project, searching and filtering, hidden sessions, opening or resuming a session, and what the messages under the header mean. |
-| [live-now](live-now.md) | The Live now panel behind the Agents icon: what runs right now by project, what a row and a click do, unattended runs, the accounts' Limits, and the badge that counts the agents needing you. |
-| [roster](roster.md) | The Roster tab: every agent as a card or a list row, what its numbers mean, the accounts' limits, Not signed in, editing the role line and tags in place, starting a session, hiding an agent from the "+" menu, and re-linking or removing an orphan. |
+| [sessions](sessions.md) | The Sessions tab: reading the table and a session's panel, setting a status and a note, changing several sessions at once, renaming, moving to another project, searching and filtering, hidden sessions, opening or resuming a session, the sessions another app runs, and what the messages under the header mean. |
+| [live-now](live-now.md) | The Live now panel behind the Agents icon: what runs right now by project, what a row and a click do, unattended runs, the sessions another app runs, the accounts' Limits, and the badge that counts the agents needing you. |
+| [roster](roster.md) | The Roster tab: every agent as a card or a list row, what its numbers mean, the accounts' limits, Not signed in, editing the role line and tags in place, starting a session, hiding an agent from the "+" menu, re-linking or removing an orphan, and the card of an app that runs agents. |
 | [agent-page](agent-page.md) | An agent's page, tab by tab: Overview, Skills (switching links, Add skill), Projects (Connect and Disconnect), Model & modes, Permissions, Memory and Sessions. |
 | [new-agent](new-agent.md) | Creating an agent from the template or as a clone: the name check, what Create will do, the alias, the first login and the setup prompt. |
 | [settings](settings.md) | The app's Settings page: naming accounts, Allow automatic starts, Models by difficulty (not connected yet), and the skill folders the app reads skills from, adding one, removing one and what happens to links into it. |

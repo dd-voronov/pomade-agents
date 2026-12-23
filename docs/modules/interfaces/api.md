@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 42 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves 47 methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -18,23 +18,27 @@ what.
   the keys `createApi` returns (`src/backend/interfaces/api.ts`) are the same list in the same order.
   `src/shared/manifest.test.ts` fails when they differ. A method is added in all three, with its
   name constant and shapes in `src/shared/` (one file per family: `api.ts`, `sessions.ts`,
-  `work-sessions.ts`, `live-now.ts`, `roster.ts`, `skills.ts`, `limits.ts`, `model-choice.ts`).
+  `work-sessions.ts`, `usage-by-day.ts`, `live-now.ts`, `roster.ts`, `start-options.ts`, `skills.ts`,
+  `limits.ts`, `model-choice.ts`, `providers.ts`); the names and shapes of the two report calls are
+  the kit's.
 - **Serving.** On every Pomade connection `startBackend` calls `connected.api.serve(createApi(...))`
-  (`core/backend.ts` `onConnect`). `createApi` takes `ApiSources`, narrowed with `Pick` to what the
+  (`core/backend.ts` `onConnect`), and once it serves publishes `provider.ready`. `createApi` takes `ApiSources`, narrowed with `Pick` to what the
   handlers use, so a test passes a fake of that size:
 
   | Source | Kind | Used by |
   |---|---|---|
   | `info` | the `AppInfo` built at start | `app.info`, `roster.checkAlias` (the workspace) |
-  | `sessions` (`SessionData`) | memory | `sessions.*`, `sessions.agentCounts` |
+  | `sessions` (`SessionData`) | memory | `sessions.*` |
+  | `usage` (`SessionStore`) | memory: what each transcript spent, and when | `sessions.agentCounts`, `sessions.usageByDay` |
+  | `reports` (`Reports`) | memory, mirroring `reports/` and `providers/` in the data folder | `provider.*` |
   | `live` (`LiveState`), `liveNow`, `tabs` (`BoundTabs`) | memory | `sessions.liveIn`, `liveNow.list`, `sessions.ofTab` |
   | `realPath` | 30 s cache of resolved folders | `sessions.forRepo`, `liveIn`, `find` |
   | `roster` | memory for `list`, `agent`, `answer`; the provider's files and `agent.yaml` for `updateProfile`, `permissions`, `memory`, `modelConfig`, `setModel` and the orphan methods | `roster.*` |
-  | `projects` (`ProjectReads`) | Pomade, through this connection (`project.list`, `project.getAgents`) | `roster.projectsFor`, `agentsFor`, `connections` |
+  | `projects` (`ProjectReads`) | Pomade, through this connection (`project.list`, `project.getAgents`) | `roster.projectsFor`, `agentsFor`, `connections`, `options` |
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `skills` (`SkillsCatalogService`) | the disk, read on every call | `skills.catalog`, `settings.setSkillFolders`, `skills.link`, `skills.unlink` |
   | `limits` (`Limits`) | memory: the last reading, never waited for | `limits.*` |
-  | `models` (`Models`) | memory and `settings.yaml` | `models.choose`, `settings.modelChoice`, `setAccount`, `setLevelModel` |
+  | `models` (`Models`) | memory and `settings.yaml` | `models.choose`, `roster.options`, `settings.modelChoice`, `setAccount`, `setLevelModel` |
   | `creation` (`AgentCreationSource`) | the disk and a fresh `zsh`; `null` without a workspace, a data folder or a record store | `roster.checkName`, `create`, `checkAlias` |
 
   Only `projects` and `open` are built from the connection; `creation` reaches Pomade through the
@@ -43,10 +47,13 @@ what.
 - **Callers.** The UI frames, the `pomade-agents` command, other apps and Pomade all arrive as
   `apps.call`; there is no second path into the backend. Pomade's broker lets an app call
   another's method only when its manifest's `calls` names it, and refuses a method not in `api`
-  (HOST-API §4 "`apps` — the broker"). A handler receives the caller's id as `context.from` and
-  ignores it: **no method is reserved to its caller**. "The app's own frames" in the table below is
-  who reads it, not who may.
-- **Validation.** Params are checked in `api.ts` before a source is touched. `paramsOf` takes only a
+  (HOST-API §4 "`apps` — the broker"). A handler receives the caller's id as `context.from`, and
+  **no method is reserved to its caller**: "the app's own frames" in the table below is who reads it,
+  not who may. `provider.reportAgent` and `provider.reportSessions` alone use the id: it names the
+  provider, never a field of the params.
+- **Validation.** Params are checked in `api.ts` before a source is touched; a provider's reports are
+  checked in `sessions/reports.ts` with the kit's `checkReportAgentParams` and
+  `checkReportSessionsParams`. `paramsOf` takes only a
   JSON object; each handler then reads its keys with `idOf`, `nameOf`, `textOf`, `timeOf`,
   `folderOf` or its own parser. A malformed value is `HostError("invalid-params")` naming the key;
   an unknown session or agent is `not-found`. Lenient by design: `sessions.list`'s `since` (a
@@ -67,9 +74,12 @@ what.
   | `models.choose` | `level` one of the four; `agents` a non-empty list of non-empty strings; `model` a model name of at most 128 characters |
   | `settings.setAccount` | `account` an id; `name` `null` or a name of at most 24 characters, never an e-mail; `automatic` a boolean; at least one of the two |
   | `settings.setLevelModel` | `level` one of the four; `model` one of `haiku`, `sonnet`, `opus`, `fable` |
-  | `sessions.agentCounts` | `weekFrom` and `projectsFrom` ISO 8601 with a zone |
+  | `sessions.agentCounts` | `weekFrom` and `projectsFrom` ISO 8601 with a zone; `timeZone`, when given, an IANA name (without it `providers` is `[]`) |
   | `sessions.usageByDay` | `ids` a non-empty list of session ids, each taken once, unknown ones left out of the answer; `timeZone` an IANA name |
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
+  | `roster.options` | `project`, when given, a non-empty string |
+  | `provider.reportAgent` | the kit's `ProviderAgent`; an id the roster or another provider has is refused |
+  | `provider.reportSessions` | the kit's `{ sessions }`; a malformed call is refused whole, a session not taken is listed in `refused` |
 
   `roster.checkAlias` resolves the folder itself: the agent must be a non-orphan folder agent the
   roster holds (`not-found` otherwise), and its `configDir` is resolved against the workspace.
@@ -77,14 +87,15 @@ what.
   not an orphan; without a workspace it answers every agent with `[]` and asks Pomade nothing.
   `creating()` makes the three creation methods `not-ready` while `creation` is absent.
 - **Answers.** Every answer is plain JSON. Shapes are type aliases, so they are JSON values to the
-  broker as they are; the kit's interface types (`SessionsForRepoResult`, `RosterAgent`) are not,
-  hence the `json()` cast in `api.ts` and `as unknown as JsonValue` on the roster answers. The
+  broker as they are; the kit's interface types (`SessionsForRepoResult`, `RosterAgent`,
+  `ReportSessionsResult`) are not, hence the `json()` cast in `api.ts` and `as unknown as JsonValue` on the roster answers. The
   three change-writing session methods answer `SessionsUpdated` (the changed sessions as they are
   now), so a caller needs no second read.
 - **Types the kit owns.** `sessions.forRepo` and `sessions.liveIn` take their method names, params
   and results from `pomade-kit/protocol`, and `roster.list` answers the kit's `RosterAgent`
   (`ROSTER_LIST_METHOD = ROSTER_METHOD`). Changing any of these shapes is a change to the platform
-  contract, not to this app.
+  contract, not to this app. So are the params, answers and checks of `provider.reportAgent` and
+  `provider.reportSessions`.
 
 ## The methods
 
@@ -105,20 +116,21 @@ names who calls it today.
 | `sessions.setStatus` | sets one status on a list of sessions; `SessionsUpdated` | the Sessions tab |
 | `sessions.rename` | names or unnames a session and retitles its tabs; `SessionsUpdated` | the Sessions tab |
 | `sessions.moveToProject` | sets or clears the project override; `SessionsUpdated` | the Sessions tab |
-| `sessions.open` | focuses the session's tab, opens its run's terminal, or resumes it (`SessionsOpenResult`) | the Sessions tab (Open / Resume) |
+| `sessions.open` | focuses the session's tab, opens its run's terminal, or resumes it (`SessionsOpenResult`); a session with neither whose provider named a page is refused (`not-found`) | the Sessions tab (Open / Resume) |
 | `sessions.get` | one `Session` ([Reads for Runner](../../CONTRACTS.md#reads-for-runner)) | the command (`--session`), Runner, git |
 | `sessions.lastMessage` | the agent's last answer, capped at 4000 characters | Runner (result cards) |
 | `sessions.find` | sessions started exactly in a folder within a time window | Runner (runs without a pre-set id) |
 | `sessions.forRepo` | sessions at or below a folder, optionally on a branch ([The sessions contract (git)](../../CONTRACTS.md#the-sessions-contract-git)) | Pomade (git views), git |
 | `sessions.liveIn` | live agent tabs and Runner agent runs at or below a folder | Pomade (merge block, In progress), `pomade-git` |
 | `sessions.ofTab` | the session bound to an agent tab ([Session of a tab](../../CONTRACTS.md#session-of-a-tab)) | the command (default target) |
-| `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows ([Agent counts](../../CONTRACTS.md#agent-counts)) | the Roster's frames |
+| `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows, and per agent provider the part it reported ([Agent counts](../../CONTRACTS.md#agent-counts)) | the Roster's frames |
+| `sessions.usageByDay` | what named sessions spent on each calendar day ([Usage by day](../../CONTRACTS.md#usage-by-day)) | the Sessions tab (**Days active** of a group's session), other apps |
 
 ### Live now ([Live now](../../CONTRACTS.md#live-now))
 
 | Method | What it answers | Reads |
 |---|---|---|
-| `liveNow.list` | one row per running agent tab and Runner agent run, whole | the Live now panel |
+| `liveNow.list` | one row per running agent tab and Runner agent run, whole; a tab whose provider reported it for a group is a row of its own kind, one reported on a task or in a project is no row | the Live now panel |
 
 ### Roster ([Roster](../../CONTRACTS.md#roster))
 
@@ -128,9 +140,10 @@ names who calls it today.
 | `roster.launchSpec` | the command line for one launch (`LaunchSpec`) | Pomade, Runner, the agent page |
 | `roster.projectsFor` | the projects an agent is connected to | Runner (job form) |
 | `roster.agentsFor` | the agents connected to a project | Runner (job form) |
+| `roster.options` | every agent that can be started, its models, account, limits and what blocks it ([The project roster](../../CONTRACTS.md#the-project-roster)) | other apps |
 | `roster.agents` | every agent with its profile, hidden ones and orphans included | the Roster's frames |
 | `roster.connections` | every agent's connected projects in one read | the Roster's frames |
-| `roster.checkName` | whether a name can be had for a new agent (`NameVerdict`) | the New agent page |
+| `roster.checkName` | whether a name can be had for a new agent (`NameVerdict`); a provider's agent id is taken | the New agent page |
 | `roster.create` | creates a folder agent from the template or a clone, answering when every step has run (`CreateAgentResult`) | the New agent page |
 | `roster.checkAlias` | whether a fresh zsh resolves the agent's alias (`AliasCheck`) | the New agent page |
 | `roster.updateProfile` | edits role, tags, modes, hidden in `agent.yaml`; `{ profile }` | the agent page, the Roster's menus |
@@ -167,6 +180,20 @@ names who calls it today.
 | `settings.modelChoice` | the levels, the switches, what a start would get for each level, and the limits | the Settings page |
 | `settings.setAccount` | renames an account or turns **Allow automatic starts**; the settings after | the Settings page |
 | `settings.setLevelModel` | sets a level's model; the settings after | the Settings page |
+
+### Agent providers ([Agent providers](../../CONTRACTS.md#agent-providers))
+
+| Method | What it does | Reads |
+|---|---|---|
+| `provider.reportAgent` | keeps the caller's one agent; `{}` | agent providers |
+| `provider.reportSessions` | keeps what the caller says of up to 200 sessions; `{ refused }` | agent providers |
+| `provider.agents` | the agent each provider reported, with `present` and `idTaken` (`ProviderAgentsAnswer`) | the Sessions tab, Live now, the Roster; other apps |
+
+The app calls no provider. `sessions/reports.ts` keeps what is told in the data folder,
+`providers/<app id>.yaml` and `reports/<session id>.yaml`; which providers reported in this launch of
+Pomade is `providers.json` in the state folder (`sessions/provider-starts.ts`). A reported agent is in
+no roster read. A reported session with a transcript says so in `Session.reported` in every read; one
+without is kept and listed nowhere.
 
 ## Session of a tab
 
@@ -205,12 +232,15 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | File | Holds |
 |---|---|
 | `api.ts` | `API_METHODS`, `app.info`, `AppInfo`, `isAppInfo` |
-| `sessions.ts` | session method names, `sessions.changed`, `Session` (with `work`), `SessionSummary`, `SessionRecord`, `Attribution`, params and answers, `SESSION_RECORD_KEYS`, `SESSION_NAME_MAX`, `SESSION_NOTE_MAX`, `contextPercent`, guards |
-| `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `agentsWithSessions`, guards |
-| `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types, the strip icon `LIVE_NOW_ICON` |
+| `sessions.ts` | session method names, `sessions.changed`, `Session` (with `work` and `reported`), `SessionSummary`, `SessionRecord`, `Attribution`, params and answers, `SESSION_RECORD_KEYS`, `SESSION_NAME_MAX`, `SESSION_NOTE_MAX`, `contextPercent`, guards |
+| `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `providerCounts`, `agentsWithSessions`, guards |
+| `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
+| `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
+| `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |
 | `agent-name.ts` | the name rules (`nameRuleProblem`, `AGENT_NAME_MAX`, `NEW_AGENT_WORD`) the New agent page and the backend share |
 | `model-choices.ts` | `CLAUDE_MODEL_CHOICES`, `CLAUDE_ALIASES` (the full name each alias stands for), `OWN_EFFORT_SINCE`, `EFFORT_LEVELS`, `isEffortLevel`, `CLAUDE_EFFORTS` |
+| `start-options.ts` | `roster.options`, `StartOptions`, `isStartOptions` |
 | `skills.ts` | skill method names, `skills.changed`, the catalog shapes, `DEFAULT_SKILL_FOLDERS`, guards |
 | `limits.ts` | `limits.list`, `limits.refresh`, `limits.changed`, the account, window and agent shapes, `readingKnown`, guards |
 | `limits-pace.ts` | the pace of a window: `windowSignals`, `runsOutAt` |
@@ -221,14 +251,15 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 
 Shapes are type aliases, not interfaces. Guards (`isSession`, `isSessionsAnswer`,
 `isAgentCountsAnswer`, `isRosterAgentsAnswer`, `isCreateAgentResult`, `isSkillsCatalog`,
-`isStatusChangedEvent`, ...) are what the UI and the command run on an answer before they use it.
+`isStatusChangedEvent`, `isProviderAgentsAnswer`, ...) are what the UI and the command run on an answer before they use it.
 
 ## Invariants
 
 - The manifest, `API_METHODS` and `createApi` list the same methods in the same order.
 - Pomade's three reads return what the kit's checks accept, unchanged.
 - A handler holds no state of its own: session data changes only through `SessionData`, profiles
-  and settings only through the roster and the record store, links only through the catalog service.
+  and settings only through the roster and the record store, links only through the catalog service,
+  provider reports only through `Reports`.
 
 ## Tests
 
@@ -236,10 +267,13 @@ Shapes are type aliases, not interfaces. Guards (`isSession`, `isSessionsAnswer`
 `src/backend/limits/models.test.ts` (the choice and its settings methods);
 `src/shared/manifest.test.ts` (manifest, `API_METHODS` and `createApi` agree, in order);
 `src/shared/api.test.ts`, `sessions.test.ts`, `work-sessions.test.ts`, `roster.test.ts`,
-`agent-name.test.ts`, `runner-events.test.ts` (guards, readers, the work-session rule and the
-counts, the name rules); `src/backend/sessions/for-git.test.ts`, `bound-tabs.test.ts` (`ofTab`).
+`agent-name.test.ts`, `runner-events.test.ts`, `providers.test.ts` (guards, readers, the
+work-session rule and the counts, the name rules, the chain of starters);
+`src/backend/sessions/for-git.test.ts`, `bound-tabs.test.ts` (`ofTab`), `open.test.ts`,
+`reports.test.ts` (the report calls).
 End to end through the fake Pomade: `e2e/backend.spec.ts` (`app.info`, the backend's lifecycle),
 `e2e/for-git.spec.ts`, `e2e/for-runner.spec.ts`, `e2e/roster.spec.ts`, `e2e/model-choice.spec.ts`
-(another app choosing).
+(another app choosing), `e2e/provider-reports.spec.ts` (an agent provider reporting),
+`e2e/started-by.spec.ts` (`sessions.open` refusing a session with a page).
 
-Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035, T-051, T-053.
+Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035, T-051, T-053, T-060, T-061, T-062, T-063.

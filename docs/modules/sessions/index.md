@@ -8,12 +8,14 @@ kind: reference
 # Module: sessions
 
 Session records (names, statuses, notes, attribution, overrides), the Sessions tab, the Live now panel,
-names = tab names, live state, and the one rule for which sessions count. Code: `src/ui/sessions/`,
-`src/backend/sessions/`, `src/backend/records/`; shared shapes in `src/shared/sessions.ts`,
-`src/shared/live-now.ts` and `src/shared/work-sessions.ts`; the Sessions routes in `src/ui/core/routes.ts`;
-end-to-end specs in `e2e/`. Reads the `stores` module's session summaries; the published API and events
-are in [CONTRACTS](../../CONTRACTS.md) ("Sessions", "Live now", "Agent counts", "Published events"); the
-design is [ARCHITECTURE](../../ARCHITECTURE.md) §2.4–2.9. For users: [user guide](../../user-guide/index.md).
+names = tab names, live state, what agent providers report of their sessions, and the one rule for which
+sessions count. Code: `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/records/`; shared shapes
+in `src/shared/sessions.ts`, `src/shared/providers.ts`, `src/shared/live-now.ts` and
+`src/shared/work-sessions.ts`; the Sessions routes in `src/ui/core/routes.ts`; end-to-end specs in `e2e/`.
+Reads the `stores` module's session summaries; the published API and events are in
+[CONTRACTS](../../CONTRACTS.md) ("Sessions", "Live now", "Agent providers", "Agent counts", "Published
+events"); the design is [ARCHITECTURE](../../ARCHITECTURE.md) §2.4–2.10. For users:
+[user guide](../../user-guide/index.md).
 
 **Work sessions.** Every count and sum the app shows is over work sessions: a session is one unless its
 status is Done–skip/Failed. The backend sets `Session.work` from that one rule
@@ -23,8 +25,8 @@ view that counts, not to the rule.
 
 | Page | Summary |
 |---|---|
-| [sessions-tab](sessions-tab.md) | The Sessions tab: the table and the list with the detail panel, selection as the tab's route, the header's and the groups' work-session count and ~$ sums, checks and the bulk bar, status changes from four places with one toast and Undo (4 s, inside the backend's 5 s status window), rename and Move to project, search and filters (including the Agent and Project filters a `sessions?agent=…&project=…` route presets), hidden sessions, Open / Resume, live marks; how the agent page's Sessions tab relates to it; the pure model files that hold each rule and the e2e specs that cover them. |
-| [session-data](session-data.md) | The backend: record files (atomic, hand-edit-safe, watched), the first run's adoption, how a session joins its summary, record, project(s), live state, bound tab and work flag, attribution and its symlink resolution, names = tab titles, the work-session rule and the per-agent counts, the hidden rule, `sessions.open`, events B and C, Runner runs, and the reads other apps make. |
-| [live-now](live-now.md) | The Live now side panel: backend-built rows for agent tabs and Runner runs, grouping by project (current first) and ordering by urgency, what a click does, the Limits section under the list, the strip icon's Needs you badge, and the specs. |
+| [sessions-tab](sessions-tab.md) | The Sessions tab: the table and the list with the detail panel, selection as the tab's route, the header's and the groups' work-session count and ~$ sums, checks and the bulk bar, status changes from four places with one toast and Undo (4 s, inside the backend's 5 s status window), rename and Move to project, search and filters (including the Agent and Project filters a `sessions?agent=…&project=…` route presets), hidden sessions, Open / Resume (or the provider's own page), live marks, and of a session an agent provider runs its mark, the Started by filter, who started it and what it started; how the agent page's Sessions tab relates to it; the pure model files that hold each rule and the e2e specs that cover them. |
+| [session-data](session-data.md) | The backend: record files (atomic, hand-edit-safe, watched), the first run's adoption, how a session joins its summary, record, project(s), live state, bound tab and work flag, attribution and its symlink resolution, names = tab titles, agent providers' reports and what a task's closing does to a status, the work-session rule and the per-agent counts, the hidden rule, `sessions.open`, events B and C, Runner runs, and the reads other apps make. |
+| [live-now](live-now.md) | The Live now side panel: backend-built rows for agent tabs and Runner runs, sections on top for providers' group sessions (their sessions on a task or in a project have no row), grouping by project (current first) and ordering by urgency, what a click does, the Limits section under the list, the strip icon's Needs you badge, and the specs. |
 
-Tickets: T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-014, T-015, T-022, T-027, T-029, T-030, T-033, T-034.
+Tickets: T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-014, T-015, T-022, T-027, T-029, T-030, T-033, T-034, T-060, T-061, T-063.

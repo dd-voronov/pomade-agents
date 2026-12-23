@@ -31,9 +31,15 @@ pomade-agents --help
   layout is for people and may change; scripts read `--json`.
 - **`--json`** prints the session as the app has it, including `"work": true` or `false`: a script that
   counts or sums sessions takes the ones with `"work": true`.
+- **A session another app runs** (for example one of Crew's "First mate") has `reported` in `--json`:
+  that app's id, the role, the task, who started the session and where the app shows it. It is `null`
+  for any other session. The text without `--json` leaves it out.
 - **Outside a Pomade terminal** name the session with `--session <id>`; the command still needs Pomade
   running.
-- **There is no command that sets a status.** The status is yours, set in the Sessions tab.
+- **There is no command that sets a status.** You set it in the Sessions tab. It also changes when you
+  resume a session (to Active) and, for a session another app runs, with its task: a closed task turns
+  Active or On hold into Done, and reopening the task makes a session it turned Done Active again,
+  unless its status was changed in between.
 
 The command prints one line on stderr when it cannot answer, and exits with:
 
@@ -53,6 +59,9 @@ The command prints one line on stderr when it cannot answer, and exits with:
 Names, statuses and notes are also files you can read with Pomade closed:
 `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml`, one per session. Read them, never edit
 them: the app keeps tab titles and events in step with them. The skill below describes every key.
+
+Beside them, `reports/` and `providers/` hold what other apps reported of their sessions and agents.
+The skill does not describe those files; read a session's `reported` with the command.
 
 ## Give the skill to an agent
 

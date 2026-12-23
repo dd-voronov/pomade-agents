@@ -25,9 +25,10 @@ Rules easy to break:
   lists (`capabilities`, `events.publish`, `events.subscribe`, `api` in handler order).
 - **The backend is `with-pomade`** (`backend.entry: backend/main.mjs`): Pomade starts it with the app
   and stops it with the app.
-- Capabilities: `project.read`, `agentTabs.read`, `agentTabs.write`, `tabs.open`, `files.read`
-  (opening an agent's files in Pomade's editor) and `project.write` (connecting an agent to a
-  project: the project's own agents setting).
+- Capabilities: `project.read`, `agentTabs.read`, `agentTabs.write`, `tabs.open` (launching,
+  focusing and resuming agent tabs, opening a run's terminal, an agent's files and an agent provider's pages with
+  `apps.open`, which only a visible frame may call), `files.read` (the Settings page's folder picker)
+  and `project.write` (connecting an agent to a project: the project's own agents setting).
 - `outsideWorkspace` lists `~/.claude/`, `~/.codex/`, `~/.zshrc`, the paths outside the workspace the
   backend reads; Pomade shows them at install. A new path outside the workspace goes here.
 - One strip icon, `agents`, action `panel`. There is no tab icon: the tab is opened by the app.
@@ -52,7 +53,7 @@ below a view, so no feature parses a route itself:
 |---|---|---|
 | `sessions` | the Sessions tab | `SESSIONS_ROUTE` |
 | `sessions/<id>` | the Sessions tab with that session selected; the id is URI-encoded, and anything not exactly one segment selects nothing | `sessionsRoute`, `selectedSessionOf` |
-| `sessions?agent=<id>&project=<id>` | the Sessions tab with its Agent and Project filters preset; either key may be absent | `sessionsFilterRoute`, `sessionsPresetOf` |
+| `sessions?agent=<id>&project=<id>&startedBy=<app id>` | the Sessions tab with its Agent, Project and Started by filters preset; any key may be absent | `sessionsFilterRoute`, `sessionsPresetOf` |
 | `roster` | the Roster | `ROSTER_ROUTE` |
 | `roster/new`, `roster/new?clone=<id>` | the New agent page, empty or as a clone; `new` never names an agent | `newAgentRoute`, `isNewAgentRoute`, `cloneSourceOf` |
 | `roster/<agent>/<tab>` | an agent's page on one of `AGENT_TABS` (`overview`, `skills`, `projects`, `model`, `permissions`, `memory`, `sessions`); no tab or an unknown one opens Overview | `agentRoute`, `agentPageOf` |
@@ -89,15 +90,16 @@ on `SIGTERM`/`SIGINT`. `startBackend` wires the parts in this order and returns 
    and the skills catalog on top of them and the roster; build agent creation (`roster/create-agent.ts`)
    when a workspace and its app data are there — it connects projects and launches the first tab
    through whichever Pomade connection is up.
-4. Build the live state, bound tabs, session data, Live now, badge, session events, Runner runs and
-   tab titles. The `onChange` hooks publish `sessions.changed`, `roster.changed`, `liveNow.changed`,
-   `skills.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
+4. Build the live state, bound tabs, the providers of this launch and their reports
+   (`sessions/provider-starts.ts`, `reports.ts`), session data, Live now, badge, session events,
+   Runner runs and tab titles. The `onChange` hooks publish `sessions.changed`, `roster.changed`,
+   `liveNow.changed`, `provider.changed`, `skills.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
    notice is dropped (a UI frame lives only inside a running Pomade and reads everything when it
    loads). Start the model settings, the limits and the model choice ([limits](limits.md)), which
    publish `limits.changed` and `models.changed`; the first round of reads starts here, and nothing
    waits for it.
-5. `stayConnected` (`pomade-kit/node`): on every connection it serves the API
-   (`createApi`, `interfaces`), sets the tab-title writer, the badge and `followPomade` (projects,
+5. `stayConnected` (`pomade-kit/node`): on every connection it asks `host.info` which launch of
+   Pomade it is, serves the API (`createApi`, `interfaces`) and publishes `provider.ready`, and sets the tab-title writer, the badge and `followPomade` (projects,
    agent tabs, Runner's runs). On disconnect it forgets the tabs and runs (Pomade's agents end with
    it) and waits; a returning Pomade lists its tabs again. A refused connection is logged.
 
@@ -124,8 +126,8 @@ the Pomade smoke's "installed" run catches.
 
 | Place | Source | Holds |
 |---|---|---|
-| State folder | `POMADE_APP_STATE` — `<userData>/app-state/pomade-agents/`. Required and absolute; without it the backend refuses to start (exit 1) | machine-local: the run record `backend.json` (`run-record.ts`), the parse index `session-index.json` |
-| Data folder | `<POMADE_WORKSPACE>/Apps/pomade-agents/`; `null` when no workspace is open | synced with the workspace: `sessions/<id>.yaml`, `agents/<id>/agent.yaml`, `settings.yaml` |
+| State folder | `POMADE_APP_STATE` — `<userData>/app-state/pomade-agents/`. Required and absolute; without it the backend refuses to start (exit 1) | machine-local: the run record `backend.json` (`run-record.ts`), the parse index `session-index.json`, the providers that reported in this launch of Pomade `providers.json`, the empty folder `neutral/` the limits are read in |
+| Data folder | `<POMADE_WORKSPACE>/Apps/pomade-agents/`; `null` when no workspace is open | synced with the workspace: `sessions/<id>.yaml`, `agents/<id>/agent.yaml`, `settings.yaml`, and what agent providers reported, `reports/<session id>.yaml` and `providers/<app id>.yaml` |
 | Home | `HOME` | the built-in agents' stores (`~/.claude`, `~/.codex`) and `~/.zshrc` |
 
 Rules: caches never go in the data folder (it syncs across devices); the app writes the data folder
@@ -172,8 +174,15 @@ Used by `sessions` and `roster`; change one here and every surface changes.
 - **`copyText`** (`clipboard.ts`) — copies a text from a frame: `navigator.clipboard`, else the
   browser's copy of a selected field.
 - **`icons.tsx`** — the app's inline SVG icons; a new glyph goes here, not in a feature folder.
+- **`ProviderIcon`** — an agent provider's icon, another app's SVG text, shown only as an image
+  (`provider-icon.ts` makes its data URL) in the colour of the text it stands in; an icon that is no
+  picture shows nothing.
+- **`roleInText`** (`role-text.ts`) — a provider's role label inside a sentence: the first letter
+  lower-cased when the first word is plainly capitalised.
 - **Hooks** — `useRoute`, `useBackendInfo`, `useProjects` (each project's name, root and sidebar group
-  from `project.list`, refreshed on `project.created|renamed|removed|updated`), `useActiveProject`, `useNow` (renews relative times
+  from `project.list`, refreshed on `project.created|renamed|removed|updated`), `useProjectList` (the
+  same list with the groups), `useProviderAgents` (`provider.agents`, again on `provider.changed`),
+  `useActiveProject`, `useNow` (renews relative times
   such as "5m").
 
 ## Settings
@@ -208,4 +217,4 @@ Tests that touch this page's parts: `routes.test.ts`, `skill-folders.test.ts`,
 `settings-copy.test.ts`, `model-settings.test.ts`, `model-choice-copy.test.ts` (unit); the e2e specs
 `no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `model-choice` ([Testing](testing.md)).
 
-Tickets: T-002, T-029, T-031, T-032, T-035, T-053.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062.

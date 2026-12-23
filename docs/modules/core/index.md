@@ -24,7 +24,7 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
   the backend process — what it starts, how Pomade starts and stops it, how it survives Pomade going
   away — and the folders it uses (`POMADE_APP_STATE`, `<workspace>/Apps/pomade-agents/`, `HOME`);
   the look from the kit's tokens and Pomade's theme; the shared UI pieces every surface uses (`Menu`,
-  `Switch`, `LiveMark`, `StatePage`, icons, the hooks); the app's Settings — the skill folders in
+  `Switch`, `LiveMark`, `StatePage`, icons, `ProviderIcon`, the hooks); the app's Settings — the skill folders in
   `settings.yaml`, their rules, and the page that edits them; the Accounts and Models by difficulty
   sections of that page.
 - [Limits and model choice](limits.md) — what each Claude and Codex account has used, read through
@@ -32,7 +32,8 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
   signed in; choosing an agent and a model by difficulty (`models.choose`), the switch Use
   automatically and the levels.
 - [Testing](testing.md) — the test pyramid and the gate command; unit tests; the fake Pomade
-  (`harness/fake-pomade.ts` on the kit's `serveFakeHost`, with its window on the kit's `serveFrameRelay`); the
+  (`harness/fake-pomade.ts` on the kit's `serveFakeHost`, with its window on the kit's `serveFrameRelay`)
+  and the kit's test provider, which reports to the app as an agent provider does; the
   sandbox that keeps every run off the real home and `Apps/`; the Playwright fixtures and options
   (`seed`, `workspaceLink`, `pomadeSeed`, `AGENTS_E2E_PORT_BASE`); `dev:fake`; the smoke inside a real
   Pomade (`e2e/pomade/`, `POMADE_REPO`).
@@ -41,4 +42,4 @@ Interfaces this module realizes: [CONTRACTS "Manifest"](../../CONTRACTS.md#manif
 ["Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes), ["Backend"](../../CONTRACTS.md#backend)
 and ["Test harness"](../../CONTRACTS.md#test-harness).
 
-Tickets: T-002, T-029, T-031, T-032, T-035.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-060, T-061, T-062.

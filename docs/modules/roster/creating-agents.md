@@ -71,7 +71,7 @@ slow shell. Order and the page's words ([CONTRACTS](../../CONTRACTS.md#roster) h
 | `too-long` | `At most 64 characters.` |
 | `reserved` | `A name with “template” in it is skipped by the agent scan.` / `<name> is the New agent page’s own address.` |
 | `folder` | `Agents/<name> already exists.` |
-| `agent` | `The roster already has an agent <name>.` |
+| `agent` | `The roster already has an agent <name>.` — also for the id of an agent provider's agent |
 | `shell` | `<name> already runs something in zsh: <zsh's line>.` |
 | `shell-error` | `zsh could not be asked (<why>). Try again.` |
 

@@ -1,18 +1,20 @@
 ---
 doc: docs/modules/roster/roster-tab.md
 audience: engineers, product
-holds: the Roster tab — what it reads, the card and the list row, Connected to, the week's numbers, state chips and notices, and the actions shared with the agent page
+holds: the Roster tab — what it reads, the card and the list row, an agent provider's card and row, Connected to, the week's numbers, state chips and notices, and the actions shared with the agent page
 kind: reference
 ---
 
 # The Roster tab
 
-The route `roster` renders `RosterList` (`src/ui/roster/list/`): every agent as a **card** or a **list
-row**, with where it is connected, when it was last active, this week's work sessions and ~$, and its
-actions. `RosterTab.tsx` picks the state by route: `roster` is this page, `roster/new` the New agent page
-([creating-agents](creating-agents.md)), `roster/<agent>/<tab>` an agent's page
-([agent-page](agent-page.md)). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.3. Routes: [CONTRACTS "Surfaces and
-routes"](../../CONTRACTS.md#surfaces-and-routes). Users: [Roster](../../user-guide/roster.md).
+The route `roster` renders `RosterList` (`src/ui/roster/list/`): every agent as a **card** or a **list row**,
+with where it is connected, when it was last active, this week's work sessions and ~$, and its actions. The
+agent of each agent provider that is there has a card and a row of its own
+([below](#an-agent-providers-card-and-row)). `RosterTab.tsx` picks the state by route: `roster` is this page,
+`roster/new` the New agent page ([creating-agents](creating-agents.md)), `roster/<agent>/<tab>` an agent's
+page ([agent-page](agent-page.md)). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.3. Routes:
+[CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes). Users:
+[Roster](../../user-guide/roster.md).
 
 ## What it reads
 
@@ -20,19 +22,21 @@ routes"](../../CONTRACTS.md#surfaces-and-routes). Users: [Roster](../../user-gui
 |---|---|---|
 | every agent (`roster.agents`) and each agent's connected projects (`roster.connections`), asked together | `useRoster` | `roster.changed` and `project.created`, `.renamed`, `.removed`, `.updated`; every second while the backend does not answer |
 | the workspace's projects | `useProjects` | the same project events |
-| each agent's counts (`sessions.agentCounts`) | `useAgentCounts` | `sessions.changed` past the answer's `{ epoch, revision }`, and when the windows change |
+| each agent's and each agent provider's counts (`sessions.agentCounts`, with the user's `timeZone`) | `useAgentCounts` | `sessions.changed` past the answer's `{ epoch, revision }`, and when the windows change |
+| the agent each provider reported (`provider.agents`) | `useProviderAgents` | `provider.changed`; every second while the backend does not answer |
 | the view (cards or list) | `useRosterView` | `localStorage` key `pomade-agents.roster.view`, the frame's own, so the choice is per Mac; blocked storage keeps it for the session |
 | the workspace path and data folder | `useBackendInfo` | every 15 s |
 | the accounts' limits (`limits.list`) | `useLimits` | `limits.changed` past the answer's `{ epoch, revision }`; every second while the backend does not answer |
 
-A state page, **Reading the roster…**, shows until the roster, the connections, the projects and the counts
-have all answered; the limits are not waited for. `useRoster.patchProfile` takes a profile the frame just saved from the save's answer, so
-the card shows it at once; a roster read that began before the save is dropped and asked again, so a stale
-read never undoes it.
+A state page, **Reading the roster…**, shows until the roster, the connections, the projects, the counts and
+the providers have all answered; the limits are not waited for. `useRoster.patchProfile` takes a profile the
+frame just saved from the save's answer, so the card shows it at once; a roster read that began before the
+save is dropped and asked again, so a stale read never undoes it.
 
 **Windows** (`rosterWindows`, `agent-counts-model.ts`): *this week* is the local calendar week from Monday
-00:00; the per-project window is the last 90 days from 00:00 local. Both are the same all day. Counts are
-over work sessions ([sessions](../sessions/index.md) "Work sessions").
+00:00; the per-project window is the last 90 days from 00:00 local. Both are the same all day. A provider's
+days active are days of the user's time zone. Counts are over work sessions ([sessions](../sessions/index.md)
+"Work sessions").
 
 `agentViews` (`roster-model.ts`) joins these into one `AgentView` per agent: the roster entry, its counts
 (`noCounts` for an agent with no work session), the ranked connected projects, `readOnly` (no workspace, an
@@ -41,26 +45,28 @@ an orphan), `needsLogin` and the setup prompt.
 
 ## Layout and order
 
-- **Header:** `Roster`, `N agents`, `This week: 11 sessions · ~$9.85` (work sessions and ~$ across the
-  agents that are not orphans; `Indexing…` before it while the first walk of the stores runs; `~$` left
+- **Header:** `Roster`, `N agents` (providers' agents included), `This week: 11 sessions · ~$9.85` (work
+  sessions and ~$ across the roster's agents that are not orphans, so a provider's session counts once, under
+  the agent that ran it; `Indexing…` before it while the first walk of the stores runs; `~$` left
   out when no session has an estimate), the accounts' limits (a block per account, its name over
   `23% left · 3 d`, opening the **Limits** popover: [limits](../core/limits.md)), the cards / list switch,
   **New agent**. **New agent** is off, titled "No workspace is open", without a workspace.
 - **A narrow header** (`useHeaderFit`) drops, in order: This week, the agent count, the accounts from the end
   (`+2` says how many; the first stays), New agent's label (its icon stays), the time after an account's
   number, then the room inside the block and the end of a long name.
-- **Order:** `claude`, `codex`, then by id (the roster's). Agents hidden from the "+" menu are in their own
-  section after the others, **Hidden from the “+” menu** with a count, collapsible, open at the start (not
-  remembered). An orphan and an agent whose `agent.yaml` cannot be read stay in the main list, marked
-  (`isTucked`: hidden, not an orphan, no problem).
-- **Cards** fill a grid of at least 346 px columns; a card's Sessions button is an icon at a card width of
-  315 px and narrower.
+- **Order:** `claude`, `codex`, the providers' agents by app id, then the others by id (`beforeProviders`).
+  Agents hidden from the "+" menu are in their own section after the others, **Hidden from the “+” menu** with
+  a count, collapsible, open at the start (not remembered). An orphan and an agent whose `agent.yaml` cannot
+  be read stay in the main list, marked (`isTucked`: hidden, not an orphan, no problem).
+- **Cards** fill a grid of at least 346 px columns; an agent card's Sessions button is an icon at a card width
+  of 315 px and narrower.
 - **List** columns: Agent · Provider · model · Connected to · Last active · This week · actions. Narrow
   lists drop columns by the list's own width: provider·model and This week at 900 px and narrower, then
   Last active and the state chips at 640 px, then Connected to at 440 px.
 - **Only the built-ins** in a workspace: a **No folder agents yet** invitation with **New agent** follows
-  them (`FirstAgent`). **No workspace open:** a warning banner, the two built-ins with their defaults,
-  read-only, `No projects`, New agent off.
+  the cards or rows (`FirstAgent`). **No workspace open:** a warning banner, the two built-ins with their
+  defaults, read-only, `No projects`, New agent off, and no provider's agent (reports are kept in the
+  workspace).
 
 ## The card and the row
 
@@ -97,6 +103,49 @@ only; Sessions and Open are entries of its ⋯ menu.
   limits' last read found missing. It stands in place of the `Needs login` chip, never beside it, on the card
   and on the row; the Needs login notice and its row line stay. Its tooltip says to run `/login` in the agent
   (Codex: `codex login` in a terminal). It clears with the next read that finds a login.
+
+## An agent provider's card and row
+
+An **agent provider** is an app that reports an agent of its own and the sessions it runs
+([CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers); design: ARCHITECTURE §2.10, §3.3). Code:
+`ProviderCard.tsx` (card and row), `provider-model.ts` (`providerViews`), `ProviderIcon`
+(`src/ui/core/`, the reported SVG shown only as an image).
+
+- **When it shows:** the provider reported its agent in this launch of Pomade (`ReportedAgent.present`).
+  Reported sessions alone show no card, and in another launch there is none until the report; the sessions
+  stay under the agents that ran them either way. It is never in the hidden section, and it has no state chips
+  or notices.
+- **Numbers** (`sessions.agentCounts` `providers`): the provider's work sessions, each also in the counts of
+  the agent that ran it, so the two are never added.
+
+| Card, top to bottom | List row |
+|---|---|
+| icon and name | the same, under **Agent** |
+| `Runs on the <agents> agent, with its settings` (two or more: `agents, with their settings`): every agent that ran its work sessions, ever; a name opens that agent's page (plain text for an orphan or an agent the roster lacks). Without `, with … settings` when the provider has a settings page. `Pomade app` while it has no work session | `Pomade app` over `runs on <agents>`, under **Provider · model** |
+| role line (the provider's, two lines, not editable) | the role line, only while there is no split |
+| `Its sessions also count under <agents>.` (empty while none) | tooltip of **This week** |
+| **Last active** (its latest work session's, ever; `never`) | **Last active** |
+| **Days active** `N this week`: days on which its work sessions or their sub-agents spent anything | `N days active` under Last active |
+| **This week** `3 sessions · ~$8.00` | count over cost, `—` with neither (days left out too) |
+| the split by role | in place of the role line: `First mates ~$2.00 · Crewmates ~$6.00` |
+| **Sessions**, **Settings** | **Sessions**, the gear |
+
+**Connected to** is `—`. Columns of a narrow list drop as for agents.
+
+**The split by role** shows the roles with a session or a cost this week, by the provider's `labelMany`: a bar
+of the roles whose ~$ is above zero, each as wide as its share, and a legend of all of them, with the ~$ or,
+without one, the session count. A part's tooltip is `Crewmates: 3 sessions · ~$6.00`. No role this week: no
+split. **Colour** (`roleColors`) goes by a role's place among all the provider's roles, in the order of their
+first sessions: a role whose first session was reported for a group is purple, the others take accent, teal,
+amber, green, red, blue in turn; a tint taken again is darker.
+
+A click on the card or row, its name or **Sessions** is
+`tabs.openApp({ route: "sessions?startedBy=<app id>", projectId: "__workspace__" })`: the Workspace's Sessions
+tab with **Started by** set. **Settings** shows only while the provider names a settings page, and is
+`apps.open(app, settings)`; a refusal says `<name>’s settings were not opened.` (Pomade's cause on hover).
+
+A provider's agent is not a roster agent: no Start session, agent page, ⋯ menu, **Connected to** or place in
+a "+" menu.
 
 ## Connected to
 
@@ -161,16 +210,19 @@ lies over the text. Only editable (`!readOnly`) agents have the pencil and the b
 ## Tests
 
 Unit: `roster-model.test.ts` (views, order, sections, chips, week text), `connected-model.test.ts`
-(ranking, fit, cut, tooltip, total), `agent-counts-model.test.ts` (windows, sums), `needs-login.test.ts`,
+(ranking, fit, cut, tooltip, total), `agent-counts-model.test.ts` (windows, sums), `provider-model.test.ts`
+(presence, names, split, colours), `needs-login.test.ts`,
 `commands-model.test.ts` (modes, targets, why Start is off, toast words), `profile-edit-model.test.ts`.
 End to end: `e2e/roster-tab.spec.ts` (order and sections, the numbers and sums, Connected to, the view
 switch kept, navigation, widths, kept current without a reload, no workspace, the invitation),
 `e2e/roster-actions.spec.ts` (Start session, Sessions, Hide / Show with Undo, open files, role and tags,
 Re-link and Undo, Remove, menus inside the window), `e2e/clone-agent.spec.ts` (Clone… and Needs login on a
 card and a row), `e2e/limits.spec.ts` and `e2e/codex-limits.spec.ts` (the header, its popover and widths, the
-card's Account, Not signed in).
+card's Account, Not signed in), `e2e/provider-card.spec.ts` (a provider's card and row: numbers and split,
+header counted once, clicks, Settings, two providers, presence by launch, widths).
 
 Known limits: no sort or filter of the agents; the hidden section's open state and the list's columns are
-not remembered or chosen.
+not remembered or chosen; a provider's app removed or closed after it reported keeps its card until the next
+launch of Pomade.
 
-Tickets: T-020, T-021, T-033, T-026, T-051, T-052.
+Tickets: T-020, T-021, T-033, T-026, T-051, T-052, T-062.

@@ -7,8 +7,8 @@ kind: reference
 
 # Live now
 
-Click the **Agents** icon in Pomade's strip: the side panel **Live now** lists every agent running right now,
-across all projects. The icon's badge is the number of agents that **Need you** — it is right from Pomade's
+Click the **Agents** icon in Pomade's strip: the side panel **Live now** lists the agents running right now,
+across all projects (some [sessions another app runs](#sessions-another-app-runs) are left to that app). The icon's badge is the number of agents that **Need you** — it is right from Pomade's
 start, before you ever open the panel, and disappears when none is waiting.
 
 ## What you see
@@ -16,12 +16,12 @@ start, before you ever open the panel, and disappears when none is waiting.
 The header says `3 running · 1 needs you` (nothing when nothing runs). Two buttons, **Sessions** and
 **Roster**, open the Agents tab at that view, or bring it forward if it is open.
 
-The rows are grouped by project: the project in front first, marked `current`, then the others in the
+Below any [sections for another app's groups](#sessions-another-app-runs), the rows are grouped by project: the project in front first, marked `current`, then the others in the
 Projects panel's order, the Workspace last. A group header shows the project's name and how many rows it has. Inside
 a group the rows are ordered: **Needs you**, then **Working**, then **Idle**, the most recent first.
 
 A row has the agent's state mark (a spinner for Working, a red dot for Needs you, a grey dot for Idle), a title, how
-long ago it entered that state (`now`, `5m`, `3h`), then the state word and the agent (`claude`, `codex`, or a folder agent's id).
+long ago it entered that state (`now`, `5m`, `3h`), then the state word and the agent (`Claude`, `Codex`, or a folder agent's id).
 Hover the row for "Working since 09:05 — switches project and focuses the tab".
 
 - **Agent tabs** — the title is the session's name; an unnamed session shows its first message in grey; a
@@ -34,10 +34,22 @@ Hover the row for "Working since 09:05 — switches project and focuses the tab"
 - Click an agent-tab row: Pomade switches to that tab's project and focuses the tab.
 - Click an unattended run: its terminal opens as a tab in its project. A run whose terminal Runner did not
   report cannot be clicked; its tooltip says so.
-- Click a group header (`Switch to <project>`): the same as clicking its first agent-tab row, else its
-  first run with a terminal.
+- Click a project's header (`Switch to <project>`): the project comes to the front with the tab it last had
+  in front.
 
-**No agents running** shows when nothing is live.
+**No agents running** shows when there is no row.
+
+## Sessions another app runs
+
+An app that runs agents (Crew, for example) changes what you see of its own sessions:
+
+- **Working for a group** — on top, a section per role, titled with the app's own word for several (for
+  example "First mates"). A row has the app's icon, the group's name and how long ago it entered its state,
+  then the state and how many of the sessions it started are working (`3 crewmates working`,
+  `no crewmates working`). Click it to open the app's page for it; without one, its tab, or the session in
+  Sessions. A line above **Limits** says when nothing opened.
+- **Working on a task or in a project** — no row here, and not in the count or the badge, even when it
+  Needs you: the app that runs it tells you. An unattended run keeps its row.
 
 ## Limits
 

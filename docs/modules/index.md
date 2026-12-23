@@ -15,7 +15,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
 |---|---|---|
 | `core` | app shell: manifest, install, backend process, surfaces and routing, settings and app state, usage limits and model choice, test harness | `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/backend/settings/`, `src/ui/limits/`, `src/backend/limits/`, `harness/`, `scripts/`, `e2e/` |
 | `stores` | reading the agents' session stores — Claude Code (built-in + folder agents) and Codex transcripts: parsing, watching, parse index, messages, tokens, context %, cost, price table | `src/backend/stores/` |
-| `sessions` | session records (names, statuses, notes, attribution, overrides), the Sessions tab, the Live now panel, names = tab names, live state | `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/records/` |
+| `sessions` | session records (names, statuses, notes, attribution, overrides), the Sessions tab, the Live now panel, names = tab names, live state, what other apps report of the sessions they run | `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/records/` |
 | `roster` | `agent.yaml`, roster import, the Roster tab and cards, the agent detail page, modes and launch specs, creating agents and their aliases | `src/ui/roster/`, `src/backend/roster/` |
 | `interfaces` | the published API through Pomade's broker, events A/B/C, the `pomade-agents` command, the session-data format skill | `src/backend/interfaces/`, `src/command/`, `src/shared/`, `public/skills/` |
 
@@ -30,14 +30,14 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
   watching, tokens, context %, cost and the price table, the parse index, the read-only rule.
 - [sessions](sessions/index.md) — the Sessions tab ([sessions-tab](sessions/sessions-tab.md):
   layouts, selection and checks, status changes and Undo, rename and move, search and filters,
-  hidden sessions, Open / Resume, live marks), the backend's session data
+  hidden sessions, Open / Resume, live marks, the sessions an agent provider runs), the backend's session data
   ([session-data](sessions/session-data.md): records, attribution, live state, bound tabs, tab
-  titles, `sessions.open`) and the Live now panel with its badge ([live-now](sessions/live-now.md)).
+  titles, `sessions.open`, agent providers' reports) and the Live now panel with its badge ([live-now](sessions/live-now.md)).
 - [roster](roster/index.md) — the backend's roster ([roster-data](roster/roster-data.md):
   `agent.yaml` and its writers, first sight, orphans, unclaimed folders, re-link and its undo,
   `roster.list`, launch specs, project connections), the Roster tab
   ([roster-tab](roster/roster-tab.md): cards and list, Connected to, the numbers, the shared
-  actions, the role line and tags edited in place), the agent's page
+  actions, the role line and tags edited in place, an agent provider's card), the agent's page
   ([agent-page](roster/agent-page.md): the route, the header and each tab), what the page reads and
   writes in an agent's own config ([agent-config](roster/agent-config.md): permissions, memory,
   model and effort, skill links) and creating an agent

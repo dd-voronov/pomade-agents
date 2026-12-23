@@ -29,6 +29,11 @@ Order: `claude`, `codex`, then by id. The display name is `Claude`, `Codex`, or 
 A folder whose name cannot name a file is left out and logged once. A folder some usable profile already
 names as its `configDir` belongs to that profile's agent and gets no second profile.
 
+The agent an **agent provider** reports ([CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers)) is
+none of these: it has no profile and is in neither `roster.list` nor `roster.agents`. Its id may not be one
+the roster has, and a new agent cannot take a reported id. An agent folder made by hand under a reported id is
+an agent of the roster all the same (`ReportedAgent.idTaken`).
+
 **`RosterEntry`** (`roster.agents`) carries, per agent: `profile` (the usable one, else `null`),
 `problem`, `orphan`, `configDir` (absolute, `null` without a usable profile), `model` / `effort` from the
 provider's config, and `provider`, `kind`, `hidden` — taken from the usable profile, else from the
