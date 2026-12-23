@@ -264,7 +264,8 @@ describe("sub-agents' spending", () => {
       }
       expect(seen[0]).toEqual([["9.10", "8.10"], [["2026-11-10", "1.00"], ["2026-11-12", "2.00"], ["2026-11-14", "6.10"]]]);
       for (const other of seen) expect(other).toEqual(seen[0]);
-    });
+      // Six stores one after another, 600 ms of waiting in each.
+    }, 20_000);
 
     it("takes back what a sub-agent's rollout repeats when its session's is written after it", async () => {
       await put(rollout(1), SESSION);
