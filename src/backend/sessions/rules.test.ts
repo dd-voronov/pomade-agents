@@ -16,6 +16,7 @@ const context = (patch: Partial<RecordContext> = {}, summary: Parameters<typeof 
   summary: testSummary({ id: "s1", cwd: "/ws/Projects/beta/src", transcript: "/t/s1.jsonl", ...summary }),
   realCwd: null,
   boundIn: null,
+  startedByApp: false,
   reported: null,
   projects: PROJECTS,
   runnerJob: null,
@@ -88,8 +89,8 @@ describe("keeping a record current", () => {
   });
 
   it("is not outside Pomade once an agent provider reported it, its tab never seen", () => {
-    expect(refreshRecord(record, context({ reported: { project: "alpha" } })).outsidePomade).toBeUndefined();
-    expect(newRecord(context({ reported: { group: "tools" } }, { startedAt: "2026-11-18T00:00:00.000Z" }), ADOPTED).outsidePomade).toBeUndefined();
+    expect(refreshRecord(record, context({ startedByApp: true })).outsidePomade).toBeUndefined();
+    expect(newRecord(context({ startedByApp: true, reported: { group: "tools" } }, { startedAt: "2026-11-18T00:00:00.000Z" }), ADOPTED).outsidePomade).toBeUndefined();
   });
 
   it("records the first binding: no longer outside Pomade, launched from that project, which places it", () => {

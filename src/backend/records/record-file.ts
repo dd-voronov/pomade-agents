@@ -138,8 +138,9 @@ export function rewriteProfile(text: string, next: AgentProfile): string {
 }
 
 /** What an agent provider reported of one session, and which app that is. `closedBefore`: the task was
- *  closed already when this app first heard of it. */
-export type KeptReport = ProviderSession & { app: string; closedBefore?: true };
+ *  closed already when this app first heard of it. Whether the session runs (`live`) is a fact of the
+ *  moment and never kept: read from a file later, it would call a dead session alive. */
+export type KeptReport = Omit<ProviderSession, "live"> & { app: string; closedBefore?: true };
 
 /** The agent an agent provider reported; `id` is the app's. */
 export interface KeptProvider {

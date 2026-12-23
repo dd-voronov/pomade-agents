@@ -40,16 +40,30 @@ export async function repoSessions(sessions: readonly Session[], { folder, branc
   return out.filter((s) => s !== null).sort((a, b) => Date.parse(b.lastActiveAt) - Date.parse(a.lastActiveAt));
 }
 
-/** What runs at or below `folder` now: one `LiveSession` per live entry whose folder is known. */
-export async function liveSessions(entries: readonly LiveEntry[], { folder }: SessionsLiveInParams, real: RealPath): Promise<SessionsLiveInResult> {
+/** One live entry as git hears of it, in the folder `cwd`; `null`: it changes none. */
+function liveSession({ sessionId, agent, source, job, state, pids }: LiveEntry, cwd: string | null): LiveSession {
+  const known = { sessionId, agent, cwd, source, job };
+  // A run's state is no news: it works as long as it runs.
+  return source === "run" ? known : { ...known, state, ...(pids === undefined ? {} : { pids: [...pids] }) };
+}
+
+/** What runs at or below `folder` now: one `LiveSession` per live entry whose folder is known. A
+ *  provider's session that a tab in the answer runs too is the tab's. A provider's session that changes no
+ *  folder is in every answer, by its processes: git finds them by itself and must not wait for them. It is
+ *  nobody live in `folder`, and without `pids` there is nothing to tell. `providers: false` leaves the
+ *  providers' sessions out, for a Pomade that would refuse the whole answer over them. */
+export async function liveSessions(entries: readonly LiveEntry[], { folder }: SessionsLiveInParams, real: RealPath, { providers }: { providers: boolean }): Promise<SessionsLiveInResult> {
   const root = await real(folder);
   const out = await Promise.all(
     entries.map(async (e): Promise<LiveSession | null> => {
-      if (e.cwd === null) return null;
+      if (e.source === "provider" && !providers) return null;
+      if (e.cwd === null) return e.source === "provider" && e.pids?.length ? liveSession(e, null) : null;
       const at = await real(e.cwd);
-      return isInside(root, at) ? { sessionId: e.sessionId, agent: e.agent, cwd: at, source: e.source, job: e.job } : null;
+      return isInside(root, at) ? liveSession(e, at) : null;
     }),
   );
-  const sessions = out.filter((s) => s !== null);
-  return { live: sessions.length > 0, sessions };
+  const found = out.filter((s) => s !== null);
+  const inTabs = new Set(found.flatMap((s) => (s.source === "tab" ? [s.sessionId] : [])));
+  const sessions = found.filter((s) => s.cwd === null || s.source !== "provider" || !inTabs.has(s.sessionId));
+  return { live: sessions.some((s) => s.cwd !== null), sessions };
 }

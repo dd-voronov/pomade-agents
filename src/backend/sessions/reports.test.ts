@@ -7,7 +7,12 @@ import type { ProviderAgent, ProviderSession } from "pomade-kit/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RosterChanged, RosterEntry } from "../../shared/roster.ts";
-import { openRecordStore, type RecordStore } from "../records/record-store.ts";
+import { createRealPaths } from "../core/real-paths.ts";
+import type { KeptReport } from "../records/record-file.ts";
+import { openRecordStore, type FileSet, type RecordStore } from "../records/record-store.ts";
+import { liveSessions } from "./for-git.ts";
+import { createLiveState, type LiveState } from "./live-state.ts";
+import { startProviderLive } from "./provider-live.ts";
 import { PROVIDER_STARTS_FILE, openProviderStarts, type ProviderStarts } from "./provider-starts.ts";
 import { startReports, type Reports } from "./reports.ts";
 
@@ -20,6 +25,9 @@ describe("what agent providers report", () => {
   let store: RecordStore | null = null;
   let reports: Reports;
   let starts: ProviderStarts;
+  let live: LiveState;
+  /** Before a report is written to its file: resolves when the write may go on. */
+  let beforeWrite: (id: string) => Promise<void> = () => Promise.resolve();
   let rosterIds: string[] = [];
   const rosterListeners = new Set<(changed: RosterChanged) => void>();
   const lines: string[] = [];
@@ -31,6 +39,7 @@ describe("what agent providers report", () => {
       rosterListeners.add(listener);
       return () => rosterListeners.delete(listener);
     },
+    claimProblem: (folder: string) => Promise.resolve(folder === "claude-pm" ? "Agents/claude-pm is an agent the user set up" : null),
   };
   const file = (...path: string[]): string => join(dir, "data", ...path);
 
@@ -39,7 +48,15 @@ describe("what agent providers report", () => {
     await stop();
     store = await openRecordStore({ dataDir: file(), now: () => new Date(0), log: (l) => lines.push(l) });
     starts = await openProviderStarts(join(dir, "state"), (l) => lines.push(l));
-    reports = startReports({ store, noRecords: "No workspace", roster, starts, log: (l) => lines.push(l) });
+    live = createLiveState(() => new Date(0));
+    const { providers, reports: files } = store;
+    const slowly: FileSet<KeptReport> = {
+      ...files,
+      create: (value) => beforeWrite(value.id).then(() => files.create(value)),
+      update: (id, change) => beforeWrite(id).then(() => files.update(id, change)),
+    };
+    const running = startProviderLive({ live, agentOf: (app) => providers.get(app)?.value?.agent.id ?? null, log: (l) => lines.push(l) });
+    reports = startReports({ store: { providers, reports: slowly }, noRecords: "No workspace", roster, starts, running, log: (l) => lines.push(l) });
     starts.launched(startId);
   }
   async function stop(): Promise<void> {
@@ -52,6 +69,7 @@ describe("what agent providers report", () => {
   beforeEach(async () => {
     dir = await realpath(await mkdtemp(join(tmpdir(), "pa-reports-")));
     rosterIds = ["claude", "codex"];
+    beforeWrite = () => Promise.resolve();
     lines.length = 0;
     await start();
   });
@@ -67,12 +85,17 @@ describe("what agent providers report", () => {
     return session;
   };
   const tell = (sessions: unknown, app = "harbor") => reports.reportSessions(app, { sessions });
+  /** A session as it is kept: without whether it runs. */
+  const still = ({ live: _live, ...session }: ProviderSession): ProviderSession => session;
+  /** What git hears of the crewmate's folder. */
+  const liveIn = async (): Promise<(string | null)[]> =>
+    (await liveSessions(live.entries(), { folder: CREW.live?.cwd ?? "" }, createRealPaths(), { providers: true })).sessions.map((s) => s.sessionId);
 
   it("keeps the sessions over a restart, and writes and tells nothing for the same report again", async () => {
     expect(await tell(PROVIDER.reports.started)).toEqual([]);
     await reports.reportAgent("harbor", PROVIDER.agent);
     await start();
-    expect([MATE, CREW, LOOKOUT].map((s) => kept(s.id))).toEqual([MATE, CREW, LOOKOUT]);
+    expect([MATE, CREW, LOOKOUT].map((s) => kept(s.id))).toEqual([MATE, CREW, LOOKOUT].map(still));
 
     const files = [...(await readdir(file("reports"))).map((f) => file("reports", f)), file("providers", "harbor.yaml"), join(dir, "state", PROVIDER_STARTS_FILE)];
     expect(files).toHaveLength(5);
@@ -87,13 +110,81 @@ describe("what agent providers report", () => {
     expect(heard).toEqual([]);
   });
 
+  it("has a session live by the answer to its report and over by the answer to the next, while another report's file is still being written", async () => {
+    let write = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (write = resolve));
+    beforeWrite = (id) => (id === LOOKOUT.id ? slow : Promise.resolve());
+    const other = tell([LOOKOUT]);
+
+    expect(await tell([CREW])).toEqual([]);
+    expect(await liveIn()).toEqual([CREW.id]);
+    expect(await tell([still(CREW)])).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+
+    write();
+    expect(await other).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+  });
+
+  it("leaves a session over when an earlier call that said it runs is answered after the one that ended it", async () => {
+    let write = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (write = resolve));
+    beforeWrite = (id) => (id === LOOKOUT.id ? slow : Promise.resolve());
+    const earlier = tell([CREW, LOOKOUT]);
+    expect(await tell([still(CREW)])).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+    write();
+    expect(await earlier).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+  });
+
+  it("ends a session in the order of the calls, also when both are made before either is answered", async () => {
+    await Promise.all([tell([CREW]), tell([still(CREW)])]);
+    expect(await liveIn()).toEqual([]);
+    await Promise.all([tell([still(CREW)]), tell([CREW])]);
+    expect(await liveIn()).toEqual([CREW.id]);
+  });
+
+  it("writes in no file that a session runs, so none does after a restart until its provider says so again", async () => {
+    await tell(PROVIDER.reports.started);
+    expect(live.entries().map((e) => e.sessionId).sort()).toEqual([MATE.id, CREW.id, LOOKOUT.id].sort());
+    for (const { id } of [MATE, CREW, LOOKOUT]) expect(await readFile(file("reports", `${id}.yaml`), "utf8")).not.toMatch(/^live:|pids:/m);
+    await start();
+    expect(live.entries()).toEqual([]);
+    expect(await liveIn()).toEqual([]);
+    await tell(PROVIDER.reports.started);
+    expect(await liveIn()).toEqual([CREW.id]);
+  });
+
+  it("takes no live state from a report it refuses, and keeps the live state of one whose file cannot be written", async () => {
+    await tell([still(CREW)], "other-app");
+    expect(await tell([CREW, { ...CREW, id: "a:b" }])).toHaveLength(2);
+    expect(live.entries()).toEqual([]);
+
+    // Both at once: which of them is first shows only at the file.
+    const both = await Promise.all([tell([still(MATE)], "other-app"), tell([MATE])]);
+    expect(both.map((refused) => refused.length)).toEqual([0, 1]);
+    expect(live.entries()).toEqual([]);
+
+    beforeWrite = () => Promise.reject(new Error("no space left"));
+    expect(await tell([{ ...LOOKOUT, live: CREW.live }])).toMatchObject([{ message: "no space left" }]);
+    expect(await liveIn()).toEqual([LOOKOUT.id]);
+  });
+
+  it("keeps the last of two reports made at once, also when it says what the file said before", async () => {
+    const [first, second] = [{ ...still(CREW), member: "crewmate:1" }, { ...still(CREW), member: "crewmate:2" }];
+    await tell([first]);
+    await Promise.all([tell([second]), tell([first])]);
+    expect(kept(CREW.id)?.member).toBe("crewmate:1");
+  });
+
   it("replaces a report whole, its usage by quarter, and drops the usage with `own`", async () => {
     await tell(PROVIDER.reports.started);
     await tell(PROVIDER.reports.taskClosed);
     const costs = kept(LOOKOUT.id)?.own?.usage.map((q) => q.spent.map((s) => s.costUsd));
     expect(costs).toEqual([[0.12, 0.01], [], [0.07], [0.02]]);
     expect(kept(LOOKOUT.id)?.own?.state).toBe("closed");
-    const { own: _own, startedBy: _by, ...bare } = LOOKOUT;
+    const { own: _own, startedBy: _by, live: _live, ...bare } = LOOKOUT;
     await tell([bare]);
     expect(kept(LOOKOUT.id)).toEqual(bare);
     await tell([LOOKOUT]);
@@ -137,8 +228,8 @@ describe("what agent providers report", () => {
     ]);
     expect(refused[2]?.message).toContain("another app");
     expect(reports.ofSession(MATE.id)?.app).toBe("other-app");
-    expect(kept(CREW.id)).toEqual(CREW);
-    expect(kept(LOOKOUT.id)).toEqual(LOOKOUT);
+    expect(kept(CREW.id)).toEqual(still(CREW));
+    expect(kept(LOOKOUT.id)).toEqual(still(LOOKOUT));
     // `..` is no id of a file either.
     expect((await tell([{ ...CREW, id: "..", startedBy: "x" }])).map((r) => r.index)).toEqual([0]);
     await expect(reports.reportSessions("harbor", {})).rejects.toMatchObject({ code: "invalid-params" });
@@ -206,10 +297,30 @@ describe("what agent providers report", () => {
     expect([present(), heard.length]).toEqual([false, 2]);
   });
 
+  it("takes a folder of its own with the agent, from nobody else, and none the user set up; its sessions are then the app's", async () => {
+    const owning = (folder: string, id = "harbor-crew"): ProviderAgent => ({ ...PROVIDER.agent, id, folder });
+    await expect(reports.reportAgent("harbor", owning("claude-pm"))).rejects.toMatchObject({ code: "invalid-params", message: '"folder" cannot be taken: Agents/claude-pm is an agent the user set up' });
+    expect(reports.agentIds()).toEqual([]);
+
+    await reports.reportAgent("harbor", PROVIDER.agent);
+    expect(reports.appOfAgent("harbor-crew")).toBeNull();
+    await reports.reportAgent("harbor", owning("Harbor-agent"));
+    expect([reports.appOfAgent("harbor-crew"), reports.appOfAgent("claude")]).toEqual(["harbor", null]);
+    await expect(reports.reportAgent("quay", owning("harbor-AGENT", "quay"))).rejects.toMatchObject({ message: '"folder" cannot be taken: Agents/harbor-AGENT is another app\'s' });
+
+    // The folder may stand in the roster until it is claimed, under the very id its agent has.
+    rosterIds.push("Dock-agent");
+    await reports.reportAgent("dock", owning("Dock-agent", "Dock-agent"));
+    await start();
+    expect(reports.agents().agents.map((a) => [a.app, a.agent.folder])).toEqual([["dock", "Dock-agent"], ["harbor", "Harbor-agent"]]);
+  });
+
   it("keeps nothing without a workspace, and says so", async () => {
-    const off = startReports({ store: null, noRecords: "No workspace", roster, starts, log: () => undefined });
+    const running = startProviderLive({ live, agentOf: () => null, log: () => undefined });
+    const off = startReports({ store: null, noRecords: "No workspace", roster, starts, running, log: () => undefined });
     await expect(off.reportAgent("harbor", PROVIDER.agent)).rejects.toMatchObject({ code: "not-ready", message: "No workspace" });
-    await expect(off.reportSessions("harbor", { sessions: [] })).rejects.toMatchObject({ code: "not-ready" });
+    await expect(off.reportSessions("harbor", { sessions: [CREW] })).rejects.toMatchObject({ code: "not-ready" });
+    expect(live.entries()).toEqual([]);
     expect([off.agents().agents, off.ofSession(MATE.id)]).toEqual([[], null]);
     off.stop();
   });

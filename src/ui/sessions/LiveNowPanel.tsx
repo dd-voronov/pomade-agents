@@ -101,7 +101,7 @@ function Row({ row, now, open }: { row: LiveProjectRow; now: Date; open: (() => 
 function GroupRow({ row, group, icon, now, open }: { row: LiveGroupRow; group: string; icon: string | null; now: Date; open: () => void }): ReactElement {
   const label = LIVE_LABELS[row.state];
   return (
-    <button type="button" className={styles.row} data-testid="live-group-row" data-tab={row.tabId} data-state={row.state} title={groupRowTooltip(row, group, now)} onClick={open}>
+    <button type="button" className={styles.row} data-testid="live-group-row" data-tab={row.tabId ?? undefined} data-state={row.state} title={groupRowTooltip(row, group, now)} onClick={open}>
       <span className={styles.lead}>
         <LiveMark state={row.state} title={label} />
       </span>
@@ -152,7 +152,7 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   const openGroupRow = (row: LiveGroupRow): void => {
     const open = {
       page: () => (row.page === null ? Promise.resolve() : host.apps.open(row.app, row.page)),
-      tab: () => host.agentTabs.focus(row.tabId),
+      tab: () => (row.tabId === null ? Promise.resolve() : host.agentTabs.focus(row.tabId)),
       session: () => host.tabs.openApp({ route: sessionsRoute(row.sessionId), projectId: WORKSPACE_PROJECT_ID }),
     }[groupRowTarget(row)];
     open().catch((err: unknown) => show(notOpenedText(row), null, err instanceof Error ? err.message : String(err)));

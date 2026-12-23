@@ -11,6 +11,8 @@ import { createRealPaths } from "../core/real-paths.ts";
 import { liveSessions, repoSessions } from "./for-git.ts";
 import type { LiveEntry } from "./live-state.ts";
 
+const HEARS = { providers: true };
+
 describe("the answers for git", () => {
   let dir: string;
   /** A repository and its worktree, a folder elsewhere, and a symlink to the repository. */
@@ -98,19 +100,64 @@ describe("the answers for git", () => {
       { source: "tab", key: "t3", projectId: "alpha", sessionId: "s2", agent: "codex", cwd: other, state: "needs-you", job: null, terminal: null, since: "2026-11-21T10:00:00.000Z" },
       { source: "tab", key: "t4", projectId: "alpha", sessionId: "s3", agent: "codex", cwd: null, state: "idle", job: null, terminal: null, since: "2026-11-21T10:00:00.000Z" },
     ];
-    const answer = await liveSessions(entries, { folder: link }, real);
+    const answer = await liveSessions(entries, { folder: link }, real, HEARS);
     expect(answer).toEqual({
       live: true,
       sessions: [
-        { sessionId: null, agent: "claude", cwd: worktree, source: "tab", job: null },
-        { sessionId: "s1", agent: "claude-libra", cwd: join(repo, ".worktrees"), source: "tab", job: null },
+        { sessionId: null, agent: "claude", cwd: worktree, source: "tab", job: null, state: "idle" },
+        { sessionId: "s1", agent: "claude-libra", cwd: join(repo, ".worktrees"), source: "tab", job: null, state: "working" },
       ],
     });
     expect(checkLiveIn(answer)).toEqual({ ok: true, result: answer });
 
-    const none = await liveSessions(entries, { folder: join(repo, "src") }, real);
+    const none = await liveSessions(entries, { folder: join(repo, "src") }, real, HEARS);
     expect(none).toEqual({ live: false, sessions: [] });
     expect(checkLiveIn(none)).toEqual({ ok: true, result: none });
+  });
+
+  it("answers the sessions providers run, with their state and processes, once, and none of them to a Pomade that does not know the source", async () => {
+    const since = "2026-11-21T10:00:00.000Z";
+    const own = (sessionId: string, cwd: string | null, patch: Partial<LiveEntry> = {}): LiveEntry => ({ source: "provider", key: sessionId, projectId: "alpha", sessionId, agent: "harbor-crew", cwd, state: "working", job: null, terminal: null, since, ...patch });
+    const tab = (key: string, sessionId: string, cwd: string): LiveEntry => ({ ...own(sessionId, cwd), source: "tab", key, agent: "claude", state: "idle" });
+    const entries = [
+      own("crew", join(link, ".worktrees", "feature"), { pids: [4242, 4243] }),
+      own("mate", null),
+      own("elsewhere", other),
+      // Resumed in a tab here, and one in a tab elsewhere while its provider still names this folder.
+      own("resumed", repo),
+      tab("t1", "resumed", repo),
+      own("moved", repo, { state: "needs-you" }),
+      tab("t2", "moved", other),
+      { ...own("run", repo), source: "run" as const, agent: "codex", job: "Nightly" },
+    ];
+    const answer = await liveSessions(entries, { folder: repo }, real, HEARS);
+    expect(answer.sessions).toEqual([
+      { sessionId: "crew", agent: "harbor-crew", cwd: worktree, source: "provider", job: null, state: "working", pids: [4242, 4243] },
+      { sessionId: "resumed", agent: "claude", cwd: repo, source: "tab", job: null, state: "idle" },
+      { sessionId: "moved", agent: "harbor-crew", cwd: repo, source: "provider", job: null, state: "needs-you" },
+      { sessionId: "run", agent: "codex", cwd: repo, source: "run", job: "Nightly" },
+    ]);
+    expect(checkLiveIn(answer)).toEqual({ ok: true, result: answer });
+
+    const older = await liveSessions(entries, { folder: repo }, real, { providers: false });
+    expect(older.sessions.map((s) => [s.sessionId, s.source])).toEqual([["resumed", "tab"], ["run", "run"]]);
+    expect(await liveSessions(entries.slice(0, 1), { folder: repo }, real, { providers: false })).toEqual({ live: false, sessions: [] });
+  });
+
+  it("answers a provider's session that changes no folder for any folder, by its processes, as nobody live", async () => {
+    const bare: LiveEntry = { source: "provider", key: "bare", projectId: "alpha", sessionId: "bare", agent: "harbor-crew", cwd: null, state: "working", job: null, terminal: null, since: "2026-11-21T10:00:00.000Z" };
+    const mate: LiveEntry = { ...bare, key: "mate", sessionId: "mate", pids: [4242] };
+    const idle: LiveEntry = { ...mate, key: "idle", sessionId: "idle", state: "idle", pids: [4250] };
+    const nameless: LiveEntry[] = [bare, { ...bare, key: "none", sessionId: "none", pids: [] }];
+    const told = { sessionId: "mate", agent: "harbor-crew", cwd: null, source: "provider", job: null, state: "working", pids: [4242] };
+    for (const folder of [repo, other]) {
+      const answer = await liveSessions([mate, idle, ...nameless], { folder }, real, HEARS);
+      expect(answer).toEqual({ live: false, sessions: [told, { ...told, sessionId: "idle", state: "idle", pids: [4250] }] });
+      expect(checkLiveIn(answer)).toEqual({ ok: true, result: answer });
+    }
+    const crew: LiveEntry = { ...mate, key: "crew", sessionId: "crew", cwd: repo, pids: [4300] };
+    expect(await liveSessions([mate, crew], { folder: repo }, real, HEARS)).toMatchObject({ live: true, sessions: [{ sessionId: "mate" }, { sessionId: "crew", cwd: repo }] });
+    expect(await liveSessions([mate, idle], { folder: repo }, real, { providers: false })).toEqual({ live: false, sessions: [] });
   });
 
   it("answers well inside Pomade's 1.5 s with a large store", async () => {

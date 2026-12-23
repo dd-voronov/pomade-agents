@@ -126,7 +126,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
   };
   const tabs: ApiSources["tabs"] = { ofTab: (tabId) => TABS[tabId] ?? null };
-  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, roster, projects, open: (id) => {
+  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {

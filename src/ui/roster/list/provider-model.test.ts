@@ -36,6 +36,14 @@ describe("a provider's agent in the Roster", () => {
     ]);
   });
 
+  it("names no agent when all its sessions ran in its own folder, and the others when some did not", () => {
+    const own = { ...reported("harbor"), idTaken: false };
+    const ran = (agents: string[], idTaken = false) => providerViews([{ ...own, idTaken }], counts({ agents }), AGENTS)[0]?.ranBy.map((a) => a.id);
+    expect([ran(["harbor-agent"]), ran(["harbor-agent", "claude"])]).toEqual([[], ["claude"]]);
+    // An agent of the roster with the same id is another one.
+    expect(ran(["harbor-agent"], true)).toEqual(["harbor-agent"]);
+  });
+
   it("splits the week by the roles that have anything in it, each in the colour it has among all roles", () => {
     const roles = [role("chief", { sessions: 1, costUsd: 2 }, true), role("idle", NONE), role("hand", { sessions: 0, costUsd: 6 }), role("scout", { sessions: 2, costUsd: null })];
     const split = providerViews([reported("harbor")], counts({ roles }), AGENTS)[0]?.split ?? [];

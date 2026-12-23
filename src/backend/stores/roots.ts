@@ -3,7 +3,7 @@
 // | Store | Root | Session file |
 // |---|---|---|
 // | built-in `claude` | `~/.claude/projects` | `<encoded-cwd>/<sessionId>.jsonl` |
-// | folder agent `<name>` | `<workspace>/Agents/<name>/projects` | same |
+// | folder agent `<name>`, or a provider's own folder | `<workspace>/Agents/<name>/projects` | same |
 // | built-in `codex` | `~/.codex/sessions` | `**/rollout-<launch time>-<sessionId>.jsonl` |
 //
 // Only regular `.jsonl` files at those places are sessions. A Claude store also holds, beside a
@@ -86,9 +86,9 @@ export async function folderAgentNames(workspace: string): Promise<string[]> {
   return names.sort((a, b) => a.localeCompare(b));
 }
 
-/** One store per folder agent. */
-export async function folderAgentRoots(workspace: string): Promise<StoreRoot[]> {
-  return (await folderAgentNames(workspace)).map((name) => {
+/** One store per folder agent, and per folder of `others`, which need no `CLAUDE.md`. */
+export async function folderAgentRoots(workspace: string, others: readonly string[] = []): Promise<StoreRoot[]> {
+  return [...new Set([...(await folderAgentNames(workspace)), ...others])].map((name) => {
     const configDir = join(workspace, AGENTS_FOLDER, name);
     return { path: join(configDir, "projects"), provider: "claude-code", configDir, folderAgent: name };
   });

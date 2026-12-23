@@ -69,6 +69,8 @@ const STREAM_START_MS = 1000;
 export interface StoreAgents {
   /** The agent the sessions in `root` belong to. */
   agentOf(root: StoreRoot): string;
+  /** The folders under `Agents/` that hold a store without being an agent: the agent providers' own. */
+  otherFolders(): readonly string[];
   /** Called after the answer of `agentOf` may have changed; returns an unsubscribe function. */
   onChange(listener: () => void): () => void;
 }
@@ -476,7 +478,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
   };
 
   const reconcileRoots = async (): Promise<void> => {
-    const wanted = [...(home === null ? [] : builtinRoots(home)), ...(workspace === null ? [] : await folderAgentRoots(workspace))];
+    const wanted = [...(home === null ? [] : builtinRoots(home)), ...(workspace === null ? [] : await folderAgentRoots(workspace, agents.otherFolders()))];
     if (isStopped()) return;
     const wantedPaths = new Set(wanted.map((r) => r.path));
     for (const [path, watched] of roots) {

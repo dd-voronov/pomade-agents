@@ -30,6 +30,7 @@ describe("the session store", () => {
   const ownerListeners = new Set<() => void>();
   const agents: StoreAgents = {
     agentOf: (root: StoreRoot) => owners.get(root.configDir) ?? root.folderAgent,
+    otherFolders: () => [],
     onChange(listener) {
       ownerListeners.add(listener);
       return () => ownerListeners.delete(listener);

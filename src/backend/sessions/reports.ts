@@ -10,7 +10,11 @@
 // - **An agent's id is its own.** One the roster or another provider has is refused. An agent folder
 //   that appears later under a reported id is a fact of the disk, so the roster holds it; the
 //   provider's agent then says `idTaken`, and the log does.
+// - **An agent folder can be a provider's own** (`ProviderAgent.folder`): then it is no agent of the roster, and
+//   its sessions are the provider's, reported or not. One the user set up as an agent is refused.
 // - **A report needs no transcript**: it is kept, and joins the session when its transcript appears.
+// - **Whether a session runs is in effect at once and in no file**: `provider-live.ts` hears of a call's
+//   sessions before anything of the call is written.
 //
 // Reported texts are data. The ids that name files are held to the rule of record ids.
 
@@ -24,6 +28,7 @@ import type { ProviderAgentsAnswer, ProviderAgentsChanged, ReportedAgent, Sessio
 import type { KeptProvider, KeptReport } from "../records/record-file.ts";
 import type { FileSet } from "../records/record-store.ts";
 import type { Roster } from "../roster/roster.ts";
+import type { ProviderLive } from "./provider-live.ts";
 import type { ProviderStarts } from "./provider-starts.ts";
 import { isRecordId } from "./rules.ts";
 
@@ -34,14 +39,17 @@ export interface ReportsOptions {
   /** The files; `null` when they cannot be kept, `noRecords` says why. */
   store: { reports: FileSet<KeptReport>; providers: FileSet<KeptProvider> } | null;
   noRecords: string;
-  roster: Pick<Roster, "answer" | "refresh" | "onChange">;
+  roster: Pick<Roster, "answer" | "refresh" | "onChange" | "claimProblem">;
   starts: ProviderStarts;
+  /** The sessions the providers run now. */
+  running: Pick<ProviderLive, "reported" | "refused" | "agentChanged">;
   log: (line: string) => void;
 }
 
 export interface Reports {
   /** `provider.reportAgent` by the app `app`. Rejects with `HostError`: `invalid-params` (malformed, or
-   *  the id is taken), `not-ready` (nothing is kept), `io-error`. */
+   *  the id is taken, or the folder is another's), `not-ready` (nothing is kept, or whose the folder is
+   *  cannot be told), `io-error`. */
   reportAgent(app: string, params: unknown): Promise<void>;
   /** `provider.reportSessions` by the app `app`; the sessions not taken, by their place in the call.
    *  Rejects with `HostError` for a call refused whole: `invalid-params`, `not-ready`. */
@@ -50,6 +58,8 @@ export interface Reports {
   agents(): ProviderAgentsAnswer;
   /** The ids of the agents reported. */
   agentIds(): string[];
+  /** The app whose agent `id` runs sessions in a folder of its own; `null`: none, so `id` is a roster agent's. */
+  appOfAgent(id: string): string | null;
   /** The report of session `id`; `null` when none is kept. */
   ofSession(id: string): KeptReport | null;
   /** The id of every session with a report kept. */
@@ -78,7 +88,7 @@ function wasClosedBefore(known: KeptReport | undefined, next: ProviderSession, o
 /** A session some other provider reported. */
 class OthersSession extends Error {}
 
-export function startReports({ store, noRecords, roster, starts, log }: ReportsOptions): Reports {
+export function startReports({ store, noRecords, roster, starts, running, log }: ReportsOptions): Reports {
   const epoch = randomUUID();
   let revision = 0;
   let agents: ReportedAgent[] = [];
@@ -119,8 +129,11 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
     for (const listener of sessionListeners) listener(id);
   };
 
+  /** How many reports of each session are being kept now, by its id. */
+  const keeping = new Map<string, number>();
+
   /** Keep one session's report; the message it is refused with, or `null` once it is kept. */
-  const keep = async (app: string, session: ProviderSession): Promise<string | null> => {
+  const keep = async (app: string, { live: _live, ...session }: ProviderSession): Promise<string | null> => {
     const { reports } = kept();
     if (!isRecordId(session.id)) return '"id" must be letters, digits, ".", "_" or "-", starting with a letter or digit: it names a file';
     const others = (): KeptReport[] =>
@@ -134,9 +147,12 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
       ...(wasClosedBefore(known, session, others) ? { closedBefore: true } : {}),
       ...(session.own === undefined ? {} : { own: { ...session.own, usage: mergeUsageQuarters(known?.own?.usage ?? [], session.own.usage) } }),
     });
+    const before = keeping.get(session.id) ?? 0;
+    keeping.set(session.id, before + 1);
     try {
       const held = reports.get(session.id);
-      if (held?.value?.app === app && isDeepStrictEqual(held.value, whole(held.value))) return null;
+      // While another report of it is on its way to the file, what is held is not what will be there.
+      if (before === 0 && held?.value?.app === app && isDeepStrictEqual(held.value, whole(held.value))) return null;
       if (held === undefined) await reports.create(whole());
       // The file that is there now may be another provider's, written a moment ago.
       await reports.update(session.id, (known) => {
@@ -145,8 +161,13 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
       });
       return null;
     } catch (err) {
-      if (!(err instanceof OthersSession)) log(`providers: could not keep ${app}'s report of session ${session.id}: ${message(err)}`);
+      if (err instanceof OthersSession) running.refused(app, session.id);
+      else log(`providers: could not keep ${app}'s report of session ${session.id}: ${message(err)}`);
       return message(err);
+    } finally {
+      const left = (keeping.get(session.id) ?? 1) - 1;
+      if (left === 0) keeping.delete(session.id);
+      else keeping.set(session.id, left);
     }
   };
 
@@ -157,6 +178,7 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
     store?.reports.onChange(sessionChanged),
     store?.providers.onChange((app) => {
       build();
+      running.agentChanged(app);
       for (const id of store.reports.ids()) if (store.reports.get(id)?.value?.app === app) sessionChanged(id);
     }),
     roster.onChange(build),
@@ -173,7 +195,15 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
         if (!checked.ok) throw new HostError("invalid-params", checked.message);
         const agent = checked.value;
         await roster.refresh();
-        if (inRoster().has(agent.id)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is an agent of the roster`);
+        const { folder } = agent;
+        const claims = folder !== undefined && folder !== providers.get(app)?.value?.agent.folder;
+        if (claims) {
+          const same = providers.ids().some((other) => other !== app && providers.get(other)?.value?.agent.folder?.toLowerCase() === folder.toLowerCase());
+          const problem = same ? `Agents/${folder} is another app's` : await roster.claimProblem(folder);
+          if (problem !== null) throw new HostError("invalid-params", `"folder" cannot be taken: ${problem}`);
+        }
+        // The folder the agent claims now may stand in the roster under its own name until it is.
+        if (inRoster().has(agent.id) && !(claims && agent.id === folder)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is an agent of the roster`);
         if (providers.ids().some((other) => other !== app && agentOf(other) === agent.id)) throw new HostError("invalid-params", `"id" ${JSON.stringify(agent.id)} is another app's agent`);
         try {
           const held = providers.get(app);
@@ -182,6 +212,8 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
         } catch (err) {
           throw new HostError("io-error", message(err));
         }
+        // By the answer the roster is without the folder.
+        await roster.refresh();
         await starts.reported(app);
       });
       agentReport = run.catch(() => undefined);
@@ -194,6 +226,11 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
       const checked = checkReportSessionsParams(params);
       if (!checked.ok) throw new HostError("invalid-params", checked.message);
       const { sessions, refused } = checked.value;
+      // Before the first wait: the answer to this call must not come before its sessions' live state.
+      running.reported(
+        app,
+        sessions.filter(({ id }) => isRecordId(id) && (store?.reports.get(id)?.value?.app ?? app) === app),
+      );
       // The good ones keep the call's order: their places are those no refused one has.
       const bad = new Set(refused.map((r) => r.index));
       const places = Array.from({ length: sessions.length + refused.length }, (_, i) => i).filter((i) => !bad.has(i));
@@ -212,6 +249,8 @@ export function startReports({ store, noRecords, roster, starts, log }: ReportsO
     agents: () => ({ epoch, revision, agents }),
 
     agentIds: () => agents.map(({ agent }) => agent.id),
+
+    appOfAgent: (id) => agents.find((one) => one.agent.id === id && one.agent.folder !== undefined && !one.idTaken)?.app ?? null,
 
     ofSession: (id) => store?.reports.get(id)?.value ?? null,
 

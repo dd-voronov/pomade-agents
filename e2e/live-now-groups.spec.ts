@@ -3,7 +3,8 @@
 // its role's label, with the group's name and how many of the sessions it started are working; one on a
 // task or in a project has no row and is not in the badge. The rows and the badge follow a report that
 // comes after its tab is live. A click opens the page the provider reported, and says so when it did not
-// open; without a page it goes to the tab, or to the session when no tab strip holds the tab.
+// open; without a page it goes to the tab, or to the session when no tab strip holds the tab. A session its
+// provider runs itself, in no tab, shows the same, until its provider says otherwise or stops.
 // `LIVE_SHOTS=<folder>` also writes screenshots.
 
 import { mkdirSync } from "node:fs";
@@ -11,11 +12,13 @@ import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 import { createTestProvider, type FakeHostOptions } from "pomade-kit/fake-host";
+import type { ProviderSession } from "pomade-kit/protocol";
 
 import { SESSIONS_LIST_METHOD, isSessionsAnswer } from "../src/shared/sessions.ts";
 import type { BackendProcess } from "../harness/backend-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
+import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const SHOTS = process.env.LIVE_SHOTS;
 if (SHOTS !== undefined) mkdirSync(SHOTS, { recursive: true });
@@ -27,7 +30,8 @@ const id = (n: number): string => `0c063000-0000-4000-8000-00000000000${n}`;
 const [MATE, MATE_AGAIN, CREW, CREW_2, MATE_HOME, LOOKOUT] = [id(1), id(2), id(3), id(4), id(5), id(6)];
 
 const PROVIDER = createTestProvider({ groupId: "learning", sessionIds: { firstMate: MATE, firstMateRenewed: MATE_AGAIN, crewmate: CREW, lookout: LOOKOUT } });
-const [mate, crew] = PROVIDER.reports.started;
+/** The story's sessions as ones in agent tabs: their provider does not run them itself. */
+const [mate, crew] = PROVIDER.reports.started.map(({ live: _live, ...session }) => session);
 if (mate === undefined || crew === undefined) throw new Error("the test provider reports a first mate and a crewmate");
 const crew2 = { ...crew, id: CREW_2, member: "crewmate:quiz-4", task: { id: "quiz-4", label: "QUIZ-4", closed: false } };
 const { page: _page, ...pageless } = mate;
@@ -114,7 +118,7 @@ test("a click opens the page the provider reported; when it cannot, the panel sa
   const absent = createTestProvider({ appId: "quay", groupId: "home", sessionIds: { firstMate: MATE_HOME } });
   await PROVIDER.reportAgent(pomade.fake);
   await PROVIDER.reportSessions(pomade.fake, [mate]);
-  await absent.reportSessions(pomade.fake, absent.reports.started.slice(0, 1));
+  await absent.reportSessions(pomade.fake, absent.reports.started.slice(0, 1).map(({ live: _live, ...session }) => session));
   const { panel } = await openShell(page);
   await expect(panel.getByTestId("live-group-row"), backend.output()).toHaveCount(1);
   await panel.getByTestId("live-group-row").click();
@@ -166,6 +170,45 @@ test("what a provider reports shows as text, and several roles are counted toget
   await expect(panel.getByTestId("live-group-row").first()).toHaveAttribute("title", /, 1 crewmate and 1 lookout working — opens the <b>Mate<\/b>’s page$/);
   expect(await panel.locator("body").evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await shoot(page, "long-role");
+});
+
+test("sessions their provider runs itself show like those in tabs: a row for the first mate that opens its page, none for the crewmate, in no tab; they are over when the provider stops", async ({ page, openShell, pomade, sandbox, backend }) => {
+  const story = createTestProvider({ groupId: "home", sessionIds: { firstMate: MATE_HOME, crewmate: LOOKOUT } });
+  const [chief, hand] = story.reports.started as [ProviderSession, ProviderSession];
+  const { page: _none, ...working } = hand;
+  await apiServed(pomade, backend.output);
+  await story.reportAgent(pomade.fake);
+  expect(await story.reportSessions(pomade.fake, [chief, working])).toEqual([]);
+  const cwd = projectFolder(sandbox, "alpha");
+  const at = new Date(Date.now() + 1000).toISOString();
+  await claudeSession(sandbox, LOOKOUT, prompt("Read the brief, then start.", at, cwd) + answer({ model: "claude-opus-5-6", input: 10, output: 1000, at, cwd }));
+
+  const { panel, tabFrame } = await openShell(page);
+  const row = panel.getByTestId("live-group-row");
+  await expect(row, backend.output()).toHaveCount(1);
+  await expect(row.getByTestId("live-group-row-name")).toHaveText("Home");
+  await expect(row.getByTestId("live-group-row-state")).toHaveText("Idle");
+  await expect(row.getByTestId("live-group-row-started")).toHaveText("1 crewmate working");
+  await expect(panel.getByTestId("live-row")).toHaveCount(4);
+  await shoot(page, "provider-run");
+  await row.click();
+  await expect.poll(() => pomade.fake.openedPages).toEqual([{ app: "harbor", page: { screen: { screen: "bridge", key: "home" } } }]);
+  expect(pomade.fake.focusedAgentTabs).toEqual([]);
+
+  // In Sessions the crewmate is Working; without a page it can be neither opened nor resumed.
+  await panel.getByTestId("open-sessions").click();
+  const tab = tabFrame("alpha");
+  const session = tab.locator(`[data-testid="session-row"][data-session-id="${LOOKOUT}"]`);
+  await expect(session.getByTestId("live-mark")).toHaveAttribute("data-state", "working");
+  await session.click();
+  await expect(tab.getByText("The app that started it runs it now, so it cannot be resumed.")).toBeVisible();
+  await shoot(page, "provider-run-session");
+
+  pomade.fake.emitEvent("app.backend", { app: "harbor", state: "stopped" });
+  await expect(session.getByTestId("live-mark")).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await story.reportSessions(pomade.fake, [chief]);
+  await expect(row).toHaveCount(1);
 });
 
 test.describe("beside the user's own sessions", () => {

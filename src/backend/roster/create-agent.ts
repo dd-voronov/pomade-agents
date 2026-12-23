@@ -53,7 +53,8 @@ export interface CreationOptions {
   /** `<workspace>/Apps/pomade-agents`. */
   dataDir: string;
   profiles: FileSet<AgentProfile>;
-  /** The ids a new agent cannot have: the roster's agents and those agent providers reported. */
+  /** The ids a new agent cannot have: the roster's agents, those agent providers reported and
+   *  the folders that are theirs. */
   rosterIds(): string[];
   /** Read the roster again; resolves when it answers with what is on disk now. */
   refreshRoster(): Promise<void>;

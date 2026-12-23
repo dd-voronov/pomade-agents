@@ -111,6 +111,7 @@ test.describe("with sessions", () => {
     await expect(tab.getByTestId("provider-last-harbor")).toHaveText(/^(now|1m)$/);
     await expect(tab.getByTestId("provider-runs-on-harbor")).toHaveText("Runs on the Claude agent, with its settings");
     await expect(tab.getByTestId("provider-also-harbor")).toHaveText("Its sessions also count under Claude.");
+    await expect(tab.getByTestId("provider-not-counted-harbor")).toHaveText("Small background calls aren’t counted.");
     await expect(card.getByTestId("split-key")).toHaveText(["First mates~$2.00", "Crewmates~$6.00", "Lookouts1 session"]);
     // The bar: the crewmates' part three times the first mates', and none for what has no known cost.
     const parts = await card.getByTestId("split-part").evaluateAll((els) => els.map((el) => ({ role: el.getAttribute("data-role"), tint: el.getAttribute("data-tint"), width: el.getBoundingClientRect().width })));

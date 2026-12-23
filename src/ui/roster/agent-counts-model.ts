@@ -38,7 +38,7 @@ export function countsByAgent(answer: AgentCountsAnswer): ReadonlyMap<string, Ag
 }
 
 /** This week's work sessions and ~$ across agents: the Roster header's. A provider's sessions are in the
- *  counts of the agents that ran them, so its own counts are never added here. `costUsd` is `null` when no
+ *  counts of the agents that ran them, its own agent among them, so `ProviderCounts` are never added here. `costUsd` is `null` when no
  *  session in the week has an estimate. */
 export function weekTotal(agents: Iterable<Pick<AgentCounts, "week">>): AgentCounts["week"] {
   let sessions = 0;

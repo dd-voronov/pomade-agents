@@ -23,6 +23,11 @@
   white-space: nowrap;
 }
 
+.note {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
 /* The split of this week's cost by role. */
 .split {
   display: flex;

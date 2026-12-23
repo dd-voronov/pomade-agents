@@ -2,18 +2,20 @@
 // fake Pomade's broker, as the caller `pomade`: `sessions.forRepo` lists the sessions started in a
 // repository's folder and below, with `branch` only that branch's; `sessions.liveIn` is live while
 // an agent tab runs in the folder — before its first prompt too — and not once its agent exits or
-// the tab closes. A session's live state reaches `sessions.list` callers as a change. Every answer
+// the tab closes; and while a provider runs a session of its own there. A session's live state reaches `sessions.list` callers as a change. Every answer
 // passes the kit's checks unchanged, well inside Pomade's 1.5 s limit.
 
 import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 
+import { createTestProvider } from "pomade-kit/fake-host";
 import {
   SESSIONS_FOR_REPO_METHOD,
   SESSIONS_LIVE_IN_METHOD,
   checkLiveIn,
   checkRepoSessions,
   type JsonValue,
+  type ProviderSession,
   type RepoSession,
   type SessionsLiveInResult,
 } from "pomade-kit/protocol";
@@ -22,7 +24,7 @@ import { BUILT_BACKEND, FIXTURE_PROJECTS } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import { SESSIONS_LIST_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
-import { expect, test } from "./fixtures.ts";
+import { apiServed, expect, test } from "./fixtures.ts";
 import { claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 /** Pomade's limit for these reads. */
@@ -137,7 +139,7 @@ test("liveIn is live while an agent tab runs in the folder — before its first 
     // Before the first prompt: live, with no session.
     await expect.poll(() => liveIn(pomade, repo), { message: backend.output() }).toEqual({
       live: true,
-      sessions: [{ sessionId: null, agent: "claude", cwd: worktree, source: "tab", job: null }],
+      sessions: [{ sessionId: null, agent: "claude", cwd: worktree, source: "tab", job: null, state: "idle" }],
     });
     expect(await liveIn(pomade, worktree)).toMatchObject({ live: true });
     expect(await liveIn(pomade, join(repo, "src"))).toEqual({ live: false, sessions: [] });
@@ -148,7 +150,7 @@ test("liveIn is live while an agent tab runs in the folder — before its first 
     pomade.fake.updateAgentTab("tab-wt", { sessionId: IN_TAB, state: "working" });
     await expect.poll(() => liveIn(pomade, repo)).toEqual({
       live: true,
-      sessions: [{ sessionId: IN_TAB, agent: "claude", cwd: worktree, source: "tab", job: null }],
+      sessions: [{ sessionId: IN_TAB, agent: "claude", cwd: worktree, source: "tab", job: null, state: "working" }],
     });
     await expect.poll(async () => (await sessionOf(pomade, IN_TAB))?.live, { message: backend.output() }).toBe("working");
     expect((await sessionOf(pomade, IN_TAB))?.liveSince).toEqual(expect.any(String));
@@ -171,4 +173,31 @@ test("liveIn is live while an agent tab runs in the folder — before its first 
     await backend.stop();
     await pomade.close();
   }
+});
+
+test("liveIn has a session its provider runs itself from the answer to the report that says so until the answer to the one that doesn't, or until the provider's backend stops", async ({ pomade, sandbox, backend }) => {
+  await apiServed(pomade, () => backend.output());
+  const repo = projectFolder(sandbox, "alpha");
+  const provider = createTestProvider({ projectId: "alpha" });
+  const [mate, crewmate] = provider.reports.started as [ProviderSession, ProviderSession];
+  const { live: _live, ...ended } = crewmate;
+  const cwd = join(repo, ".worktrees", "t-1");
+  const working: ProviderSession = { ...ended, live: { state: "working", cwd, pids: [424242] } };
+  const running = {
+    live: true,
+    sessions: [{ sessionId: crewmate.id, agent: "harbor-crew", cwd, source: "provider", job: null, state: "working", pids: [424242] }],
+  };
+  await provider.reportAgent(pomade.fake);
+  // The first mate changes no folder and names no `pids`: it is live, and in no answer.
+  expect(await provider.reportSessions(pomade.fake, [mate, working])).toEqual([]);
+  expect(await liveIn(pomade, repo)).toEqual(running);
+  expect(await liveIn(pomade, sandbox.workspace)).toEqual(running);
+
+  expect(await provider.reportSessions(pomade.fake, [ended])).toEqual([]);
+  expect(await liveIn(pomade, repo)).toEqual({ live: false, sessions: [] });
+
+  await provider.reportSessions(pomade.fake, [working]);
+  expect(await liveIn(pomade, repo)).toEqual(running);
+  pomade.fake.emitEvent("app.backend", { app: provider.appId, state: "stopped" });
+  await expect.poll(() => liveIn(pomade, repo)).toEqual({ live: false, sessions: [] });
 });

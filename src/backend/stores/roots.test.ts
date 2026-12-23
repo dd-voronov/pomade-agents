@@ -96,6 +96,8 @@ describe("store roots on disk", () => {
       { path: join(dir, "Agents", "claude-libra", "projects"), provider: "claude-code", configDir: join(dir, "Agents", "claude-libra"), folderAgent: "claude-libra" },
       { path: join(dir, "Agents", "claude-pm", "projects"), provider: "claude-code", configDir: join(dir, "Agents", "claude-pm"), folderAgent: "claude-pm" },
     ]);
+    // A provider's own folder is one too, with a CLAUDE.md or without, once.
+    expect((await folderAgentRoots(dir, ["no-marker", "claude-pm"])).map((root) => root.folderAgent)).toEqual(["claude-libra", "claude-pm", "no-marker"]);
     expect(await folderAgentRoots(join(dir, "nowhere"))).toEqual([]);
     expect(isSkippedAgentFolder("my-TEMPLATE")).toBe(true);
   });

@@ -23,6 +23,8 @@ export interface RecordContext {
   realCwd: string | null;
   /** The project of the first Pomade tab seen bound to the session (`"__workspace__"` for the Workspace scope); `null`: never seen bound. */
   boundIn: string | null;
+  /** It is an agent provider's session, reported or not. */
+  startedByApp: boolean;
   /** The place its agent provider reported it for; `null`: none did. */
   reported: SessionPlace | null;
   /** Pomade's projects in sidebar order; `null` while not known. */
@@ -83,7 +85,7 @@ export function followTask(record: SessionRecord, task: SessionTask | undefined)
  *  and start folder, the first binding to a tab, the Runner job that started it, and the effective
  *  project with its root as Pomade names it now. Everything else — name, status, note, a Move to
  *  project — stays as it is. */
-export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn, reported, projects, runnerJob }: RecordContext): SessionRecord {
+export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn, startedByApp, reported, projects, runnerJob }: RecordContext): SessionRecord {
   const next: SessionRecord = { ...record, agent: summary.agent, transcript: summary.transcript };
   if (summary.cwd !== null) next.cwd = summary.cwd;
   if (runnerJob !== null) next.startedByRunner = { job: runnerJob };
@@ -91,8 +93,8 @@ export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn
     delete next.outsidePomade;
     if (next.launchedFrom === undefined) next.launchedFrom = boundIn;
   }
-  // A provider is an app of Pomade: what it reports was started in Pomade, its tab seen or not.
-  if (reported !== null) delete next.outsidePomade;
+  // A provider is an app of Pomade: its sessions were started in Pomade, their tabs seen or not.
+  if (startedByApp) delete next.outsidePomade;
   // A status set by hand in the file is a change of it like any other.
   if (next.closedTask?.madeDone && next.status !== "done") next.closedTask = { id: next.closedTask.id };
   if (projects === null) return next;

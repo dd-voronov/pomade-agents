@@ -36,6 +36,7 @@ export type ProviderView = {
   settings: AppPage | null;
   lastActiveAt: string | null;
   week: ProviderCounts["week"];
+  /** Without its own agent, whose folder is its own (`ProviderAgent.folder`). */
   ranBy: RanBy[];
   /** The roles with a session or a cost this week. */
   split: RoleShare[];
@@ -62,7 +63,7 @@ export function providerViews(reported: readonly ReportedAgent[], counts: Readon
   const known = new Map(agents.map((a) => [a.id, a]));
   return reported
     .filter((r) => r.present)
-    .map(({ app, agent }) => {
+    .map(({ app, agent, idTaken }) => {
       const { lastActiveAt, week, roles, agents: ran } = counts.get(app) ?? noProviderCounts(app);
       const colors = roleColors(roles);
       return {
@@ -73,7 +74,7 @@ export function providerViews(reported: readonly ReportedAgent[], counts: Readon
         settings: agent.settings ?? null,
         lastActiveAt,
         week,
-        ranBy: ran.map((id) => ({ id, name: known.get(id)?.name ?? id, page: known.get(id)?.orphan === false })),
+        ranBy: ran.filter((id) => idTaken || id !== agent.id).map((id) => ({ id, name: known.get(id)?.name ?? id, page: known.get(id)?.orphan === false })),
         split: roles.flatMap((r) => {
           const color = colors.get(r.id);
           return color === undefined || (r.week.sessions === 0 && r.week.costUsd === null) ? [] : [{ id: r.id, label: r.labelMany, week: r.week, color }];

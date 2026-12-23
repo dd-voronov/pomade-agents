@@ -43,7 +43,7 @@ describe("Claude Code's own total", () => {
       home,
       workspace: null,
       stateDir: join(dir, "state"),
-      agents: { agentOf: (root) => root.folderAgent, onChange: () => () => undefined },
+      agents: { agentOf: (root) => root.folderAgent, otherFolders: () => [], onChange: () => () => undefined },
       log: () => undefined,
     });
     await store.filled;

@@ -145,7 +145,9 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 - **Open / Resume:**
   - If the session is bound to an open tab, that tab is focused.
   - A session an agent provider shows on a page of its own (§2.10) opens that page, before any of these, and
-    is never resumed in an agent tab: the provider's app is where one works with it.
+    is never resumed in an agent tab: the provider's app is where one works with it. One its provider runs
+    itself now, without a page, is not resumed either until it is over, and one that ran in its provider's own folder never; the panel
+    says so under Resume.
   - Otherwise the session is resumed in a new agent tab in its project (`pomade:E-033`).
   - Resuming a session whose status isn't Active sets it to **Active**.
 
@@ -154,7 +156,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | Provider | Store | Session file |
 |---|---|---|
 | Claude Code, built-in `claude` | `~/.claude/projects/<encoded-cwd>/` | `<sessionId>.jsonl` (the basename is the id) |
-| Claude Code, folder agents | `<workspace>/Agents/<name>/projects/<encoded-cwd>/` | same |
+| Claude Code, folder agents and agent providers' own folders (§2.10) | `<workspace>/Agents/<name>/projects/<encoded-cwd>/` | same |
 | Codex, built-in `codex` | `~/.codex/sessions/<YYYY>/<MM>/<DD>/` | `rollout-<launch time>-<sessionId>.jsonl`; line 0 `session_meta` carries id + cwd |
 
 - Only regular `.jsonl` files count. `memory/` is not read, nor a session's directory but for its
@@ -214,7 +216,7 @@ Two separate columns:
 | | Values | Set by |
 |---|---|---|
 | **Status** | Active · On hold · Done · Done–skip/Failed | the user, in the Agents UI (row, detail panel, bulk); a resume; the closing of an agent provider's task (§2.10) |
-| **Live state** | Working · Needs you · Idle · Closed | detected: the platform's live state per agent tab (`pomade:E-033`); Runner agent runs from its events — Working while the run runs, unless a tab attached to the session says otherwise; anything not running is Closed |
+| **Live state** | Working · Needs you · Idle · Closed | detected: the platform's live state per agent tab (`pomade:E-033`); Runner agent runs from its events — Working while the run runs, unless a tab attached to the session says otherwise; the sessions an agent provider runs itself, as it reports them (§2.10), a tab first here too; anything not running is Closed |
 
 - **New sessions start Active.**
 - **On the app's first run, every session that already exists is set to Done**, silently.
@@ -257,8 +259,8 @@ In order:
 Also:
 - The detail panel shows the start folder relative to the project root ("started in `docs/`").
 - Every agent counts, whether or not it's connected to the project.
-- A session created after the first run, never bound to a Pomade tab and reported by no agent
-  provider (§2.10) is marked **"outside Pomade"**. Its live state is always Closed.
+- A session created after the first run, never bound to a Pomade tab and no agent provider's (§2.10)
+  is marked **"outside Pomade"**. Its live state is always Closed.
 
 ### 2.7 Sessions tab
 
@@ -291,7 +293,7 @@ selected, the **list with the detail panel** once one is.
   outside what the row shows adds a snippet line under it ("Last message: …"), and matches are
   highlighted. **Filters:** agent, who started the session, folder (workspace-relative paths in the
   Workspace scope) and, in the Workspace scope, project. **Started by** offers Anyone, Me and each
-  provider that reported a session of the tab, by its agent's name; an unattended run is neither the
+  provider with a session of the tab, by its agent's name; an unattended run is neither the
   user's nor a provider's. Like Agent and Folder it always shows, with Me alone while there is no
   provider. In a narrow tab the Folder button is its icon and the match count leaves.
   While a search or filter is on, the toolbar shows the match
@@ -358,7 +360,8 @@ becomes two panes:
 
 - **Header:** "Live now" with "N running · M need you"; under it the **Sessions** and
   **Roster** buttons.
-- **On top, the sessions that work for a group,** as an agent provider reported them (§2.10): a section
+- **On top, the sessions that work for a group,** as an agent provider reported them (§2.10), in an agent
+  tab or run by the provider itself: a section
   per provider and role, titled with the role's own label for several ("First mates"). No role is known by name.
   - Row, two lines: the provider's icon, the group's name and since when; then the live state and how many
     of the sessions it started, at any depth, are Working: "3 crewmates working", "4 sessions working"
@@ -378,7 +381,8 @@ becomes two panes:
   - an agent tab → Pomade switches to its project and focuses the tab
   - a Runner run → its attached terminal tab opens
   - a session that works for a group → the page its provider reported opens. Without a page, its tab is
-    focused; a group's own session is in no tab strip, so the session opens in the Sessions tab instead. A
+    focused; a group's own session and one its provider runs are in no tab strip, so the session opens in the
+    Sessions tab instead. A
     line above the limits says when nothing opened, with the reason on hover.
 - **The Agents icon's badge** counts the rows in **Needs you**. The backend keeps it, so it is
   right from Pomade's start, before the panel was ever opened.
@@ -414,8 +418,18 @@ length; the page that shows it.
 
 - What is told is kept in the app's data folder and stays when the provider is closed or removed.
 - Whether the provider's app is there is known by its report in this launch of Pomade.
-- A session without a transcript is kept with its usage and shown nowhere yet.
-- The Roster shows the agent while the provider is there (§3.3), with the numbers of the sessions it reported.
+- **A session the provider runs itself**, in no terminal, is live from the report that says so to the one that
+  doesn't, a third source of live state (§2.4). It is never kept in a file: when the provider stops, or this
+  app starts again, nothing is live that nobody reports.
+- A session without a transcript is kept with its usage and shown nowhere yet. One with a transcript is the
+  transcript's: what its provider says it spent is not read.
+- **A folder of its own.** A provider may keep its sessions' sign-in, instructions and transcripts in one folder
+  under `Agents/`, which it names with its agent. That folder is no agent: not in the Roster, in no "+" menu,
+  and no folder to re-link an orphan to. The agent that ran its sessions is the provider's own, so they count on
+  the provider's card and under no agent of the roster; the ones the provider has not reported count there too,
+  in no role. **An agent the user set up is never taken**: one whose `agent.yaml` was edited or cannot be used,
+  one another agent's profile points at, one whose command the user's shell knows.
+- The Roster shows the agent while the provider is there (§3.3), with the numbers of its sessions.
   They are the same work sessions the agents that ran them count (§2.9): a view of a part, never added to a
   total.
 
@@ -430,7 +444,7 @@ The calls, the read and the rules: [CONTRACTS](CONTRACTS.md) "Agent providers".
   - `codex`: Codex, config `~/.codex`
 - **Folder agents:** one per `<workspace>/Agents/<name>/` that holds a `CLAUDE.md`. Folders named
   `_shared` or containing `template` are skipped. All folder agents are Claude Code instances run
-  with `CLAUDE_CONFIG_DIR=<folder>`.
+  with `CLAUDE_CONFIG_DIR=<folder>`. A folder that is an agent provider's own (§2.10) is none.
 - **Names:** the built-ins show as Claude and Codex, a folder agent as its id — its folder's name, until a re-link
   points it at another folder.
 - **Each agent's launch command is its shell alias**, e.g. `claude-libra`. Pomade types it into
@@ -526,8 +540,9 @@ that is there (§2.10) has an entry too.
 - **Orphan:** **Re-link** to an unclaimed agent folder, or **Remove**.
 - **A provider's agent** shows what its provider reported — icon, name, role line — and:
   - the agents that ran its sessions, by name, each a link to its page, and that its sessions also
-    count under them. "Pomade app" while it has none. It runs with their settings, and says so, until it names a
+    count under them. "Pomade app" while it has none, or when all of them ran in its own folder. It runs with their settings, and says so, until it names a
     settings page of its own
+  - that small background calls aren't counted. It claims nothing of the rest being complete
   - last active; the days active this week; this week's work sessions and ~$
   - this week's ~$ split by role: a bar, each part as wide as its share, and a legend. A role without a known ~$ has no
     part in the bar, and its sessions in the legend. A list row has the split as text in place of the role line.
@@ -758,7 +773,7 @@ launchedFrom: <project id>       # project of the Pomade tab that first ran it
 forkedFrom: <session id>
 startedByRunner: { job: Morning summary }   # absent = started by the user
 closedTask: { id: quiz-3, madeDone: true }  # its provider's task is closed (§2.10); madeDone: that made it Done
-outsidePomade: true              # never bound to a Pomade tab nor reported by a provider (created after adoptedAt)
+outsidePomade: true              # never bound to a Pomade tab and no agent provider's (created after adoptedAt)
 transcript: /Users/…/7b5c3451-….jsonl
 cwd: /Users/…/Projects/Pomade
 updated: 2026-11-09T14:32:00Z
@@ -788,7 +803,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.lastMessage({ id })` | `{ message: { text, at } \| null }`: the last agent answer as the agent wrote it (Markdown), capped at 4000 characters; `null` while it has not answered | Runner (result cards) |
 | `sessions.find({ cwd, startedFrom, startedTo, agent? })` | `{ sessions: { id, provider, agent, cwd, startedAt, lastActiveAt }[] }`: sessions started exactly in that folder (symlinks resolved) within that time window, both ends included; earliest start first | Runner (runs without a pre-set id, e.g. Codex) |
 | `sessions.forRepo({ folder, branch? })` | `{ sessions: RepoSession[] }`: sessions whose start folder is `folder` or inside it (a repo or worktree) and, with `branch`, whose recorded branch is that one; newest activity first | git (branch ↔ session link) |
-| `sessions.liveIn({ folder })` | `{ live, sessions: LiveSession[] }`: agent tabs and Runner agent runs (`kind: agent`; never script, git or service runs) running at or below `folder` now, including an agent tab not yet prompted; `live` is true exactly when `sessions` is non-empty | git (merge block, In progress rows), `pomade-git` (skip scheduled commit) |
+| `sessions.liveIn({ folder })` | `{ live, sessions: LiveSession[] }`: agent tabs, Runner agent runs (`kind: agent`; never script, git or service runs) and the sessions agent providers run themselves (§2.10), running at or below `folder` now, including an agent tab not yet prompted, and, wherever they run, the providers' sessions that change no folder (`cwd: null`); `live` is true exactly when a session with a folder is in `sessions` | git (merge block, In progress rows), `pomade-git` (skip scheduled commit) |
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom, timeZone? })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session, and per agent provider the part it reported, with its days active and its split by role (§2.9, §2.10) | the Roster's frames |
 | `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
@@ -834,10 +849,14 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
   - `live`: `working` · `needs-you` · `idle` · `closed` (§2.4)
   - `name: null` = unnamed; `branch: null` = the provider records none (Codex); `project: null` =
     the Workspace bucket
-- **`LiveSession`** = `{ sessionId | null, agent, cwd, source, job | null }`.
+- **`LiveSession`** = `{ sessionId | null, agent, cwd | null, source, job | null, state?, pids? }`.
+  - `cwd: null`, only with `pids` = a provider's session that changes no folder: in every answer, so that git
+    does not wait for its processes; it does not make `live` true
   - `sessionId: null` = an agent tab not prompted yet
-  - `source`: `tab` (a Pomade agent tab) or `run` (an unattended Runner run); `job` is the Runner
-    job's name for a run and `null` for a tab
+  - `source`: `tab` (a Pomade agent tab), `run` (an unattended Runner run) or `provider` (a session an agent
+    provider runs itself; only for a Pomade that knows this source); `job` is the Runner job's name for a
+    run and `null` for the others
+  - `state` for a tab and a provider's session; `pids`: root processes of a provider's session
 - **Folders** (`folder`, `cwd`) are absolute with symlinks resolved.
 - **How Pomade reads them** (PLATFORM rule 7):
   - Both methods are declared in the manifest's `api`. Pomade calls them as the caller `pomade`,

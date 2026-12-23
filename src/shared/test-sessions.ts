@@ -42,6 +42,7 @@ export function testSession(patch: Partial<Session> = {}): Session {
     liveSince: null,
     tab: null,
     hidden: null,
+    startedByApp: patch.reported?.app ?? null,
     reported: null,
     ...patch,
   };

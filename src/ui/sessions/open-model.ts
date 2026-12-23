@@ -16,10 +16,17 @@ import { statusOf } from "./table-model.ts";
  *  its Runner run's terminal, or resume it in a new agent tab. */
 export type OpenKind = "page" | SessionsOpenResult["opened"];
 
-/** What `sessions.open` would do for a session with no page. One live with no agent tab runs as a Runner run. */
+/** The app that runs `session` itself now, in no tab and no Runner run; `null` when none does. */
+function runBy({ tab, live, reported, record }: Session): string | null {
+  if (tab !== null || live === "closed" || reported === null || record?.startedByRunner !== undefined) return null;
+  return reported.app;
+}
+
+/** What `sessions.open` would do for a session with no page. One live with no agent tab runs as a Runner
+ *  run, or its provider runs it: then nothing can be done with it until it is closed. */
 function openInPomade(session: Session): SessionsOpenResult["opened"] {
   if (session.tab !== null) return "tab";
-  return session.live === "closed" ? "resumed" : "run";
+  return session.live === "closed" || runBy(session) !== null ? "resumed" : "run";
 }
 
 /** What Open / Resume would do for `session` now. A provider's page comes before everything: the session
@@ -58,9 +65,12 @@ export function openTooltip(session: Session): string {
 }
 
 /** The hint under the panel's button: a resume sets a status other than Active back to Active; a
- *  session with no messages has nothing to resume. */
+ *  session with no messages has nothing to resume, and one its provider runs now, or ran
+ *  with its own agent, cannot be resumed. */
 export function openHint(session: Session): string | null {
   if (openKind(session) !== "resumed") return null;
+  if (runBy(session) !== null) return "The app that started it runs it now, so it cannot be resumed.";
+  if (session.reported !== null && session.reported.agent === session.summary.agent) return "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab.";
   if (session.hidden === "empty") return "It holds no messages, so there is nothing to resume.";
   return statusOf(session) !== "active" ? "Resume sets the status back to Active." : null;
 }

@@ -1,42 +1,48 @@
 // What runs now, and each session's live state (ARCHITECTURE §2.4, glossary "Live state"): detected,
 // never set. One entry per live thing, from its live source, under its key there (a tab's id, a
-// run's job and run); each source replaces or changes only its own entries. Agent tabs are a source (`agentTabs.list`, then every `agentTab.changed`;
+// run's job and run, a provider's session); each source replaces or changes only its own entries. Agent tabs are a source (`agentTabs.list`, then every `agentTab.changed`;
 // pomade:E-033): a tab is live while its state is `working`, `needs-you` or `idle`, and `exited`
-// or gone means nothing runs there. Runner's agent runs are the other (`runner-runs.ts`): a run is
-// Working from its run started to its run finished.
+// or gone means nothing runs there. Runner's agent runs are another (`runner-runs.ts`): a run is
+// Working from its run started to its run finished. The third are the sessions agent providers run in
+// processes of their own (`provider-live.ts`): live from the report that says so to the one that doesn't.
 //
 // A session's live state is that of the live entry bound to it — the most urgent when several are
 // (needs-you, then working, then idle) — and Closed when none is. A tab bound to the session wins
-// over a run of it: the tab sees the agent wait or ask, a run only that it runs. `since` is when the backend saw
+// over its provider and over a run of it, and its provider over a run: the tab sees the agent wait or
+// ask, a run only that it runs. `since` is when the backend saw
 // the session enter that state: a state already there when the backend first lists it is dated
 // then, and a session never seen live this run is Closed since `null`.
 
 import type { AgentTabInfo, SessionLiveState } from "pomade-kit/protocol";
 
 /** A live source's kind, as `LiveSession.source` names it. */
-export type LiveSourceKind = "tab" | "run";
+export type LiveSourceKind = "tab" | "run" | "provider";
 
 /** One live thing: an agent running somewhere now. */
 export interface LiveEntry {
   source: LiveSourceKind;
-  /** Its key within its source: a tab's id; a run's job and run. */
+  /** Its key within its source: a tab's id; a run's job and run; a provider's session id. */
   key: string;
   /** The session it runs; `null` while none is bound (an agent tab not prompted yet). */
   sessionId: string | null;
-  /** The agent's roster id. */
+  /** The agent's roster id; a provider's session: its provider's agent. */
   agent: string;
-  /** Where it runs: absolute, symlinks resolved; `null` while not known. */
+  /** Where it runs: absolute, symlinks resolved; `null` while not known, and for a provider's session
+   *  that changes no folder. */
   cwd: string | null;
-  /** The project it runs in: a tab's project, a run's job's; `"__workspace__"` for the Workspace. */
+  /** The project it runs in: a tab's project, a run's job's, the one a provider reported;
+   *  `"__workspace__"` for the Workspace and a group. */
   projectId: string;
   state: Exclude<SessionLiveState, "closed">;
   /** A tab that is a group's own session: the group's id. Such a tab is in no tab strip. */
   groupId?: string;
-  /** A run's job name; `null` for a tab. */
+  /** A run's job name; `null` for the others. */
   job: string | null;
-  /** A run's session in Runner's keeper — what its attached terminal shows; `null` for a tab, or a
+  /** A run's session in Runner's keeper — what its attached terminal shows; `null` for the others, or a
    *  run whose run started did not name it. */
   terminal: string | null;
+  /** Root processes of a provider's session, when it named them. */
+  pids?: readonly number[];
   /** When the backend saw it enter `state` with this session (ISO 8601). */
   since: string;
 }
@@ -64,6 +70,9 @@ export interface LiveState {
   onEntries(listener: () => void): () => void;
 }
 
+/** Which source's word on a session counts when several have one: the highest. */
+const RANK: Record<LiveSourceKind, number> = { tab: 2, provider: 1, run: 0 };
+
 const URGENCY: Record<LiveEntry["state"], number> = { "needs-you": 3, working: 2, idle: 1 };
 
 const CLOSED: SessionLive = { live: "closed", liveSince: null };
@@ -87,8 +96,7 @@ export function createLiveState(now: () => Date): LiveState {
     let best: LiveEntry | null = null;
     for (const entry of live.values()) {
       if (entry.sessionId !== sessionId) continue;
-      const tabOverRun = best !== null && entry.source !== best.source ? entry.source === "tab" : null;
-      if (best === null || (tabOverRun ?? URGENCY[entry.state] > URGENCY[best.state])) best = entry;
+      if (best === null || (RANK[entry.source] - RANK[best.source] || URGENCY[entry.state] - URGENCY[best.state]) > 0) best = entry;
     }
     return best === null ? closedOf(sessionId) : { live: best.state, liveSince: best.since };
   };

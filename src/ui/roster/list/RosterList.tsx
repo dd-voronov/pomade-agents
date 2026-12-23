@@ -16,7 +16,7 @@ import { useProviderAgents } from "../../core/useProviderAgents.ts";
 import { useLimits } from "../../limits/useLimits.ts";
 import { Toast } from "../../sessions/Toast.tsx";
 import { useToast } from "../../sessions/useToast.ts";
-import { rosterWindows, weekTotal } from "../agent-counts-model.ts";
+import { noCounts, rosterWindows, weekTotal } from "../agent-counts-model.ts";
 import { useAgentCommands } from "../commands/useAgentCommands.ts";
 import { useProfileEdit } from "../profile-edit/useProfileEdit.ts";
 import { useAgentCounts } from "../useAgentCounts.ts";
@@ -109,7 +109,8 @@ export function RosterList({ host, actions }: { host: HostClient; actions: Roste
 
   const { shown, hidden } = sections(agents);
   const noWorkspace = answer.profilesOff !== null;
-  const week = weekTotal(agents.filter((a) => !a.orphan));
+  const ownAgents = (reported ?? []).flatMap(({ agent, idTaken }) => (idTaken ? [] : [counts.byAgent.get(agent.id) ?? noCounts(agent.id)]));
+  const week = weekTotal([...agents.filter((a) => !a.orphan), ...ownAgents]);
   const onlyBuiltins = !noWorkspace && agents.every((a) => a.builtin);
   const first = onlyBuiltins ? <FirstAgent onNewAgent={actions.newAgent} /> : null;
 

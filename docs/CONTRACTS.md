@@ -284,7 +284,8 @@ doing now (its live state).
 type SessionSummary = {
   id: string;                         // the provider's session id
   provider: "claude-code" | "codex";
-  agent: string;                      // roster id: the agent its store belongs to ("A session's agent" below)
+  agent: string;                      // roster id: the agent its store belongs to ("A session's agent" below), or the id
+                                      // of an agent provider's agent, for a store in the provider's own folder
   transcript: string;                 // absolute path; unique per summary
   cwd: string | null;                 // start folder: the first recorded working folder
   branch: string | null;              // recorded at the start; null when none recorded
@@ -328,6 +329,8 @@ type Session = {
                                       // first, then the first listed); null: none
   hidden: "empty" | null;             // why the Sessions tab hides it (`HiddenReason`); null: shown
   work: boolean;                      // a work session: it counts (`isWorkSession`, below)
+  startedByApp: string | null;        // the app of the agent provider whose session it is: the one that reported it, else the
+                                      // one whose own folder holds its transcript; null: none's. "Started by" goes by it
   reported: SessionReport | null;     // what the agent provider that runs it said of it ("Agent providers" below); null: none did
 };
 
@@ -435,6 +438,10 @@ connection the API is served on:
   has a page of its own for it."): a resume would put a second agent on the session, and a backend cannot open
   another app's page. A caller with a visible frame opens it itself:
   `host.apps.open(session.reported.app, session.reported.page)`.
+- No tab, no run, no page, and its provider runs it now → refused, `not-ready` ("The app that started it
+  runs it now, so it cannot be resumed."), for the same reason. The Sessions tab says it under Resume.
+- No tab, no run, no page, and it ran in its provider's own folder → refused, `not-found` ("Its app runs it with
+  an agent of its own, so it cannot be resumed in an agent tab.").
 - Otherwise → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
   symlinks resolved; omitted when none is recorded), then a status other than Active becomes
@@ -491,7 +498,7 @@ listed, `exited` included (a tab restored from an earlier run revives when focus
 it is a session change: a new revision, and `sessions.changed`.
 
 **Live state** (`src/backend/sessions/live-state.ts`) — detected, never set. The backend keeps one
-entry per live thing, each from its live source. Two sources:
+entry per live thing, each from its live source. Three sources:
 
 - **Agent tabs** (`agentTabs.list` on each connection and on `pomade.ready`, then every
   `agentTab.changed`; the tabs are dropped when the connection ends). A tab is live while its
@@ -499,9 +506,11 @@ entry per live thing, each from its live source. Two sources:
 - **Runner's agent runs** (`src/backend/sessions/runner-runs.ts`, "Subscribed events" below). A
   run is `working` from its run started to its run finished, bound to its session once that is
   known.
+- **The sessions agent providers run themselves** (`src/backend/sessions/provider-live.ts`, "Agent
+  providers" below, `live`), from the report that says so to the one that doesn't.
 
-A session's `live` is the state of the entry bound to it — a tab bound to it over a run of it (the
-tab sees the agent wait or ask; a run only that it runs), else the most urgent of several:
+A session's `live` is the state of the entry bound to it — a tab bound to it over its provider's word,
+and that over a run of it (the tab sees the agent wait or ask; a run only that it runs), else the most urgent of several:
 `needs-you`, `working`, `idle` — else `closed`. `liveSince` is when the backend saw the session enter that state: one already there
 at a listing is dated then, a state that stays across listings keeps its date, a session that
 stops running is `closed` since that moment, and one never seen live this run is `closed` since
@@ -539,13 +548,13 @@ type LiveRunRow = {
   since: string;              // ISO 8601: when the backend heard it start
   terminal: string | null;    // its session in Runner's keeper: what a click attaches to; null: not named
 };
-type LiveGroupRow = {         // a tab whose session an agent provider reported for a group ("Agent providers" below)
+type LiveGroupRow = {         // a session an agent provider reported for a group ("Agent providers" below), in a tab or run by it
   kind: "group";
-  tabId: string;
-  focusable: boolean;         // false: a group's own session (AgentTabInfo.groupId), in no tab strip; agentTabs.focus refuses it
-  project: string;            // the tab's project id; "__workspace__" for a group's own session
+  tabId: string | null;       // null: its provider runs it itself, in no tab
+  focusable: boolean;         // false: a group's own session (AgentTabInfo.groupId), in no tab strip; agentTabs.focus refuses it; or no tab
+  project: string;            // the tab's project id; "__workspace__" for a group's own session and one its provider runs
   sessionId: string;
-  agent: string;              // as LiveTabRow's: the agent that runs it
+  agent: string;              // as LiveTabRow's: the agent that runs it; its provider's agent until its transcript is known
   agentName: string;
   state: "working" | "needs-you" | "idle";
   since: string;
@@ -563,13 +572,14 @@ type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // e
   session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
   events" below). The answer is unordered; the panel groups and orders
   (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and never in Needs you.
-- **Reported sessions** — a tab whose session has a report is a `group` row when the report names a group
-  and no task (`worksForGroup`), and no row otherwise. The report is read as it is kept, so a session
+- **Reported sessions** — a tab whose session has a report, and a session its provider runs itself, is a
+  `group` row when the report names a group and no task (`worksForGroup`), and no row otherwise. A session
+  both in a live tab and run by its provider is one row, the tab's. The report is read as it is kept, so a session
   without a transcript yet follows it too. A Runner run stays a run row, reported or not.
 - **`started`** — over the reported sessions whose chain of `startedBy` leads to a session of the row's
   member (same `app` and `member`), at any depth: by role, how many of them are live and `working`. Each
   session counts once; one of the member itself does not count; an id without a report, or a loop,
-  ends the chain. A session without a transcript (`own`) is not live here.
+  ends the chain. A session without a transcript (`own`) counts while its provider reports it `live`.
 - **Clicks** — a group row: `apps.open(app, page)`; without a page `agentTabs.focus`, or, when it is not
   `focusable`, `tabs.openApp` of `sessions/<sessionId>` in the Workspace. A click that opened nothing is
   told in the panel. A tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
@@ -832,10 +842,21 @@ kit's `checkRepoSessions` / `checkLiveIn` unchanged. Pomade asks them as the cal
   activity times or without a usable record is left out.
 - **`liveIn`** — one `LiveSession` per live entry whose folder is `folder` or inside it: an agent
   tab is `{ sessionId (null before its first prompt), agent: the tab's agentId, cwd, source: "tab",
-  job: null }`, a tab whose folder is not known yet left out; a running Runner agent run is
+  job: null, state }`, a tab whose folder is not known yet left out; a running Runner agent run is
   `{ sessionId (null while not known), agent: the run's agent, cwd: the run's cwd, source: "run",
   job: the job's name }` — one per run, beside a tab attached to the same session. Script, git and
-  service runs are never listed. `live` is true exactly when `sessions` is not empty.
+  service runs are never listed. `live` is true exactly when a session with a folder is in `sessions`.
+- **A session an agent provider runs itself** ("Agent providers" below, `live`) is `{ sessionId, agent:
+  the provider's agent, cwd: live.cwd, source: "provider", job: null, state, pids? }`. One that a tab in the answer runs too is the
+  tab's. One reported without a `cwd` changes no folder: with `pids` it is in every answer, whatever folder was
+  asked, with `cwd: null`, and does not make `live` true — it tells git not to wait for its processes, which
+  `pomade-git` finds by itself; without `pids` it is in no answer. From the moment `provider.reportSessions` has answered a report without `live`, the session is
+  in no answer, so its provider may merge or remove the folder then.
+- **An older Pomade** refuses a whole answer that holds a source it does not know, and goes by its own
+  terminals. So on every connection, before it serves, the app calls `power.release`, which only a
+  Pomade that knows `provider` serves (nothing is held, so it does nothing); without it the providers'
+  sessions are left out and the log says so. To such a Pomade a folder in which only a provider's
+  session works is free: Pomade is released before the app whose provider reports `live.cwd`.
 
 ### Reads for Runner
 
@@ -898,7 +919,8 @@ holding a `CLAUDE.md` (not `_shared`, nothing with "template" in its name; a fol
 or `codex` is the built-in) — the same definition the session stores use (`folderAgentNames`,
 `src/backend/stores/roots.ts`); and every profile in `agents/`, whose agent may be gone. A folder
 whose name cannot name a file (`[A-Za-z0-9][A-Za-z0-9._-]*`, at most 128 characters) is left out
-and logged. Order: `claude`, `codex`, then by id. **Name**: `Claude`, `Codex`, a folder agent's id.
+and logged. A folder that is an agent provider's own ("Agent providers" below) is no agent and gets no profile; one
+first sight wrote before the claim is removed. Order: `claude`, `codex`, then by id. **Name**: `Claude`, `Codex`, a folder agent's id.
 
 **The profile file** — `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml`:
 
@@ -1082,7 +1104,7 @@ the `roster.creating` notice; the shapes in `src/shared/roster.ts`, the name rul
   | `too-long` | more than 64 characters (`AGENT_NAME_MAX`) |
   | `reserved` | `new` (the New agent route), or holding `template` (the agent scan skips such folders) |
   | `folder` | `<workspace>/Agents/<name>` exists (any entry), or a Create of the name is running |
-  | `agent` | the roster holds the id, or a profile of it exists (a built-in; a profile whose folder is elsewhere) |
+  | `agent` | the roster holds the id, an agent provider's agent has it or its own folder the name, or a profile of it exists (a built-in; a profile whose folder is elsewhere) |
   | `shell` | a fresh `zsh -ilc` resolves it (`whence -v`): `detail` is zsh's line, `ls is /bin/ls` |
   | `shell-error` | zsh could not be run or gave no answer within 15 s: `detail` says which |
 
@@ -1340,7 +1362,7 @@ type SessionReport = {                // Session.reported
 
 type ReportedAgent = {                // provider.agents, by app id
   app: string;
-  agent: ProviderAgent;               // { id, name, role, icon, settings? }, the kit's
+  agent: ProviderAgent;               // { id, name, role, icon, settings?, folder? }, the kit's
   present: boolean;                   // reported in this launch of Pomade: the provider's app is there
   idTaken: boolean;                   // the roster has an agent of the same id since
 };
@@ -1360,22 +1382,52 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   when it is malformed, `not-ready` when no workspace is open.
 - **A report is the whole of a session's facts** and replaces the one before; `own.usage` alone is
   merged by quarter of an hour. Unknown projects, groups, accounts and agents are kept as told.
+- **`live`** — the provider runs the session now, in a process of its own: a third source of live state
+  beside tabs and Runner's runs (`src/backend/sessions/provider-live.ts`). A tab bound to the same
+  session wins over it, and it wins over a run.
+  - **In effect by the answer**, both ways: it is taken before anything of the call is written, in the
+    order the calls came, however slow a file is. A session this app cannot write (`refused` with the
+    file's problem) is live all the same, and ends the same way. A refused session of another provider never is.
+  - **In memory only.** The report file does not say that the session runs. After a restart of this app,
+    and after any break in its connection to Pomade, no provider's session is live until its provider
+    reports again, at `provider.ready`.
+  - **A provider that is gone runs nothing.** `app.backend { app, state: "stopped" }` ends its sessions at
+    once. A Pomade that knows the source `provider` ("The sessions contract (git)" above) also sends it, and nobody listening
+    ends nothing there. For a Pomade that does not send it: while nobody listens to `provider.ready` (Pomade tells that of an
+    app's own events), the sessions of a provider that has not reported for 60 s end. Silence alone ends
+    nothing, so **a provider stays subscribed to `provider.ready` for as long as it runs**. With two
+    providers on such a Pomade, the sessions of one that is gone stay live while the other listens.
 - **The agent's id** may not be one the roster has (hidden agents and orphans included) or another
   provider's: `invalid-params`. The New agent page refuses a reported id as it does a roster agent's
   (`roster.checkName`: `agent`). An agent folder made by hand under a reported id is an agent of the
   roster all the same: `idTaken` is then `true`, the log says so, and the provider's next report of
   that id is refused. A reported agent is in no other read: not in `roster.list`, `roster.agents` or
   any "+" menu.
+- **The agent's `folder`** — a folder under `Agents/`, by name, that is the provider's own
+  (`src/backend/roster/claims.ts`). By the answer it is no agent of the roster: not in `roster.list`,
+  `roster.agents` or `roster.unclaimedFolders`, and no new agent can have its name. It needs no `CLAUDE.md`
+  and need not exist yet. Transcripts in it are read like a folder agent's; their `summary.agent` is the
+  provider's agent's id and their `startedByApp` its app, reported or not. The claim is kept with the agent, so
+  it holds while the provider is not there, until it reports its agent without the folder. The report is
+  refused whole, `invalid-params` with `"folder" cannot be taken: …`, for
+  - an agent the user set up: its `agent.yaml` is not the one first sight wrote or cannot be used, another
+    agent's names the folder, or the user's shell knows its command (asked once, when the folder is first claimed; a
+    shell that does not answer is `not-ready`);
+  - a folder another provider has, the built-ins' names, `_shared`, templates, and a name that differs from
+    the folder's only in upper and lower case.
+
+  A profile that names the folder later, written by hand, takes it back: the agent is in the roster, the log says so.
 - **`present`** — the app cannot ask Pomade which apps there are, so a report of the agent in this
   launch (`host.info`'s `startId`) is the sign. It holds over a restart of the backend, and is
   `false` after a new launch until the provider reports. What is known of the agent and its sessions stays.
 - **`provider.changed`** — published with `{ epoch, revision }` whenever `provider.agents` answers otherwise,
   `present` included.
 - **A session with a transcript** joins its report: `Session.reported`. `summary.agent` stays the
-  agent that ran it, so it counts once, for that agent. A report that comes before the transcript is
+  agent that ran it — the provider's own for a transcript in its `folder` — so it counts once, for that agent. A report that comes before the transcript is
   kept and joins when the transcript appears.
 - **A session with `own`** (no transcript) is accepted and kept with its usage, and **appears nowhere yet**:
-  no read lists it or counts what it spent. Should a transcript of it appear, the session is the transcript's.
+  no read lists it or counts what it spent. Should a transcript of it appear, or be there already, the session
+  is the transcript's, once: `own` is not read, its usage neither.
 - **Place** — "Attribution" above, `reported`.
 - **The task** — when it is first reported closed, its session becomes Done if it is Active or On
   hold. When it is reported open again, the session becomes Active if that closing made it Done and
@@ -1405,7 +1457,8 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   data URL): `ProviderIcon` (`src/ui/core/`), which writes the icon's `currentColor` as the colour of the
   text it stands in, since an image takes none from the page.
 - **On the Roster** the agent of every present provider has a card and a row (ARCHITECTURE §3.3). Its numbers
-  are "Agent counts" `providers`. With `settings` it has a Settings button: `apps.open(app, settings)`.
+  are "Agent counts" `providers`; the card says that small background calls aren't counted, and nothing of the
+  rest being complete. With `settings` it has a Settings button: `apps.open(app, settings)`.
 
 ### Agent counts
 
@@ -1424,8 +1477,8 @@ type AgentCountsAnswer = {
   epoch: string;         // the sessions' epoch and revision the counts are of ("Change notice" above)
   revision: number;
   indexing: boolean;     // the first walk of the stores is still running: the counts are partial
-  agents: AgentCounts[]; // every agent with a work session; one missing has none
-  providers: ProviderCounts[]; // every provider that reported a session the app lists, by app id, present or not
+  agents: AgentCounts[]; // every agent with a work session, a provider's own among them; one missing has none
+  providers: ProviderCounts[]; // every provider with a session the app lists, by app id, present or not
   withSessions: string[]; // every agent with a session of any status, Skip/Failed included, by id
 };
 
@@ -1444,7 +1497,7 @@ type ProjectCounts = {
   lastAt: string | null; // the last activity of its latest work session in the project, ever
 };
 
-type ProviderCounts = {  // the part of those same sessions one agent provider reported
+type ProviderCounts = {  // the part of those same sessions that is one agent provider's (Session.startedByApp)
   app: string;           // the provider's app id
   lastActiveAt: string | null;
   agents: string[];      // the agents that ran its work sessions, ever: most sessions first, then by id
@@ -1470,7 +1523,8 @@ type RoleCounts = {
   once in `week`. `projects` is ordered by `sessions`, most first, then by `lastAt`, latest first.
 - **A provider's sessions are in both lists:** in `agents` under the agent that ran them, and in
   `providers`. A sum over everything is over `agents` alone.
-- **A provider's week** is counted as an agent's; the roles' weeks add up to it. `days` are the distinct
+- **A provider's week** is counted as an agent's; the roles' weeks add up to it, but for sessions
+  of its own folder it has not reported, which have no role. `days` are the distinct
   days of `timeZone` from `weekFrom` on when its work sessions or their sub-agents spent anything, a
   model without a price and money beyond turns included; a day with a prompt alone is none.
 - **Roles keep their order** whatever the week holds, so a colour given by place stays. A role with nothing in the
@@ -1742,6 +1796,9 @@ change** (`STATUS_WINDOW_MS`, `src/backend/sessions/status-window.ts`):
 
 ## Subscribed events
 
+Pomade's own `app.backend` ends the sessions of an agent provider whose backend stopped ("Agent
+providers" above). A Pomade that does not know the event accepts the subscription and never sends it.
+
 Runner's run events (`src/shared/runner-events.ts`: `RUN_STARTED_EVENT`, `RUN_FINISHED_EVENT`, the
 readers `readRunStarted` / `readRunFinished`), declared in the manifest's `events.subscribe` and
 taken by the backend (`src/backend/sessions/runner-runs.ts`). The app never calls Runner (PLATFORM
@@ -1783,8 +1840,8 @@ type AgentRunFinished = AgentRunStarted & {
   when the session's record is written — a session whose transcript is not read yet is marked on
   first sight. Without it, the run is **placed**: the earliest session of the run's `agent`
   started exactly in `cwd` (symlinks resolved) from 5 s before `startedAt` to 60 s after
-  (`PLACE_BEFORE_MS`, `PLACE_AFTER_MS`, the `sessions.find` matching), that no other run and no
-  agent tab holds — tried again whenever the sessions change, until the run is placed or finishes.
+  (`PLACE_BEFORE_MS`, `PLACE_AFTER_MS`, the `sessions.find` matching), that no other run, no
+  agent tab and no provider holds — tried again whenever the sessions change, until the run is placed or finishes.
 - **Run finished** — its live entry goes; B with `reason: "run-finished"` ("Published events"
   above) for the payload's `sessionId`, else the session the app placed, else one placed now by
   the same rule; that session gets the mark too. A run finished the app never heard start (it
@@ -1844,7 +1901,7 @@ type AgentRunFinished = AgentRunStarted & {
     run waits for the first walk of the stores, writes a Done record for every session found (no
     notice, no prompt), then sets `adoptedAt`, keeping anything else in the file. Afterwards a
     session without a record gets one: Done when it started before `adoptedAt`, else Active and
-    `outsidePomade` until a tab is seen bound to it or an agent provider reports it. An unusable `settings.yaml` stops new records
+    `outsidePomade` until a tab is seen bound to it or it is an agent provider's. An unusable `settings.yaml` stops new records
     (`recordsOff` says why) and is never written over.
   - The backend writes these files itself, not through the Host API's file methods (PLATFORM
     rule 3 allows either): records must be written whether or not the socket is up — the first

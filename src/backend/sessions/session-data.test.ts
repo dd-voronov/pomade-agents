@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HostError } from "pomade-kit/sdk";
+import { createTestProvider } from "pomade-kit/fake-host";
+import type { ProviderSession } from "pomade-kit/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Session, SessionSummary, SessionsChanged } from "../../shared/sessions.ts";
@@ -13,6 +15,7 @@ import type { SummariesAnswer } from "../stores/session-store.ts";
 import type { ProjectPlace } from "./attribution.ts";
 import { createBoundTabs, type BoundTabs } from "./bound-tabs.ts";
 import { createLiveState, followTabs, type LiveState } from "./live-state.ts";
+import { startProviderLive } from "./provider-live.ts";
 import { startReports, type Reports } from "./reports.ts";
 import { startSessionData, type SessionData, type SummarySource } from "./session-data.ts";
 
@@ -76,8 +79,8 @@ describe("the session data", () => {
     live = createLiveState(() => clock);
     tabs = createBoundTabs();
     const quiet = { present: () => false, launched: () => undefined, reported: () => Promise.resolve(), onChange: () => () => undefined };
-    const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined };
-    reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, log: (l) => lines.push(l) });
+    const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined, claimProblem: () => Promise.resolve(null) };
+    reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, running: startProviderLive({ live, agentOf: () => null, log: (l) => lines.push(l) }), log: (l) => lines.push(l) });
     data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, tabs, reports, realPath: createRealPaths(), now: () => clock, log: (l) => lines.push(l) });
     return data;
   }
@@ -232,6 +235,42 @@ describe("the session data", () => {
 
     expect((await d.moveToProject("crew", "beta")).attribution).toMatchObject({ projects: ["beta"], by: "override" });
     expect((await d.moveToProject("crew", null)).attribution).toMatchObject({ projects: ["alpha"], by: "reported" });
+  });
+
+  it("lists a session with a transcript once and by its transcript, whether it or a report with \"own\" came first, and by its report's live state", async () => {
+    const source = fakeSource();
+    const d = await start(source);
+    const [, , lookout] = createTestProvider({ projectId: "alpha" }).reports.started as [unknown, unknown, ProviderSession];
+    expect(lookout.own?.usage.length).toBeGreaterThan(0);
+    const { live: _live, ...over } = lookout;
+    const tell = (id: string, live?: "working") => reports?.reportSessions("harbor", { sessions: [{ ...over, id, member: id, ...(live === undefined ? {} : { live: { state: live } }) }] });
+    expect(await tell("report-first", "working")).toEqual([]);
+    expect(d.answer().sessions).toEqual([]);
+    for (const id of ["report-first", "transcript-first"]) source.put(summary(id, { costUsd: 1.5 }));
+    expect(await tell("transcript-first", "working")).toEqual([]);
+
+    await expect.poll(() => d.answer().sessions.map((s) => [s.id, s.summary.agent, s.summary.costUsd, s.reported?.member, s.live]).sort(), SOON).toEqual([
+      ["report-first", "claude", 1.5, "report-first", "working"],
+      ["transcript-first", "claude", 1.5, "transcript-first", "working"],
+    ]);
+    await tell("report-first");
+    expect(session("report-first")?.live).toBe("closed");
+  });
+
+  it("knows a session of a provider's own folder as its app's, reported or not, and not as one from outside Pomade", async () => {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(join(dataDir, SETTINGS_FILE), `adoptedAt: ${FIRST_RUN}\n`);
+    const source = fakeSource();
+    const d = await start(source);
+    const { agent } = createTestProvider();
+    source.put(summary("known", { agent: agent.id }));
+    await expect.poll(() => session("known")?.startedByApp, SOON).toBeNull();
+    await reports?.reportAgent("harbor", { ...agent, folder: "Harbor-agent" });
+    // The claim reaches a session listed before it.
+    await expect.poll(() => session("known")?.startedByApp, SOON).toBe("harbor");
+    source.put(summary("own", { agent: agent.id, startedAt: "2026-11-18T00:00:00.000Z" }), summary("mine", { startedAt: "2026-11-18T00:00:00.000Z" }));
+    await expect.poll(() => [status("own"), status("mine")], SOON).toEqual(["active", "active"]);
+    expect(d.answer().sessions.filter((s) => s.id !== "known").map((s) => [s.id, s.startedByApp, s.reported, s.record?.outsidePomade]).sort()).toEqual([["mine", null, null, true], ["own", "harbor", null, undefined]]);
   });
 
   it("sets statuses and notes in bulk, renames (telling the name listeners) and moves, writing the records", async () => {

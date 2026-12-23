@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RosterChanged } from "../../shared/roster.ts";
 import { openRecordStore, type RecordStore } from "../records/record-store.ts";
+import { folderClaims } from "./claims.ts";
 import { resolveConfigDir, startRoster, type Roster } from "./roster.ts";
 
 const SOON = { timeout: 3000, interval: 25 };
@@ -31,10 +32,12 @@ describe("the roster", () => {
     await mkdir(join(dataDir, "agents", id), { recursive: true });
     await writeFile(profilePath(id), text);
   };
+  /** What the user's shell knows. */
+  const commands = new Set<string>();
   const start = async (options: { workspace?: string | null } = {}): Promise<Roster> => {
     const ws = options.workspace === undefined ? workspace : options.workspace;
     records = ws === null ? null : await openRecordStore({ dataDir, now: () => new Date(), log: (line) => lines.push(line) });
-    roster = startRoster({ home, workspace: ws, profiles: records?.profiles ?? null, noProfiles: "No workspace is open.", log: (line) => lines.push(line), tickMs: 100 });
+    roster = startRoster({ home, workspace: ws, profiles: records?.profiles ?? null, noProfiles: "No workspace is open.", ...(records === null ? {} : { claims: folderClaims(records.providers) }), startable: (command) => Promise.resolve(commands.has(command)), log: (line) => lines.push(line), tickMs: 100 });
     roster.onChange((changed) => notices.push(changed));
     await roster.refresh();
     return roster;
@@ -56,6 +59,7 @@ describe("the roster", () => {
     await mkdir(join(workspace, "Agents", "no-marker"), { recursive: true });
     lines.length = 0;
     notices.length = 0;
+    commands.clear();
   });
 
   afterEach(async () => {
@@ -97,6 +101,80 @@ describe("the roster", () => {
     ]);
     await r.refresh();
     expect(lines.filter((line) => line.includes('"odd name" cannot name a profile'))).toHaveLength(1);
+  });
+
+  describe("a provider's own folder", () => {
+    const store = (name: string) => ({ configDir: join(workspace, "Agents", name), folderAgent: name });
+    const claim = async (folder: string | null, id = "harbor-crew"): Promise<void> => {
+      const agent = { id, name: "Harbor", role: "Works", icon: "<svg/>", ...(folder === null ? {} : { folder }) };
+      if (records?.providers.get("harbor") === undefined) await records?.providers.create({ id: "harbor", agent });
+      else await records.providers.update("harbor", () => ({ id: "harbor", agent }));
+    };
+
+    it("is no agent: in no list and no unclaimed folder, its first-sight profile gone, its sessions its provider's agent's", async () => {
+      await agentFolder("Harbor-agent");
+      const r = await start();
+      await expect.poll(() => readFile(profilePath("Harbor-agent"), "utf8").catch(() => ""), SOON).toContain("id: Harbor-agent");
+      expect(ids(r)).toContain("Harbor-agent");
+      expect(await r.claimProblem("Harbor-agent")).toBeNull();
+
+      const before = notices.length;
+      await claim("Harbor-agent");
+      await r.refresh();
+      expect(notices.length).toBeGreaterThan(before);
+      expect(ids(r)).not.toContain("Harbor-agent");
+      expect(r.answer().agents.map((a) => a.id)).toEqual(["claude", "codex", "claude-libra"]);
+      expect(await r.unclaimedFolders()).toEqual([{ name: "claude-libra", configDir: "Agents/claude-libra" }]);
+      expect(r.claimedFolders()).toEqual(["Harbor-agent"]);
+      expect([r.storeAgent(store("Harbor-agent")), r.storeAgent(store("claude-libra"))]).toEqual(["harbor-crew", "claude-libra"]);
+      await expect.poll(() => readdir(join(dataDir, "agents")), SOON).toEqual(["claude", "claude-libra", "codex"]);
+      // First sight writes no other one, whatever the provider writes into the folder.
+      await agentFolder("Harbor-agent", "# Other\n\n## Role\n\nAnother line.\n");
+      await new Promise((done) => setTimeout(done, 300));
+      expect(await readdir(join(dataDir, "agents"))).toEqual(["claude", "claude-libra", "codex"]);
+
+      // Its agent under another id is told of as well: the sessions are that one's.
+      const revision = r.answer().revision;
+      await claim("Harbor-agent", "harbor-two");
+      await r.refresh();
+      expect([r.answer().revision > revision, r.storeAgent(store("Harbor-agent"))]).toEqual([true, "harbor-two"]);
+      await claim(null);
+      await r.refresh();
+      expect(ids(r)).toContain("Harbor-agent");
+    });
+
+    it("can be one that is not there yet, or has no CLAUDE.md, and none the app or Pomade keeps for itself", async () => {
+      const r = await start();
+      commands.add("not-there");
+      expect(await Promise.all(["not-there", "no-marker"].map((name) => r.claimProblem(name)))).toEqual([null, null]);
+      for (const name of ["claude", "codex", "_shared", "Claude Agent Template"]) expect(await r.claimProblem(name)).toBe(`Agents/${name} cannot be an app's own folder`);
+      expect(await r.claimProblem("Claude-Libra")).toBe("the folder is named Agents/claude-libra");
+    });
+
+    it("is never an agent the user set up: one with a command, an edited or unusable agent.yaml, or another agent's", async () => {
+      for (const name of ["by-hand", "edited", "broken", "renamed"]) await agentFolder(name);
+      await writeProfile("broken", "id: [");
+      await writeProfile("mover", "id: mover\nprovider: claude\nkind: folder\nconfigDir: Agents/renamed\ncommand: mover\ntags: []\nhidden: false\nmodes:\n  normal:\n    enabled: true\n");
+      const r = await start();
+      await expect.poll(() => r.answer().agents.find((a) => a.id === "edited")?.profile?.id, SOON).toBe("edited");
+      await r.updateProfile("edited", { tags: ["mine"] });
+      commands.add("by-hand");
+      expect(await r.claimProblem("by-hand")).toBe('Agents/by-hand is an agent the user set up: "by-hand" starts it');
+      expect(await r.claimProblem("edited")).toBe('Agents/edited is the agent "edited", which the user set up');
+      expect(await r.claimProblem("broken")).toBe('Agents/broken is the agent "broken", which the user set up');
+      expect(await r.claimProblem("renamed")).toBe('Agents/renamed is the agent "mover", which the user set up');
+
+      // A claim that stands in the file all the same takes nothing: the agent and its profile stay.
+      const text = await readFile(profilePath("edited"), "utf8");
+      await claim("edited");
+      await r.refresh();
+      await r.refresh();
+      expect(ids(r)).toContain("edited");
+      expect(r.claimedFolders()).toEqual([]);
+      expect(r.storeAgent(store("edited"))).toBe("edited");
+      expect(await readFile(profilePath("edited"), "utf8")).toBe(text);
+      expect(lines.filter((line) => line.includes("Agents/edited, claimed for harbor-crew"))).toHaveLength(1);
+    });
   });
 
   it("answers roster.list in Pomade's RosterAgent shape, which Pomade's check takes unchanged", async () => {
