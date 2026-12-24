@@ -31,6 +31,9 @@
 //   task reported closed or open again moves its session's status once (`followTask`), as every
 //   status change goes, except that a task closed before the app first heard of it tells no listener.
 //   One about a session with no transcript yet waits for it.
+// - **Watching** (`WatchRule`): with only the workspace's sessions watched, one started elsewhere is no session to the rest of
+//   the app, unless an agent tab holds it or something runs it now. Its record is neither made nor changed meanwhile, but
+//   for the end of what held it, and it is back as it was when it is watched again.
 // - **Changes out.** Each session carries a revision; the API answers the changes since a
 //   caller's revision, and a change notice goes out at most every `NOTIFY_MS`.
 //
@@ -38,11 +41,13 @@
 // again if a transcript of it comes back.
 
 import { randomUUID } from "node:crypto";
+import { sep } from "node:path";
 
 import { WORKSPACE_PROJECT_ID, type AgentTabInfo, type SessionStatus } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
 import type { SessionKind } from "../../shared/session-kinds.ts";
+import type { WatchChoice } from "../../shared/session-settings.ts";
 import type {
   Session,
   SessionRecord,
@@ -77,19 +82,27 @@ export interface SummarySource {
   reread(transcript: string): Promise<void>;
 }
 
+/** Which sessions the user wants watched. */
+export interface WatchRule {
+  watch(): WatchChoice;
+  onChange(listener: () => void): () => void;
+}
+
 export interface SessionDataOptions {
   summaries: SummarySource;
   /** The record files; `null` when they cannot be kept, `noRecords` says why. */
   records: RecordStore | null;
   noRecords: string;
   /** What runs now: each session's live state. */
-  live: Pick<LiveState, "ofSession" | "onChange">;
+  live: Pick<LiveState, "ofSession" | "onChange" | "entries">;
   /** The sessions whose agent crashed. */
   crashes: Pick<Crashes, "ofSession" | "onChange">;
   /** The agent tab each session is bound to. */
-  tabs: Pick<BoundTabs, "ofSession" | "onChange">;
+  tabs: Pick<BoundTabs, "ofSession" | "onChange" | "all">;
   /** What agent providers reported of their sessions. */
   reports: Pick<Reports, "ofSession" | "appOfAgent" | "describe" | "onSession" | "onAgents">;
+  /** Absent: every session is watched. */
+  watching?: WatchRule;
   /** Folders with symlinks resolved: start folders are compared with project folders that way. */
   realPath: RealPath;
   /** The open workspace's root, as Pomade names it and with symlinks resolved; empty without one. */
@@ -114,8 +127,22 @@ export interface SessionData {
   list(): Session[];
   /** One session as it is now; `undefined` when no transcript of it is known. */
   get(id: string): Session | undefined;
+  /** `get`, whether the user wants the session watched or not: what ends in Pomade is followed to its end, and the end itself
+   *  may take the session out of those watched. */
+  known(id: string): Session | undefined;
+  /** `list`, those not watched too. */
+  allKnown(): Session[];
   /** The session's kind, of one the stores know but no notice told of yet too; `null`: no transcript of it is known. */
   kindOf(id: string): SessionKind | null;
+  /** Whether the session is one of those the user wants watched. */
+  isWatched(id: string): boolean;
+  /** How many sessions that hold a message each choice of what to watch lists. */
+  counts(): Record<WatchChoice, number>;
+  /** How many transcripts of the session are known: with several, files of it are in more than one place. */
+  transcriptCount(id: string): number;
+  /** Whether something of Pomade's holds the session, or may: a tab in any state, or whatever `live` has, one with no session
+   *  known in the same place too; `null`: Pomade's tabs are not known. */
+  mayBeHeld(id: string): boolean | null;
   /** Pomade's projects, in sidebar order; `null` while not known. */
   projects(): readonly ProjectPlace[] | null;
   /** Called (coalesced) after sessions changed; returns an unsubscribe function. */
@@ -167,10 +194,11 @@ interface Entry {
   /** The session as JSON: an unchanged session keeps its revision. */
   json: string;
   revision: number;
+  watched: boolean;
 }
 
 export function startSessionData(options: SessionDataOptions): SessionData {
-  const { summaries: source, records, noRecords, live, crashes, tabs, reports, realPath, workspaces, now, log } = options;
+  const { summaries: source, records, noRecords, live, crashes, tabs, reports, watching, realPath, workspaces, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -298,13 +326,30 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       ? Promise.resolve()
       : records.create(record).catch((err: unknown) => log(`sessions: could not write the record of ${record.id}: ${message(err)}`));
 
-  const put = (id: string, session: Session): void => {
+  const put = (id: string, session: Session, watched: boolean): void => {
     const json = JSON.stringify(session);
-    if (entries.get(id)?.json === json) return;
-    changed();
-    entries.set(id, { session, json, revision });
-    removed.delete(id);
+    const before = entries.get(id);
+    if (before?.json === json && before.watched === watched) return;
+    // A new one is told of although it is not watched: it may be the one a Runner run is waiting for.
+    if (watched || before?.watched !== false) changed();
+    entries.set(id, { session, json, revision, watched });
+    if (watched) removed.delete(id);
+    else if (before?.watched === true) removed.set(id, revision);
   };
+
+  const inside = (folder: string): boolean => workspaces.some((root) => folder === root || folder.startsWith(root + sep));
+
+  /** It started in the workspace folder or below it, symlinks resolved. */
+  const startedInside = (summary: SessionSummary): boolean => summary.cwd !== null && (inside(summary.cwd) || inside(realCwdOf(summary) ?? summary.cwd));
+
+  /** When its agent crashed, with nobody having seen to it; a provider's session is its app's to tell of. */
+  const crashOf = (summary: SessionSummary): string | null => (appOf(summary) === null ? crashes.ofSession(summary.id) : null);
+
+  /** Whether the choice `workspace` lists it: a session Pomade holds now, or whose crash waits for the user, is listed wherever it started. */
+  const inWorkspaceChoice = (summary: SessionSummary): boolean =>
+    startedInside(summary) || tabs.ofSession(summary.id) !== null || live.ofSession(summary.id).live !== "closed" || crashOf(summary) !== null;
+
+  const watchedNow = (summary: SessionSummary): boolean => (watching?.watch() ?? "all") === "all" || inWorkspaceChoice(summary);
 
   /** Its agent started a turn the record's status does not know of. */
   const hasNewTurn = (record: SessionRecord): boolean => {
@@ -339,12 +384,15 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   const reconcile = (id: string): void => {
     const summary = latest(id);
     if (summary === null) {
-      if (entries.delete(id)) {
+      const before = entries.get(id);
+      entries.delete(id);
+      if (before?.watched === true) {
         changed();
         removed.set(id, revision);
       }
       return;
     }
+    const watched = watchedNow(summary);
     const held = records?.get(id);
     const record = held?.value ?? null;
     if (record !== null && record.startedByRunner?.job === runnerJobs.get(id)) runnerJobs.delete(id);
@@ -355,12 +403,12 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       firstSeen.add(id);
       const firstRun = adoptedAt();
       if (!isRecordId(id)) problem = "its session id cannot name a file";
-      else if (firstRun !== null && !adopting && resolved) writeOnce(id, () => create(newRecord(contextOf(summary), firstRun, now().toISOString())));
-    } else if (record !== null && resolved && !sameRecord(refreshRecord(record, contextOf(summary)), record)) {
+      else if (watched && firstRun !== null && !adopting && resolved) writeOnce(id, () => create(newRecord(contextOf(summary), firstRun, now().toISOString())));
+    } else if (watched && record !== null && resolved && !sameRecord(refreshRecord(record, contextOf(summary)), record)) {
       refresh(id);
     }
     const report = reports.ofSession(id);
-    if (record !== null && followTask(record, report?.task, "") !== record) follow(id);
+    if (watched && record !== null && followTask(record, report?.task, "") !== record) follow(id);
     const cwd = realCwd ?? summary.cwd;
     const state = live.ofSession(id);
     const startedByApp = appOf(summary);
@@ -372,7 +420,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     });
     const kind = record?.kind ?? kindFound;
     const becameDone = record !== null && noteStatus(id, record, summary);
-    if (record !== null && withNewTurn(record, kind, "") !== record) followTurn(id);
+    if (watched && record !== null && withNewTurn(record, kind, "") !== record) followTurn(id);
     const attribution = attribute({ cwd, record, reported: report?.place ?? null, projects });
     put(id, {
       id,
@@ -382,7 +430,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       attribution,
       folderInProject: folderInProject(cwd, attribution.projects[0], projects),
       ...state,
-      crashedAt: state.live === "closed" && startedByApp === null ? crashes.ofSession(id) : null,
+      crashedAt: state.live === "closed" ? crashOf(summary) : null,
       tab: tabs.ofSession(id),
       hidden: hiddenReason(summary),
       work: isWorkSession({ summary, record }),
@@ -392,9 +440,9 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       kindFound,
       kindByHand: record?.kind !== undefined,
       move: record === null ? null : moveOf(record),
-    });
+    }, watched);
     const session = entries.get(id)?.session;
-    if (becameDone && session !== undefined) for (const listener of doneListeners) listener(session);
+    if (becameDone && watched && session !== undefined) for (const listener of doneListeners) listener(session);
   };
 
   const flush = (): void => {
@@ -458,7 +506,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     try {
       const found = [...transcriptsOf.keys()].flatMap((id) => {
         const summary = latest(id);
-        return summary !== null && isRecordId(id) && records.get(id) === undefined ? [summary] : [];
+        return summary !== null && watchedNow(summary) && isRecordId(id) && records.get(id) === undefined ? [summary] : [];
       });
       await Promise.all(found.flatMap((summary) => (summary.cwd === null ? [] : [resolveCwd(summary.cwd)])));
       for (let i = 0; i < found.length; i += ADOPT_BATCH) {
@@ -549,9 +597,10 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   // ── Changes in ───────────────────────────────────────────────────────────
 
   /** The session `id` with a usable record, else the error the caller gets. */
-  const requireRecord = (id: string): void => {
+  const requireRecord = (id: string, unwatchedToo = false): void => {
     if (records === null) throw new HostError("not-ready", noRecords);
-    if (latest(id) === null) throw new HostError("not-found", `No session ${JSON.stringify(id)}`);
+    const summary = latest(id);
+    if (summary === null || !(watchedNow(summary) || unwatchedToo)) throw new HostError("not-found", `No session ${JSON.stringify(id)}`);
     const held = records.get(id);
     if (held === undefined) throw new HostError("not-ready", `Session ${JSON.stringify(id)} has no record yet`);
     if (held.problem !== null) throw new HostError("io-error", `The record of session ${JSON.stringify(id)} cannot be used: ${held.problem}. Fix or delete the file.`);
@@ -641,6 +690,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   const unsubscribeTabs = tabs.onChange((ids) => {
     for (const id of ids) mark(id);
   });
+  const unsubscribeWatching = watching?.onChange(markAll);
   const unsubscribeCrashes = crashes.onChange(mark);
   const unsubscribeReports = reports.onSession(mark);
   // Whose folder a transcript is in goes by the providers' agents.
@@ -661,25 +711,60 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       flush();
       const after = since !== undefined && since.epoch === epoch && since.revision <= revision ? since.revision : null;
       const sessions: Session[] = [];
-      for (const entry of entries.values()) if (after === null || entry.revision > after) sessions.push(entry.session);
+      for (const entry of entries.values()) if (entry.watched && (after === null || entry.revision > after)) sessions.push(entry.session);
       const gone = after === null ? [] : [...removed].filter(([, at]) => at > after).map(([id]) => id);
       return { epoch, revision, full: after === null, sessions, removed: gone, indexing, recordsOff: recordsOff() };
     },
 
     list() {
       flush();
-      return [...entries.values()].map((entry) => entry.session);
+      return [...entries.values()].flatMap((entry) => (entry.watched ? [entry.session] : []));
     },
 
     get(id) {
       flush();
+      const entry = entries.get(id);
+      return entry?.watched === true ? entry.session : undefined;
+    },
+
+    known(id) {
+      flush();
       return entries.get(id)?.session;
+    },
+
+    allKnown() {
+      flush();
+      return [...entries.values()].map(({ session }) => session);
     },
 
     kindOf(id) {
       if (!transcriptsOf.has(id)) pull();
       flush();
       return entries.get(id)?.session.kind ?? null;
+    },
+
+    isWatched(id) {
+      if (!transcriptsOf.has(id)) pull();
+      const summary = latest(id);
+      return summary !== null && watchedNow(summary);
+    },
+
+    counts() {
+      const shown = [...transcriptsOf.keys()].flatMap((id) => latest(id) ?? []).filter((summary) => hiddenReason(summary) === null);
+      return { all: shown.length, workspace: shown.filter(inWorkspaceChoice).length };
+    },
+
+    transcriptCount: (id) => transcriptsOf.get(id)?.size ?? 0,
+
+    mayBeHeld(id) {
+      if (openTabs === null) return null;
+      const summary = latest(id);
+      if (summary === null) return true;
+      const cwd = realCwdOf(summary) ?? summary.cwd;
+      return (
+        tabs.all().some((tab) => tab.sessionId === id || mayBeIn(tab, summary)) ||
+        live.entries().some((entry) => entry.sessionId === id || (entry.sessionId === null && entry.agent === summary.agent && (entry.cwd === null || cwd === null || entry.cwd === cwd || entry.cwd === summary.cwd)))
+      );
     },
 
     projects: () => projects,
@@ -726,7 +811,8 @@ export function startSessionData(options: SessionDataOptions): SessionData {
 
     async happened(id, cause, still = () => true) {
       flush();
-      requireRecord(id);
+      // What held the session may be all it was watched for: its end still counts.
+      requireRecord(id, true);
       await changeWithStatus(
         id,
         (record) => {
@@ -809,6 +895,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       unsubscribeRecords?.();
       unsubscribeReports();
       unsubscribeAgents();
+      unsubscribeWatching?.();
       for (const timer of [flushTimer, notifyTimer]) if (timer) clearTimeout(timer);
     },
   };

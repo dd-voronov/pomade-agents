@@ -56,6 +56,12 @@ import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
+import { startArchive } from "../archive/archive.ts";
+import { openLedger } from "../archive/ledger.ts";
+import { startSessionSettings } from "../settings/session-settings.ts";
+import { startSessionSettingsView } from "../settings/session-settings-view.ts";
+import { builtinRoots, folderAgentRoots } from "../stores/roots.ts";
+import { SESSION_SETTINGS_CHANGED_EVENT } from "../../shared/session-settings.ts";
 import { startSkillsCatalog } from "../roster/skills-catalog.ts";
 import { SKILLS_CHANGED_EVENT } from "../../shared/skills.ts";
 
@@ -99,6 +105,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   let noRecords = "No workspace is open in Pomade, so session records are not kept.";
   let noProfiles = "No workspace is open in Pomade, so agent profiles are not kept.";
   let noModels = "No workspace is open in Pomade, so these settings cannot be changed.";
+  let noSessionSettings = "No workspace is open in Pomade, so these settings cannot be changed.";
   let noFolders = "No workspace is open in Pomade, so the skill folders cannot be changed.";
   if (locations.dataDir !== null) {
     try {
@@ -107,6 +114,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       noRecords = `The session records in ${locations.dataDir} cannot be read (${message(err)}), so they are not kept.`;
       noProfiles = `The agent profiles in ${locations.dataDir} cannot be read (${message(err)}), so they are not kept.`;
       noFolders = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so the skill folders cannot be changed.`;
+      noSessionSettings = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so these settings cannot be changed.`;
       noModels = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so these settings cannot be changed.`;
       log(noRecords);
     }
@@ -123,12 +131,24 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   // Pomade asks for the roster the moment the backend serves: it answers whole from the start.
   await roster.refresh();
   const copies = locations.dataDir === null ? null : openCopyStore({ folder: join(locations.dataDir, COPIES_FOLDER), now: options.now, log });
+  const unfollow = await copies?.follow();
+  const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
+  const agentRoots = async () => [...(home === null ? [] : builtinRoots(home)), ...(locations.workspace === null ? [] : await folderAgentRoots(locations.workspace, roster.claimedFolders()))];
+  const sessionSettings = startSessionSettings({
+    store: records,
+    off: noSessionSettings,
+    places: { home, workspace: locations.workspace },
+    agentFolders: async () => (await agentRoots()).map((root) => root.path),
+    copies: copies?.folder ?? null,
+    settingsPath,
+  });
   // A session's agent is the agent whose profile holds its store: the roster says which, and when that changes.
   const store = await startSessionStore({
     home,
     workspace: locations.workspace,
     stateDir: locations.stateDir,
     copies,
+    added: sessionSettings,
     agents: { agentOf: (root) => roster.storeAgent(root), otherFolders: () => roster.claimedFolders(), onChange: (listener) => roster.onChange(() => listener()) },
     log,
   });
@@ -140,13 +160,22 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const starts = await openProviderStarts(locations.stateDir, log);
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
-  const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
-  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => keepsCopy(sessions.kindOf(id) ?? "yours"), now: options.now, log });
+  const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, watching: sessionSettings, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
+  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => sessions.isWatched(id) && keepsCopy(sessions.kindOf(id) ?? "yours"), now: options.now, log });
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
     copying?.copyNow(id).catch((err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`));
   });
-  const bringBack = createBringBack(copies, (id) => sessions.get(id)?.summary, log);
+  const archive =
+    copies === null || copying === null
+      ? null
+      : startArchive({ settings: sessionSettings, sessions, store, copying, copies, ledger: await openLedger(locations.stateDir, log), now: options.now, log });
+  const settingsView = startSessionSettingsView({ settings: sessionSettings, sessions, store, archive, places: { home, workspace: locations.workspace }, agentRoots });
+  const putBack = createBringBack(copies, (id) => sessions.get(id)?.summary, log);
+  const bringBack = async (id: string): Promise<void> => {
+    await archive?.spare(id);
+    await putBack(id);
+  };
   const liveNow = startLiveNow({ live, crashes, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
 
@@ -167,9 +196,14 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   reports.onAgents((changed) => {
     host?.events.publish(PROVIDER_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${PROVIDER_CHANGED_EVENT}: ${message(err)}`));
   });
+  settingsView.onChange((changed) => {
+    host?.events.publish(SESSION_SETTINGS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SESSION_SETTINGS_CHANGED_EVENT}: ${message(err)}`));
+  });
+  // What Pomade and Runner tell of ends is followed whether the session is watched or not: the end may be what takes it out.
+  const everySession = { ...sessions, get: sessions.known };
   // Events B and C go to other apps through the connection that is up when they are due.
   const events = startSessionEvents({
-    sessions,
+    sessions: everySession,
     live,
     publish: async (name, payload) => {
       if (host === null) throw new Error("Pomade is not connected");
@@ -180,10 +214,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     now: options.now,
     log,
   });
-  const moves = startStatusMoves({ sessions, live, events, crashes, now: options.now, log });
-  const runs = startRunnerRuns({ live, sessions, events, moves, realPath, log });
-  const titles = startTabTitles({ sessions, log });
-  const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
+  const moves = startStatusMoves({ sessions: everySession, live, events, crashes, now: options.now, log });
+  const runs = startRunnerRuns({ live, sessions: { ...sessions, list: sessions.allKnown }, events, moves, realPath, log });
+  const titles = startTabTitles({ sessions: everySession, log });
   const skillFolders = startSkillFolderSettings({
     store: records,
     off: noFolders,
@@ -243,8 +276,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
+        archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
         followPomade(
           connected,
@@ -282,6 +316,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       },
       onDisconnect() {
         host = null;
+        archive?.connected(false);
         badge.disconnected();
         // The moves first: tabs that go with the connection are no tabs the user closed.
         moves.drop();
@@ -369,6 +404,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
 
   return {
     async stop() {
+      settingsView.stop();
+      await archive?.stop();
+      unfollow?.();
       models.stop();
       codexModels.stop();
       limits.stop();
@@ -388,6 +426,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       await crashes.stop();
       reports.stop();
       roster.stop();
+      sessionSettings.stop();
       await records?.stop();
       await copying?.stop();
       await store.stop();

@@ -427,6 +427,17 @@ describe("before a resume", () => {
   });
 });
 
+describe("a session of a folder the user added", () => {
+  it("is not resumed, and nothing is written into the folder", async () => {
+    const source = await session();
+    await write(source);
+    await rm(project, { recursive: true });
+    const summary = { ...summaryOf("claude-code", "", ID), transcript: source, fromCopy: true, addedFolder: claude };
+    await expect(createBringBack(copies, () => summary, () => undefined)(ID)).rejects.toMatchObject({ code: "not-ready", message: expect.stringContaining("a folder you added") as string });
+    expect(await snapshotFolder(claude)).toEqual({});
+  });
+});
+
 describe("rounds", () => {
   let copying: Copying | null = null;
   afterEach(async () => {
@@ -437,7 +448,7 @@ describe("rounds", () => {
   const start = (transcripts: () => string[], options: Partial<CopyingOptions> = {}): Copying => {
     const summaries = (): SessionSummary[] => transcripts().map((transcript) => ({ ...summaryOf("claude-code", "", transcript.slice(-42, -6)), transcript }));
     copying = startCopying({
-      sessions: { answer: () => ({ epoch: "e", revision: 1, full: true, summaries: summaries(), removed: [], indexing: false }), subAgentsOf: () => [], filled: Promise.resolve() },
+      sessions: { answer: () => ({ epoch: "e", revision: 1, full: true, summaries: summaries(), removed: [], indexing: false }), subAgentsOf: () => [], rootOf: () => null, filled: Promise.resolve() },
       copies,
       wanted: () => true,
       now: () => new Date(),
@@ -475,7 +486,7 @@ describe("rounds", () => {
 
     // `copyNow` does not wait for the round.
     const early = startCopying({
-      sessions: { answer: () => ({ epoch: "e", revision: 1, full: true, summaries: [{ ...summaryOf("claude-code", "", OTHER), transcript: transcriptOf(OTHER) }], removed: [], indexing: true }), subAgentsOf: () => [], filled },
+      sessions: { answer: () => ({ epoch: "e", revision: 1, full: true, summaries: [{ ...summaryOf("claude-code", "", OTHER), transcript: transcriptOf(OTHER) }], removed: [], indexing: true }), subAgentsOf: () => [], rootOf: () => null, filled },
       copies,
       wanted: () => true,
       now: () => new Date(),

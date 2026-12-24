@@ -122,6 +122,16 @@ import type { LiveState } from "../sessions/live-state.ts";
 import type { Reports } from "../sessions/reports.ts";
 import type { SessionData } from "../sessions/session-data.ts";
 import { SETTINGS_SET_SKILL_FOLDERS_METHOD, SKILLS_CATALOG_METHOD, SKILLS_LINK_METHOD, SKILLS_UNLINK_METHOD } from "../../shared/skills.ts";
+import {
+  SETTINGS_ADD_TRANSCRIPT_FOLDER_METHOD,
+  SETTINGS_REMOVE_TRANSCRIPT_FOLDER_METHOD,
+  SETTINGS_SESSIONS_METHOD,
+  SETTINGS_SET_ARCHIVE_METHOD,
+  SETTINGS_SET_WATCH_METHOD,
+  WATCH_CHOICES,
+  isWatchChoice,
+} from "../../shared/session-settings.ts";
+import type { SessionSettingsService } from "../settings/session-settings-view.ts";
 import type { SessionStore } from "../stores/session-store.ts";
 import { calendarIn, costSince, daysSpentSince, usageByDay, type Calendar } from "../stores/timeline.ts";
 import type { SkillsCatalogService } from "../roster/skills-catalog.ts";
@@ -151,6 +161,8 @@ export interface ApiSources {
   limits: Pick<Limits, "answer" | "refresh">;
   /** Choosing a model, and the settings it follows (`models.ts`). */
   models: Pick<Models, "choose" | "options" | "settings" | "setAccount" | "setLevelModel">;
+  /** What is watched, the folders the user added and the archive (`session-settings-view.ts`). */
+  sessionSettings: Pick<SessionSettingsService, "read" | "setWatch" | "addFolder" | "removeFolder" | "setArchive">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
   /** Whether the connected Pomade takes a session an agent provider runs in `sessions.liveIn`'s answer. */
@@ -387,10 +399,18 @@ function setLevelModelParams(raw: unknown): SetLevelModelParams {
   return { level, model };
 }
 
+const FOLDER_MAX = 4096;
+
+function typedFolder(params: Params, key: string): string {
+  const value = params[key];
+  if (typeof value !== "string" || value.trim() === "" || value.length > FOLDER_MAX) throw new HostError("invalid-params", `"${key}" must be a folder's path of at most ${FOLDER_MAX} characters`);
+  return value;
+}
+
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -459,8 +479,11 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     [SESSIONS_FIND_METHOD]: async (raw): Promise<SessionsFindResult> => ({ sessions: await foundSessions(sessions.list(), findParams(raw), realPath) }),
     [SESSIONS_OPEN_METHOD]: (raw) => open(idOf(paramsOf(raw).id, "id")),
     [SESSIONS_DISMISS_CRASH_METHOD]: async (raw): Promise<SessionsUpdated> => {
-      await crashes.dismiss(sessionOf(raw).id);
-      return { sessions: [sessionOf(raw)] };
+      const { id } = sessionOf(raw);
+      await crashes.dismiss(id);
+      // The crash may be all it was listed for.
+      const session = sessions.get(id);
+      return { sessions: session === undefined ? [] : [session] };
     },
     [LIVE_NOW_LIST_METHOD]: () => liveNow.answer(),
     [ROSTER_LIST_METHOD]: () => ({ agents: roster.list() }) as unknown as JsonValue,
@@ -588,6 +611,19 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     [SETTINGS_MODEL_CHOICE_METHOD]: () => models.settings(),
     [SETTINGS_SET_ACCOUNT_METHOD]: (raw) => models.setAccount(setAccountParams(raw)),
     [SETTINGS_SET_LEVEL_MODEL_METHOD]: (raw) => models.setLevelModel(setLevelModelParams(raw)),
+    [SETTINGS_SESSIONS_METHOD]: () => sessionSettings.read(),
+    [SETTINGS_SET_WATCH_METHOD]: (raw) => {
+      const { watch } = paramsOf(raw);
+      if (!isWatchChoice(watch)) throw new HostError("invalid-params", `"watch" must be one of ${WATCH_CHOICES.join(", ")}`);
+      return sessionSettings.setWatch(watch);
+    },
+    [SETTINGS_ADD_TRANSCRIPT_FOLDER_METHOD]: (raw) => sessionSettings.addFolder(typedFolder(paramsOf(raw), "folder")),
+    [SETTINGS_REMOVE_TRANSCRIPT_FOLDER_METHOD]: (raw) => sessionSettings.removeFolder(typedFolder(paramsOf(raw), "path")),
+    [SETTINGS_SET_ARCHIVE_METHOD]: (raw) => {
+      const { on } = paramsOf(raw);
+      if (typeof on !== "boolean") throw new HostError("invalid-params", '"on" must be true or false');
+      return sessionSettings.setArchive(on);
+    },
     // Whose report it is comes from the broker, never from a field.
     [PROVIDER_REPORT_AGENT_METHOD]: async (raw, { from }) => {
       await reports.reportAgent(from, raw);

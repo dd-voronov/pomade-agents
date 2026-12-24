@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { CopiedFile, CopyFacts } from "../copies/copy-file.ts";
 import type { CopyStore } from "../copies/copy-store.ts";
 import type { FileMark } from "./index-file.ts";
-import { rootAt, sessionFileAt, type SessionFile } from "./roots.ts";
+import { addedRoot, rootAt, sessionFileAt, type SessionFile } from "./roots.ts";
 
 /** What the session store needs of the copies. */
 export type Copies = Pick<CopyStore, "glance" | "get" | "read" | "onWrite">;
@@ -41,7 +41,7 @@ export function createHeldCopies(): HeldCopies {
     set(facts) {
       const before = byId.get(facts.id) ?? [];
       for (const { file } of before) if (byPath.get(file.path)?.id === facts.id) byPath.delete(file.path);
-      const root = rootAt(facts.folder, facts.provider);
+      const root = (facts.added ? addedRoot : rootAt)(facts.folder, facts.provider);
       const transcript = join(facts.folder, facts.transcript);
       const held = facts.files.flatMap((copied): HeldFile[] => {
         const file = sessionFileAt(root, join(facts.folder, copied.path));

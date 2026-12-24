@@ -225,6 +225,8 @@ export interface SummaryMeta {
   transcript: string;
   /** Read from the app's copy: the original is gone. */
   fromCopy?: boolean;
+  /** The folder the user added that it is read from; absent: its agent's own. */
+  addedFolder?: string | null;
 }
 
 /** The session's summary; `subAgents`: what the sub-agents it started spent; `beyond`: the money no turn accounts for. */
@@ -242,6 +244,7 @@ export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Tim
     agent: meta.agent,
     transcript: meta.transcript,
     fromCopy: meta.fromCopy ?? false,
+    addedFolder: meta.addedFolder ?? null,
     cwd: state.cwd,
     branch: state.branch,
     startedAt: state.startedAt,

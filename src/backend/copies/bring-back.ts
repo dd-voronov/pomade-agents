@@ -1,5 +1,5 @@
 // Before a session is resumed, its files are where its agent looks for them: when its transcript is gone, they are put
-// back from the app's copy. This is the one place the app writes a session's files into an agent's folder.
+// back from the app's copy. One from a folder the user added is not resumed: no agent looks there. This is the one place the app writes a session's files into an agent's folder.
 
 import { stat } from "node:fs/promises";
 
@@ -39,9 +39,12 @@ const isThere = async (path: string): Promise<boolean> => {
 /** `summaryOf`: the session as the stores know it; `null`: no workspace is open, so no copies are kept. */
 export function createBringBack(copies: Pick<CopyStore, "get" | "putBack"> | null, summaryOf: (id: string) => SessionSummary | undefined, log: (line: string) => void): BringBack {
   return async (id) => {
+    const known = summaryOf(id);
+    if (known !== undefined && known.addedFolder !== null) {
+      throw new HostError("not-ready", `Its transcript is in ${known.addedFolder}, a folder you added; no agent looks there, so it cannot be resumed.`);
+    }
     if (copies === null) return;
     try {
-      const known = summaryOf(id);
       if (known !== undefined && (await isThere(known.transcript))) return;
       const copy = await copies.get(id);
       if (copy === null || copy.sourceThere) return;

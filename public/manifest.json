@@ -31,6 +31,7 @@
       "roster.creating",
       "limits.changed",
       "models.changed",
+      "sessionSettings.changed",
       "provider.changed",
       "provider.ready"
     ],
@@ -53,6 +54,7 @@
       "pomade-agents:roster.creating",
       "pomade-agents:limits.changed",
       "pomade-agents:models.changed",
+      "pomade-agents:sessionSettings.changed",
       "pomade-agents:provider.changed"
     ]
   },
@@ -107,6 +109,11 @@
     "settings.modelChoice",
     "settings.setAccount",
     "settings.setLevelModel",
+    "settings.sessions",
+    "settings.setWatch",
+    "settings.addTranscriptFolder",
+    "settings.removeTranscriptFolder",
+    "settings.setArchive",
     "provider.reportAgent",
     "provider.reportSessions",
     "provider.agents"

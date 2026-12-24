@@ -84,7 +84,8 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution | `sessions` |
 | `src/backend/roster/` | `agent.yaml`, roster import, modes and launch specs, creating agents and their aliases | `roster` |
 | `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `roster` |
-| `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty | `core` |
+| `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
+| `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
@@ -159,6 +160,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | Claude Code, built-in `claude` | `~/.claude/projects/<encoded-cwd>/` | `<sessionId>.jsonl` (the basename is the id) |
 | Claude Code, folder agents and agent providers' own folders (§2.10) | `<workspace>/Agents/<name>/projects/<encoded-cwd>/` | same |
 | Codex, built-in `codex` | `~/.codex/sessions/<YYYY>/<MM>/<DD>/` | `rollout-<launch time>-<sessionId>.jsonl`; line 0 `session_meta` carries id + cwd |
+| a folder the user added (§3.8) | anywhere: an old Mac's folder, a backup | as its provider's |
 
 - Only regular `.jsonl` files count. `memory/` is not read, nor a session's directory but for its
   sub-agents' transcripts.
@@ -174,6 +176,14 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
   `docs/modules/agents/session-stores.md`.
 - **A transcript that is gone is read from the app's copy** (§4), so its session stays, with its name, cost and messages. The
   original wins while it is there. A session with neither leaves the list.
+- **A folder the user added** is told to be Claude Code's or Codex's by the transcripts in it. Its sessions are the built-in
+  agent's of that provider, with records and copies as any. They cannot be resumed, because no agent looks there, and are never
+  archived (§4). While the folder is gone, as with an unplugged disk, they are read from their copies; taken off the list, the
+  folder takes them along, and its files, their records and copies stay. A session that is, or was, in its agent's own folder
+  too is that one.
+- **Which sessions are watched** (§3.8): all that are found, or only those whose start folder, symlinks resolved, is the workspace
+  or below it. One that is not watched is in no list, number or round of copying; its record and its copy stay, and it is back
+  as it was when it is watched again. A session an agent tab holds, that runs now, or whose crash waits for the user (§2.8) is listed wherever it started, for as long as that lasts; its end is followed and told to other apps like any other.
 - The backend watches each store. A file that appears or grows is re-parsed incrementally from
   its last offset.
 - The parse index lives in `<userData>/app-state/pomade-agents/` (machine-local, rebuildable).
@@ -699,6 +709,10 @@ Sessions | Roster bar, kept in `settings.yaml` (§4).
   holds and how many links from how many agents point into it; **Add folder…** picks another;
   **Remove** warns when links depend on it and keeps them.
 - An agent's own `skills/` folder is always read.
+- **Sessions to watch:** every session found, from the start, or only the workspace's (§2.2).
+- **Transcript folders:** the agents' own, always read, and those the user adds by a path, inside the workspace or not. One is refused with
+  the reason: no folder, not readable, no transcripts in it, read already (or inside or around one that is), or the app's own copies.
+- **Archive old sessions:** off from the start (§4). It is on only while `settings.yaml` can be read and says so.
 
 ### 3.9 Limits
 
@@ -793,16 +807,34 @@ data (`app-state/pomade-agents/`).
 |---|---|---|
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
-| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, §3.8; the accounts and the models by difficulty, §3.10) | yes |
+| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
 | copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/transcripts/<session-id>.tar.gz`, `.json` | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
+| what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
-**The agents' own folders.** Transcripts are read there, never changed, renamed or deleted. The app writes a session's files into
+**The agents' own folders.** Transcripts are read there and never changed or renamed. The app writes a session's files into
 an agent's folder in one case: before a resume it puts back, from its copy, those that are gone (`CopyStore.putBack`),
-never over a file that is there.
+never over a file that is there. It deletes them in one case: the archive.
+
+**The archive** (`src/backend/archive/`), while the user has it on, removes the originals of sessions that are over; their copies stay, and so
+do their rows. Every doubt leaves a session whole.
+
+- **Which** (`rules.ts`): Done or Done–skip/Failed for 3 days, by the record's `moved.at` or the last activity, whichever is later. A record
+  without that date counts from when the app first saw it done. The kind it has and the kind the app finds must both
+  be Job or Background: never Yours, never Crew; a Test one has no copy. Never one without a usable record, an agent provider's, or one in a
+  folder the user added.
+- **When** (`archive.ts`): Pomade has been connected for a minute and every tab is known; no tab in any state, Runner run or
+  provider has the session, nor one with no session known in its folder; it has no crash the user has not seen to (§2.8); none of its files was written in the last day; and it was not
+  just resumed. Each is asked again up to the last file.
+- **How** (`removal.ts`): the copy is brought up to date and read from the disk to its end; what is on disk must be plain files with one
+  name, at their very places, each in the copy and equal to its hash there; the same files must still be there, untouched, right
+  before they go. Then those files are removed, and the session's own folders that are empty.
+- **Cut short:** the copy is whole before the first file goes, and the transcript goes first. So from then on the session is read from
+  its copy, a resume puts back all that is missing, and the next round finishes the rest by the same rules. When something changes in
+  the middle, what was removed is put back.
 
 **Session record.** One per session, written the first time the app sees the session and on
 every change:
@@ -866,6 +898,8 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `models.choose({ project?, level?, agents?, model? })` | the agent and the model to start on, by difficulty and remaining limits, with the reason; or a refusal with the reset that would help (§3.10). From the limits as last read | other apps (Crew's start) |
 | `settings.modelChoice()` | the accounts, their switches, the model of each level and what a start would get now; `models.changed` and `limits.changed` say when they change | the Settings page |
 | `settings.setAccount({ account, name?, automatic? })` · `settings.setLevelModel({ level, model })` | renames an account or turns its switch · sets the model of a level; the settings after the write | the Settings page |
+| `settings.sessions()` | which sessions are watched and how many each choice lists, the transcript folders, and what the archive did and left; `sessionSettings.changed` and `sessions.changed` say when to ask again | the Settings page |
+| `settings.setWatch({ watch })` · `settings.addTranscriptFolder({ folder })` · `settings.removeTranscriptFolder({ path })` · `settings.setArchive({ on })` | change them; the settings after the write, or why a folder is refused | the Settings page |
 | `roster.list()` | `{ agents: RosterAgent[] }` (the shape in Pomade's `docs/HOST-API.md` §4 "`apps` — the broker", "Platform reads of app APIs"): id, name, command, provider, config dir, enabled modes with their arguments. Hidden agents and orphans are left out | Pomade "+" menu and agent launches, Runner |
 | `roster.launchSpec({ agent, mode, resume?, sessionId?, model?, effort?, prompt? })` | `{ command, args, line, sessionId, exit }`: the agent's command, the arguments, both as one shell line; the session's id (`null` when the provider cannot pre-assign it); what ends the agent. A disabled or unknown mode is refused | Pomade "+" menu, Runner, the agent page |
 | `roster.projectsFor({ agent })` · `roster.agentsFor({ project })` | `{ projects }` stable project ids · `{ agents }` roster ids: the connection, read from each project's visible agents (`["*"]` = every agent; the Workspace offers every agent) | Runner (job form) |
@@ -1025,7 +1059,7 @@ Pomade").
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
-| Copies of the transcripts, and putting a session's files back into its agent's folder before a resume (§4) | this app's backend |
+| Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |
 | `~/.zshrc` aliases, agent folders, provider config edits | this app's backend |
 | Launching agents, agent tabs, live pty state, session-id capture (`session-watcher`) | platform |
 | Project ↔ agent connection (stored as a project setting) | platform; this app edits it and answers others |

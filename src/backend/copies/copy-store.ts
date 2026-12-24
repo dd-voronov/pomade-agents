@@ -4,20 +4,24 @@
 // - **A copy never loses what it holds.** A file of the session that is gone from its place, and a transcript (`.jsonl`) that
 //   is shorter than its copy, stay in the next copy as the last one held them.
 // - **One copy per session.** When a session's transcript is found in another folder than its copy's, the copy follows it,
-//   unless that transcript is shorter than the copied one.
-// - **One write at a time per session** in this process; two processes each write a whole copy, and the last one stays.
+//   unless that transcript is shorter than the copied one, or the copy is of an agent's own folder and the other is one the
+//   user added: from the first a session can be put back and resumed.
+// - **One write at a time per session** in this process; two processes each write a whole copy, and the last one stays. A copy
+//   another process wrote is told of like the store's own (`follow`).
 
 import { createWriteStream } from "node:fs";
-import { link, mkdir, stat, unlink } from "node:fs/promises";
+import { link, mkdir, open, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import {
   DamagedCopyError,
+  archivePath,
   copiedIds,
   hashOf,
   isMissing,
   message,
+  ofOnly,
   prepareStore,
   quickFacts,
   setAside,
@@ -29,6 +33,7 @@ import {
   type CopyFacts,
   type CopyOf,
   type FileSource,
+  type OpenCopy,
 } from "./copy-file.ts";
 import type { Originals } from "./originals.ts";
 
@@ -64,13 +69,26 @@ export interface CopyStore {
   list(): Promise<TranscriptCopy[]>;
   /** What every copy holds, without unpacking any; `unsure`: the ids of those only unpacking (`get`) would tell of. */
   glance(): Promise<{ known: CopyFacts[]; unsure: string[] }>;
-  /** Called after a copy was written, with its session's id; returns an unsubscribe function. */
+  /** Called after a copy was written, with its session's id, by another process too while `follow` runs; returns an unsubscribe function. */
   onWrite(listener: (id: string) => void): () => void;
   /** Go through a copy's files, the session's transcript first, a file at a time; one `onFile` does not read is skipped. `only`: the
    *  files wanted, by their paths in the copy; the rest is not unpacked past the last of them. False: there is no copy. */
   read(id: string, onFile: (file: CopiedFile, content: AsyncIterable<Buffer>) => Promise<void>, only?: ReadonlySet<string>): Promise<boolean>;
   /** Write a session's files where they were, with the time of now; never over a file that is there. All of them or, when it fails, none. */
   putBack(id: string): Promise<PutBack>;
+  /** Do `work` with a session's copy, held open, while nothing writes the copy or puts it back; `null`: there is none. */
+  holding<T>(id: string, work: (copy: HeldCopy | null) => Promise<T>): Promise<T>;
+  /** Look every `everyMs` for copies written by another process from now on; resolves, once those there are known, with a
+   *  function that ends it. */
+  follow(everyMs?: number): Promise<() => void>;
+}
+
+/** A session's copy while nothing else has to do with it. */
+export interface HeldCopy extends OpenCopy {
+  /** Bring the copy to the disk, name and all: a power cut from now on leaves it there. Fails when it is not the one held any more. */
+  settle(): Promise<void>;
+  /** Write those of its files where they were that `only` has, by their paths in the copy; else as `CopyStore.putBack`. */
+  putBack(only: ReadonlySet<string>): Promise<PutBack>;
 }
 
 /** There is no agent any more where a session's files belong. */
@@ -82,6 +100,8 @@ export interface CopyStoreOptions {
   log: (line: string) => void;
 }
 
+/** How often copies of other processes are looked for: a folder's own time tells whether there is anything new. */
+const FOLLOW_MS = 5000;
 /** How many copies are looked at at once. */
 const GLANCES = 16;
 
@@ -124,7 +144,8 @@ function planCopy(held: CopyFacts | null, originals: Originals, take: Take): Pla
   const copied = moved(held.files, held, of);
   const byPath = new Map(copied.map((file) => [file.path, file]));
   const shorter = ({ path, size }: FileSource): boolean => size < (byPath.get(path)?.size ?? 0);
-  const elsewhere = held.folder !== of.folder || held.transcript !== of.transcript;
+  if (of.added && !held.added) return "kept";
+  const elsewhere = held.folder !== of.folder || held.transcript !== of.transcript || held.added !== of.added;
   if (elsewhere && offered.some((file) => file.path === of.transcript && shorter(file))) return "kept";
 
   const stays = (file: FileSource): boolean => {
@@ -139,7 +160,7 @@ function planCopy(held: CopyFacts | null, originals: Originals, take: Take): Pla
   });
   if (!news && !elsewhere) return fresh.length < offered.length ? "kept" : "unchanged";
   const read = new Set(fresh.map((file) => file.path));
-  return { of: { id: of.id, provider: of.provider, folder: of.folder, transcript: of.transcript }, fresh, carried: new Map([...copied.entries()].filter(([, file]) => !read.has(file.path))) };
+  return { of: ofOnly(of), fresh, carried: new Map([...copied.entries()].filter(([, file]) => !read.has(file.path))) };
 }
 
 export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore {
@@ -222,6 +243,77 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
     return { ...facts, source, sourceThere: await exists(source) };
   };
 
+  /** The files of `copy`, or those `only` has, back where they were. */
+  const restore = async ({ facts, files }: OpenCopy, only?: ReadonlySet<string>): Promise<PutBack> => {
+    // The agent's own folder is not made anew: without it nothing would read the session.
+    if (!(await exists(dirname(facts.folder)))) throw new AgentFolderGoneError(`${dirname(facts.folder)}, where the session was, is gone`);
+    const result: PutBack = { written: [], there: [] };
+    const staged: { from: string; to: string }[] = [];
+    const swept = new Set<string>();
+    try {
+      for await (const { file, content } of files()) {
+        if (only?.has(file.path) === false) continue;
+        const to = join(facts.folder, file.path);
+        if (await exists(to)) {
+          result.there.push(to);
+          continue;
+        }
+        const into = dirname(to);
+        await mkdir(into, { recursive: true, mode: 0o700 });
+        if (!swept.has(into)) await sweepTemporary(into);
+        swept.add(into);
+        const from = join(into, temporaryName());
+        staged.push({ from, to });
+        await pipeline(content, createWriteStream(from, { flags: "wx", mode: 0o600, flush: true }));
+      }
+      // The transcript comes last: a session that shows is whole.
+      for (const { from, to } of staged.toReversed()) {
+        try {
+          await link(from, to);
+          result.written.push(to);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+          result.there.push(to);
+        }
+      }
+      return result;
+    } catch (err) {
+      await Promise.all(result.written.map((path) => unlink(path).catch(() => undefined)));
+      throw err;
+    } finally {
+      await Promise.all(staged.map(({ from }) => unlink(from).catch(() => undefined)));
+    }
+  };
+
+  /** Bring a file or folder that was written to the disk. */
+  const flush = async (path: string): Promise<void> => {
+    const handle = await open(path, "r");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  };
+
+  /** Each copy's archive as last seen, by its session's id. */
+  const marks = new Map<string, string>();
+  const markOf = async (id: string): Promise<string | null> => {
+    try {
+      const { ino, size, mtimeMs } = await stat(archivePath(folder, id));
+      return `${ino} ${size} ${mtimeMs}`;
+    } catch (err) {
+      if (isMissing(err)) return null;
+      throw err;
+    }
+  };
+  /** Take the archive there is as seen; false: it was. */
+  const see = async (id: string): Promise<boolean> => {
+    const mark = await markOf(id);
+    if (mark === null || marks.get(id) === mark) return false;
+    marks.set(id, mark);
+    return true;
+  };
+
   const get = (id: string): Promise<TranscriptCopy | null> => withCopy(folder, id, async (copy) => (copy === null ? null : described(copy.facts)));
 
   return {
@@ -232,7 +324,10 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
       alone(originals.of.id, async () => {
         await prepare();
         const outcome = await write(originals, take, signal);
-        if (outcome === "copied") for (const listener of listeners) listener(originals.of.id);
+        if (outcome === "copied") {
+          await see(originals.of.id);
+          for (const listener of listeners) listener(originals.of.id);
+        }
         return outcome;
       }),
 
@@ -286,45 +381,60 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
       alone(id, () =>
         withCopy(folder, id, async (copy) => {
           if (copy === null) throw new Error(`there is no copy of ${id}`);
-          const { facts } = copy;
-          // The agent's own folder is not made anew: without it nothing would read the session.
-          if (!(await exists(dirname(facts.folder)))) throw new AgentFolderGoneError(`${dirname(facts.folder)}, where the session was, is gone`);
-          const result: PutBack = { written: [], there: [] };
-          const staged: { from: string; to: string }[] = [];
-          const swept = new Set<string>();
-          try {
-            for await (const { file, content } of copy.files()) {
-              const to = join(facts.folder, file.path);
-              if (await exists(to)) {
-                result.there.push(to);
-                continue;
-              }
-              const into = dirname(to);
-              await mkdir(into, { recursive: true, mode: 0o700 });
-              if (!swept.has(into)) await sweepTemporary(into);
-              swept.add(into);
-              const from = join(into, temporaryName());
-              staged.push({ from, to });
-              await pipeline(content, createWriteStream(from, { flags: "wx", mode: 0o600, flush: true }));
-            }
-            // The transcript comes last: a session that shows is whole.
-            for (const { from, to } of staged.toReversed()) {
-              try {
-                await link(from, to);
-                result.written.push(to);
-              } catch (err) {
-                if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-                result.there.push(to);
-              }
-            }
-            return result;
-          } catch (err) {
-            await Promise.all(result.written.map((path) => unlink(path).catch(() => undefined)));
-            throw err;
-          } finally {
-            await Promise.all(staged.map(({ from }) => unlink(from).catch(() => undefined)));
-          }
+          return restore(copy);
         }),
       ),
+
+    holding: (id, work) =>
+      alone(id, () =>
+        withCopy(folder, id, (copy) =>
+          work(
+            copy === null
+              ? null
+              : {
+                  ...copy,
+                  async settle() {
+                    await flush(archivePath(folder, id));
+                    await flush(folder);
+                    const { size, mtimeMs } = await stat(archivePath(folder, id));
+                    if (size !== copy.facts.archive.size || mtimeMs !== copy.facts.archive.mtimeMs) throw new Error(`another copy of ${id} took the place of the one that was read`);
+                  },
+                  putBack: (only) => restore(copy, only),
+                },
+          ),
+        ),
+      ),
+
+    async follow(everyMs = FOLLOW_MS) {
+      let ended = false;
+      let looking = false;
+      let before: number | null = null;
+      const look = async (first: boolean): Promise<void> => {
+        const at = await stat(folder).then((info) => info.mtimeMs, () => null);
+        if (at === null || at === before) return;
+        before = at;
+        for (const id of await copiedIds(folder)) {
+          if (ended) return;
+          // One this process writes now is told of by its write.
+          if (busy.has(id)) before = null;
+          else if ((await see(id)) && !first) for (const listener of listeners) listener(id);
+        }
+      };
+      const next = (first: boolean): Promise<void> => {
+        if (looking || ended) return Promise.resolve();
+        looking = true;
+        return look(first)
+          .catch((err: unknown) => log(`transcripts: could not look for new copies: ${message(err)}`))
+          .finally(() => {
+            looking = false;
+          });
+      };
+      await next(true);
+      const timer = setInterval(() => void next(false), everyMs);
+      return () => {
+        ended = true;
+        clearInterval(timer);
+      };
+    },
   };
 }

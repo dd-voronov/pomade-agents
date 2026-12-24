@@ -41,11 +41,16 @@ export function isRecordId(id: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id);
 }
 
-/** The latest of a session's transcripts (one id may have several): the last active, then the last path. */
+/** The one of a session's transcripts (one id may have several) that stands for it: one in its agent's own folder before one in a
+ *  folder the user added, then the last active, then the last path. */
 export function latestSummary(summaries: Iterable<SessionSummary>): SessionSummary | null {
   let latest: SessionSummary | null = null;
   const time = (s: SessionSummary): number => (s.lastActiveAt === null ? -Infinity : Date.parse(s.lastActiveAt));
   for (const s of summaries) {
+    if (latest !== null && (s.addedFolder === null) !== (latest.addedFolder === null)) {
+      if (s.addedFolder === null) latest = s;
+      continue;
+    }
     if (latest === null || time(s) > time(latest) || (time(s) === time(latest) && s.transcript > latest.transcript)) latest = s;
   }
   return latest;

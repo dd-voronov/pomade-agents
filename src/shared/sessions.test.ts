@@ -19,6 +19,7 @@ const SUMMARY: SessionSummary = {
   agent: "codex",
   transcript: "/h/.codex/sessions/r.jsonl",
   fromCopy: false,
+  addedFolder: null,
   cwd: "/w",
   branch: null,
   startedAt: "2026-11-17T10:00:00.000Z",

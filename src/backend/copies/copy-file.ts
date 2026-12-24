@@ -40,7 +40,12 @@ export interface CopyOf {
   folder: string;
   /** The session's transcript, relative to `folder`. */
   transcript: string;
+  /** The user added the folder to those transcripts are taken from: no agent looks there. */
+  added?: true;
 }
+
+/** Just that of something that says more. */
+export const ofOnly = ({ id, provider, folder, transcript, added }: CopyOf): CopyOf => ({ id, provider, folder, transcript, ...(added ? { added } : {}) });
 
 export interface CopiedFile {
   /** Relative to `folder`. */
@@ -177,7 +182,8 @@ const isSize = (value: unknown): value is number => typeof value === "number" &&
 
 function isAbout(value: unknown, id: string): value is About {
   if (!isObject(value) || value.format !== FORMAT || value.id !== id || !isSessionProvider(value.provider)) return false;
-  const { folder, transcript, copiedAt, files } = value;
+  const { folder, transcript, copiedAt, files, added } = value;
+  if (added !== undefined && added !== true) return false;
   if (typeof folder !== "string" || !isAbsolute(folder) || typeof transcript !== "string" || typeof copiedAt !== "string" || !Array.isArray(files)) return false;
   const sound = files.every((f: unknown) => isObject(f) && typeof f.path === "string" && isInnerPath(f.path) && isSize(f.size) && typeof f.mtimeMs === "number");
   return sound && (files[0] as CopiedFile | undefined)?.path === transcript;
@@ -241,7 +247,7 @@ async function* unpack(id: string, bytes: AsyncIterable<Buffer>): AsyncGenerator
 async function factsFromArchive(id: string, bytes: AsyncIterable<Buffer>, archive: CopyFacts["archive"]): Promise<CopyFacts> {
   let facts: CopyFacts | null = null;
   for await (const { about, index, content } of unpack(id, bytes)) {
-    facts ??= { id, provider: about.provider, folder: about.folder, transcript: about.transcript, copiedAt: about.copiedAt, files: [], archive };
+    facts ??= { ...ofOnly(about), copiedAt: about.copiedAt, files: [], archive };
     const { path, size, mtimeMs } = about.files[index] as About["files"][number];
     facts.files.push({ path, size, mtimeMs, sha256: await hashOf(content) });
   }
@@ -249,7 +255,7 @@ async function factsFromArchive(id: string, bytes: AsyncIterable<Buffer>, archiv
   return facts;
 }
 
-interface OpenCopy {
+export interface OpenCopy {
   facts: CopyFacts;
   /** The files, each with its content, to be read before the next one. A file that is not what was copied throws
    *  `DamagedCopyError` at its end. */
@@ -260,8 +266,8 @@ interface OpenCopy {
 async function factsBeside(store: string, id: string, archive: CopyFacts["archive"]): Promise<CopyFacts | null> {
   const written = parseJson(await readFile(factsPath(store, id), "utf8").catch(() => ""));
   if (!isFacts(written, id) || written.archive.size !== archive.size || written.archive.mtimeMs !== archive.mtimeMs) return null;
-  const { provider, folder, transcript, copiedAt, files } = written;
-  return { id, provider, folder, transcript, copiedAt, files, archive };
+  const { copiedAt, files } = written;
+  return { ...ofOnly(written), copiedAt, files, archive };
 }
 
 /** What a session's copy holds, without unpacking it: `null` when only that would tell. */
@@ -361,9 +367,9 @@ export async function setAside(store: string, id: string, now: Date): Promise<st
  */
 export async function writeCopy(store: string, of: CopyOf, files: readonly Omit<FileSource, "content">[], contents: AsyncIterable<AsyncIterable<Buffer>>, now: Date, signal: AbortSignal): Promise<CopyFacts> {
   await prepareStore(store);
-  const { id, provider, folder, transcript } = of;
+  const { id } = of;
   const copiedAt = now.toISOString();
-  const about: About = { id, provider, folder, transcript, copiedAt, files: files.map(({ path, size, mtimeMs }) => ({ path, size, mtimeMs })) };
+  const about: About = { ...ofOnly(of), copiedAt, files: files.map(({ path, size, mtimeMs }) => ({ path, size, mtimeMs })) };
   if (!isAbout({ format: FORMAT, ...about }, id) || !isRecordId(id)) throw new Error(`${id} cannot be copied: its files are not where a session's are`);
   const read: string[] = [];
 

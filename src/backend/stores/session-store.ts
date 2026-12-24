@@ -28,6 +28,10 @@
 // start the copies come after every original was read, since only then it is known which are gone. A folder that is no
 // agent's any more is not read, so its sessions come from their copies too.
 //
+// The folders the user added (`AddedFolders`) are stores like the others. One that is gone for a while, as a disk that is
+// not plugged in, leaves its sessions to their copies; one the user took off the list takes them along, copies and all. A
+// session that is in its agent's own folder, or was, never gives way to a transcript in an added one.
+//
 // Reads run a few at a time, each opening and closing its file. Summaries carry a revision; the
 // API answers the changes since a caller's revision, and a change notice goes out at most every
 // `NOTIFY_MS`. The parse index is saved at most every `SAVE_MS` while things change, and on stop.
@@ -37,11 +41,12 @@ import { watch, type FSWatcher } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 
-import type { SessionSummary, SessionsChanged, SessionsSince } from "../../shared/sessions.ts";
+import type { SessionProvider, SessionSummary, SessionsChanged, SessionsSince } from "../../shared/sessions.ts";
 import { createFamilies } from "./families.ts";
 import { readIndex, writeIndex, type FileMark, type IndexedFile } from "./index-file.ts";
 import {
   BUILTIN_CODEX,
+  addedRoot,
   builtinRoots,
   folderAgentRoots,
   listSessionFiles,
@@ -83,6 +88,12 @@ export interface StoreAgents {
   onChange(listener: () => void): () => void;
 }
 
+/** The folders the user added to the agents' own. */
+export interface AddedFolders {
+  folders(): readonly { path: string; provider: SessionProvider }[];
+  onChange(listener: () => void): () => void;
+}
+
 export interface SessionStoreOptions {
   /** The user's home: the built-in stores are under it. `null`: no built-in stores. */
   home: string | null;
@@ -91,6 +102,8 @@ export interface SessionStoreOptions {
   /** Machine-local state: the parse index. */
   stateDir: string;
   agents: StoreAgents;
+  /** Absent: none. */
+  added?: AddedFolders;
   /** The app's copies of the transcripts; `null`: none are kept. */
   copies: Copies | null;
   log: (line: string) => void;
@@ -127,6 +140,8 @@ export interface SessionStore {
   reread(transcript: string): Promise<void>;
   /** The transcripts of the sub-agents a session started, by its own (its summary's `transcript`). */
   subAgentsOf(transcript: string): string[];
+  /** The store a session's transcript is in, or was; `null`: the app does not know the transcript, or no longer reads that store. */
+  rootOf(transcript: string): StoreRoot | null;
   /** Resolves once every session the first walk of the stores found is parsed. */
   readonly indexed: Promise<void>;
   /** Resolves once the sub-agents' transcripts that walk found are parsed too. */
@@ -166,7 +181,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 export async function startSessionStore(options: SessionStoreOptions): Promise<SessionStore> {
-  const { home, workspace, stateDir, agents, copies, log } = options;
+  const { home, workspace, stateDir, agents, added, copies, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -268,7 +283,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     // Of two sessions one of which is a copy, the copy's total starts with the other's.
     const beyond = families.copiesOf(file.path).length > 0 ? {} : beyondTurns(state, file.fileId, started);
     return {
-      summary: summarize(state, { fileId: file.fileId, provider: file.root.provider, agent: agents.agentOf(file.root), transcript: file.path, fromCopy: copied }, subAgents, beyond),
+      summary: summarize(state, { fileId: file.fileId, provider: file.root.provider, agent: agents.agentOf(file.root), transcript: file.path, fromCopy: copied, addedFolder: file.root.added ? file.root.path : null }, subAgents, beyond),
       spending: { turns: started.length === 0 ? state.timeline : mergeTimelines([state.timeline, subAgents]), beyond },
     };
   };
@@ -312,10 +327,15 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     for (const { file } of held.of(is)) if (entries.get(file.path)?.copied === true && standIn(file.path) === null) drop(file.path);
   };
 
-  /** What the copies have for a transcript that is not on disk; `null`: nothing, or its session's transcript is in another place. */
+  /** What the copies have for a transcript that is not on disk; `null`: nothing, its session's transcript is in another
+   *  place, or it was in a folder the user took off the list. */
   const standIn = (path: string): HeldFile | null => {
     const one = held.at(path);
-    return one === null || [...(originals.get(one.id) ?? [])].some((other) => other !== one.transcript) ? null : one;
+    if (one === null) return null;
+    const { root } = one.file;
+    if (root.added && !(added?.folders() ?? []).some((folder) => folder.path === root.path)) return null;
+    const elsewhere = [...(originals.get(one.id) ?? [])].some((other) => other !== one.transcript && (root.added === true || entries.get(other)?.file.root.added !== true));
+    return elsewhere ? null : one;
   };
 
   /** Look for the transcripts of a session's copy that have no entry. */
@@ -685,20 +705,26 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
   };
 
   const reconcileRoots = async (): Promise<void> => {
-    const wanted = [...(home === null ? [] : builtinRoots(home)), ...(workspace === null ? [] : await folderAgentRoots(workspace, agents.otherFolders()))];
+    const own = [...(home === null ? [] : builtinRoots(home)), ...(workspace === null ? [] : await folderAgentRoots(workspace, agents.otherFolders()))];
     if (isStopped()) return;
-    const wantedPaths = new Set(wanted.map((r) => r.path));
+    // An agent's own folder is that, whatever the list says.
+    const wanted = new Map([...(added?.folders() ?? []).map(({ path, provider }) => addedRoot(path, provider)), ...own].map((root) => [root.path, root]));
     for (const [path, watched] of roots) {
-      if (wantedPaths.has(path)) continue;
+      const next = wanted.get(path);
+      if (next !== undefined && next.added === watched.root.added && next.provider === watched.root.provider) continue;
       unwatch(watched);
       roots.delete(path);
       for (const [file, entry] of entries) {
-        if (entry.file.root !== watched.root) continue;
-        if (held.at(file) === null) drop(file);
+        if (entry.file.root.path !== path) continue;
+        if (next !== undefined || held.at(file) === null) drop(file);
         else queueFile(entry.file);
       }
     }
-    for (const root of wanted) if (!roots.has(root.path)) roots.set(root.path, { root, watcher: null, catchUp: null });
+    for (const root of wanted.values()) {
+      if (roots.has(root.path)) continue;
+      roots.set(root.path, { root, watcher: null, catchUp: null });
+      if (root.added) for (const id of held.ids()) if (held.of(id)[0]?.file.root.path === root.path) bringIn(id);
+    }
     for (const watched of roots.values()) {
       const present = await exists(watched.root.path);
       if (isStopped()) return;
@@ -724,6 +750,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
 
   const started = Date.now();
   const unsubscribeAgents = agents.onChange(reassign);
+  const unsubscribeAdded = added?.onChange(() => void reconcile());
   await reconcile();
   const tick = setInterval(() => void reconcile(), TICK_MS);
   void indexed.then(() => {
@@ -764,7 +791,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       let newest: CodexLimits | null = null;
       for (const { file, state } of entries.values()) {
         const { codexLimits: limits, excluded } = state;
-        if (limits === null || excluded || (configDir === null ? file.root.folderAgent !== BUILTIN_CODEX : file.root.configDir !== configDir)) continue;
+        if (limits === null || excluded || file.root.added || (configDir === null ? file.root.folderAgent !== BUILTIN_CODEX : file.root.configDir !== configDir)) continue;
         if (newest === null || Date.parse(limits.at) > Date.parse(newest.at)) newest = limits;
       }
       return newest;
@@ -783,6 +810,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       });
     },
     subAgentsOf: (transcript) => families.subAgentPathsOf(transcript),
+    rootOf: (transcript) => roots.get(entries.get(transcript)?.file.root.path ?? "")?.root ?? null,
     indexed,
     filled,
     async stop() {
@@ -792,6 +820,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       rereads.clear();
       clearInterval(tick);
       unsubscribeAgents();
+      unsubscribeAdded?.();
       unsubscribeCopies?.();
       for (const timer of [settleTimer, notifyTimer, shareTimer, ...rechecks.values()]) if (timer) clearTimeout(timer);
       for (const watched of roots.values()) unwatch(watched);

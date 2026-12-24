@@ -10,6 +10,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 import type { SessionSummary } from "../../shared/sessions.ts";
+import type { StoreRoot } from "../stores/roots.ts";
 import { fileBytes, isMissing, type CopyOf, type FileSource } from "./copy-file.ts";
 
 const TRANSCRIPT = ".jsonl";
@@ -50,8 +51,12 @@ async function filesUnder(folder: string): Promise<string[]> {
 
 const CODEX_SESSIONS = "/sessions/";
 
-/** Whose files these are; `transcript` is the session's transcript, absolute. */
-export function placeOf(id: string, provider: SessionSummary["provider"], transcript: string): CopyOf {
+/** The sessions folder a transcript is in, when that is known. */
+export type InFolder = Pick<StoreRoot, "path" | "added">;
+
+/** Whose files these are; `transcript` is the session's transcript, absolute. Without `root` the folder is told by the agents' own layouts. */
+export function placeOf(id: string, provider: SessionSummary["provider"], transcript: string, root: InFolder | null = null): CopyOf {
+  if (root !== null) return { id, provider, folder: root.path, transcript: relative(root.path, transcript).split(sep).join("/"), ...(root.added ? { added: true } : {}) };
   const inCodex = transcript.lastIndexOf(CODEX_SESSIONS);
   if (provider === "codex" && inCodex === -1) throw new Error(`${transcript} is in no Codex sessions folder`);
   const folder = provider === "codex" ? transcript.slice(0, inCodex + CODEX_SESSIONS.length - 1) : join(transcript, "..", "..");
@@ -59,8 +64,8 @@ export function placeOf(id: string, provider: SessionSummary["provider"], transc
 }
 
 /** What there is to copy of a session now; `null`: its transcript is gone. */
-export async function originalsOf(session: Pick<SessionSummary, "id" | "provider" | "transcript">, subAgents: readonly string[]): Promise<Originals | null> {
-  const of = placeOf(session.id, session.provider, session.transcript);
+export async function originalsOf(session: Pick<SessionSummary, "id" | "provider" | "transcript">, subAgents: readonly string[], root: InFolder | null = null): Promise<Originals | null> {
+  const of = placeOf(session.id, session.provider, session.transcript, root);
   const others = session.provider === "codex" ? [...subAgents] : await filesUnder(session.transcript.slice(0, -TRANSCRIPT.length));
   const files: FileSource[] = [];
   for (const path of [session.transcript, ...others.sort()]) {

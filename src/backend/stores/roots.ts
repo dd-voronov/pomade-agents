@@ -5,6 +5,7 @@
 // | built-in `claude` | `~/.claude/projects` | `<encoded-cwd>/<sessionId>.jsonl` |
 // | folder agent `<name>`, or a provider's own folder | `<workspace>/Agents/<name>/projects` | same |
 // | built-in `codex` | `~/.codex/sessions` | `**/rollout-<launch time>-<sessionId>.jsonl` |
+// | a folder the user added | anywhere | as its provider's |
 //
 // Only regular `.jsonl` files at those places are sessions. A Claude store also holds, beside a
 // session's file, the session's folder: its sub-agents' transcripts are the `agent-*.jsonl` under
@@ -24,6 +25,8 @@ export interface StoreRoot {
   /** The agent the folder itself names: the built-in's id, or the folder agent's name. Its sessions'
    *  agent only while no profile names `configDir` (`storeAgent`). */
   folderAgent: string;
+  /** The user added the folder: no agent looks for its sessions there. */
+  added?: true;
 }
 
 export interface SessionFile {
@@ -98,6 +101,12 @@ export async function folderAgentRoots(workspace: string, others: readonly strin
 export function rootAt(folder: string, provider: SessionProvider): StoreRoot {
   const configDir = dirname(folder);
   return { path: folder, provider, configDir, folderAgent: basename(configDir).replace(/^\./, "") };
+}
+
+/** The store at a folder the user added. Its sessions are the built-in agent's of their provider; the folder is
+ *  no agent's config folder, so no profile names it. */
+export function addedRoot(folder: string, provider: SessionProvider): StoreRoot {
+  return { path: folder, provider, configDir: folder, folderAgent: provider === "codex" ? BUILTIN_CODEX : BUILTIN_CLAUDE, added: true };
 }
 
 /** The agent a store's sessions belong to: the agent whose profile names the store's config folder

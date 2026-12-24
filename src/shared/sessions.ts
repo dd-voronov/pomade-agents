@@ -82,6 +82,9 @@ export type SessionSummary = {
   transcript: string;
   /** True: that file is gone, and all this comes from the app's own copy of it. */
   fromCopy: boolean;
+  /** The folder the user added in Settings that it is read from, absolute; `null`: its agent's own. Its agent does not look
+   *  there, so it cannot be resumed. */
+  addedFolder: string | null;
   /** The start folder: the first recorded working folder. */
   cwd: string | null;
   /** The git branch recorded at the start; `null` when the provider records none. */
@@ -405,6 +408,7 @@ export function isSessionSummary(value: unknown): value is SessionSummary {
     typeof v.agent === "string" &&
     typeof v.transcript === "string" &&
     typeof v.fromCopy === "boolean" &&
+    isStringOrNull(v.addedFolder) &&
     isStringOrNull(v.cwd) &&
     isStringOrNull(v.branch) &&
     isStringOrNull(v.startedAt) &&

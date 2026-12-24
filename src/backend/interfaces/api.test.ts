@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
+import type { SessionSettings } from "../../shared/session-settings.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { parse } from "../stores/test-helpers.ts";
 import type { Spending } from "../stores/timeline.ts";
@@ -34,6 +35,7 @@ const PROFILE: AgentProfile = {
 const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedAt: null, problem: null, accounts: [], agents: [{ agent: "claude", state: "signed-out", account: null }] };
 const REFUSED: ModelChoice = { chosen: false, code: "not-signed-in", resetsAt: null, reason: "Nobody." };
 const MODEL_SETTINGS: ModelSettings = { off: null, levels: STARTING_MAP, automatic: {}, now: { low: REFUSED, medium: REFUSED, high: REFUSED, premium: REFUSED }, limits: LIMITS };
+const SESSION_SETTINGS: SessionSettings = { off: null, indexing: false, watch: "all", sessions: { all: 2, workspace: 1 }, folders: [], archive: { on: false, afterDays: 3, oldEnough: 0, archived: 0, freedBytes: 0, left: [], waiting: null } };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -166,6 +168,24 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
       calls.push(["setLevelModel", params]);
       return Promise.resolve(MODEL_SETTINGS);
     },
+  }, sessionSettings: {
+    read: () => Promise.resolve(SESSION_SETTINGS),
+    setWatch: (watch) => {
+      calls.push(["setWatch", watch]);
+      return Promise.resolve(SESSION_SETTINGS);
+    },
+    addFolder: (folder) => {
+      calls.push(["addFolder", folder]);
+      return Promise.resolve({ ok: false, reason: "It is not a folder." });
+    },
+    removeFolder: (path) => {
+      calls.push(["removeFolder", path]);
+      return Promise.resolve(SESSION_SETTINGS);
+    },
+    setArchive: (on) => {
+      calls.push(["setArchive", on]);
+      return Promise.resolve(SESSION_SETTINGS);
+    },
   } }), calls };
 }
 
@@ -207,7 +227,7 @@ describe("the API's params", () => {
     expect(handlers["provider.agents"]?.({}, ctx)).toEqual({ epoch: "p", revision: 0, agents: [] });
   });
 
-  it("passes a well-formed choice and well-formed model settings on, and refuses the rest", () => {
+  it("passes a well-formed choice and well-formed model settings on, and refuses the rest", async () => {
     const { handlers, calls } = api();
     const ctx = { from: "pomade-crew" };
     const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, ctx);
@@ -217,12 +237,21 @@ describe("the API's params", () => {
     void run("settings.setAccount", { account: "a", name: "", automatic: false });
     void run("settings.setLevelModel", { level: "low", model: "fable" });
     expect(run("settings.modelChoice", {})).toBe(MODEL_SETTINGS);
+    await expect(run("settings.sessions", {})).resolves.toBe(SESSION_SETTINGS);
+    void run("settings.setWatch", { watch: "workspace" });
+    await expect(run("settings.addTranscriptFolder", { folder: "~/old/projects" })).resolves.toEqual({ ok: false, reason: "It is not a folder." });
+    void run("settings.removeTranscriptFolder", { path: "/old/projects" });
+    void run("settings.setArchive", { on: true });
     expect(calls).toEqual([
       ["choose", {}],
       ["choose", { level: "premium", agents: ["claude"], model: "opus[1m]" }],
       ["setAccount", { account: "a", name: " Work " }],
       ["setAccount", { account: "a", name: "", automatic: false }],
       ["setLevelModel", { level: "low", model: "fable" }],
+      ["setWatch", "workspace"],
+      ["addFolder", "~/old/projects"],
+      ["removeFolder", "/old/projects"],
+      ["setArchive", true],
     ]);
     for (const [method, params] of [
       ["models.choose", []],
@@ -238,10 +267,16 @@ describe("the API's params", () => {
       ["settings.setAccount", { account: "a", automatic: "yes" }],
       ["settings.setLevelModel", { level: "low", model: "opus[1m]" }],
       ["settings.setLevelModel", { level: "x", model: "opus" }],
+      ["settings.setWatch", { watch: "some" }],
+      ["settings.addTranscriptFolder", { folder: " " }],
+      ["settings.addTranscriptFolder", {}],
+      ["settings.removeTranscriptFolder", { path: 1 }],
+      ["settings.setArchive", { on: "true" }],
+      ["settings.setArchive", {}],
     ] as const) {
       expect(() => run(method, params), JSON.stringify(params)).toThrow(HostError);
     }
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(9);
   });
 
   it("puts a project's agents to the choice and the project roster, and fails for a project that is not there", async () => {

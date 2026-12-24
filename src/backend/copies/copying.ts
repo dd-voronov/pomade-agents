@@ -27,7 +27,7 @@ const NO_ROOM = ["ENOSPC", "EDQUOT", "EROFS"];
 export type CopyOutcome = WriteOutcome | "not-wanted" | "no-original";
 
 export interface CopyingOptions {
-  sessions: Pick<SessionStore, "answer" | "subAgentsOf" | "filled">;
+  sessions: Pick<SessionStore, "answer" | "subAgentsOf" | "rootOf" | "filled">;
   copies: CopyStore;
   /** Which sessions get a copy, asked each time one is due. A copy that exists stays, whatever it says. */
   wanted: (session: SessionSummary) => boolean;
@@ -55,7 +55,7 @@ export function startCopying({ sessions, copies, wanted, now, log, everyMs = EVE
     const work = (async (): Promise<CopyOutcome> => {
       signal.throwIfAborted();
       if (!wanted(session)) return "not-wanted";
-      const originals = await originalsOf(session, sessions.subAgentsOf(session.transcript));
+      const originals = await originalsOf(session, sessions.subAgentsOf(session.transcript), sessions.rootOf(session.transcript));
       return originals === null ? "no-original" : copies.write(originals, "latest", signal);
     })();
     running.add(work);

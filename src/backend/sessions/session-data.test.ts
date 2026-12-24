@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { HostError } from "pomade-kit/sdk";
 import { createTestProvider } from "pomade-kit/fake-host";
 import type { AgentTabInfo, ProviderSession } from "pomade-kit/protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { WatchChoice } from "../../shared/session-settings.ts";
 import type { Session, SessionSummary, SessionsChanged } from "../../shared/sessions.ts";
 import { testSummary } from "../../shared/test-sessions.ts";
 import { createRealPaths } from "../core/real-paths.ts";
@@ -17,7 +18,7 @@ import { createBoundTabs, type BoundTabs } from "./bound-tabs.ts";
 import { createLiveState, followTabs, type LiveState } from "./live-state.ts";
 import { startProviderLive } from "./provider-live.ts";
 import { startReports, type Reports } from "./reports.ts";
-import { startSessionData, type SessionData, type SessionDataOptions, type SummarySource } from "./session-data.ts";
+import { startSessionData, type SessionData, type SessionDataOptions, type SummarySource, type WatchRule } from "./session-data.ts";
 
 const SOON = { timeout: 2000, interval: 20 };
 const FIRST_RUN = "2026-11-17T12:00:00.000Z";
@@ -53,6 +54,8 @@ function fakeSource(): SummarySource & { put(...s: SessionSummary[]): void; drop
     },
   };
 }
+
+const agentTab = (tabId: string, sessionId: string): AgentTabInfo => ({ tabId, projectId: "beta", agentId: "claude", cwd: null, launchedAt: null, sessionId, title: "Claude", titleSource: "default", unnamed: false, state: "idle" });
 
 describe("the session data", () => {
   let dir: string;
@@ -90,6 +93,20 @@ describe("the session data", () => {
     testSummary({ id, transcript: `/store/${id}.jsonl`, cwd: `${ws}/Projects/beta`, startedAt: "2026-11-10T00:00:00.000Z", ...patch });
   const fileOf = (id: string): string => join(dataDir, SESSIONS_FOLDER, `${id}.yaml`);
 
+  let watch: WatchChoice = "all";
+  let watchChanged = (): void => undefined;
+  const setWatch = (choice: WatchChoice): void => {
+    watch = choice;
+    watchChanged();
+  };
+  const watching: WatchRule = {
+    watch: () => watch,
+    onChange: (listener) => {
+      watchChanged = listener;
+      return () => undefined;
+    },
+  };
+
   async function start(source: SummarySource, withRecords = true): Promise<SessionData> {
     records = withRecords ? await openRecordStore({ dataDir, now: () => clock, log: (l) => lines.push(l) }) : null;
     live = createLiveState(() => clock);
@@ -97,7 +114,7 @@ describe("the session data", () => {
     const quiet = { present: () => false, launched: () => undefined, reported: () => Promise.resolve(), onChange: () => () => undefined };
     const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined, claimProblem: () => Promise.resolve(null) };
     reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, running: startProviderLive({ live, agentOf: () => null, log: (l) => lines.push(l) }), log: (l) => lines.push(l) });
-    data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, crashes, tabs, reports, realPath: createRealPaths(), workspaces: [ws], now: () => clock, log: (l) => lines.push(l) });
+    data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, crashes, tabs, reports, watching, realPath: createRealPaths(), workspaces: [ws], now: () => clock, log: (l) => lines.push(l) });
     return data;
   }
 
@@ -111,6 +128,7 @@ describe("the session data", () => {
     clock = new Date(FIRST_RUN);
     crashedAt.clear();
     lines.length = 0;
+    watch = "all";
   });
 
   afterEach(async () => {
@@ -121,6 +139,127 @@ describe("the session data", () => {
     await records?.stop();
     records = null;
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it("with only the workspace watched, a session started elsewhere leaves with its record as it was, and is back as it was", async () => {
+    const outside = join(dir, "elsewhere");
+    await mkdir(join(ws, "Projects/beta"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await symlink(join(ws, "Projects/beta"), join(dir, "link-in"));
+    await symlink(outside, join(ws, "link-out"));
+    const source = fakeSource();
+    const texts = { firstMessage: { text: "Hello", at: null } };
+    source.put(summary("in", texts), summary("linked", { ...texts, cwd: join(dir, "link-in") }), summary("out", { ...texts, cwd: outside }), summary("beside", { ...texts, cwd: `${ws}-other` }), summary("nowhere", { ...texts, cwd: null }), summary("empty", { cwd: outside }));
+    source.indexed();
+    const d = await start(source);
+    await vi.waitFor(() => expect(["in", "linked", "out", "beside"].map(status)).toEqual(["finished", "finished", "finished", "finished"]), SOON);
+    await d.changeStatus(["out"], "done", "Shipped");
+    const before = session("out");
+    const file = await readFile(fileOf("out"), "utf8");
+    expect(d.counts()).toEqual({ all: 5, workspace: 2 });
+    const since = d.answer();
+
+    setWatch("workspace");
+    const changes = d.answer({ epoch: since.epoch, revision: since.revision });
+    expect(changes.removed.sort()).toEqual(["beside", "empty", "nowhere", "out"]);
+    expect(d.list().map(({ id }) => id).sort()).toEqual(["in", "linked"]);
+    expect(d.get("out")).toBeUndefined();
+    expect([d.isWatched("out"), d.isWatched("in")]).toEqual([false, true]);
+    await expect(d.changeStatus(["out"], "active")).rejects.toMatchObject({ code: "not-found" });
+    // Whatever its transcript does, its record stays; a new one there gets none.
+    source.put(summary("out", { ...texts, cwd: outside, agent: "claude-libra", lastActiveAt: "2026-11-18T10:00:00.000Z" }), summary("new-out", { ...texts, cwd: outside, startedAt: "2026-11-18T00:00:00.000Z" }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await readFile(fileOf("out"), "utf8")).toBe(file);
+    await expect(readFile(fileOf("new-out"), "utf8")).rejects.toThrow("ENOENT");
+
+    source.put(summary("out", { ...texts, cwd: outside }));
+    setWatch("all");
+    expect(session("out")).toEqual(before);
+    await vi.waitFor(() => expect(status("new-out")).toBe("active"), SOON);
+    expect(await readFile(fileOf("out"), "utf8")).toBe(file);
+  });
+
+  it("with only the workspace watched, lists a session from elsewhere while Pomade holds it, and follows its end", async () => {
+    const source = fakeSource();
+    source.put(summary("out", { cwd: "/elsewhere", firstMessage: { text: "Hello", at: null }, startedAt: "2026-11-18T00:00:00.000Z" }));
+    source.indexed();
+    const d = await start(source);
+    await vi.waitFor(() => expect(status("out")).toBeDefined(), SOON);
+    await d.changeStatus(["out"], "active");
+    const tab = { ...agentTab("t1", "out"), cwd: "/elsewhere" };
+    tabs.list([tab]);
+    setWatch("workspace");
+    expect(session("out")).toBeDefined();
+    expect(d.counts()).toEqual({ all: 1, workspace: 1 });
+    tabs.changed({ ...tab, state: "exited" }, false);
+    expect(session("out")).toBeDefined();
+    tabs.changed(tab, true);
+    expect(session("out")).toBeUndefined();
+    await d.happened("out", "tab-closed");
+    setWatch("all");
+    expect(status("out")).toBe("finished");
+  });
+
+  it("with only the workspace watched, lists a session from elsewhere while its crash waits for the user, and never a provider's for one", async () => {
+    const source = fakeSource();
+    const elsewhere = { cwd: "/elsewhere", firstMessage: { text: "Hello", at: null } };
+    source.put(summary("out", elsewhere), summary("theirs", elsewhere));
+    source.indexed();
+    const d = await start(source);
+    await reports?.reportSessions("harbor", { sessions: [{ id: "theirs", member: "m", role: { id: "hand", label: "Hand", labelMany: "Hands" }, place: { project: "beta" } }] });
+    crash("out", FIRST_RUN);
+    crash("theirs", FIRST_RUN);
+    setWatch("workspace");
+    expect(d.list().map(({ id }) => id)).toEqual(["out"]);
+    expect(session("out")?.crashedAt).toBe(FIRST_RUN);
+    expect(d.counts()).toEqual({ all: 2, workspace: 1 });
+    const { epoch, revision } = d.answer();
+    crash("out", null);
+    expect(d.answer({ epoch, revision }).removed).toEqual(["out"]);
+    expect(session("out")).toBeUndefined();
+  });
+
+  it("knows a session that is not watched, and tells when a new one came", async () => {
+    const source = fakeSource();
+    source.put(summary("in"), summary("out", { cwd: "/elsewhere" }));
+    source.indexed();
+    watch = "workspace";
+    const d = await start(source, false);
+    expect(d.list().map(({ id }) => id)).toEqual(["in"]);
+    expect([d.get("out"), d.known("out")?.id, d.known("none")]).toEqual([undefined, "out", undefined]);
+    expect(d.allKnown().map(({ id }) => id).sort()).toEqual(["in", "out"]);
+    const { epoch, revision } = d.answer();
+    source.put(summary("new-out", { cwd: "/elsewhere" }));
+    expect(d.answer({ epoch, revision })).toMatchObject({ full: false, revision: revision + 1, sessions: [], removed: [] });
+    expect(d.known("new-out")).toBeDefined();
+    // Its growth is nobody's news.
+    source.put(summary("new-out", { cwd: "/elsewhere", lastActiveAt: "2026-11-18T10:00:00.000Z" }));
+    expect(d.answer({ epoch, revision }).revision).toBe(revision + 1);
+  });
+
+  it("says what may hold a session: its tab in any state, what runs it, and what runs in its place with no session known", async () => {
+    const source = fakeSource();
+    const cwd = `${ws}/Projects/beta`;
+    source.put(summary("a", { cwd, agent: "claude" }));
+    source.indexed();
+    const d = await start(source);
+    await vi.waitFor(() => expect(status("a")).toBe("finished"), SOON);
+    expect(d.mayBeHeld("a")).toBeNull();
+    d.tabsKnown([]);
+    expect(d.mayBeHeld("a")).toBe(false);
+    tabs.list([{ ...agentTab("t1", "a"), state: "exited" }]);
+    expect(d.mayBeHeld("a")).toBe(true);
+    tabs.list([]);
+    expect(d.mayBeHeld("a")).toBe(false);
+    const entry = { agent: "claude", cwd, projectId: "beta", state: "working", job: null, terminal: null } as const;
+    for (const [source_, sessionId, where, held] of [["run", "a", "/else", true], ["provider", "a", null, true], ["run", null, cwd, true], ["run", null, null, true], ["run", null, "/else", false], ["run", "b", cwd, false]] as const) {
+      live.put(source_, "k", { ...entry, sessionId, cwd: where });
+      expect(d.mayBeHeld("a"), `${source_} ${sessionId} ${where}`).toBe(held);
+      live.put(source_, "k", null);
+    }
+    d.tabsKnown(null);
+    expect(d.mayBeHeld("a")).toBeNull();
+    expect(d.mayBeHeld("unknown")).toBeNull();
   });
 
   it("on the first run records every session found as Finished once indexing ends, then writes adoptedAt; later sessions start Active", async () => {

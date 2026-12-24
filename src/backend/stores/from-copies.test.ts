@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SessionSummary } from "../../shared/sessions.ts";
+import type { SessionProvider, SessionSummary } from "../../shared/sessions.ts";
 import { archivePath } from "../copies/copy-file.ts";
 import { openCopyStore, type CopyStore } from "../copies/copy-store.ts";
 import { originalsOf } from "../copies/originals.ts";
@@ -54,8 +54,23 @@ describe("sessions whose originals are gone", () => {
     if (writtenAt !== undefined) await utimes(path, new Date(writtenAt), new Date(writtenAt));
   }
 
+  /** The folders the user added, and who follows them. */
+  let added: { path: string; provider: SessionProvider }[] = [];
+  let addedChanged = (): void => undefined;
+  const setAdded = (...folders: string[]): void => {
+    added = folders.map((path) => ({ path, provider: "claude-code" }));
+    addedChanged();
+  };
+
   async function start(): Promise<SessionStore> {
     store = await startSessionStore({
+      added: {
+        folders: () => added,
+        onChange: (listener) => {
+          addedChanged = listener;
+          return () => undefined;
+        },
+      },
       home,
       workspace,
       stateDir: join(dir, "state"),
@@ -81,7 +96,7 @@ describe("sessions whose originals are gone", () => {
 
   async function copy(s: SessionStore, id: string): Promise<string> {
     const summary = s.answer().summaries.find((x) => x.id === id);
-    const originals = summary === undefined ? null : await originalsOf(summary, s.subAgentsOf(summary.transcript));
+    const originals = summary === undefined ? null : await originalsOf(summary, s.subAgentsOf(summary.transcript), s.rootOf(summary.transcript));
     return originals === null ? "gone" : copies.write(originals, "latest", go);
   }
 
@@ -111,6 +126,7 @@ describe("sessions whose originals are gone", () => {
     workspace = join(dir, "ws");
     logged = [];
     unpacked = [];
+    added = [];
     copies = openCopyStore({ folder: join(dir, "transcripts"), now: () => new Date(), log: (text) => logged.push(text) });
     await mkdir(projects(), { recursive: true });
     await session();
@@ -120,6 +136,69 @@ describe("sessions whose originals are gone", () => {
     await store?.stop();
     store = null;
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it("of a folder the user added stay while it is gone, over a restart too, leave with it when it is taken off, and come back with it", async () => {
+    const folder = join(dir, "disk", "projects");
+    const at = join(folder, "-work-old", `${OTHER}.jsonl`);
+    await put(at, prompt("Plan the old quiz", DAY_1) + turn("o1", 2, DAY_1), DAY_1);
+    const s = await start();
+    expect(summaryOf(s, OTHER)).toBeUndefined();
+    setAdded(folder);
+    await vi.waitFor(() => expect(summaryOf(s, OTHER)).toMatchObject({ agent: "claude", addedFolder: folder, fromCopy: false, costUsd: 2 }), SOON);
+    const before = shown(s, OTHER);
+    expect(await copy(s, OTHER)).toBe("copied");
+
+    await rename(join(dir, "disk"), join(dir, "unplugged"));
+    await vi.waitFor(() => expect(isFromCopy(s, OTHER)).toBe(true), SOON);
+    expect(shown(s, OTHER)).toEqual(before);
+    let again = await restart({ cold: true });
+    expect(shown(again, OTHER)).toEqual(before);
+
+    setAdded();
+    await vi.waitFor(() => expect(summaryOf(again, OTHER)).toBeUndefined(), SOON);
+    again = await restart();
+    expect(summaryOf(again, OTHER)).toBeUndefined();
+    expect(await copies.get(OTHER)).not.toBeNull();
+
+    setAdded(folder);
+    await vi.waitFor(() => expect(shown(again, OTHER)).toEqual(before), SOON);
+    await rename(join(dir, "unplugged"), join(dir, "disk"));
+    await vi.waitFor(() => expect(isFromCopy(again, OTHER)).toBe(false), SOON);
+    expect(shown(again, OTHER)).toEqual(before);
+  });
+
+  it("stay the agent's own when a folder the user added has a transcript of the same session", async () => {
+    const folder = join(dir, "backup");
+    await start().then((s) => copy(s, ID));
+    await put(join(folder, "-work-quizlab", `${ID}.jsonl`), `${await readFile(fileOf(), "utf8")}${turn("later", 1, DAY_3)}`, DAY_3);
+    setAdded(folder);
+    const s = await restart();
+    await vi.waitFor(() => expect(s.answer().summaries.filter(({ id }) => id === ID)).toHaveLength(2), SOON);
+    const inAdded = s.answer().summaries.find(({ id, addedFolder }) => id === ID && addedFolder !== null);
+    const originals = inAdded === undefined ? null : await originalsOf(inAdded, [], s.rootOf(inAdded.transcript));
+    if (originals === null) throw new Error("not found");
+    expect(await copies.write(originals, "latest", go)).toBe("kept");
+    // Its own gone, the copy still stands for it.
+    await forget();
+    await vi.waitFor(() => expect(s.answer().summaries.find(({ id, addedFolder }) => id === ID && addedFolder === null)).toMatchObject({ fromCopy: true }), SOON);
+  });
+
+  it("show when another process wrote the copy", async () => {
+    await put(fileOf(OTHER), prompt("Plan the old quiz", DAY_1) + turn("o1", 2, DAY_1), DAY_1);
+    const unfollow = await copies.follow(20);
+    const s = await start();
+    const elsewhere = openCopyStore({ folder: join(dir, "transcripts"), now: () => new Date(), log: () => undefined });
+    const summary = summaryOf(s, OTHER);
+    const originals = summary === undefined ? null : await originalsOf(summary, []);
+    if (originals === null) throw new Error("not found");
+    await rm(fileOf(OTHER));
+    await vi.waitFor(() => expect(summaryOf(s, OTHER)).toBeUndefined(), SOON);
+    await put(fileOf(OTHER), prompt("Plan the old quiz", DAY_1) + turn("o1", 2, DAY_1), DAY_1);
+    await elsewhere.write(originals, "latest", go);
+    await rm(fileOf(OTHER));
+    await vi.waitFor(() => expect(summaryOf(s, OTHER)).toMatchObject({ fromCopy: true, firstMessage: { text: "Plan the old quiz" } }), SOON);
+    unfollow();
   });
 
   it("stay as they were while the files go, with their sub-agents' spending, and without being unpacked", async () => {

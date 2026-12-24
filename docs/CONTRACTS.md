@@ -29,12 +29,12 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
 | `skills` | one, `skills/pomade-agents-sessions` — the session-data format skill ("Command" below) |
-| `outsideWorkspace` | `~/.claude/`, `~/.codex/`, `~/.zshrc` — the paths outside the workspace the backend uses (`~/.zshrc`: a new agent's alias is appended there, "Creating an agent" below); Pomade shows them at install (HOST-API §1) |
+| `outsideWorkspace` | `~/.claude/`, `~/.codex/`, `~/.zshrc` — the paths outside the workspace the backend uses (`~/.zshrc`: a new agent's alias is appended there, "Creating an agent" below); Pomade shows them at install (HOST-API §1). A folder of transcripts the user adds in Settings may be anywhere and is only read ("Session settings" below) |
 
 ## Surfaces and routes
 
@@ -234,6 +234,11 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `settings.modelChoice` | — | `ModelSettings` (the app's own frames) |
 | `settings.setAccount` | `SetAccountParams` `{ account, name?: string \| null, automatic?: boolean }` | `ModelSettings` (the app's own frames) |
 | `settings.setLevelModel` | `SetLevelModelParams` `{ level, model }` | `ModelSettings` (the app's own frames) |
+| `settings.sessions` | — | `SessionSettings` (the app's own frames; "Session settings" below) |
+| `settings.setWatch` | `SetWatchParams` `{ watch }` | `SessionSettings` (the app's own frames) |
+| `settings.addTranscriptFolder` | `AddTranscriptFolderParams` `{ folder }` | `AddTranscriptFolderResult` (the app's own frames) |
+| `settings.removeTranscriptFolder` | `RemoveTranscriptFolderParams` `{ path }` | `SessionSettings` (the app's own frames) |
+| `settings.setArchive` | `SetArchiveParams` `{ on }` | `SessionSettings` (the app's own frames) |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, model?, effort?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -289,6 +294,7 @@ type SessionSummary = {
                                       // of an agent provider's agent, for a store in the provider's own folder
   transcript: string;                 // absolute path; unique per summary
   fromCopy: boolean;                  // true: that file is gone, and the summary is read from the app's own copy of it
+  addedFolder: string | null;         // the folder the user added that it is read from, absolute: it cannot be resumed; null: its agent's own
   cwd: string | null;                 // start folder: the first recorded working folder
   branch: string | null;              // recorded at the start; null when none recorded
   startedAt: string | null;           // first record time, ISO 8601
@@ -493,6 +499,8 @@ connection the API is served on:
   runs it now, so it cannot be resumed."), for the same reason. The Sessions tab says it under Resume.
 - No tab, no run, no page, and it ran in its provider's own folder → refused, `not-found` ("Its app runs it with
   an agent of its own, so it cannot be resumed in an agent tab.").
+- Otherwise, from a folder the user added → refused, `not-ready` ("Its transcript is in <folder>, a folder you added; no agent looks
+  there, so it cannot be resumed."), by `roster.launchSpec` with `resume` too.
 - Otherwise, when its original is gone, its files are first put back from the app's copy ("Transcript copies" below), and
   the resume is refused, `io-error`, when that fails: "Its files could not be put back: <why, in plain words> — <the
   system's words>". A large session takes seconds: a caller gives the call a longer `timeoutMs` when `summary.fromCopy` is true (the Sessions tab, 60 s,
@@ -587,7 +595,7 @@ move when the user looks. An older Pomade sends no `seen`: nothing waits. A run 
   an agent the user killed, or suspended with Ctrl+Z, is one too; the event does not tell the cause.
 - **When it is over** — the session runs again, wherever; the user closes the dead tab it left (a tab that is `exited` when it
   leaves the list, with no other tab holding the session), which makes an Active session Finished too; or
-  `sessions.dismissCrash`, which changes nothing else of it: its status and record stay. A crash changes no status. An unknown id is `not-found`; a session without a crash is answered as it is.
+  `sessions.dismissCrash`, which changes nothing else of it: its status and record stay. A crash changes no status. An unknown id is `not-found`; a session without a crash is answered as it is, and one listed only for its crash (`settings.setWatch`) is in the answer no more.
 - **What is not known** — a crash while the backend is not connected to Pomade; and the closing of a tab whose shell lived
   on after the crash: it is a plain terminal by then, so that crash waits for a resume or a dismissal.
 
@@ -663,7 +671,7 @@ type LiveNowAnswer = {
   session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
   events" below). The answer is unordered; the panel groups and orders
   (`src/ui/sessions/live-now-model.ts`); a run that waits for the user counts in Needs you.
-- **Crashed rows** — one per session with a `crashedAt`, except one that holds no messages: there is nothing to resume.
+- **Crashed rows** — one per session with a `crashedAt`, wherever it started and whatever is watched (`settings.setWatch`), except one that holds no messages: there is nothing to resume.
 - **Reported sessions** — a tab whose session has a report, and a session its provider runs itself, is a
   `group` row when the report names a group and no task (`worksForGroup`), and no row otherwise. A session
   both in a live tab and run by its provider is one row, the tab's. The report is read as it is kept, so a session
@@ -1768,6 +1776,55 @@ type SkillLinkResult = { ok: true; target: string; catalog: SkillsCatalog } | { 
 `skills.link` / `skills.unlink` makes or takes away, so every open frame reads again. A link made
 or removed by hand on disk is not announced: it shows on the next read.
 
+### Session settings
+
+The settings behind the sessions (`src/shared/session-settings.ts`), for the Settings page.
+
+```ts
+type SessionSettings = {
+  off: string | null;                 // why none of it can be changed now; the archive is off then
+  indexing: boolean;                  // the first walk of the transcripts still runs: every number may grow
+  watch: "all" | "workspace";
+  sessions: { all: number; workspace: number };   // how many sessions each choice lists, those hidden as empty left out
+  folders: TranscriptFolder[];        // Claude Code's own, the folder agents' as one row, Codex's own, then the added ones as added
+  archive: ArchiveState;
+};
+type TranscriptFolder = {
+  path: string;                       // absolute; the folder agents' row: <workspace>/Agents/*/projects
+  shown: string;                      // workspace-relative, from ~, or absolute: "~/.claude/projects"
+  provider: "claude-code" | "codex";
+  source: "agent" | "added";          // agent: always read; added: can be taken off
+  agents: number;                     // how many agents' folders the row stands for; 0 for an added one
+  found: boolean;                     // it is there now
+  sessions: number;                   // the listed sessions read from it: those that leave the list with it
+};
+type ArchiveState = {
+  on: boolean;
+  afterDays: number;                  // 3
+  oldEnough: number;                  // sessions old enough now, their originals still there; on or off
+  archived: number;                   // sessions whose originals the app removed on this Mac and that are still away
+  freedBytes: number;                 // what those took
+  left: { id: string; reason: LeftReason; detail: string }[];   // those of oldEnough the last round left, with one plain sentence
+  waiting: string | null;             // why nothing is archived now although it is on
+};
+type LeftReason = "in-use" | "recent" | "two-places" | "not-copied" | "copy-unreadable" | "not-in-copy" | "differs" | "unfamiliar" | "changed" | "not-removed";
+type AddTranscriptFolderResult = { ok: true; path: string; settings: SessionSettings } | { ok: false; reason: string };
+```
+
+- **`settings.setWatch`** — "workspace" lists the sessions whose start folder, symlinks resolved, is the workspace or below it, and any
+  that an agent tab holds, that runs now or that has a `crashedAt`. The others leave `sessions.list` (as removed) and every other read; a session with no start folder recorded is one of them.
+- **`settings.addTranscriptFolder`** — `folder` is absolute, from `~`, or workspace-relative. A refusal writes nothing: "It is not the path of a
+  folder.", "There is no such folder.", "It is not a folder.", "The app may not read it.", "There are no transcripts of Claude Code or
+  Codex in it.", "Its transcripts are in its folder projects: add that one." (or `sessions`), "It holds transcripts of both Claude Code and Codex: add the
+  folder of each.", "It is read already, as <folder>.", "It is inside <folder>, which is read already.", "It holds <folder>, which is
+  read already.", "It is where the app keeps its own copies.", "It holds the app’s own copies of transcripts.". Its sessions join the list as they are read.
+- **`settings.removeTranscriptFolder`** — `path` as `TranscriptFolder.path` has it; `not-found` when it is no added folder. Nothing on
+  disk changes; its sessions leave the list.
+- **`settings.setArchive`** — the first round starts at once when nothing is in the way (`waiting`), then every hour. The numbers follow with the event.
+- All of them: `invalid-params` for a malformed call, `not-ready` with `off`'s words, `io-error` when the file cannot be written.
+- **Change notice — `sessionSettings.changed`** `{ epoch, revision }`: a setting changed, through the app or by hand in the file, or a round
+  of the archive did something. The counts move with the sessions: ask again on `sessions.changed` too.
+
 ## Command
 
 `pomade-agents` (manifest `commands`; ARCHITECTURE §7), source `src/command/` — `main.ts` (the entry:
@@ -2006,7 +2063,9 @@ type AgentRunFinished = AgentRunStarted & {
     An account's first `automatic` is written when the round of reads that found it ends: `true` when no account
     has one yet and it is the first in the roster's order, else `false`. A `name` that is an e-mail
     or too long reads as none; a model or a switch that is neither makes both keys unusable.
-    `skillFolders`: the skill folders ("Skills" above). All are written through the same document model,
+    `skillFolders`: the skill folders ("Skills" above). `watch` (`all`, `workspace`; absent: `all`), `transcriptFolders` (`[{ path, provider }]`, the
+    path as `shown`) and `archive` (`true` alone turns it on): "Session settings" above; a value none of them
+    takes makes the three unusable, and then the archive is off and the other two stay as last read. All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
     run waits for the first walk of the stores, writes a Finished record for every session found (no
@@ -2081,7 +2140,7 @@ type AgentRunFinished = AgentRunStarted & {
   offset its last parse reached, opened and closed per read, and read once more 500 ms after it
   changed.
 - **Transcript copies** (`src/backend/copies/`) — `<workspace>/Apps/pomade-agents/transcripts/`: the app's own copy of every
-  session's transcript, kept when the original is gone. The originals are only read, except that putting back creates files
+  session's transcript, kept when the original is gone. The originals are only read here, except that putting back creates files
   that are not there.
   - `<session id>.tar.gz` — the whole session, nothing left out or redacted; `tar -xzf` unpacks it. First
     `copy.json`: `{ format: 1, id, provider, folder, transcript, copiedAt, files: [{ path, size, mtimeMs }] }`, where
@@ -2109,13 +2168,22 @@ type AgentRunFinished = AgentRunStarted & {
     the session's transcript last; all of them, checked by hash, or none. The agent's folder (`~/.claude`) must exist. It is asked for only before a
     resume (`bring-back.ts`: `sessions.open`, `roster.launchSpec` with `resume`), for a session whose transcript is not on disk. The copy keeps the
     time the original was last written, and the store reads a file put back as written then, so Claude Code's own total counts as before.
+  - **Of a folder the user added** — `added: true` in `copy.json` and the `.json`: the copy is never put back for a resume, and never takes the place
+    of one of an agent's own folder.
   - **Reading** — `CopyStore.glance()` says what every copy holds without unpacking any; `read(id, onFile, only)` unpacks no further than the last file of
-    `only`; `onWrite` tells of each copy written. The session store reads a transcript whose original is gone from its copy
+    `only`; `onWrite` tells of each copy written, by another process too (`follow`: the folder is looked at every 5 s). The session store reads a transcript whose original is gone from its copy
     (`src/backend/stores/held-copies.ts`): one archive at a time, sessions before Claude Code sub-agents, and not again while the copy holds the same.
   - **The Harvester** (`harvester.ts`) — `takeIn(copies, store, ids, signal)` takes chosen sessions from a Harvester store, which it only reads:
     `manifest.csv` and the gzip files of its `stored_raw`. A copy that is there gets only what it lacks. Nothing in the app calls it;
     `scripts/take-in-harvester.ts` does.
   - No workspace open: no copies.
+- **The archive** (`src/backend/archive/`) — removes the originals of old sessions (ARCHITECTURE §4). Looked at every 5 s, a round every
+  hour, when it is turned on and when Pomade connects, once Pomade has been there for 60 s.
+  - `<stateDir>/archive.json`: `{ format: 1, archived: { <id>: { at, files, bytes, whole } }, witnessed: { <id>: { status, since } } }`. A removal is
+    written there before its first file goes (`whole: false`) and once it is over. Without the file, undated sessions wait 3 days more and
+    the numbers start at zero.
+  - One log line per session: "archive: <id> archived: <n> files, <n> bytes removed from its agent's folder"; "archive: <id> left as it is: <why>" when that is new.
+  - `bringBack` asks it first (`Archive.spare`): a removal of that session under way is undone or over before its files are put back, and it is left alone for an hour.
 - **Parse index** — `<stateDir>/session-index.json`: `{ parser, prices, files: { <path>: { mark:
   { ino, offset, copy? }, state } } }`, `copy` the hash of the content when it was read from the app's copy (`ino` 0), sub-agents' transcripts included; a state leaves out the fields that are as in a
   new one. Valid only for the same `PARSER_VERSION` and price-table
@@ -2159,7 +2227,8 @@ type AgentRunFinished = AgentRunStarted & {
 - `spawnBackend(sandbox, { entry, nodeArgs?, echo?, pomade?, env? })` (`harness/backend-process.ts`) —
   `{ pid, output(), running(), stop() }`. It runs with `sandbox.backendEnv()` — Pomade's backend
   environment, with `POMADE_APP_STATE` at `<userData>/app-state/<appId>` — then `pomade.env()` over
-  it when given, then `env` (`undefined` unsets a variable).
+  it when given, then `env` (`undefined` unsets a variable). It refuses a `HOME`, workspace or state folder outside the sandbox: the
+  archive removes agents' files.
 - `shimHome(sandbox)`, `shimEnv(sandbox, appId, pomadeHome, terminal)`, `runCommand(entry, args, env)`
   (`harness/command-process.ts`) — the built command (`BUILT_COMMAND` in `harness/app.ts`) run as
   Pomade's shim runs it: `shimHome` writes `<root>/pomade-home/` with `host.json` (the sandbox's
