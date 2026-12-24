@@ -446,7 +446,7 @@ type SessionsOpenResult = {
   | `agentTab.exited` with `tab-closed` or `exit` | the session's end |
   | `agentTab.exited` with `crash` or `quit` | nothing |
   | `agentTab.changed` `closed` of a tab listed as `exited` | the user closed a tab with no agent in it: `tab-closed` |
-  | `agentTab.changed` `closed` of any other tab | nothing: `agentTab.exited` tells which end it is |
+  | `agentTab.changed` `closed` of any other tab | nothing: `agentTab.exited` tells which end it is. None told within 5 s (`EXIT_WAIT_MS`): the tab was closed before its agent ran, `tab-closed` |
   | `agentTab.changed` with `session.cause` `clear` | the end of `previousSessionId` |
   | Runner's `run.finished` | the run's end, by `result`; an unknown one moves nothing (logged) |
 
@@ -2247,6 +2247,12 @@ type AgentRunFinished = AgentRunStarted & {
   the fake Pomade has at start besides the fixture projects: its agent tabs, the sessions
   `agentTabs.resume` finds and its workspace files (folders a resume runs in),
   `test.use({ pomadeSeed: { agentTabs: [...], sessions: [...], files: {...} } })` (nothing by default); also its projects and groups, the active project, the roster and the other apps with their screens. A spec that reports as a provider waits for `apiServed` first.
+- A real Pomade on a sandbox (`harness/real-pomade.ts`): `POMADE_MAIN`, `POMADE_ELECTRON` and `POMADE_BIN` of the checkout
+  `POMADE_REPO` names, `requireBuiltPomade()`, `pomadeEnv(sandbox, extra?)` — its whole environment, nothing of the caller's —
+  and `outsideSandbox(root, env)`, the reason not to launch with it, or `null`.
+- The full-screen stand-in for Claude Code (`harness/claude-screen.mjs`; its header lists what it takes):
+  `useStandInClaude(sandbox, agents, hidden, { paceMs? })` puts it behind the named agents and hides others, `orderAgent(sandbox, id, order)`
+  has one act by itself, `writeProjects(sandbox, projects)` writes Pomade's project list (`harness/stand-in-claude.ts`).
 - The Pomade smoke (`e2e/pomade/`, `npm run e2e:pomade`): `e2e/pomade/pomade.ts` launches a built
   Pomade on a sandbox (`launchPomade(sandbox, devApps?, pomadeHome?)` — with `pomadeHome` its
   commands are on: shims in `<pomadeHome>/bin`, first on its terminals' `PATH`; `pomadeApps`), connects Pomade's own client

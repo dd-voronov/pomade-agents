@@ -70,6 +70,6 @@ test.describe("the pomade-agents command in Pomade", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByText("AGENT_SHOWED 0")).toBeVisible({ timeout: 15_000 });
     const printed = JSON.parse(await readFile(join(store, "show.json"), "utf8")) as Session;
-    expect(printed).toMatchObject({ id: SESSION, tab: { tabId: opened.tabId }, record: { id: SESSION, agent: AGENT, status: "active" } });
+    expect(printed).toMatchObject({ id: SESSION, tab: { tabId: opened.tabId }, record: { id: SESSION, agent: AGENT, status: "finished" } });
   });
 });

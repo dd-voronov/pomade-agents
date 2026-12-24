@@ -48,6 +48,8 @@ Rules easy to break:
 
 - **The app never leads a session of kind Yours to Done or Done–skip/Failed.**
 - **The transcript is read again before an end counts** (`reread`), so that the last turn and message are in.
+- **A tab that leaves the list with an agent in it is no end yet.** A crash whose shell lives on looks the same. Pomade's
+  `agentTab.exited` says which it was. When none comes within 5 s (`EXIT_WAIT_MS`), no agent had run in the tab yet, and it counts as closed.
 - **An end can come before the record.** A session with no record yet is waited for, 5 s at most.
 - **When the connection to Pomade ends, the moves let go of the tabs first** (`drop`). Those tabs were not closed by the user.
 
@@ -104,6 +106,7 @@ that became Done, and the app copies it at once.
 
 Unit: `status-rules.test.ts`, `status-moves.test.ts`, `kinds.test.ts`, `crashes.test.ts`, `rules.test.ts` (first status, tasks),
 `session-data.test.ts`. End to end: `e2e/finished.spec.ts` (ends, runs, turns, the sorting), `e2e/live-now-finished.spec.ts` and
-`e2e/live-now-states.spec.ts` (crashes), `e2e/provider-reports.spec.ts` (tasks), `e2e/watched-live.spec.ts`.
+`e2e/live-now-states.spec.ts` (crashes), `e2e/provider-reports.spec.ts` (tasks), `e2e/watched-live.spec.ts`. In a real Pomade:
+`live-states`, `status-moves`, `crash` and `originals-gone` in `e2e/pomade/` ([testing](../core/testing.md#the-pomade-smoke)).
 
-Tickets: T-070, T-071, T-073, T-074, T-076.
+Tickets: T-070, T-071, T-073, T-074, T-075, T-076.

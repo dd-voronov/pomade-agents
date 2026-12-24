@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session, SessionRecord, SessionSummary, SessionsChanged } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { createLiveState, type LiveState } from "./live-state.ts";
-import { ENDED_MS, END_WAIT_MS, QUIET_MS, SWEEP_MS, overBySilence, startStatusMoves, type StatusMoves } from "./status-moves.ts";
+import { ENDED_MS, END_WAIT_MS, EXIT_WAIT_MS, QUIET_MS, SWEEP_MS, overBySilence, startStatusMoves, type StatusMoves } from "./status-moves.ts";
 import type { StatusCause } from "./status-rules.ts";
 
 const NOW = "2026-11-21T10:00:00.000Z";
@@ -127,7 +127,40 @@ describe("which sessions are over", () => {
       moves.tabChanged(tab("t1", "a", "exited"), ["closed"], undefined);
       if (first === "closed") moves.tabExited(exited("crash"));
     }
-    await settle();
+    await vi.advanceTimersByTimeAsync(EXIT_WAIT_MS);
+    expect(told).toEqual([]);
+  });
+
+  it("a tab closed before its agent ran, whose end is never told, was closed by the user", async () => {
+    const closeUntold = (): void => moves.tabChanged(tab("t1", "a", "exited"), ["closed"], undefined);
+    moves.listTabs([tab("t1", "a", "exited")], true);
+    moves.tabChanged(tab("t1", "a"), ["state"], undefined);
+    closeUntold();
+    await vi.advanceTimersByTimeAsync(EXIT_WAIT_MS - 1);
+    expect(told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(told).toEqual([["a", "tab-closed"]]);
+
+    // Also when an agent of that tab crashed before and was started again in it.
+    told = [];
+    moves.listTabs([tab("t1", "a")], true);
+    moves.tabExited(exited("crash"));
+    moves.tabChanged(tab("t1", "a", "exited"), ["state"], undefined);
+    moves.tabChanged(tab("t1", "a"), ["state"], undefined);
+    closeUntold();
+    await vi.advanceTimersByTimeAsync(EXIT_WAIT_MS);
+    expect(told).toEqual([["a", "tab-closed"]]);
+  });
+
+  it("a tab that goes with the connection, or whose session another tab took meanwhile, was not", async () => {
+    moves.listTabs([tab("t1", "a")], true);
+    moves.tabChanged(tab("t1", "a", "exited"), ["closed"], undefined);
+    moves.drop();
+    await vi.advanceTimersByTimeAsync(EXIT_WAIT_MS);
+    moves.listTabs([tab("t1", "a")], true);
+    moves.tabChanged(tab("t1", "a", "exited"), ["closed"], undefined);
+    moves.tabChanged(tab("t2", "a"), ["opened"], undefined);
+    await vi.advanceTimersByTimeAsync(EXIT_WAIT_MS);
     expect(told).toEqual([]);
   });
 

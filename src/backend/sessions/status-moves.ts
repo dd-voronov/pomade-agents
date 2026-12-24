@@ -4,8 +4,10 @@
 // - `agentTab.exited` with `tab-closed` or `exit`: the session is over. With `crash` or `quit` it is not: a
 //   crash waits for the user, and a Pomade that quits brings its tabs back.
 // - A tab that leaves the list with no agent running in it (a tab of an earlier run not brought back, one
-//   whose agent died): the user closed it, and no agent's end is told. A crash that left it is over with it. A tab that leaves the list with an
-//   agent in it says nothing by itself: a crash whose shell lives on does that too, and `agentTab.exited` tells which.
+//   whose agent died): the user closed it, and no agent's end is told. A crash that left it is over with it.
+// - A tab that leaves the list with an agent in it says nothing by itself: a crash whose shell lives on does that
+//   too, and `agentTab.exited`, told before or after, says which. When none is told within `EXIT_WAIT_MS`, there was
+//   no agent to end: the user closed the tab while its shell was still starting one.
 // - `agentTab.changed` with the session cause `clear`: the session the tab left is over. Any other cause
 //   leaves the session before it alone.
 // - Runner's run finished: by its result.
@@ -26,6 +28,8 @@ import type { SessionEvents } from "./session-events.ts";
 import { lastChange, type StatusCause } from "./status-rules.ts";
 
 export const END_WAIT_MS = 5000;
+/** How long after a tab left the list the end of its agent may still be told. */
+export const EXIT_WAIT_MS = 5000;
 /** How long an Active session outside Pomade stays quiet before it is Finished. */
 export const QUIET_MS = 3 * 24 * 60 * 60 * 1000;
 /** How long a script's session is silent once it is over: longer than the longest command its agent waits for. */
@@ -81,6 +85,10 @@ export function startStatusMoves({ sessions, live, events, crashes, now, log }: 
   const tabs = new Map<string, AgentTabInfo>();
   /** Ends of sessions with no record yet. */
   const waiting = new Map<string, { cause: StatusCause; until: number }>();
+  /** Tabs whose agent's end was told, until an agent runs in them again. */
+  const ended = new Set<string>();
+  /** Tabs that left the list with an agent in them, its end not told yet. */
+  const untold = new Map<string, NodeJS.Timeout>();
   let whole = false;
   /** The first sweep since the tabs are known was made. */
   let swept = false;
@@ -102,6 +110,24 @@ export function startStatusMoves({ sessions, live, events, crashes, now, log }: 
 
   const leftTab = (id: string, tabId: string, cause: StatusCause): void => {
     if (!events.endedByRun(id) && !heldElsewhere(id, tabId)) over(id, cause);
+  };
+
+  const expectEnd = (tabId: string, sessionId: string): void => {
+    untold.set(
+      tabId,
+      setTimeout(() => {
+        untold.delete(tabId);
+        leftTab(sessionId, tabId, "tab-closed");
+      }, EXIT_WAIT_MS),
+    );
+  };
+  const endTold = (tabId: string): void => {
+    clearTimeout(untold.get(tabId));
+    untold.delete(tabId);
+  };
+  const forgetEnds = (): void => {
+    for (const tabId of [...untold.keys()]) endTold(tabId);
+    ended.clear();
   };
 
   const sweep = (): void => {
@@ -143,14 +169,18 @@ export function startStatusMoves({ sessions, live, events, crashes, now, log }: 
         if (before?.state === "exited" && before.sessionId !== null) {
           leftTab(before.sessionId, tab.tabId, "tab-closed");
           if (!heldElsewhere(before.sessionId, tab.tabId)) void crashes.dismiss(before.sessionId);
-        }
+        } else if (before !== undefined && before.sessionId !== null && !ended.has(tab.tabId)) expectEnd(tab.tabId, before.sessionId);
+        ended.delete(tab.tabId);
         return;
       }
+      if (before?.state === "exited" && tab.state !== "exited") ended.delete(tab.tabId);
       tabs.set(tab.tabId, tab);
       if (session?.cause === "clear" && session.previousSessionId !== null) leftTab(session.previousSessionId, tab.tabId, "clear");
     },
 
     tabExited({ tabId, sessionId, reason }) {
+      if (tabs.has(tabId)) ended.add(tabId);
+      endTold(tabId);
       const cause = EXITS[reason];
       if (sessionId !== null && cause !== undefined) leftTab(sessionId, tabId, cause);
     },
@@ -162,6 +192,7 @@ export function startStatusMoves({ sessions, live, events, crashes, now, log }: 
     },
 
     drop() {
+      forgetEnds();
       tabs.clear();
       whole = false;
       swept = false;
@@ -170,6 +201,7 @@ export function startStatusMoves({ sessions, live, events, crashes, now, log }: 
 
     stop() {
       clearInterval(timer);
+      forgetEnds();
       unsubscribe();
       waiting.clear();
     },

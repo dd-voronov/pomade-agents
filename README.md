@@ -19,10 +19,11 @@ Node 22.18 or newer.
 | `npm run install-app` | builds, then `pomade apps install dist` — into the dev Pomade (HOST-API §2 "Which Pomade") |
 | `npm run dev` | builds, dev-links `dist/` into Pomade (`pomade apps link dist`) and rebuilds on every change; `pomade apps unlink pomade-agents` removes the link |
 | `npm run dev:fake` | the app without Pomade: a fake Pomade hosts the UI (Vite dev server) and the backend (from source, restarted on change) in a throwaway sandbox |
+| `npm run try:pomade` | a real Pomade on made-up sessions, to click around in: a throwaway home and workspace and a stand-in agent. It prints what is in it and how to stop. Needs a built Pomade checkout, as `e2e:pomade` does |
 | `npm run lint` · `npm run typecheck` | ESLint (type-aware) · `tsc` over the UI, Node and e2e programs |
 | `npm run test:unit` | vitest |
 | `npm run e2e` | Playwright against the fake Pomade, with the built backend |
-| `npm run e2e:pomade` | the smoke spec inside a real Pomade — dev-linked, then installed. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>` |
+| `npm run e2e:pomade` | the specs inside a real Pomade. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>` |
 
 `node scripts/take-in-harvester.ts <Harvester store> <folder of copies> <session id>...` takes the named sessions from a
 Harvester store into a folder of transcript copies and prints what each copy holds. It only reads that store.
@@ -56,7 +57,7 @@ two checkouts run their e2e at the same time.
 | `src/command/` | the `pomade-agents` command |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade |
-| `scripts/` | `dev`, `dev:fake`, the `pomade` command runner, and `take-in-harvester.ts` |
+| `scripts/` | `dev`, `dev:fake`, `try:pomade`, the `pomade` command runner, and `take-in-harvester.ts` |
 
 ## Test isolation
 

@@ -1,60 +1,29 @@
-// A real, built Pomade for the smoke spec: which checkout it is, and how it is launched so it
-// touches nothing of the user's — its user data, workspace and HOME are the sandbox's, and
-// `NODE_ENV=test` keeps Pomade's own home folder and shell-profile line off (HOST-API §2
-// "Testing hook"). The checkout is only read: its built `out/` and its Electron binary. Also what
-// the smoke specs share: Pomade's own client, and a stand-in for a Claude-shaped agent.
+// A real, built Pomade for the specs: launched through Playwright on the sandbox alone (`harness/real-pomade.ts`),
+// Pomade's own client, and a stand-in for a Claude-shaped agent.
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 
 import { _electron as electron, type ElectronApplication, type Page } from "@playwright/test";
 import { connectSocket } from "pomade-kit/node";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { POMADE_BIN, POMADE_ELECTRON, POMADE_MAIN, outsideSandbox, pomadeEnv } from "../../harness/real-pomade.ts";
 import type { Sandbox } from "../../harness/sandbox.ts";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-
-/** The Pomade checkout: `POMADE_REPO`, else the sibling repo. */
-const POMADE_REPO = resolve(ROOT, process.env.POMADE_REPO ?? "../Pomade");
-const MAIN = resolve(POMADE_REPO, "out/main/index.js");
-const ELECTRON = resolve(POMADE_REPO, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
-const POMADE_BIN = resolve(POMADE_REPO, "bin/pomade");
-
-export function requireBuiltPomade(): void {
-  for (const path of [MAIN, ELECTRON, POMADE_BIN]) {
-    if (!existsSync(path)) throw new Error(`Pomade smoke: ${path} is missing — point POMADE_REPO at a built Pomade checkout`);
-  }
-}
-
-function isolatedEnv(sandbox: Sandbox, extra: Record<string, string>): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [name, value] of Object.entries(process.env)) {
-    if (value !== undefined && !name.startsWith("POMADE_") && !name.startsWith("ELECTRON_")) env[name] = value;
-  }
-  return {
-    ...env,
-    HOME: sandbox.home,
-    NODE_ENV: "test",
-    POMADE_MAIN_USER_DATA: sandbox.userData,
-    POMADE_MAIN_WORKSPACE: sandbox.workspace,
-    POMADE_USER_DATA: sandbox.userData,
-    POMADE_WORKSPACE: sandbox.workspace,
-    ...extra,
-  };
-}
+export { requireBuiltPomade } from "../../harness/real-pomade.ts";
 
 /** Launch Pomade on the sandbox; `devApps` are build folders dev-linked for this run. `pomadeHome`
  *  turns its commands on (they are off in a test run without it): Pomade writes its shims into
- *  `<pomadeHome>/bin` and puts that folder first on its terminals' `PATH`. */
-export async function launchPomade(sandbox: Sandbox, devApps: string[] = [], pomadeHome?: string): Promise<{ app: ElectronApplication; page: Page }> {
-  const app = await electron.launch({
-    executablePath: ELECTRON,
-    args: [MAIN],
-    env: isolatedEnv(sandbox, { ...(devApps.length > 0 ? { POMADE_DEV_APPS: devApps.join(";") } : {}), ...(pomadeHome === undefined ? {} : { POMADE_MAIN_HOME: pomadeHome, POMADE_HOME: pomadeHome }) }),
-  });
+ *  `<pomadeHome>/bin` and puts that folder first on its terminals' `PATH`. `extra` is more environment for
+ *  it: its test hooks. */
+export async function launchPomade(sandbox: Sandbox, devApps: string[] = [], pomadeHome?: string, extra: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page }> {
+  if (pomadeHome !== undefined) await mkdir(pomadeHome, { recursive: true });
+  const env = await pomadeEnv(sandbox, { ...(devApps.length > 0 ? { POMADE_DEV_APPS: devApps.join(";") } : {}), ...(pomadeHome === undefined ? {} : { POMADE_MAIN_HOME: pomadeHome, POMADE_HOME: pomadeHome }), ...extra });
+  const refused = await outsideSandbox(sandbox.root, env);
+  if (refused !== null) throw new Error(`Pomade is not started: ${refused}`);
+  const app = await electron.launch({ executablePath: POMADE_ELECTRON, args: [POMADE_MAIN], env });
   const page = await app.firstWindow();
   await page.waitForURL("**/index.html");
   await page.waitForLoadState("domcontentloaded");
@@ -62,8 +31,8 @@ export async function launchPomade(sandbox: Sandbox, devApps: string[] = [], pom
 }
 
 /** `pomade apps <args>` against the sandbox's user data. */
-export function pomadeApps(sandbox: Sandbox, ...args: string[]): string {
-  return execFileSync(POMADE_BIN, ["apps", ...args], { env: isolatedEnv(sandbox, {}), encoding: "utf8" });
+export async function pomadeApps(sandbox: Sandbox, ...args: string[]): Promise<string> {
+  return execFileSync(POMADE_BIN, ["apps", ...args], { env: await pomadeEnv(sandbox), encoding: "utf8" });
 }
 
 /** A client of the sandbox's Pomade as the command of app `appId`, with the key Pomade issued for it. */

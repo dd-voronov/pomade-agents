@@ -187,7 +187,7 @@ test.describe("installed into Pomade", () => {
   test.beforeAll(async () => {
     requireBuiltPomade();
     sandbox = await createSandbox(manifest.id);
-    expect(pomadeApps(sandbox, "install", BUILD_DIR)).toContain(`${manifest.name} ${manifest.version} (${manifest.id})`);
+    expect(await pomadeApps(sandbox, "install", BUILD_DIR)).toContain(`${manifest.name} ${manifest.version} (${manifest.id})`);
     ({ app, page } = await launchPomade(sandbox));
     await expect(page.getByTestId("app-shell")).toBeVisible();
   });
@@ -213,7 +213,7 @@ test.describe("installed into Pomade", () => {
     await writeFile(join(changed, "manifest.json"), JSON.stringify(next, null, 2));
     const script = join(changed, "assets", "index.js");
     await writeFile(script, `${await readFile(script, "utf8")}\ndocument.documentElement.dataset.build = "changed";\n`);
-    expect(pomadeApps(sandbox, "install", changed)).toContain(`${manifest.name} 9.9.9 (${manifest.id})`);
+    expect(await pomadeApps(sandbox, "install", changed)).toContain(`${manifest.name} 9.9.9 (${manifest.id})`);
 
     const panel = page.frameLocator(PANEL_FRAME);
     await expect(panel.locator("html")).toHaveAttribute("data-build", "changed", { timeout: 20_000 });
