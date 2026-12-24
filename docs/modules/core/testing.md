@@ -114,7 +114,8 @@ test can never read the real stores or the real `Apps/`.
 `spawnBackend(sandbox, { entry, nodeArgs?, echo?, pomade?, env? })` (`harness/backend-process.ts`) runs
 the backend as Pomade does — Node in the build folder, SIGTERM then SIGKILL after the 3 s grace — and
 exposes `output()`, `running()` and `stop()` (`{ code, signal, killed }`). Environment layers: sandbox,
-then `pomade.env()`, then `env` (`undefined` unsets).
+then `pomade.env()`, then `env` (`undefined` unsets). It refuses to start a backend whose `HOME`, workspace or state folder lies
+outside the sandbox: the backend can delete agents' files ([archive](../stores/archive.md)).
 
 `runCommand(entry, args, env)` (`harness/command-process.ts`) runs the built `pomade-agents` command
 (`BUILT_COMMAND` in `harness/app.ts`, `dist/cli/pomade-agents.mjs`) on Node as Pomade's shim does and

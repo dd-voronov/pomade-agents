@@ -8,7 +8,7 @@ kind: reference
 # Live now
 
 The side panel the Agents strip icon (`agents`, manifest `strip`, `action: "panel"`) opens: the agents
-running now across projects, but for an agent provider's sessions on a task or in a project. One bundle serves every surface; `viewFor` renders `LiveNowPanel` for the
+running now across projects and the sessions whose agent crashed, but for an agent provider's sessions on a task or in a project. One bundle serves every surface; `viewFor` renders `LiveNowPanel` for the
 panel surface. Row shapes: [CONTRACTS "Live now"](../../CONTRACTS.md#live-now).
 
 ## Rows
@@ -16,13 +16,15 @@ panel surface. Row shapes: [CONTRACTS "Live now"](../../CONTRACTS.md#live-now).
 Built by the backend (`backend/sessions/live-now.ts`, `startLiveNow`) from the live state ([session-data](session-data.md)
 "Live state and bound tabs"), not by the UI:
 
-- **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `idle`; `exited` is not live), bound to
+- **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `waiting`, `idle`; `exited` is not live). Waiting is an idle tab whose last turn the user has not seen. The row is, bound to
   a session no provider reported or not yet prompted. Carries the session's name and first message (one line), the agent's
   roster id (`agent`) and roster name (`agentName`, its id when the roster has none) and `since`.
 - **Run row** — one per Runner agent run from its run started to its run finished: Needs you while Runner says it waits (`run.waiting`), else Working, titled
   by the job's name, with the run's attached terminal when Runner named it ([session-data](session-data.md)
   "Runner runs"). A run stays a run row whether its session is reported or not.
-- **Group row** — a live tab whose session a provider reported for a group and no task
+- **Crashed row** — one per session whose agent crashed, Needs you since the crash, until it runs again, is dismissed or its dead tab is closed
+  ([status](status.md#crashes)). A session with no messages has none: there is nothing to resume.
+- **Group row** — a session a provider reported for a group and no task, live in a tab or run by the provider itself
   ([ARCHITECTURE](../../ARCHITECTURE.md) §2.10): the provider's app, role, group, page, and `started`, by
   role, how many of the sessions it started at any depth are Working (what any session of the same member
   started counts).
@@ -30,7 +32,7 @@ Built by the backend (`backend/sessions/live-now.ts`, `startLiveNow`) from the l
   count and not in the badge; its provider tells the user of it. The report is read where it is kept, so
   a session without a transcript follows it too.
 
-Rows are rebuilt whenever the live entries, the sessions, the providers' reports or the roster change; a different answer is a new
+Rows are rebuilt whenever the live entries, the crashes, the sessions, the providers' reports or the roster change; a different answer is a new
 revision, and `liveNow.changed` goes out. `useLiveNow` asks `liveNow.list` once its subscription
 stands, again when a notice is ahead of its copy, and every second while the backend does not answer.
 The answer is unordered; the panel orders it.
@@ -39,7 +41,7 @@ The answer is unordered; the panel orders it.
 
 `live-now-model.ts` (pure) and `LiveNowPanel.tsx`.
 
-- **Header** — "Live now" and `N running · M need you` (`headerCount`; "1 needs you"); empty with nothing running.
+- **Header** — "Live now" and what calls the user, "2 need you · 1 waiting"; with neither, "5 running" (`headerCount`); empty with nothing running.
 - **Buttons** — "Sessions" and "Roster" open or focus the app's one wide tab at that route
   (`openTab` → `tabs.openApp({ route })`, no project named, so Pomade picks); a failure is logged to the console.
 - **Role sections** — on top, one per provider and role over the group rows (`roleSections`), titled with the
@@ -49,18 +51,19 @@ The answer is unordered; the panel orders it.
   until known), time since; state word · "3 crewmates working", "4 sessions working" over several roles,
   "no crewmates working" (`startedText`). The tooltip names role, group, state since when, who works by
   role and what a click does (`groupRowTooltip`).
-- **Groups** — one per project that has tab or run rows: the active project first with a "current" tag, then projects in
-  Projects panel order, the Workspace last (`groupRows`). Inside a group: Needs you → Working → Idle, then
-  the latest `since` first, ties by tab or run key (`byUrgency`).
+- **Groups** — one per project that has tab, run or crashed rows: the active project first with a "current" tag, then projects in
+  Projects panel order, the Workspace last (`groupRows`). Inside a group: Needs you → Waiting → Working → Idle, then
+  the latest `since` first, ties by the row's key (`byUrgency`).
 - **Row** — live mark, title, time since (`formatAgo`), state word · agent. The agent shown is the row's
   `agentName` (`rowAgent`): "Claude", "Codex", a folder agent's id. Title: a run's job name; a
   tab's session name, else its first message in grey, else the agent's name (`rowTitle`). Run rows carry a ⏱
-  and "unattended · <agent>". The tooltip is "Working since 09:05 — switches project and focuses the tab" /
+  and "unattended · <agent>", crashed rows "crashed · <agent>". The tooltip is "Working since 09:05 — switches project and focuses the tab" /
   "— opens the run’s terminal tab" / "— Runner did not say which terminal it runs in" (`rowTooltip`); the
   mark's own title is the state word.
 - **Clicks** — tab row: `agentTabs.focus` (Pomade switches to the tab's project). Run row:
   `tabs.openAttached({ session: { app: "pomade-runner", session: terminal }, title, projectId })`; a run
-  without a known terminal is disabled. Group row (`groupRowTarget`): the provider's page
+  without a known terminal is disabled. Crashed row: `sessions.open`, which resumes it in a new tab; its × is `sessions.dismissCrash`, which takes the row away and
+  changes no status. Group row (`groupRowTarget`): the provider's page
   (`apps.open(app, page)`); without one `agentTabs.focus`, or, for a group's own tab (in no tab strip),
   `tabs.openApp` of `sessions/<id>` in the Workspace. When nothing opened, a line above Limits says "The
   first mate’s page was not opened." (tab, session), the reason on hover. Group header: `project.activate` of the group's project — it
@@ -86,10 +89,10 @@ The accounts' usage, from `limits.list` through `useLimits`, apart from the rows
 
 ## Badge
 
-`keepBadge` sets the `agents` icon's badge (`strip.setBadge`, `urgent: true`) to the number of Needs you rows
-whenever it changes, `0` clearing it. It runs in the backend from Pomade's start, so the badge is right before
+`keepBadge` sets the `agents` icon's badge (`strip.setBadge`): red (`urgent`) with the number of Needs you rows; with none, amber (`waiting`) with the number of
+Waiting rows; `0` clears it. It is set whenever it changes. It runs in the backend from Pomade's start, so the badge is right before
 the panel's frame exists. A new connection starts from no badge; on `pomade.ready` a non-zero count is set
-again for a window that came up after the first set. Only tab and group rows can be Needs you.
+again for a window that came up after the first set. Rows of every kind can be Needs you; only tab and group rows can be Waiting.
 
 ## Tests
 
@@ -97,8 +100,9 @@ Unit: `live-now.test.ts` (rows, revisions, badge), `live-now-model.test.ts` (gro
 `limits-model.test.ts` (the Limits section's words).
 End-to-end: `live-now.spec.ts` (grouping, order, current project following, clicks, badge from the start and
 clearing, empty, a tab coming alive, an unattended run and its terminal), `panel.spec.ts`,
-`runner-runs.spec.ts`, `live-now-groups.spec.ts` (role sections, sessions without a row, the badge,
+`runner-runs.spec.ts`, `live-now-states.spec.ts` (Waiting, crashed rows), `live-now-finished.spec.ts` (a crash and the status), `watched-live.spec.ts`
+(sessions of other folders), `live-now-groups.spec.ts` (role sections, sessions without a row, the badge,
 `started`, group-row clicks), `limits.spec.ts`, `codex-limits.spec.ts`, `hidden-sessions.spec.ts` ("a hidden session with an agent tab": Live now lists its
 tab), `look.spec.ts`.
 
-Tickets: T-014, T-015, T-048, T-051, T-052, T-063.
+Tickets: T-014, T-015, T-048, T-051, T-052, T-063, T-064, T-067, T-071, T-076.

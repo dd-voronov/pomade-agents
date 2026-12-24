@@ -47,9 +47,13 @@ two checkouts run their e2e at the same time.
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching |
 | `src/backend/copies/` | the app's own copies of the transcripts: made every hour, put back, taken in from a Harvester store |
+| `src/backend/archive/` | the archive: removes the originals of old sessions once their copies hold them |
+| `src/backend/settings/` · `src/ui/settings/` | the app's settings in `settings.yaml` · the Settings page |
+| `src/backend/roster/` | the agents: `agent.yaml`, launch specs, creating agents, skill links |
 | `src/backend/records/` | the app's data files: session records, agent profiles, agent providers' reports and `settings.yaml` — read, written, watched |
-| `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution, what agent providers report |
+| `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution, status moves, kinds, crashes, live state, what agent providers report |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) |
+| `src/command/` | the `pomade-agents` command |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade |
 | `scripts/` | `dev`, `dev:fake`, the `pomade` command runner, and `take-in-harvester.ts` |

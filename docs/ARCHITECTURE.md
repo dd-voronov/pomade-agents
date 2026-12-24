@@ -76,21 +76,22 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces | `core` |
 | `src/ui/sessions/` | the Live now panel and the Sessions view | `sessions` |
 | `src/ui/roster/` | the Roster view, the agent's page, the New agent page | `roster` |
-| `src/ui/limits/` | the accounts' limits: the Roster header's blocks and popover, Live now's section | `roster` |
+| `src/ui/limits/` | the accounts' limits: the Roster header's blocks and popover, Live now's section | `core` |
 | `src/ui/settings/` | the app's Settings page | `core` |
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade | `core` |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching | `stores` |
-| `src/backend/records/` | the app's data files: session records and `settings.yaml` — read, written, watched | `sessions` |
+| `src/backend/records/` | the app's data files: session records, agent profiles, agent providers' reports and `settings.yaml` — read, written, watched | `sessions` |
 | `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution | `sessions` |
 | `src/backend/roster/` | `agent.yaml`, roster import, modes and launch specs, creating agents and their aliases | `roster` |
-| `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `roster` |
+| `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `core` |
+| `src/backend/copies/` | the app's own copies of the transcripts: made, put back, taken in from a Harvester store (§4) | `stores` |
 | `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade | `core` |
-| `scripts/` | `dev`, `dev:fake` and the `pomade` command runner | `core` |
+| `scripts/` | `dev`, `dev:fake`, the `pomade` command runner, and `take-in-harvester.ts` | `core` |
 
 `npm run build` builds the app folder `dist/`: the UI (`index.html`, `assets/`), `manifest.json`,
 the strip icon, and the backend bundled into one file, `backend/main.mjs`.
@@ -108,9 +109,9 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 
 | Module | Covers | Pages |
 |---|---|---|
-| [core](modules/core/index.md) | app shell: manifest, install, backend process, surfaces and routing, settings and app state, test harness | [app-shell](modules/core/app-shell.md) · [testing](modules/core/testing.md) |
-| [stores](modules/stores/index.md) | reading the agents' session stores — Claude Code (built-in + folder agents) and Codex transcripts: parsing, watching, parse index, messages, tokens, context %, cost, price table | one page |
-| [sessions](modules/sessions/index.md) | session records (names, statuses, notes, attribution, overrides), the Sessions tab, the Live now panel, names = tab names, live state | [sessions-tab](modules/sessions/sessions-tab.md) · [session-data](modules/sessions/session-data.md) · [live-now](modules/sessions/live-now.md) |
+| [core](modules/core/index.md) | app shell: manifest, install, backend process, surfaces and routing, settings and app state, usage limits and model choice, test harness | [app-shell](modules/core/app-shell.md) · [session-settings](modules/core/session-settings.md) · [limits](modules/core/limits.md) · [testing](modules/core/testing.md) |
+| [stores](modules/stores/index.md) | reading the agents' session stores — Claude Code (built-in + folder agents) and Codex transcripts: parsing, watching, parse index, messages, tokens, context %, cost, price table; the app's copies of the transcripts; the archive | [copies](modules/stores/copies.md) · [archive](modules/stores/archive.md) |
+| [sessions](modules/sessions/index.md) | session records (names, statuses, notes, attribution, overrides), the Sessions tab, the Live now panel, names = tab names, live state, the moves of a status, kinds, crashes | [sessions-tab](modules/sessions/sessions-tab.md) · [session-data](modules/sessions/session-data.md) · [status](modules/sessions/status.md) · [live-now](modules/sessions/live-now.md) |
 | [roster](modules/roster/index.md) | `agent.yaml`, roster import, the Roster tab and cards, the agent detail page, modes and launch specs, creating agents and their aliases | [roster-data](modules/roster/roster-data.md) · [roster-tab](modules/roster/roster-tab.md) · [agent-page](modules/roster/agent-page.md) · [agent-config](modules/roster/agent-config.md) · [creating-agents](modules/roster/creating-agents.md) |
 | [interfaces](modules/interfaces/index.md) | the published API through Pomade's broker, events A/B/C, the `pomade-agents` command, the session-data format skill | [api](modules/interfaces/api.md) · [events](modules/interfaces/events.md) · [command](modules/interfaces/command.md) |
 
@@ -967,10 +968,10 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 | **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session) or the app (§2.4; the exceptions are below), 5 s after the change | yes |
 | `provider.ready` | the backend has begun to serve its API: agent providers report now (§2.10). Payload `{}` | yes |
 
-The app's own frames hear seven more, published unqualified by the backend: change notices
-`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `limits.changed` and
-`provider.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
-`liveNow.list`, `skills.catalog`, `limits.list`, `provider.agents`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
+The app's own frames hear nine more, published unqualified by the backend: change notices
+`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `limits.changed`,
+`models.changed`, `sessionSettings.changed` and `provider.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
+`liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
 Create (§3.6) as they start and end.
 
 **Payload of A, B and C:**
@@ -1007,7 +1008,8 @@ Session Analyzer script on that transcript.
   `project.removed` (the backend, which reads the project list again, and the frames, for project
   names) and `project.updated` (the frames only: a project's offered agents, group or name)
 - its own notices `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed`, `limits.changed`, `provider.changed` and `roster.creating`, by the frames
+  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed` and `roster.creating`, by the frames
+- the platform's `app.backend`: an agent provider's backend stopped, so the sessions it ran itself end
 - Runner's run started / waiting / finished of agent runs (`pomade-runner:run.started`,
   `pomade-runner:run.waiting`, `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,
   `liveIn` and B. A run without a session id is matched to its session by folder and start time.

@@ -27,6 +27,9 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
   `Switch`, `LiveMark`, `StatePage`, icons, `ProviderIcon`, the hooks); the app's Settings — the skill folders in
   `settings.yaml`, their rules, and the page that edits them; the Accounts and Models by difficulty
   sections of that page.
+- [Session settings](session-settings.md) — the backend side of three settings: which sessions are watched, the transcript
+  folders the user added, the archive's switch; how a folder is checked, what an unusable `settings.yaml` does, and the numbers
+  the Settings page shows.
 - [Limits and model choice](limits.md) — what each Claude and Codex account has used, read through
   the user's own `claude` and `codex` and shown with the share used (in short, the share left); Not
   signed in; choosing an agent and a model by difficulty (`models.choose`), the switch Use
@@ -42,4 +45,4 @@ Interfaces this module realizes: [CONTRACTS "Manifest"](../../CONTRACTS.md#manif
 ["Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes), ["Backend"](../../CONTRACTS.md#backend)
 and ["Test harness"](../../CONTRACTS.md#test-harness).
 
-Tickets: T-002, T-029, T-031, T-032, T-035, T-060, T-061, T-062.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-060, T-061, T-062, T-073, T-076.
