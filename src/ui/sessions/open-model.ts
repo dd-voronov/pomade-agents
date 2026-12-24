@@ -75,6 +75,9 @@ export function openHint(session: Session): string | null {
   return statusOf(session) !== "active" ? "Resume sets the status back to Active." : null;
 }
 
+/** What the toast says while a session's files, which its agent no longer has, are put back before it resumes. */
+export const PUTTING_BACK = "Putting the session’s files back from the app’s copy…";
+
 /** What the toast says once `sessions.open` did `result` for `before` (the session as it was). */
 export function openedText(before: Session, result: SessionsOpenResult, names: ReadonlyMap<string, string>): string {
   const name = toastName(result.session);

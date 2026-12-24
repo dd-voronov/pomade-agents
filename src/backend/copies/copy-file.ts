@@ -46,7 +46,7 @@ export interface CopiedFile {
   /** Relative to `folder`. */
   path: string;
   size: number;
-  /** The original's modified time when it was read. */
+  /** When the original was last written, by its modified time: a file put back, whose time is new, keeps the one it had. */
   mtimeMs: number;
   sha256: string;
 }
@@ -66,7 +66,7 @@ export interface FileSource {
   path: string;
   size: number;
   mtimeMs: number;
-  /** Exactly `size` bytes; called once. */
+  /** Exactly `size` bytes; each call reads them anew. */
   content(): AsyncIterable<Buffer>;
 }
 
@@ -161,7 +161,7 @@ export async function* hashing(chunks: AsyncIterable<Buffer>, hash: Hash): Async
   }
 }
 
-async function hashOf(chunks: AsyncIterable<Buffer>): Promise<string> {
+export async function hashOf(chunks: AsyncIterable<Buffer>): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of chunks) hash.update(chunk);
   return hash.digest("hex");
@@ -256,6 +256,25 @@ interface OpenCopy {
   files(): AsyncGenerator<{ file: CopiedFile; content: AsyncGenerator<Buffer> }>;
 }
 
+/** What the `.json` beside an archive of `archive`'s size and time says; `null` when it is missing or not that archive's. */
+async function factsBeside(store: string, id: string, archive: CopyFacts["archive"]): Promise<CopyFacts | null> {
+  const written = parseJson(await readFile(factsPath(store, id), "utf8").catch(() => ""));
+  if (!isFacts(written, id) || written.archive.size !== archive.size || written.archive.mtimeMs !== archive.mtimeMs) return null;
+  const { provider, folder, transcript, copiedAt, files } = written;
+  return { id, provider, folder, transcript, copiedAt, files, archive };
+}
+
+/** What a session's copy holds, without unpacking it: `null` when only that would tell. */
+export async function quickFacts(store: string, id: string): Promise<CopyFacts | null> {
+  try {
+    const { size, mtimeMs } = await stat(archivePath(store, id));
+    return await factsBeside(store, id, { size, mtimeMs });
+  } catch (err) {
+    if (isMissing(err)) return null;
+    throw err;
+  }
+}
+
 /** Give `use` the copy of a session, held open: another copy renamed over it meanwhile changes nothing. `null`: there is none. */
 export async function withCopy<T>(store: string, id: string, use: (copy: OpenCopy | null) => Promise<T>): Promise<T> {
   if (!isRecordId(id)) return use(null);
@@ -269,12 +288,8 @@ export async function withCopy<T>(store: string, id: string, use: (copy: OpenCop
   }
   try {
     const { size, mtimeMs } = await handle.stat();
-    const written = parseJson(await readFile(factsPath(store, id), "utf8").catch(() => ""));
-    let facts: CopyFacts;
-    if (isFacts(written, id) && written.archive.size === size && written.archive.mtimeMs === mtimeMs) {
-      const { id: of, provider, folder, transcript, copiedAt, files, archive } = written;
-      facts = { id: of, provider, folder, transcript, copiedAt, files, archive };
-    } else {
+    let facts = await factsBeside(store, id, { size, mtimeMs });
+    if (facts === null) {
       facts = await factsFromArchive(id, gunzippedFrom(handle), { size, mtimeMs });
       await writeFacts(store, facts);
     }

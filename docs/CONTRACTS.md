@@ -287,6 +287,7 @@ type SessionSummary = {
   agent: string;                      // roster id: the agent its store belongs to ("A session's agent" below), or the id
                                       // of an agent provider's agent, for a store in the provider's own folder
   transcript: string;                 // absolute path; unique per summary
+  fromCopy: boolean;                  // true: that file is gone, and the summary is read from the app's own copy of it
   cwd: string | null;                 // start folder: the first recorded working folder
   branch: string | null;              // recorded at the start; null when none recorded
   startedAt: string | null;           // first record time, ISO 8601
@@ -366,8 +367,11 @@ type SessionsOpenResult = {
   and `pomade-agents show`. The roster's change moves them at once (`roster.relink`,
   `roster.undoRelink`, a profile edited on disk): each session whose agent changed is a session
   change — a new revision, `sessions.changed`, its record rewritten — with no restart.
-- A session is listed while a transcript of it exists. Its record stays on disk when the
-  transcripts are gone, and joins again if one comes back.
+- A session is listed while a transcript of it exists: the original, where its agent keeps it, or the app's own copy
+  ("Transcript copies" below). It is one session, never two: the original wins while it is there, and the copy
+  (`summary.fromCopy`) gives the same summary, sub-agents' spending included, once it is gone. `summary.transcript` stays the
+  original's place, where there is no file then. Every read answers the same for both. The record stays on disk when both are gone, and joins
+  again if one comes back.
 - Message texts are trimmed and capped at 4000 characters (a longer one ends in "…").
 - Context: Claude — the latest turn's `input + cache read + cache write` ÷ the price table's
   window for its model (none for a model missing from the table); Codex — the latest request's
@@ -442,7 +446,11 @@ connection the API is served on:
   runs it now, so it cannot be resumed."), for the same reason. The Sessions tab says it under Resume.
 - No tab, no run, no page, and it ran in its provider's own folder → refused, `not-found` ("Its app runs it with
   an agent of its own, so it cannot be resumed in an agent tab.").
-- Otherwise → `agentTabs.resume` with the session's agent, its id, the first project it shows in
+- Otherwise, when its original is gone, its files are first put back from the app's copy ("Transcript copies" below), and
+  the resume is refused, `io-error`, when that fails: "Its files could not be put back: <why, in plain words> — <the
+  system's words>". A large session takes seconds: a caller gives the call a longer `timeoutMs` when `summary.fromCopy` is true (the Sessions tab, 60 s,
+  with "Putting the session’s files back from the app’s copy…" in its toast). Calls for one session made meanwhile get the same answer: one tab.
+- Then → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
   symlinks resolved; omitted when none is recorded), then a status other than Active becomes
   Active through `SessionData.changeStatus` (a failure there is logged; the resume stands).
@@ -1021,6 +1029,9 @@ type LaunchSpec = {
   `\xHH`); else in single quotes (`'` written `'\''`). So `line` is one printable line: `/bin/sh -c`
   and `zsh -c` read it back to exactly `args`, and typed into an interactive shell it meets no line
   break, tab completion or history expansion.
+- With `resume`, a session whose original is gone gets its files put back from the app's copy before the answer, as in
+  `sessions.open`, so the line works; `io-error` when that fails. Pomade's own `agentTabs.resume` does not ask the app: it is
+  `not-found` for such a session until one of these two put it back.
 - Errors: `invalid-params` for malformed params, `resume` with `sessionId`, an unknown mode or one
   the profile does not enable, a `model` for a Codex command that names one; `not-found` for an agent the roster does not hold, or an orphan. A
   hidden agent gets its spec.
@@ -1695,7 +1706,7 @@ pomade-agents --help · pomade-agents show --help
   whether it is a work session, live state and since when, agent · provider · model effort, project(s) by name and id (from
   `project.list`; the Workspace when none), start folder, branch, start and last activity, first and
   last message and last answer (one line, at most 100 characters), tokens, ~$ cost, context, Runner
-  job, transcript, id. Times in UTC; no colour or escape sequence. A line whose value is unknown is
+  job, transcript (and that it is gone, when only the app's copy is left), id. Times in UTC; no colour or escape sequence. A line whose value is unknown is
   left out. For people: its layout is not a contract.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on
   stdout, and an exit status per case (`EXIT` in `cli.ts`):
@@ -1990,7 +2001,8 @@ type AgentRunFinished = AgentRunStarted & {
     the file's, it is made again from the archive.
   - `.gitignore` with `*`. The folder is `0700`, its files `0600`: transcripts hold live secrets.
   - **When** — a round once the stores are read, then every hour by the clock (looked at every minute): each session whose files' sizes or modified
-    times differ from the copy's is copied again, whole; one at a time, with a pause as long as the copy took (30 s at most).
+    times differ from the copy's is copied again, whole (a file of the same size and another time is compared by its hash, once, and counts as changed
+    only when that differs); one at a time, with a pause as long as the copy took (30 s at most).
     `Copying.copyNow(id)` copies one at once and answers `copied`, `unchanged`, `kept` (what is there is shorter), `not-wanted` or `no-original`.
     `wanted`, given by the caller, says which sessions get a copy; every session does.
   - **How** — each file up to the size it had when it was looked at; into a temporary file (`.pomade-agents-copy.<pid>.<random>.tmp`), brought to
@@ -2000,13 +2012,18 @@ type AgentRunFinished = AgentRunStarted & {
     were. A session found in another folder takes its copy along, unless its transcript there is shorter. A copy that cannot be read is
     renamed to `<session id>.tar.gz.damaged-<time>` when the next one is made. Nothing deletes a copy.
   - **Putting back** (`CopyStore.putBack`) — writes the files to their places with the time of now, never over a file that is there,
-    the session's transcript last; all of them, checked by hash, or none. The agent's folder (`~/.claude`) must exist.
+    the session's transcript last; all of them, checked by hash, or none. The agent's folder (`~/.claude`) must exist. It is asked for only before a
+    resume (`bring-back.ts`: `sessions.open`, `roster.launchSpec` with `resume`), for a session whose transcript is not on disk. The copy keeps the
+    time the original was last written, and the store reads a file put back as written then, so Claude Code's own total counts as before.
+  - **Reading** — `CopyStore.glance()` says what every copy holds without unpacking any; `read(id, onFile, only)` unpacks no further than the last file of
+    `only`; `onWrite` tells of each copy written. The session store reads a transcript whose original is gone from its copy
+    (`src/backend/stores/held-copies.ts`): one archive at a time, sessions before Claude Code sub-agents, and not again while the copy holds the same.
   - **The Harvester** (`harvester.ts`) — `takeIn(copies, store, ids, signal)` takes chosen sessions from a Harvester store, which it only reads:
     `manifest.csv` and the gzip files of its `stored_raw`. A copy that is there gets only what it lacks. Nothing in the app calls it;
     `scripts/take-in-harvester.ts` does.
   - No workspace open: no copies.
 - **Parse index** — `<stateDir>/session-index.json`: `{ parser, prices, files: { <path>: { mark:
-  { ino, offset }, state } } }`, sub-agents' transcripts included; a state leaves out the fields that are as in a
+  { ino, offset, copy? }, state } } }`, `copy` the hash of the content when it was read from the app's copy (`ino` 0), sub-agents' transcripts included; a state leaves out the fields that are as in a
   new one. Valid only for the same `PARSER_VERSION` and price-table
   fingerprint; anything else, or a corrupt file, is a cold start. Saved at most every 5 s while
   summaries change, and on stop; it stays when the backend stops.

@@ -8,7 +8,7 @@ import { openSession, type OpenHost, type OpenSources } from "./open.ts";
 
 const WS = "/ws";
 
-function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Record<string, { orphan: boolean }>; host?: Partial<OpenHost>; workspace?: string | null } = {}) {
+function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Record<string, { orphan: boolean }>; host?: Partial<OpenHost>; workspace?: string | null; bringBack?: OpenSources["bringBack"] } = {}) {
   const calls: unknown[][] = [];
   let current = session;
   const host: OpenHost = {
@@ -42,6 +42,7 @@ function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Reco
     workspace,
     workspaceReal: workspace,
     realPath: (p) => Promise.resolve(p),
+    bringBack: options.bringBack ?? (() => Promise.resolve()),
     log: (line) => calls.push(["log", line]),
   };
   return { calls, open: (id = session.id) => openSession(id, host, sources) };
@@ -183,6 +184,25 @@ describe("Open / Resume", () => {
     expect(calls.filter((c) => c[0] === "changeStatus")).toEqual([]);
   });
 
+  it("puts the session's files back before it resumes, and does not resume without them", async () => {
+    const order: string[] = [];
+    const host = { resume: () => (order.push("resume"), Promise.resolve({ tabId: "t" })) };
+    await setup(done(), { host, bringBack: (id) => (order.push(`back ${id}`), Promise.resolve()) }).open();
+    expect(order).toEqual(["back s1", "resume"]);
+    const failing = setup(done(), { bringBack: () => Promise.reject(new HostError("io-error", "Its files could not be put back: the disk is full — ENOSPC")) });
+    await expect(failing.open()).rejects.toMatchObject({ code: "io-error" });
+    expect(failing.calls).toEqual([]);
+  });
+
+  it("puts nothing back for a session it only focuses or refuses", async () => {
+    const back: string[] = [];
+    const bringBack = (id: string) => (back.push(id), Promise.resolve());
+    await setup(done({ tab: { tabId: "t1", projectId: "alpha" } }), { bringBack }).open();
+    await setup(done(), { bringBack, agents: {} }).open().catch(() => undefined);
+    await setup(done({ summary: testSummary({ id: "s1", cwd: "/elsewhere" }) }), { bringBack }).open().catch(() => undefined);
+    expect(back).toEqual([]);
+  });
+
   it("still answers the resume when the status cannot be set, and logs it", async () => {
     const calls: string[] = [];
     const result = await openSession("s1", { focus: () => Promise.resolve(), resume: () => Promise.resolve({ tabId: "t" }), openAttached: () => Promise.resolve() }, {
@@ -192,6 +212,7 @@ describe("Open / Resume", () => {
       workspace: WS,
       workspaceReal: WS,
       realPath: (p) => Promise.resolve(p),
+      bringBack: () => Promise.resolve(),
       log: (line) => calls.push(line),
     });
     expect(result.opened).toBe("resumed");

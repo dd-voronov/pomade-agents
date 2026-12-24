@@ -21,6 +21,13 @@
 // once, and what their sub-agents spent joins them as it is read. While that first fill runs, two are read at a
 // time and the sessions' sums move at most every `FILL_MS`.
 //
+// A transcript whose original is gone is read from the app's copy of its session (`held-copies.ts`), in its
+// original's place, so it stays the same entry: nothing leaves the list in between, and what was parsed of the
+// original counts for the copy when both hold the same. The original wins while it is there: a copy stands in only for
+// a file that is not on disk, and for none of its session's while that session's transcript is in another place. On a
+// start the copies come after every original was read, since only then it is known which are gone. A folder that is no
+// agent's any more is not read, so its sessions come from their copies too.
+//
 // Reads run a few at a time, each opening and closing its file. Summaries carry a revision; the
 // API answers the changes since a caller's revision, and a change notice goes out at most every
 // `NOTIFY_MS`. The parse index is saved at most every `SAVE_MS` while things change, and on stop.
@@ -43,10 +50,11 @@ import {
   type SessionFile,
   type StoreRoot,
 } from "./roots.ts";
+import { createHeldCopies, isAllOf, markOf, type Copies, type HeldFile } from "./held-copies.ts";
 import { summarize, type CodexLimits, type SessionState } from "./session-state.ts";
 import { beyondTurns } from "./recorded.ts";
 import { mergeTimelines, type Spending } from "./timeline.ts";
-import { readTranscript } from "./transcript-file.ts";
+import { parseCopied, readTranscript, type ReadOptions } from "./transcript-file.ts";
 
 /** Reads in flight at once. */
 const CONCURRENCY = 4;
@@ -83,6 +91,8 @@ export interface SessionStoreOptions {
   /** Machine-local state: the parse index. */
   stateDir: string;
   agents: StoreAgents;
+  /** The app's copies of the transcripts; `null`: none are kept. */
+  copies: Copies | null;
   log: (line: string) => void;
 }
 
@@ -126,6 +136,8 @@ interface Entry {
   file: SessionFile;
   mark: FileMark;
   state: SessionState;
+  /** Read from the app's copy: the original is gone. */
+  copied: boolean;
   /** `null` for a sub-agent's transcript (`state.excluded`). */
   summary: SessionSummary | null;
   /** What the session spent and when, its sub-agents' part in it; a sub-agent's own. */
@@ -151,7 +163,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 export async function startSessionStore(options: SessionStoreOptions): Promise<SessionStore> {
-  const { home, workspace, stateDir, agents, log } = options;
+  const { home, workspace, stateDir, agents, copies, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -171,6 +183,13 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
   const carried = await readIndex(stateDir);
   const families = createFamilies();
   const roots = new Map<string, WatchedRoot>();
+  const held = createHeldCopies();
+  /** The copies whose files only unpacking them tells. */
+  const unsure: string[] = [];
+  /** Session id → its transcripts that are on disk. */
+  const originals = new Map<string, Set<string>>();
+  /** The copies' part of the first walk: it waits for the originals, then runs once. */
+  let copiesIn: "waiting" | "coming" | "in" = copies === null ? "in" : "waiting";
 
   const pendingFiles = new Map<string, SessionFile>();
   const pendingSubAgents = new Map<string, SessionFile>();
@@ -179,6 +198,10 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
   const pendingFolders = new Map<string, { root: StoreRoot; folder: string }>();
   const inFlight = new Set<string>();
   const subAgentsInFlight = new Set<string>();
+  /** By session, the transcripts to read from its copy: the sessions' own, and Claude Code sub-agents'. */
+  const pendingUnpack = new Map<string, Set<string>>();
+  const pendingSubAgentUnpack = new Map<string, Set<string>>();
+  let unpacking = false;
   let settleTimer: NodeJS.Timeout | null = null;
   const rechecks = new Map<string, NodeJS.Timeout>();
 
@@ -233,14 +256,14 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
   };
 
   /** The summary and spending of a transcript: a session's hold what its sub-agents spent. */
-  const compose = (file: SessionFile, state: SessionState): Pick<Entry, "summary" | "spending"> => {
+  const compose = ({ file, state, copied }: Pick<Entry, "file" | "state" | "copied">): Pick<Entry, "summary" | "spending"> => {
     if (state.excluded) return { summary: null, spending: { turns: state.timeline, beyond: {} } };
     const started = families.subAgentsOf(file.path);
     const subAgents = mergeTimelines(started.map((s) => s.timeline));
     // Of two sessions one of which is a copy, the copy's total starts with the other's.
     const beyond = families.copiesOf(file.path).length > 0 ? {} : beyondTurns(state, file.fileId, started);
     return {
-      summary: summarize(state, { fileId: file.fileId, provider: file.root.provider, agent: agents.agentOf(file.root), transcript: file.path }, subAgents, beyond),
+      summary: summarize(state, { fileId: file.fileId, provider: file.root.provider, agent: agents.agentOf(file.root), transcript: file.path, fromCopy: copied }, subAgents, beyond),
       spending: { turns: started.length === 0 ? state.timeline : mergeTimelines([state.timeline, subAgents]), beyond },
     };
   };
@@ -251,7 +274,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     for (const path of shareChanged) {
       const entry = entries.get(path);
       if (entry === undefined) continue;
-      const next = compose(entry.file, entry.state);
+      const next = compose(entry);
       if (JSON.stringify(next) === JSON.stringify({ summary: entry.summary, spending: entry.spending })) continue;
       changed();
       Object.assign(entry, next, { revision });
@@ -267,6 +290,43 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     else shareTimer ??= setTimeout(moveShares, FILL_MS);
   };
 
+  /** The entry of `path` changed from `before` to `after`: whether its session has an original on disk may have, too. */
+  const placed = (path: string, before: Entry | null, after: Entry | null): void => {
+    const was = before === null || before.copied ? null : (before.summary?.id ?? null);
+    const is = after === null || after.copied ? null : (after.summary?.id ?? null);
+    if (was === is) return;
+    if (was !== null) {
+      const paths = originals.get(was);
+      paths?.delete(path);
+      if (paths?.size === 0) originals.delete(was);
+      bringIn(was);
+    }
+    if (is === null) return;
+    originals.set(is, (originals.get(is) ?? new Set()).add(path));
+    // Its copy stands in for a transcript in another place no more.
+    for (const { file } of held.of(is)) if (entries.get(file.path)?.copied === true && standIn(file.path) === null) drop(file.path);
+  };
+
+  /** What the copies have for a transcript that is not on disk; `null`: nothing, or its session's transcript is in another place. */
+  const standIn = (path: string): HeldFile | null => {
+    const one = held.at(path);
+    return one === null || [...(originals.get(one.id) ?? [])].some((other) => other !== one.transcript) ? null : one;
+  };
+
+  /** Look for the transcripts of a session's copy that have no entry. */
+  const bringIn = (id: string): void => {
+    if (copiesIn !== "in") return;
+    let any = false;
+    for (const { file, copied } of held.of(id)) {
+      if (entries.has(file.path)) continue;
+      const known = carried.get(file.path);
+      if (known !== undefined && isAllOf(known.mark, copied)) families.restore(file, known.state);
+      queueFile(file);
+      any = true;
+    }
+    if (any) settle();
+  };
+
   const drop = (path: string): void => {
     carried.delete(path);
     afresh.delete(path);
@@ -278,6 +338,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     for (const twin of twins) shareMoved(families.sessionOf(twin));
     if (entry === undefined) return;
     entries.delete(path);
+    placed(path, entry, null);
     saveLater();
     if (entry.summary === null) return;
     changed();
@@ -306,41 +367,168 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     const known = entries.get(file.path);
     const again = afresh.has(file.path);
     const previous = again ? null : (known ?? carried.get(file.path) ?? null);
-    const result = await readTranscript(file.root.provider, file.path, previous, {
-      subAgent: file.sessionFolder !== null,
-      elsewhere: (state, key) => families.countedElsewhere(file, state, key),
-    });
+    const result = roots.has(file.root.path)
+      ? await readTranscript(file.root.provider, file.path, previous, {
+          ...readingOf(file),
+          writtenAt: (size) => {
+            const copied = held.at(file.path)?.copied;
+            return copied?.size === size ? copied.mtimeMs : null;
+          },
+        })
+      : { kind: "gone" as const };
     if (isStopped()) return;
     if (result.kind === "gone") {
-      drop(file.path);
+      readCopy(file);
       return;
     }
     if (result.kind === "unchanged" && known) return;
     const { mark, state } = result.kind === "parsed" ? result : (previous as IndexedFile);
     if (result.kind === "parsed") {
       if (!again) recheckLater(file);
-      const toRepeat = families.set(file, state);
-      for (const path of toRepeat ?? [file.path]) {
-        afresh.add(path);
-        const other = path === file.path ? file : (entries.get(path)?.file ?? sessionFileAt(file.root, path));
-        if (other !== null) queueFile(other);
-      }
-      if (toRepeat === null) return;
-      if (again) afresh.delete(file.path);
+      if (!settled(file, state, again)) return;
     } else {
       families.restore(file, state);
     }
-    carried.delete(file.path);
-    removed.delete(file.path);
-    if (state.excluded) {
-      entries.set(file.path, { file, mark, state, ...compose(file, state), revision });
-      saveLater();
-      shareMoved(families.sessionOf(file.path));
+    enter({ file, mark, state, copied: false });
+  };
+
+  const readingOf = (file: SessionFile): Pick<ReadOptions, "subAgent" | "elsewhere"> => ({
+    subAgent: file.sessionFolder !== null,
+    elsewhere: (state, key) => families.countedElsewhere(file, state, key),
+  });
+
+  /** Settle what a transcript just parsed counts against the others, which may have to be read again; false: it is itself to be read again. */
+  const settled = (file: SessionFile, state: SessionState, again: boolean): boolean => {
+    const toRepeat = families.set(file, state);
+    for (const path of toRepeat ?? [file.path]) {
+      afresh.add(path);
+      const other = path === file.path ? file : (entries.get(path)?.file ?? sessionFileAt(file.root, path));
+      if (other !== null) queueFile(other);
+    }
+    if (toRepeat === null) return false;
+    if (again) afresh.delete(file.path);
+    return true;
+  };
+
+  /** Take a transcript as it was read. */
+  const enter = (read: Pick<Entry, "file" | "mark" | "state" | "copied">): void => {
+    const { path } = read.file;
+    const before = entries.get(path) ?? null;
+    carried.delete(path);
+    removed.delete(path);
+    if (read.state.excluded) saveLater();
+    else changed();
+    const entry = { ...read, ...compose(read), revision };
+    entries.set(path, entry);
+    placed(path, before, entry);
+    if (read.state.excluded) shareMoved(families.sessionOf(path));
+    else for (const twin of families.twinsOf(path)) shareMoved(twin);
+  };
+
+  // ── From the copies ──────────────────────────────────────────────────────
+
+  /** A transcript is not on disk: take it from the app's copy, or let it go. What was parsed of it before stands until the
+   *  copy is read, and for good when the copy holds the same. */
+  const readCopy = (file: SessionFile): void => {
+    const { path } = file;
+    const one = standIn(path);
+    if (one === null) {
+      drop(path);
       return;
     }
-    changed();
-    entries.set(file.path, { file, mark, state, ...compose(file, state), revision });
-    for (const twin of families.twinsOf(file.path)) shareMoved(twin);
+    const known = entries.get(path);
+    const previous = afresh.has(path) ? undefined : (known ?? carried.get(path));
+    if (previous === undefined || !isAllOf(previous.mark, one.copied)) {
+      const pending = file.sessionFolder === null ? pendingUnpack : pendingSubAgentUnpack;
+      pending.set(one.id, (pending.get(one.id) ?? new Set()).add(path));
+      return;
+    }
+    if (known?.copied === true) return;
+    families.restore(file, previous.state);
+    enter({ file, mark: markOf(one.copied, previous.mark.offset), state: previous.state, copied: true });
+  };
+
+  /** Read the transcripts at `paths` from the copy of session `id`, in one pass. */
+  const unpack = async (id: string, paths: ReadonlySet<string>): Promise<void> => {
+    if (copies === null) return;
+    const wanted = new Map([...paths].flatMap((path) => {
+      const one = standIn(path);
+      return one?.id === id ? [[one.copied.path, one.file] as const] : [];
+    }));
+    await copies.read(
+      id,
+      async (copied, content) => {
+        const file = wanted.get(copied.path);
+        if (file === undefined || isStopped()) return;
+        const before = entries.get(file.path);
+        const again = afresh.has(file.path);
+        const { offset, state } = await parseCopied(file.root.provider, untilStopped(content), copied.mtimeMs, readingOf(file));
+        // The original came back, or another copy was made, while this one was read.
+        if (entries.get(file.path) !== before || standIn(file.path)?.copied.sha256 !== copied.sha256) {
+          queueFile(file);
+          return;
+        }
+        if (settled(file, state, again)) enter({ file, mark: markOf(copied, offset), state, copied: true });
+      },
+      new Set(wanted.keys()),
+    );
+  };
+
+  async function* untilStopped(content: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
+    for await (const chunk of content) {
+      if (isStopped()) throw new Error("the backend stopped");
+      yield chunk;
+    }
+  }
+
+  const unpackNext = (pending: Map<string, Set<string>>): void => {
+    const [next] = pending;
+    if (unpacking || next === undefined) return;
+    const [id, paths] = next;
+    pending.delete(id);
+    unpacking = true;
+    unpack(id, paths)
+      .catch((err: unknown) => {
+        if (!isStopped()) log(`sessions: could not read the copy of ${id}: ${err instanceof Error ? err.message : String(err)}`);
+      })
+      .finally(() => {
+        unpacking = false;
+        pump();
+      });
+  };
+
+  /** Bring in, once, every session whose original is gone. */
+  const bringInAll = async (): Promise<void> => {
+    if (copies === null) return;
+    for (const id of unsure) await learn(id);
+    copiesIn = "in";
+    for (const id of held.ids()) bringIn(id);
+  };
+
+  /** Take what the copy of `id` holds now. */
+  const learn = async (id: string): Promise<string[]> => {
+    try {
+      const facts = (await copies?.get(id)) ?? null;
+      return facts === null ? [] : held.set(facts);
+    } catch (err) {
+      log(`sessions: could not read the copy of ${id}: ${err instanceof Error ? err.message : String(err)}`);
+      return [];
+    }
+  };
+
+  /** Copies are taken in the order they were written. */
+  let learning = Promise.resolve();
+  const onCopy = (id: string): void => {
+    learning = learning.then(async () => {
+      const places = await learn(id);
+      if (isStopped()) return;
+      for (const path of places) {
+        const entry = entries.get(path);
+        if (entry?.copied === true) queueFile(entry.file);
+      }
+      bringIn(id);
+      settle();
+    });
   };
 
   /** Give every summary the agent its store belongs to now. */
@@ -357,8 +545,8 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
 
   const rescan = async (root: StoreRoot, folder: string): Promise<void> => {
     for (const file of await listSessionFiles(root, folder)) {
-      const held = entries.has(file.path) ? undefined : carried.get(file.path);
-      if (held !== undefined) families.restore(file, held.state);
+      const known = entries.has(file.path) ? undefined : carried.get(file.path);
+      if (known !== undefined) families.restore(file, known.state);
       queueFile(file);
     }
     // Known transcripts under a folder that changed may be gone with it.
@@ -378,7 +566,15 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       });
     }
     readPending(pendingFiles, inFlight, () => inFlight.size + subAgentsInFlight.size < CONCURRENCY);
-    const walked = walking && inFlight.size === 0 && pendingFiles.size === 0 && pendingFolders.size === 0;
+    const quiet = walking && inFlight.size === 0 && pendingFiles.size === 0 && pendingFolders.size === 0;
+    // All that is wanted of one copy is known by now, so one pass over it does.
+    if (quiet) unpackNext(pendingUnpack);
+    if (quiet && copiesIn === "waiting") {
+      copiesIn = "coming";
+      void bringInAll().finally(pump);
+      return;
+    }
+    const walked = quiet && copiesIn === "in" && pendingUnpack.size === 0 && !unpacking;
     if (indexing && walked) {
       indexing = false;
       changed();
@@ -387,7 +583,8 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     }
     if (indexing) return;
     readPending(pendingSubAgents, subAgentsInFlight, () => subAgentsInFlight.size < SUBAGENT_CONCURRENCY && inFlight.size + subAgentsInFlight.size < CONCURRENCY);
-    if (filling && walked && pendingSubAgents.size === 0 && subAgentsInFlight.size === 0) {
+    if (pendingSubAgents.size === 0 && subAgentsInFlight.size === 0) unpackNext(pendingSubAgentUnpack);
+    if (filling && walked && !unpacking && pendingSubAgents.size === 0 && subAgentsInFlight.size === 0) {
       // What is left of the last run is gone from the stores, or could not be read.
       for (const path of [...carried.keys()]) drop(path);
       filling = false;
@@ -487,7 +684,11 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       if (wantedPaths.has(path)) continue;
       unwatch(watched);
       roots.delete(path);
-      for (const [file, entry] of entries) if (entry.file.root === watched.root) drop(file);
+      for (const [file, entry] of entries) {
+        if (entry.file.root !== watched.root) continue;
+        if (held.at(file) === null) drop(file);
+        else queueFile(entry.file);
+      }
     }
     for (const root of wanted) if (!roots.has(root.path)) roots.set(root.path, { root, watcher: null, catchUp: null });
     for (const watched of roots.values()) {
@@ -501,6 +702,18 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     }
   };
 
+  // Before anything is read: a copy says when a file that was put back from it had been written.
+  if (copies !== null) {
+    try {
+      const copied = await copies.glance();
+      for (const facts of copied.known) held.set(facts);
+      unsure.push(...copied.unsure);
+    } catch (err) {
+      log(`sessions: could not look at the copies: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  const unsubscribeCopies = copies?.onWrite(onCopy);
+
   const started = Date.now();
   const unsubscribeAgents = agents.onChange(reassign);
   await reconcile();
@@ -509,13 +722,16 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
     let sessions = 0;
     let transcripts = 0;
     let malformed = 0;
+    let fromCopies = 0;
     for (const entry of entries.values()) {
       if (entry.file.sessionFolder === null) transcripts += 1;
       if (entry.summary === null) continue;
       sessions += 1;
+      if (entry.copied) fromCopies += 1;
       malformed += entry.summary.malformedLines;
     }
     log(`sessions: ${sessions} sessions from ${transcripts} transcripts indexed in ${Date.now() - started} ms; ${malformed} malformed lines`);
+    if (fromCopies > 0) log(`sessions: ${fromCopies} of them from the app's copies, their originals gone`);
   });
   void filled.then(() => {
     const read = [...entries.values()].filter((entry) => entry.file.sessionFolder !== null).length;
@@ -557,6 +773,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       stopped = true;
       clearInterval(tick);
       unsubscribeAgents();
+      unsubscribeCopies?.();
       for (const timer of [settleTimer, notifyTimer, shareTimer, ...rechecks.values()]) if (timer) clearTimeout(timer);
       for (const watched of roots.values()) unwatch(watched);
       await save();

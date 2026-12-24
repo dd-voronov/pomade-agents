@@ -197,6 +197,8 @@ export interface SummaryMeta {
   provider: SessionProvider;
   agent: string;
   transcript: string;
+  /** Read from the app's copy: the original is gone. */
+  fromCopy?: boolean;
 }
 
 /** The session's summary; `subAgents`: what the sub-agents it started spent; `beyond`: the money no turn accounts for. */
@@ -213,6 +215,7 @@ export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Tim
     provider: meta.provider,
     agent: meta.agent,
     transcript: meta.transcript,
+    fromCopy: meta.fromCopy ?? false,
     cwd: state.cwd,
     branch: state.branch,
     startedAt: state.startedAt,

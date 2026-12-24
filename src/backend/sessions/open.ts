@@ -7,7 +7,7 @@
 // - A session whose provider named a page for it (`reported.page`) → refused: it is worked with there, and a
 //   resume would put a second agent on it. A backend cannot open another app's page; the Sessions tab does.
 // - A session its provider runs now, in no tab and with no page → refused, for the same reason.
-// - Otherwise → it resumes in a new agent tab (`agentTabs.resume`) with its agent, in the first
+// - Otherwise → its files are put back when its original is gone (`bringBack`), and it resumes in a new agent tab (`agentTabs.resume`) with its agent, in the first
 //   project it shows in (the Workspace project when none) and its start folder, workspace-relative
 //   — the folder its agent's store keys it by. A status other than Active then becomes Active
 //   through `SessionData.changeStatus`.
@@ -44,6 +44,8 @@ export interface OpenSources {
   workspace: string | null;
   workspaceReal: string | null;
   realPath: RealPath;
+  /** Puts the session's files back where its agent looks for them, when they are gone. */
+  bringBack: (id: string) => Promise<void>;
   log: (line: string) => void;
 }
 
@@ -122,6 +124,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
     projectId: session.attribution.projects[0] ?? WORKSPACE_PROJECT_ID,
     ...(cwd === undefined ? {} : { cwd }),
   };
+  await sources.bringBack(id);
   let tabId: string;
   try {
     ({ tabId } = await host.resume(params));

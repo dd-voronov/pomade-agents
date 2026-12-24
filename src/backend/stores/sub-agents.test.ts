@@ -57,6 +57,7 @@ describe("sub-agents' spending", () => {
       workspace: null,
       stateDir,
       agents: { agentOf: (root) => root.folderAgent, otherFolders: () => [], onChange: () => () => undefined },
+      copies: null,
       log: () => undefined,
     });
     return store;

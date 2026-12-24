@@ -11,7 +11,7 @@
 // `<encoded-cwd>/<sessionId>/subagents/`, at any depth. Nothing else in it is read, nor is `memory/`.
 
 import { access, readdir } from "node:fs/promises";
-import { basename, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 
 import type { SessionProvider } from "../../shared/sessions.ts";
 
@@ -92,6 +92,12 @@ export async function folderAgentRoots(workspace: string, others: readonly strin
     const configDir = join(workspace, AGENTS_FOLDER, name);
     return { path: join(configDir, "projects"), provider: "claude-code", configDir, folderAgent: name };
   });
+}
+
+/** The store at `folder` as its place describes it, whether or not an agent the app knows has it. */
+export function rootAt(folder: string, provider: SessionProvider): StoreRoot {
+  const configDir = dirname(folder);
+  return { path: folder, provider, configDir, folderAgent: basename(configDir).replace(/^\./, "") };
 }
 
 /** The agent a store's sessions belong to: the agent whose profile names the store's config folder

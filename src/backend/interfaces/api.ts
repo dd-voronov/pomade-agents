@@ -136,6 +136,8 @@ export interface ApiSources {
   projects: ProjectReads;
   /** Open / Resume the session, through the connection the API is served on (`open.ts`). */
   open: (id: string) => Promise<SessionsOpenResult>;
+  /** Puts a session's files back where its agent looks for them, when they are gone (`bring-back.ts`). */
+  bringBack: (id: string) => Promise<void>;
   /** The skill folders and the skills catalog (`skills-catalog.ts`). */
   skills: Pick<SkillsCatalogService, "read" | "setFolders" | "link" | "unlink">;
   /** What each account has used (`limits.ts`): read in the background, never waited for. */
@@ -381,7 +383,7 @@ function setLevelModelParams(raw: unknown): SetLevelModelParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, skills, limits, models, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, bringBack, skills, limits, models, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -443,11 +445,13 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     [SESSIONS_OPEN_METHOD]: (raw) => open(idOf(paramsOf(raw).id, "id")),
     [LIVE_NOW_LIST_METHOD]: () => liveNow.answer(),
     [ROSTER_LIST_METHOD]: () => ({ agents: roster.list() }) as unknown as JsonValue,
-    [ROSTER_LAUNCH_SPEC_METHOD]: (raw): LaunchSpec => {
+    [ROSTER_LAUNCH_SPEC_METHOD]: async (raw): Promise<LaunchSpec> => {
       const params = launchSpecParams(raw);
       const { profile } = agentOf(params.agent);
       const built = launchSpec({ command: profile.command, provider: profile.provider, modes: enabledModes(profile) }, params);
       if (!built.ok) throw new HostError("invalid-params", built.problem);
+      // Whoever asks for the line of a resume runs it next.
+      if (params.resume !== undefined) await bringBack(params.resume);
       return built.spec;
     },
     [ROSTER_PROJECTS_FOR_METHOD]: async (raw): Promise<RosterProjectsForResult> => {

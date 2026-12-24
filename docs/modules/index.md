@@ -27,7 +27,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
   the app is tested ([testing](core/testing.md): the gate, the fake Pomade and its shell, the
   sandbox, Playwright fixtures, `dev:fake`, the Pomade smoke).
 - [stores](stores/index.md) — one page: the Claude Code and Codex store readers, parsing and
-  watching, tokens, context %, cost and the price table, the parse index, the read-only rule.
+  watching, tokens, context %, cost and the price table, the parse index, what is written into the Owner's stores.
 - [sessions](sessions/index.md) — the Sessions tab ([sessions-tab](sessions/sessions-tab.md):
   layouts, selection and checks, status changes and Undo, rename and move, search and filters,
   hidden sessions, Open / Resume, live marks, the sessions an agent provider runs), the backend's session data

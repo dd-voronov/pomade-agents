@@ -65,6 +65,11 @@ describe("show's text", () => {
     expect(sessionText(testSession(), NAMES)).toContain("project       Workspace\n");
   });
 
+  it("says when the transcript is gone and only the app's copy is left", () => {
+    const summary = testSummary({ transcript: "/h/.claude/projects/-w/7b5c.jsonl", fromCopy: true });
+    expect(sessionText(testSession({ summary }), NAMES)).toContain("transcript    /h/.claude/projects/-w/7b5c.jsonl (gone; read from the app’s copy)\n");
+  });
+
   it("says how much of the cost is the sub-agents'", () => {
     const cost = (costUsd: number | null, share: number | null) =>
       sessionText(testSession({ summary: testSummary({ costUsd, subAgents: { tokens: { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: share } }) }), NAMES);

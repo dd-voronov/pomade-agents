@@ -10,6 +10,7 @@ export function testSummary(patch: Partial<SessionSummary> = {}): SessionSummary
     provider: "claude-code",
     agent: "claude",
     transcript: `/home/.claude/projects/-w/${id}.jsonl`,
+    fromCopy: false,
     cwd: "/w",
     branch: null,
     startedAt: "2026-11-17T10:00:00.000Z",

@@ -37,6 +37,12 @@ const listed = async (pomade: FakePomade): Promise<string[]> => {
   return isSessionsAnswer(reply) && !reply.indexing ? reply.sessions.map((s) => s.id).sort() : [];
 };
 
+/** The sessions read from their copies, their originals gone. */
+const fromCopies = async (pomade: FakePomade): Promise<string[]> => {
+  const reply = await pomade.fake.callApi(SESSIONS_LIST_METHOD).catch(() => null);
+  return isSessionsAnswer(reply) ? reply.sessions.flatMap((s) => (s.summary.fromCopy ? [s.id] : [])).sort() : [];
+};
+
 /** The built-in Claude session has a sub-agent and a long tool result, the Codex one a sub-agent of the day after. */
 async function seed(sandbox: Sandbox): Promise<void> {
   const own = join(sandbox.home, ".claude/projects/-fixture-workspace-Projects-alpha", BUILTIN);
@@ -114,7 +120,7 @@ test.describe("copies of the transcripts", () => {
     }
   });
 
-  test("sessions whose originals are deleted are put back byte for byte, and listed again", async ({ sandbox, pomade, backend }) => {
+  test("sessions whose originals are deleted are put back byte for byte, and listed all the while", async ({ sandbox, pomade, backend }) => {
     const copies = storeOf(sandbox);
     await expect.poll(async () => (await copies.list()).length, { message: backend.output(), timeout: 15_000 }).toBe(3);
     const before = await sandbox.snapshot(sandbox.home);
@@ -122,11 +128,14 @@ test.describe("copies of the transcripts", () => {
     expect(before).toMatchObject((await fixtureSnapshots()).home);
     await rm(join(sandbox.home, ".claude/projects/-fixture-workspace-Projects-alpha"), { recursive: true });
     await rm(join(sandbox.home, ".codex/sessions/2026"), { recursive: true });
-    await expect.poll(() => listed(pomade)).toEqual([FOLDER_AGENT]);
     expect((await copies.list()).map(({ sourceThere }) => sourceThere)).toEqual([false, false, true]);
+
+    await expect.poll(() => fromCopies(pomade)).toEqual([CODEX, BUILTIN]);
+    expect(await listed(pomade)).toEqual([CODEX, BUILTIN, FOLDER_AGENT]);
 
     for (const id of [BUILTIN, CODEX]) await copies.putBack(id);
     expect(await sandbox.snapshot(sandbox.home)).toEqual(before);
-    await expect.poll(() => listed(pomade), { timeout: 10_000 }).toEqual([CODEX, BUILTIN, FOLDER_AGENT]);
+    await expect.poll(() => fromCopies(pomade), { timeout: 10_000 }).toEqual([]);
+    expect(await listed(pomade)).toEqual([CODEX, BUILTIN, FOLDER_AGENT]);
   });
 });

@@ -53,7 +53,7 @@ describe("the session store", () => {
   }
 
   async function start(): Promise<SessionStore> {
-    store = await startSessionStore({ home, workspace, stateDir, agents, log: (line) => lines.push(line) });
+    store = await startSessionStore({ home, workspace, stateDir, agents, copies: null, log: (line) => lines.push(line) });
     return store;
   }
 
@@ -258,7 +258,7 @@ describe("the session store", () => {
   });
 
   it("runs with no home and no workspace: nothing to index", async () => {
-    store = await startSessionStore({ home: null, workspace: null, stateDir, agents, log: () => undefined });
+    store = await startSessionStore({ home: null, workspace: null, stateDir, agents, copies: null, log: () => undefined });
     await store.indexed;
     expect(store.answer()).toMatchObject({ summaries: [], indexing: false });
   });

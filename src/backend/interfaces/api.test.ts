@@ -126,7 +126,10 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
   };
   const tabs: ApiSources["tabs"] = { ofTab: (tabId) => TABS[tabId] ?? null };
-  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  return { handlers: createApi({ info, bringBack: (id) => {
+    calls.push(["bringBack", id]);
+    return Promise.resolve();
+  }, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -399,6 +402,14 @@ describe("the API's params", () => {
 describe("the roster API", () => {
   const ctx = { from: "pomade-runner" };
   const spec = async (params: unknown): Promise<unknown> => api().handlers["roster.launchSpec"]?.(params as never, ctx);
+
+  it("puts a session's files back before it answers the line that resumes it, and only then", async () => {
+    const { handlers, calls } = api();
+    await handlers["roster.launchSpec"]?.({ agent: "claude", mode: "normal", resume: "abc-1" }, ctx);
+    await handlers["roster.launchSpec"]?.({ agent: "claude", mode: "normal" }, ctx);
+    await Promise.resolve(handlers["roster.launchSpec"]?.({ agent: "claude", mode: "no-such", resume: "abc-2" }, ctx)).catch(() => undefined);
+    expect(calls).toEqual([["bringBack", "abc-1"]]);
+  });
 
   it("answers a launch spec per mode, new, with a session id, resuming, with a prompt", async () => {
     expect(await spec({ agent: "claude", mode: "normal" })).toEqual({ command: "claude", args: [], line: "claude", sessionId: null, exit: "/exit" });

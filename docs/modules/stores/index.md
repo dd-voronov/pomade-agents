@@ -13,10 +13,11 @@ records, attribution, live state and what an agent provider reported. Code: `src
 [CONTRACTS "Sessions"](../../CONTRACTS.md#sessions); the store's place in the backend:
 [CONTRACTS "Backend"](../../CONTRACTS.md#backend).
 
-## Read-only on the Owner's stores
+## What is written into the Owner's stores
 
-The app never writes, renames or deletes anything under `~/.claude`, `~/.codex` or an agent
-folder's `projects/`. Transcripts are opened for reading, read and closed within one call
+The app never changes, renames or deletes a transcript under `~/.claude`, `~/.codex` or an agent
+folder's `projects/`. It writes there in one case only: before a resume, `CopyStore.putBack` (`src/backend/copies/`) creates the files of a session
+whose original is gone, from the app's copy, and never over a file that is there. This module only reads: transcripts are opened for reading, read and closed within one call
 (`transcript-file.ts`). The only file the module writes is the parse index in the app's own state
 folder. Keep it so: a change that needs a transcript edited is a change to the product, not to this module.
 
@@ -174,7 +175,7 @@ and rebuildable: a missing, corrupt or stale file is a cold start, never an erro
 
 ## Invariants
 
-- Read-only on every store (above); the only write is the index.
+- This module is read-only on every store (above); its only write is the index.
 - Offsets are always just after a newline; a half-written line is never parsed.
 - No descriptor stays open between reads.
 - A sub-agent's transcript (`excluded`) keeps its parse state but has no summary.

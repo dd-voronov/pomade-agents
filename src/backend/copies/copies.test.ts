@@ -12,6 +12,7 @@ import { snapshotFolder } from "../../../harness/sandbox.ts";
 import type { SessionProvider, SessionSummary } from "../../shared/sessions.ts";
 import { summaryOf } from "../stores/test-helpers.ts";
 import { archivePath, temporaryName } from "./copy-file.ts";
+import { createBringBack } from "./bring-back.ts";
 import { openCopyStore, type CopyStore } from "./copy-store.ts";
 import { startCopying, type Copying, type CopyingOptions } from "./copying.ts";
 import { parseCsv, takeIn } from "./harvester.ts";
@@ -273,7 +274,68 @@ describe("a write that fails", () => {
   });
 });
 
+describe("what is held", () => {
+  it("is known without unpacking, but for a copy whose facts are lost", async () => {
+    for (const id of [ID, OTHER]) await write(await session(id), id);
+    expect((await copies.glance()).known.map(({ id }) => id)).toEqual([ID, OTHER]);
+    await rm(join(folder, `${ID}.json`));
+    const { known, unsure } = await copies.glance();
+    expect([known.map(({ id }) => id), unsure]).toEqual([[OTHER], [ID]]);
+    await copies.get(ID);
+    expect((await copies.glance()).unsure).toEqual([]);
+  });
+
+  it("is told of when a copy was written, not when there was nothing to write", async () => {
+    const heard: string[] = [];
+    const off = copies.onWrite((id) => heard.push(id));
+    const source = await session();
+    for (let i = 0; i < 2; i += 1) await write(source);
+    expect(heard).toEqual([ID]);
+    off();
+    await appendFile(source, line("One more"));
+    await write(source);
+    expect(heard).toEqual([ID]);
+  });
+
+  it("is read only as far as what is wanted of it", async () => {
+    const source = await session();
+    await write(source);
+    const wanted = `-work-quizlab/${ID}.jsonl`;
+    // The archive's end is gone: only a read past what is wanted meets that.
+    await truncate(archivePath(folder, ID), (await stat(archivePath(folder, ID))).size - 100_000);
+    const facts = JSON.parse(await readFile(join(folder, `${ID}.json`), "utf8")) as { archive: unknown };
+    const { size, mtimeMs } = await stat(archivePath(folder, ID));
+    await writeFile(join(folder, `${ID}.json`), JSON.stringify({ ...facts, archive: { size, mtimeMs } }));
+    const seen: string[] = [];
+    const read = async (only?: ReadonlySet<string>): Promise<boolean> =>
+      copies.read(ID, async (file, content) => {
+        let bytes = 0;
+        for await (const chunk of content) bytes += chunk.length;
+        seen.push(`${file.path} ${bytes}`);
+      }, only);
+    expect(await read(new Set([wanted]))).toBe(true);
+    expect(seen).toEqual([`${wanted} ${(await stat(source)).size}`]);
+    await expect(read()).rejects.toThrow("is damaged");
+  });
+});
+
 describe("putting back", () => {
+  it("does not make the next copy, which keeps the time the original was written", async () => {
+    const source = await session();
+    await utimes(source, new Date("2026-05-01"), new Date("2026-05-01"));
+    await write(source);
+    await rm(project, { recursive: true });
+    await copies.putBack(ID);
+    expect(await write(source)).toBe("unchanged");
+    await put(join(project, ID, "subagents/agent-c3.jsonl"), line("Another"));
+    expect(await write(source)).toBe("copied");
+    expect((await copies.get(ID))?.files[0]?.mtimeMs).toBe(Date.parse("2026-05-01"));
+    // The same size, but not the same.
+    await writeFile(source, line("Build the quiz export") + line("Now its tests"));
+    expect(await write(source)).toBe("copied");
+    expect(await contents()).toEqual(await snapshotFolder(claude));
+  });
+
   it("writes every file as it was, with the time of now", async () => {
     const source = await session();
     await utimes(source, new Date("2026-05-01"), new Date("2026-05-01"));
@@ -319,6 +381,49 @@ describe("putting back", () => {
     await expect(copies.putBack(ID)).rejects.toThrow("where the session was, is gone");
     await expect(copies.putBack(OTHER)).rejects.toThrow("there is no copy");
     expect(await copies.read(OTHER, () => Promise.resolve())).toBe(false);
+  });
+});
+
+describe("before a resume", () => {
+  const bringBack = (known?: string) => createBringBack(copies, () => (known === undefined ? undefined : { ...summaryOf("claude-code", "", ID), transcript: known }), (l) => logged.push(l));
+
+  it("puts the files back once, however often it is asked", async () => {
+    const source = await session();
+    const before = await snapshotFolder(claude);
+    await write(source);
+    await rm(project, { recursive: true });
+    await Promise.all([bringBack(source)(ID), bringBack(source)(ID), bringBack()(ID)]);
+    expect(await snapshotFolder(claude)).toEqual(before);
+    expect(logged).toEqual([`transcripts: ${ID} put back, 6 files`]);
+  });
+
+  it("leaves a session alone whose transcript is there, where its copy says or elsewhere, and one without a copy", async () => {
+    const source = await session();
+    await write(source);
+    await rm(join(project, ID), { recursive: true });
+    await bringBack(source)(ID);
+    const elsewhere = await put(join(claude, "-work-quiz", `${ID}.jsonl`), line("Moved"));
+    await rm(source);
+    const before = await snapshotFolder(claude);
+    await bringBack(elsewhere)(ID);
+    await bringBack()(OTHER);
+    await createBringBack(null, () => undefined, () => undefined)(ID);
+    expect(await snapshotFolder(claude)).toEqual(before);
+  });
+
+  it("says in plain words why it cannot", async () => {
+    const source = await session();
+    await write(source);
+    await rm(project, { recursive: true });
+    await promisify(execFile)("chmod", ["500", claude]);
+    await expect(bringBack(source)(ID)).rejects.toMatchObject({ code: "io-error", message: expect.stringMatching(/^Its files could not be put back: the app may not write there — EACCES/) as string });
+    await promisify(execFile)("chmod", ["700", claude]);
+    await truncate(archivePath(folder, ID), 1000);
+    await expect(bringBack(source)(ID)).rejects.toMatchObject({ message: expect.stringMatching(/^Its files could not be put back: their copy is damaged — /) as string });
+    expect(await snapshotFolder(claude)).toEqual({});
+    await write(await session(OTHER), OTHER);
+    await rm(join(root, "home/.claude"), { recursive: true });
+    await expect(bringBack(source)(OTHER)).rejects.toMatchObject({ message: expect.stringMatching(/^Its files could not be put back: the agent’s folder is gone — /) as string });
   });
 });
 

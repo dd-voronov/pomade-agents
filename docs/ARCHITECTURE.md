@@ -148,7 +148,8 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
     is never resumed in an agent tab: the provider's app is where one works with it. One its provider runs
     itself now, without a page, is not resumed either until it is over, and one that ran in its provider's own folder never; the panel
     says so under Resume.
-  - Otherwise the session is resumed in a new agent tab in its project (`pomade:E-033`).
+  - Otherwise the session is resumed in a new agent tab in its project (`pomade:E-033`). When its original is gone, its
+    files are first put back from the app's copy (§4); when that fails, nothing opens and the user is told why.
   - Resuming a session whose status isn't Active sets it to **Active**.
 
 ### 2.2 Sources
@@ -165,12 +166,14 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
   writes their transcripts in the session's folder, `<encoded-cwd>/<sessionId>/subagents/**/agent-*.jsonl`. A
   Codex sub-agent's rollout lies among the others; its `session_meta.source` names the thread that started it,
   which may be a sub-agent too, and the session is at the top of that chain. One that names no parent,
-  or whose session's transcript is gone, counts nowhere.
+  or whose session has neither a transcript nor a copy, counts nowhere.
 - Sub-agents' transcripts are many times the sessions' size, so on a cold start the sessions are parsed
   and listed first, and their sub-agents' spending joins them as it is read.
 - A session's **start folder** is its first recorded `cwd`.
 - Store semantics (when a file appears, what `/clear` and resume do to it) are in Pomade's
   `docs/modules/agents/session-stores.md`.
+- **A transcript that is gone is read from the app's copy** (§4), so its session stays, with its name, cost and messages. The
+  original wins while it is there. A session with neither leaves the list.
 - The backend watches each store. A file that appears or grows is re-parsed incrementally from
   its last offset.
 - The parse index lives in `<userData>/app-state/pomade-agents/` (machine-local, rebuildable).
@@ -757,6 +760,10 @@ data (`app-state/pomade-agents/`).
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
+**The agents' own folders.** Transcripts are read there, never changed, renamed or deleted. The app writes a session's files into
+an agent's folder in one case: before a resume it puts back, from its copy, those that are gone (`CopyStore.putBack`),
+never over a file that is there.
+
 **Session record.** One per session, written the first time the app sees the session and on
 every change:
 
@@ -970,6 +977,7 @@ Pomade").
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
+| Copies of the transcripts, and putting a session's files back into its agent's folder before a resume (§4) | this app's backend |
 | `~/.zshrc` aliases, agent folders, provider config edits | this app's backend |
 | Launching agents, agent tabs, live pty state, session-id capture (`session-watcher`) | platform |
 | Project ↔ agent connection (stored as a project setting) | platform; this app edits it and answers others |

@@ -46,7 +46,9 @@ import { startTabTitles } from "../sessions/tab-titles.ts";
 import { startSessionStore } from "../stores/session-store.ts";
 import { COPIES_FOLDER, startCopying } from "../copies/copying.ts";
 import { openCopyStore } from "../copies/copy-store.ts";
+import { createBringBack } from "../copies/bring-back.ts";
 import { resolveHome, resolveLocations, type Env } from "./locations.ts";
+import { oneAtATime } from "./one-at-a-time.ts";
 import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
@@ -117,18 +119,17 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   // Pomade asks for the roster the moment the backend serves: it answers whole from the start.
   await roster.refresh();
+  const copies = locations.dataDir === null ? null : openCopyStore({ folder: join(locations.dataDir, COPIES_FOLDER), now: options.now, log });
   // A session's agent is the agent whose profile holds its store: the roster says which, and when that changes.
   const store = await startSessionStore({
     home,
     workspace: locations.workspace,
     stateDir: locations.stateDir,
+    copies,
     agents: { agentOf: (root) => roster.storeAgent(root), otherFolders: () => roster.claimedFolders(), onChange: (listener) => roster.onChange(() => listener()) },
     log,
   });
-  const copying =
-    locations.dataDir === null
-      ? null
-      : startCopying({ sessions: store, copies: openCopyStore({ folder: join(locations.dataDir, COPIES_FOLDER), now: options.now, log }), wanted: () => true, now: options.now, log });
+  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: () => true, now: options.now, log });
   const live = createLiveState(options.now);
   const tabs = followTabs(live);
   const bound = createBoundTabs();
@@ -137,6 +138,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
   const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, now: options.now, log });
+  const bringBack = createBringBack(copies, (id) => sessions.get(id)?.summary, log);
   const liveNow = startLiveNow({ live, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
 
@@ -220,7 +222,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         host = connected;
         log(`connected to Pomade ${connected.welcome.pomadeVersion}`);
         titles.connect((tabId, title) => connected.agentTabs.setTitle(tabId, title));
-        const open = (id: string) =>
+        // A second click, or another window's, gets the first one's answer.
+        const open = oneAtATime((id) =>
           openSession(
             id,
             {
@@ -228,9 +231,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
               resume: (params) => connected.agentTabs.resume(params),
               openAttached: (params) => connected.tabs.openAttached(params),
             },
-            { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, log },
-          );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
+            { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack, log },
+          ),
+        );
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         badge.connected((count) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, count, urgent: true }));
         followPomade(

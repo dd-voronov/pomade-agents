@@ -15,9 +15,11 @@ import { pipeline } from "node:stream/promises";
 import {
   DamagedCopyError,
   copiedIds,
+  hashOf,
   isMissing,
   message,
   prepareStore,
+  quickFacts,
   setAside,
   sweepTemporary,
   temporaryName,
@@ -60,17 +62,28 @@ export interface CopyStore {
   get(id: string): Promise<TranscriptCopy | null>;
   /** Every copy that can be read. */
   list(): Promise<TranscriptCopy[]>;
-  /** Go through a copy's files, the session's transcript first, a file at a time; one `onFile` does not read is skipped. False: there is no copy. */
-  read(id: string, onFile: (file: CopiedFile, content: AsyncIterable<Buffer>) => Promise<void>): Promise<boolean>;
+  /** What every copy holds, without unpacking any; `unsure`: the ids of those only unpacking (`get`) would tell of. */
+  glance(): Promise<{ known: CopyFacts[]; unsure: string[] }>;
+  /** Called after a copy was written, with its session's id; returns an unsubscribe function. */
+  onWrite(listener: (id: string) => void): () => void;
+  /** Go through a copy's files, the session's transcript first, a file at a time; one `onFile` does not read is skipped. `only`: the
+   *  files wanted, by their paths in the copy; the rest is not unpacked past the last of them. False: there is no copy. */
+  read(id: string, onFile: (file: CopiedFile, content: AsyncIterable<Buffer>) => Promise<void>, only?: ReadonlySet<string>): Promise<boolean>;
   /** Write a session's files where they were, with the time of now; never over a file that is there. All of them or, when it fails, none. */
   putBack(id: string): Promise<PutBack>;
 }
+
+/** There is no agent any more where a session's files belong. */
+export class AgentFolderGoneError extends Error {}
 
 export interface CopyStoreOptions {
   folder: string;
   now: () => Date;
   log: (line: string) => void;
 }
+
+/** How many copies are looked at at once. */
+const GLANCES = 16;
 
 const isTranscript = (path: string): boolean => path.endsWith(".jsonl");
 
@@ -141,6 +154,29 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
     return mine;
   };
 
+  const listeners = new Set<(id: string) => void>();
+
+  /** Files whose time differs from their copy's, and whether they hold the same: a file put back is read for it once. */
+  const compared = new Map<string, boolean>();
+  /** `originals` with the times their copy has for the files that hold the same: only when a file was written counts, not when
+   *  it was put back or touched. */
+  const timed = async (held: CopyFacts, originals: Originals): Promise<Originals> => {
+    const copied = new Map(moved(held.files, held, originals.of).map((file) => [file.path, file]));
+    const files: FileSource[] = [];
+    for (const file of originals.files) {
+      const known = copied.get(file.path);
+      if (known === undefined || known.size !== file.size || known.mtimeMs === file.mtimeMs) {
+        files.push(file);
+        continue;
+      }
+      const key = [originals.of.folder, file.path, file.size, file.mtimeMs, known.sha256].join("\0");
+      let same = compared.get(key);
+      if (same === undefined) compared.set(key, (same = (await hashOf(file.content())) === known.sha256));
+      files.push(same ? { ...file, mtimeMs: known.mtimeMs } : file);
+    }
+    return { of: originals.of, files };
+  };
+
   let swept: Promise<void> | null = null;
   const prepare = async (): Promise<void> => {
     await prepareStore(folder);
@@ -151,7 +187,8 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
     const { id } = originals.of;
     try {
       return await withCopy(folder, id, async (copy) => {
-        const plan = planCopy(copy?.facts ?? null, originals, take);
+        const offered = copy === null || take === "missing" ? originals : await timed(copy.facts, originals);
+        const plan = planCopy(copy?.facts ?? null, offered, take);
         if (typeof plan === "string") return plan;
         const { of, fresh, carried } = plan;
         const first = fresh.filter((file) => file.path === of.transcript);
@@ -194,7 +231,9 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
     write: (originals, take, signal) =>
       alone(originals.of.id, async () => {
         await prepare();
-        return write(originals, take, signal);
+        const outcome = await write(originals, take, signal);
+        if (outcome === "copied") for (const listener of listeners) listener(originals.of.id);
+        return outcome;
       }),
 
     async list() {
@@ -210,10 +249,36 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
       return copies;
     },
 
-    read: (id, onFile) =>
+    async glance() {
+      const known: CopyFacts[] = [];
+      const unsure: string[] = [];
+      const ids = await copiedIds(folder);
+      for (let i = 0; i < ids.length; i += GLANCES) {
+        const some = ids.slice(i, i + GLANCES);
+        for (const [at, facts] of (await Promise.all(some.map((id) => quickFacts(folder, id).catch(() => null)))).entries()) {
+          if (facts === null) unsure.push(some[at] ?? "");
+          else known.push(facts);
+        }
+      }
+      return { known, unsure };
+    },
+
+    onWrite(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    read: (id, onFile, only) =>
       withCopy(folder, id, async (copy) => {
         if (copy === null) return false;
-        for await (const { file, content } of copy.files()) await onFile(file, content);
+        let left = only?.size ?? Infinity;
+        if (left === 0) return true;
+        for await (const { file, content } of copy.files()) {
+          if (only?.has(file.path) === false) continue;
+          await onFile(file, content);
+          left -= 1;
+          if (left === 0) break;
+        }
         return true;
       }),
 
@@ -223,7 +288,7 @@ export function openCopyStore({ folder, now, log }: CopyStoreOptions): CopyStore
           if (copy === null) throw new Error(`there is no copy of ${id}`);
           const { facts } = copy;
           // The agent's own folder is not made anew: without it nothing would read the session.
-          if (!(await exists(dirname(facts.folder)))) throw new Error(`${dirname(facts.folder)}, where the session was, is gone`);
+          if (!(await exists(dirname(facts.folder)))) throw new AgentFolderGoneError(`${dirname(facts.folder)}, where the session was, is gone`);
           const result: PutBack = { written: [], there: [] };
           const staged: { from: string; to: string }[] = [];
           const swept = new Set<string>();
