@@ -5,7 +5,7 @@
 import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type SessionStatus } from "pomade-kit/protocol";
 
 import { contextPercent, type Session } from "../../shared/sessions.ts";
-import { LIVE_LABELS } from "../core/live.ts";
+import { LIVE_LABELS, shownLive } from "../core/live.ts";
 
 export const STATUS_LABELS: Record<SessionStatus, string> = {
   active: "Active",
@@ -250,7 +250,7 @@ export function sinceStamp(iso: string | null, now: Date): string {
 /** The live mark's tooltip, "Working since 09:05"; `null` for a Closed session, which shows no mark. */
 export function liveTitle(session: Session, now: Date): string | null {
   if (session.live === "closed") return null;
-  const label = LIVE_LABELS[session.live];
+  const label = LIVE_LABELS[shownLive(session)];
   return session.liveSince === null ? label : `${label} since ${sinceStamp(session.liveSince, now)}`;
 }
 

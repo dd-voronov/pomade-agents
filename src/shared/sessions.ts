@@ -32,6 +32,9 @@ export const SESSIONS_GET_METHOD = "sessions.get";
 /** A session's last agent answer; answers `SessionsLastMessageResult`. */
 export const SESSIONS_LAST_MESSAGE_METHOD = "sessions.lastMessage";
 
+/** Takes note of a session's crash (`Session.crashedAt`), its status unchanged; answers `SessionsUpdated`. */
+export const SESSIONS_DISMISS_CRASH_METHOD = "sessions.dismissCrash";
+
 /** The sessions started in a folder within a time window; answers `SessionsFindResult`. */
 export const SESSIONS_FIND_METHOD = "sessions.find";
 
@@ -198,6 +201,12 @@ export type Session = {
   live: SessionLiveState;
   /** When the backend saw it enter `live` (ISO 8601); `null`: Closed, and not seen live since the backend started. */
   liveSince: string | null;
+  /** Its last turn ended and the user has not looked at it yet: what the app shows as Waiting. `live` is
+   *  then `idle`. False with a Pomade that does not say. */
+  waiting: boolean;
+  /** When its agent crashed in its tab (ISO 8601), until the session runs again or the crash is dismissed;
+   *  `live` is then `closed`. `null`: no crash, or an agent provider's session, whose app tells of it. */
+  crashedAt: string | null;
   /** The agent tab Pomade lists bound to it — a live one first; `null` when none is. */
   tab: SessionTab | null;
   /** Why the Sessions tab hides it; `null`: shown. Every read lists it all the same. */
@@ -293,6 +302,10 @@ export type SessionsOpenResult = {
   tabId: string | null;
   /** The session as it is now. Opening changes no status. */
   session: Session;
+};
+
+export type DismissCrashParams = {
+  id: string;
 };
 
 export type SessionsGetParams = {
@@ -492,6 +505,8 @@ export function isSession(value: unknown): value is Session {
     isStringOrNull(v.folderInProject) &&
     (SESSION_LIVE_STATES as readonly unknown[]).includes(v.live) &&
     isStringOrNull(v.liveSince) &&
+    typeof v.waiting === "boolean" &&
+    isStringOrNull(v.crashedAt) &&
     (v.tab === null || (isObject(v.tab) && isText(v.tab.tabId) && isText(v.tab.projectId))) &&
     (v.hidden === null || v.hidden === "empty") &&
     isSessionKind(v.kind) &&

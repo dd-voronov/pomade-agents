@@ -31,6 +31,7 @@ describe("which sessions are over", () => {
   let lines: string[];
   let sorted: boolean;
   let ofRun: Set<string>;
+  let dismissed: string[];
   let live: LiveState;
   let moves: StatusMoves;
 
@@ -51,8 +52,15 @@ describe("which sessions are over", () => {
     lines = [];
     sorted = true;
     ofRun = new Set();
+    dismissed = [];
     live = createLiveState(() => new Date());
     moves = startStatusMoves({
+      crashes: {
+        dismiss: (id) => {
+          dismissed.push(id);
+          return Promise.resolve();
+        },
+      },
       sessions: {
         get: (id) => held.get(id),
         list: () => [...held.values()],
@@ -96,6 +104,20 @@ describe("which sessions are over", () => {
     await settle();
     expect(told).toEqual(expected);
     expect(steps).toEqual(expected.length === 0 ? [] : ["reread a", "happened"]);
+  });
+
+  it("ends a crash with the dead tab it left, once no other tab holds the session, and with no other end", async () => {
+    moves.listTabs([tab("t1", "a", "exited"), tab("t2", "a", "exited"), tab("t3", "b")], true);
+    moves.tabExited(exited("crash", "b", "t3"));
+    moves.tabChanged(tab("t3", "b", "exited"), ["closed"], undefined);
+    moves.tabChanged(tab("t1", "a", "exited"), ["closed"], undefined);
+    moves.drop();
+    expect(dismissed).toEqual([]);
+    moves.listTabs([tab("t2", "a", "exited")], true);
+    moves.tabChanged(tab("t2", "a", "exited"), ["closed"], undefined);
+    expect(dismissed).toEqual(["a"]);
+    await settle();
+    expect(told).toEqual([["a", "tab-closed"]]);
   });
 
   it("a crash that takes its tab out of the list tells nothing, whichever is told first", async () => {

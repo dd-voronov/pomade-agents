@@ -17,7 +17,7 @@ import { createBoundTabs, type BoundTabs } from "./bound-tabs.ts";
 import { createLiveState, followTabs, type LiveState } from "./live-state.ts";
 import { startProviderLive } from "./provider-live.ts";
 import { startReports, type Reports } from "./reports.ts";
-import { startSessionData, type SessionData, type SummarySource } from "./session-data.ts";
+import { startSessionData, type SessionData, type SessionDataOptions, type SummarySource } from "./session-data.ts";
 
 const SOON = { timeout: 2000, interval: 20 };
 const FIRST_RUN = "2026-11-17T12:00:00.000Z";
@@ -62,6 +62,21 @@ describe("the session data", () => {
   let data: SessionData | null = null;
   let reports: Reports | null = null;
   let live: LiveState = createLiveState(() => clock);
+  /** Session id → when its agent crashed, and who hears of a change (`crash`). */
+  const crashedAt = new Map<string, string>();
+  let heardCrash: (id: string) => void = () => undefined;
+  const crash = (id: string, at: string | null): void => {
+    if (at === null) crashedAt.delete(id);
+    else crashedAt.set(id, at);
+    heardCrash(id);
+  };
+  const crashes: SessionDataOptions["crashes"] = {
+    ofSession: (id) => crashedAt.get(id) ?? null,
+    onChange(listener) {
+      heardCrash = listener;
+      return () => undefined;
+    },
+  };
   let tabs: BoundTabs = createBoundTabs();
   let clock = new Date(FIRST_RUN);
   const lines: string[] = [];
@@ -82,7 +97,7 @@ describe("the session data", () => {
     const quiet = { present: () => false, launched: () => undefined, reported: () => Promise.resolve(), onChange: () => () => undefined };
     const roster = { answer: () => ({ epoch: "r", revision: 0, agents: [], profilesOff: null }), refresh: () => Promise.resolve(), onChange: () => () => undefined, claimProblem: () => Promise.resolve(null) };
     reports = startReports({ store: records, noRecords: "No workspace is open", roster, starts: quiet, running: startProviderLive({ live, agentOf: () => null, log: (l) => lines.push(l) }), log: (l) => lines.push(l) });
-    data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, tabs, reports, realPath: createRealPaths(), workspaces: [ws], now: () => clock, log: (l) => lines.push(l) });
+    data = startSessionData({ summaries: source, records, noRecords: "No workspace is open", live, crashes, tabs, reports, realPath: createRealPaths(), workspaces: [ws], now: () => clock, log: (l) => lines.push(l) });
     return data;
   }
 
@@ -94,6 +109,7 @@ describe("the session data", () => {
     ws = join(dir, "ws");
     dataDir = join(ws, "Apps", "pomade-agents");
     clock = new Date(FIRST_RUN);
+    crashedAt.clear();
     lines.length = 0;
   });
 
@@ -487,6 +503,27 @@ describe("the session data", () => {
     followed.list([]);
     expect(session("a")).toMatchObject({ live: "closed", liveSince: "2026-11-17T12:30:00.000Z" });
     expect(d.list().map((s) => s.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("answers when a session's agent crashed, once nothing runs it, and never for a provider's session", async () => {
+    const source = fakeSource();
+    source.put(summary("a"), summary("theirs"));
+    source.indexed();
+    await start(source);
+    await reports?.reportSessions("harbor", { sessions: [{ id: "theirs", member: "m", role: { id: "hand", label: "Hand", labelMany: "Hands" }, place: { project: "beta" } }] });
+    await expect.poll(() => session("theirs")?.record?.id, SOON).toBe("theirs");
+    const followed = followTabs(live);
+    const running = { tabId: "t", projectId: "beta", agentId: "claude", cwd: `${ws}/Projects/beta`, launchedAt: null, sessionId: "a", title: "Claude", titleSource: "default" as const, unnamed: false, state: "idle" as const, seen: false };
+    followed.list([running]);
+    expect(session("a")).toMatchObject({ live: "idle", waiting: true, crashedAt: null });
+    crash("a", FIRST_RUN);
+    crash("theirs", FIRST_RUN);
+    expect(session("a")?.crashedAt).toBeNull();
+    followed.list([]);
+    expect(session("a")).toMatchObject({ live: "closed", waiting: false, crashedAt: FIRST_RUN });
+    expect(session("theirs")).toMatchObject({ startedByApp: "harbor", crashedAt: null });
+    crash("a", null);
+    expect(session("a")?.crashedAt).toBeNull();
   });
 
   it("answers the agent tab each session is bound to, and a change of it as a change since a revision", async () => {

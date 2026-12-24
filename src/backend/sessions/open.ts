@@ -1,7 +1,8 @@
 // Open / Resume (ARCHITECTURE §2.1; `sessions.open`): the user is back in a session in one action.
 //
 // - A session bound to an agent tab Pomade lists (`Session.tab`) → that tab is focused
-//   (`agentTabs.focus`); a tab that left the list meanwhile is resumed past.
+//   (`agentTabs.focus`); a tab that left the list meanwhile is resumed past, and so is the dead one a
+//   crashed agent left (`Session.crashedAt`).
 // - A session running unattended in a Runner agent run, with no tab → the run's attached terminal
 //   opens (`tabs.openAttached`); a second agent on the transcript would interleave it.
 // - A session whose provider named a page for it (`reported.page`) → refused: it is worked with there, and a
@@ -81,7 +82,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
   };
   const session = now();
 
-  if (session.tab !== null) {
+  if (session.tab !== null && session.crashedAt === null) {
     try {
       await host.focus(session.tab.tabId);
       return { opened: "tab", tabId: session.tab.tabId, session: now() };

@@ -57,6 +57,7 @@ import type { SummariesAnswer } from "../stores/session-store.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { attribute, folderInProject, type ProjectPlace } from "./attribution.ts";
 import type { BoundTabs } from "./bound-tabs.ts";
+import type { Crashes } from "./crashes.ts";
 import { hiddenReason } from "./hidden.ts";
 import { findKind, isTestPlace } from "./kinds.ts";
 import type { LiveState } from "./live-state.ts";
@@ -83,6 +84,8 @@ export interface SessionDataOptions {
   noRecords: string;
   /** What runs now: each session's live state. */
   live: Pick<LiveState, "ofSession" | "onChange">;
+  /** The sessions whose agent crashed. */
+  crashes: Pick<Crashes, "ofSession" | "onChange">;
   /** The agent tab each session is bound to. */
   tabs: Pick<BoundTabs, "ofSession" | "onChange">;
   /** What agent providers reported of their sessions. */
@@ -167,7 +170,7 @@ interface Entry {
 }
 
 export function startSessionData(options: SessionDataOptions): SessionData {
-  const { summaries: source, records, noRecords, live, tabs, reports, realPath, workspaces, now, log } = options;
+  const { summaries: source, records, noRecords, live, crashes, tabs, reports, realPath, workspaces, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -359,6 +362,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     const report = reports.ofSession(id);
     if (record !== null && followTask(record, report?.task, "") !== record) follow(id);
     const cwd = realCwd ?? summary.cwd;
+    const state = live.ofSession(id);
     const startedByApp = appOf(summary);
     const kindFound = findKind({
       summary,
@@ -377,7 +381,8 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       recordProblem: problem,
       attribution,
       folderInProject: folderInProject(cwd, attribution.projects[0], projects),
-      ...live.ofSession(id),
+      ...state,
+      crashedAt: state.live === "closed" && startedByApp === null ? crashes.ofSession(id) : null,
       tab: tabs.ofSession(id),
       hidden: hiddenReason(summary),
       work: isWorkSession({ summary, record }),
@@ -636,6 +641,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   const unsubscribeTabs = tabs.onChange((ids) => {
     for (const id of ids) mark(id);
   });
+  const unsubscribeCrashes = crashes.onChange(mark);
   const unsubscribeReports = reports.onSession(mark);
   // Whose folder a transcript is in goes by the providers' agents.
   const unsubscribeAgents = reports.onAgents(markAll);
@@ -799,6 +805,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       unsubscribeSource();
       unsubscribeLive();
       unsubscribeTabs();
+      unsubscribeCrashes();
       unsubscribeRecords?.();
       unsubscribeReports();
       unsubscribeAgents();

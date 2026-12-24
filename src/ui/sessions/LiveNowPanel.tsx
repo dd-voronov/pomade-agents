@@ -1,22 +1,24 @@
 // The Live now panel — what the Agents strip icon fills Pomade's side panel with (ARCHITECTURE §2.8):
 // every agent running now across projects, grouped by project, the active one first. A tab row's
 // click focuses its agent tab (Pomade switches to its project); an unattended run's (⏱, its job's
-// name) opens its attached terminal tab in its project. A group header's click brings its project to
+// name) opens its attached terminal tab in its project; a crashed session's resumes it in a new tab, and
+// its × takes it off the list. A group header's click brings its project to
 // the front and focuses no tab. On top, in sections of their own, the sessions agent providers reported
 // for a group: a row says the group and how many of the sessions it started are working, and its click
 // opens the page the provider reported, or says that it did not open. The two buttons open or focus the app's wide tab at
 // Sessions and at the Roster. The rows are the backend's (`liveNow.list`); so is the icon's badge.
 // Under the list, the accounts' limits and the Background line.
 
-import type { ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 import { WORKSPACE_PROJECT_ID, type ProjectRef } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { RUNNER_APP_ID } from "../../shared/runner-events.ts";
-import type { LiveGroupRow, LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
+import type { LiveCrashedRow, LiveGroupRow, LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
 import { liveRowKey } from "../../shared/live-now.ts";
+import { SESSIONS_DISMISS_CRASH_METHOD, SESSIONS_OPEN_METHOD } from "../../shared/sessions.ts";
 import { BackendStatus } from "../core/BackendStatus.tsx";
-import { RosterIcon, SessionsIcon, TimerIcon } from "../core/icons.tsx";
+import { CloseIcon, RosterIcon, SessionsIcon, TimerIcon } from "../core/icons.tsx";
 import { LIVE_LABELS } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import { openTab } from "../core/openTab.ts";
@@ -40,6 +42,7 @@ import {
   startedText,
   type LiveProjectRow,
 } from "./live-now-model.ts";
+import { notOpenedText as sessionNotOpenedText } from "./open-model.ts";
 import styles from "./LiveNowPanel.module.css";
 import { formatAgo } from "./table-model.ts";
 import { useGroupNames } from "./useGroupNames.ts";
@@ -48,6 +51,9 @@ import { useToast } from "./useToast.ts";
 
 /** "Since when" is renewed this often. */
 const CLOCK_MS = 30_000;
+
+/** A resume waits for Pomade to start the agent's tab. */
+const OPEN_TIMEOUT_MS = 10_000;
 
 const NO_PROJECTS: ReadonlyMap<string, ProjectRef> = new Map();
 
@@ -61,6 +67,7 @@ function Row({ row, now, open }: { row: LiveProjectRow; now: Date; open: (() => 
       data-testid="live-row"
       data-tab={row.kind === "tab" ? row.tabId : undefined}
       data-run={row.kind === "run" ? row.run : undefined}
+      data-crashed={row.kind === "crashed" ? row.sessionId : undefined}
       data-state={row.state}
       title={rowTooltip(row, now)}
       disabled={open === null}
@@ -94,6 +101,18 @@ function Row({ row, now, open }: { row: LiveProjectRow; now: Date; open: (() => 
         </span>
       </span>
     </button>
+  );
+}
+
+/** A crashed session's row, with the button that takes it off the list. */
+function CrashedRow({ dismiss, children }: { dismiss: () => void; children: ReactElement }): ReactElement {
+  return (
+    <div className={styles.crashed}>
+      {children}
+      <button type="button" className={styles.dismiss} title="Dismiss: take it off this list. The status stays." aria-label="Dismiss" data-testid="live-dismiss" onClick={dismiss}>
+        <CloseIcon size={12} />
+      </button>
+    </div>
   );
 }
 
@@ -145,6 +164,24 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   const attach = (row: LiveRunRow, terminal: string): void => {
     host.tabs.openAttached({ session: { app: RUNNER_APP_ID, session: terminal }, title: row.name, projectId: row.project }).catch(() => undefined);
   };
+  /** The crashed sessions being resumed: a second click meanwhile asks for nothing. */
+  const resuming = useRef(new Set<string>());
+  const resume = ({ sessionId }: LiveCrashedRow): void => {
+    if (resuming.current.has(sessionId)) return;
+    resuming.current.add(sessionId);
+    host.apps
+      .call(host.welcome.appId, SESSIONS_OPEN_METHOD, { id: sessionId }, { timeoutMs: OPEN_TIMEOUT_MS })
+      .catch((err: unknown) => {
+        const failed = sessionNotOpenedText(err);
+        show(failed.text, null, failed.reason);
+      })
+      .finally(() => resuming.current.delete(sessionId));
+  };
+  const dismiss = ({ sessionId }: LiveCrashedRow): void => {
+    host.apps.call(host.welcome.appId, SESSIONS_DISMISS_CRASH_METHOD, { id: sessionId }).catch((err: unknown) => {
+      show("The session was not dismissed.", null, err instanceof Error ? err.message : String(err));
+    });
+  };
   /** Bring a project to the front; one Pomade no longer has leaves the panel as it is. */
   const activate = (project: string): void => {
     host.project.activate(project).catch(() => undefined);
@@ -160,6 +197,7 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   /** What a row's click does; `null`: nothing (a run whose terminal is not known). */
   const opener = (row: LiveProjectRow): (() => void) | null => {
     if (row.kind === "tab") return () => focus(row);
+    if (row.kind === "crashed") return () => resume(row);
     const { terminal } = row;
     return terminal === null ? null : () => attach(row, terminal);
   };
@@ -169,7 +207,7 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
       <header className={styles.header}>
         <h1 className={styles.title}>Live now</h1>
         <span className={styles.count} data-testid="live-now-count">
-          {headerCount(rows)}
+          {answer !== null && headerCount(answer)}
         </span>
       </header>
       <nav className={styles.actions} aria-label="Agents tabs">
@@ -219,9 +257,15 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
               )}
               <span className={styles.groupCount}>{group.rows.length}</span>
             </button>
-            {group.rows.map((row) => (
-              <Row key={liveRowKey(row)} row={row} now={now} open={opener(row)} />
-            ))}
+            {group.rows.map((row) =>
+              row.kind === "crashed" ? (
+                <CrashedRow key={liveRowKey(row)} dismiss={() => dismiss(row)}>
+                  <Row row={row} now={now} open={opener(row)} />
+                </CrashedRow>
+              ) : (
+                <Row key={liveRowKey(row)} row={row} now={now} open={opener(row)} />
+              ),
+            )}
           </section>
         ))}
       </div>

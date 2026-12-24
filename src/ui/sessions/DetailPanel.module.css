@@ -105,6 +105,11 @@
   font-weight: var(--fw-semibold);
 }
 
+.liveWord[data-state="waiting"] {
+  color: var(--git-modified);
+  font-weight: var(--fw-semibold);
+}
+
 .liveWord[data-state="working"] {
   color: var(--badge-fg);
 }

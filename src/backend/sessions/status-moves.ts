@@ -4,7 +4,7 @@
 // - `agentTab.exited` with `tab-closed` or `exit`: the session is over. With `crash` or `quit` it is not: a
 //   crash waits for the user, and a Pomade that quits brings its tabs back.
 // - A tab that leaves the list with no agent running in it (a tab of an earlier run not brought back, one
-//   whose agent died): the user closed it, and no agent's end is told. A tab that leaves the list with an
+//   whose agent died): the user closed it, and no agent's end is told. A crash that left it is over with it. A tab that leaves the list with an
 //   agent in it says nothing by itself: a crash whose shell lives on does that too, and `agentTab.exited` tells which.
 // - `agentTab.changed` with the session cause `clear`: the session the tab left is over. Any other cause
 //   leaves the session before it alone.
@@ -19,6 +19,7 @@
 import type { AgentTabChange, AgentTabExitedPayload, AgentTabInfo, AgentTabSessionChange } from "pomade-kit/protocol";
 
 import type { Session } from "../../shared/sessions.ts";
+import type { Crashes } from "./crashes.ts";
 import type { LiveState } from "./live-state.ts";
 import type { SessionData } from "./session-data.ts";
 import type { SessionEvents } from "./session-events.ts";
@@ -43,6 +44,8 @@ export interface StatusMovesOptions {
   live: Pick<LiveState, "entries">;
   /** Whether a tab's end is the end of the run that runs its session. */
   events: Pick<SessionEvents, "endedByRun">;
+  /** What a closed dead tab ends: its session no longer needs the user. */
+  crashes: Pick<Crashes, "dismiss">;
   now: () => Date;
   log: (line: string) => void;
 }
@@ -74,7 +77,7 @@ export function overBySilence(session: Session, now: number): "quiet" | "ended" 
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-export function startStatusMoves({ sessions, live, events, now, log }: StatusMovesOptions): StatusMoves {
+export function startStatusMoves({ sessions, live, events, crashes, now, log }: StatusMovesOptions): StatusMoves {
   const tabs = new Map<string, AgentTabInfo>();
   /** Ends of sessions with no record yet. */
   const waiting = new Map<string, { cause: StatusCause; until: number }>();
@@ -137,7 +140,10 @@ export function startStatusMoves({ sessions, live, events, now, log }: StatusMov
       const before = tabs.get(tab.tabId);
       if (changes.includes("closed")) {
         tabs.delete(tab.tabId);
-        if (before?.state === "exited" && before.sessionId !== null) leftTab(before.sessionId, tab.tabId, "tab-closed");
+        if (before?.state === "exited" && before.sessionId !== null) {
+          leftTab(before.sessionId, tab.tabId, "tab-closed");
+          if (!heldElsewhere(before.sessionId, tab.tabId)) void crashes.dismiss(before.sessionId);
+        }
         return;
       }
       tabs.set(tab.tabId, tab);

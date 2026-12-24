@@ -7,6 +7,7 @@ import { useMemo, useRef, useState, type ReactElement } from "react";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import { CaretIcon, SessionsIcon } from "../../core/icons.tsx";
+import { shownLive } from "../../core/live.ts";
 import { LiveMark } from "../../core/LiveMark.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../../core/Menu.tsx";
 import { agentSessionsRoute, sessionsFilterRoute } from "../../core/routes.ts";
@@ -95,7 +96,7 @@ export function AgentSessionsTab({ context }: { context: AgentContext }): ReactE
           return (
             <div key={session.id} className={rows.row} data-status={status} data-testid="agent-session-row" data-session-id={session.id}>
               <span className={rows.status} data-status={status} title={STATUS_SHORT_LABELS[status]} />
-              <span className={rows.live}>{live !== null && <LiveMark state={session.live} title={live} />}</span>
+              <span className={rows.live}>{live !== null && <LiveMark state={shownLive(session)} title={live} />}</span>
               <span className={rows.name} data-unnamed={name.unnamed ? "" : undefined} title={name.text} data-testid="agent-session-name">
                 {name.text}
               </span>

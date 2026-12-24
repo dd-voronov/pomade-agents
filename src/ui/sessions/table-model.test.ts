@@ -239,6 +239,7 @@ describe("relative time", () => {
     expect(liveTitle(testSession({ live: "working", liveSince: since }), now)).toBe("Working since 09:05");
     expect(liveTitle(testSession({ live: "needs-you", liveSince: since }), now)).toBe("Needs you since 09:05");
     expect(liveTitle(testSession({ live: "idle", liveSince: since }), now)).toBe("Idle since 09:05");
+    expect(liveTitle(testSession({ live: "idle", waiting: true, liveSince: since }), now)).toBe("Waiting since 09:05");
     expect(liveTitle(testSession({ live: "idle", liveSince: null }), now)).toBe("Idle");
     expect(liveTitle(testSession({ live: "closed", liveSince: since }), now)).toBeNull();
   });

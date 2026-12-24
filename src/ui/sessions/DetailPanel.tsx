@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElemen
 import { SESSION_STATUSES, type SessionStatus } from "pomade-kit/protocol";
 
 import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
+import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
 import { ClampedText } from "./ClampedText.tsx";
@@ -77,10 +78,11 @@ export interface DetailPanelProps {
 function LiveLine({ session, now }: { session: Session; now: Date }): ReactElement {
   const line = liveLine(session, now);
   const title = liveTitle(session, now);
+  const state = shownLive(session);
   return (
-    <p className={styles.sub} data-testid="detail-live" data-state={session.live}>
-      {title !== null && <LiveMark state={session.live} title={title} />}
-      <span className={styles.liveWord} data-state={session.live}>
+    <p className={styles.sub} data-testid="detail-live" data-state={state}>
+      {title !== null && <LiveMark state={state} title={title} />}
+      <span className={styles.liveWord} data-state={state}>
         {line.state}
       </span>
       {line.when !== "" && <span>· {line.when}</span>}

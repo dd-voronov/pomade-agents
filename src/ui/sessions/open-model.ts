@@ -21,10 +21,10 @@ function runBy({ tab, live, reported, record }: Session): string | null {
   return reported.app;
 }
 
-/** What `sessions.open` would do for a session with no page. One live with no agent tab runs as a Runner
+/** What `sessions.open` would do for a session with no page. A crashed one is resumed, past the dead tab it may have left. One live with no agent tab runs as a Runner
  *  run, or its provider runs it: then nothing can be done with it until it is closed. */
 function openInPomade(session: Session): SessionsOpenResult["opened"] {
-  if (session.tab !== null) return "tab";
+  if (session.tab !== null && session.crashedAt === null) return "tab";
   return session.live === "closed" || runBy(session) !== null ? "resumed" : "run";
 }
 

@@ -78,6 +78,7 @@ import {
 import { isEffortLevel, EFFORT_LEVELS } from "../../shared/model-choices.ts";
 import type { ModelChange } from "../roster/model-config.ts";
 import {
+  SESSIONS_DISMISS_CRASH_METHOD,
   SESSIONS_FIND_METHOD,
   SESSIONS_GET_METHOD,
   SESSIONS_LAST_MESSAGE_METHOD,
@@ -115,6 +116,7 @@ import { checkProfileEdit } from "../roster/profile-edit.ts";
 import { enabledModes, resolveConfigDir, type Roster } from "../roster/roster.ts";
 import { liveSessions, repoSessions } from "../sessions/for-git.ts";
 import { foundSessions } from "../sessions/for-runner.ts";
+import type { Crashes } from "../sessions/crashes.ts";
 import type { LiveNow } from "../sessions/live-now.ts";
 import type { LiveState } from "../sessions/live-state.ts";
 import type { Reports } from "../sessions/reports.ts";
@@ -133,6 +135,8 @@ export interface ApiSources {
   /** The agent tabs Pomade lists and the session each names (`bound-tabs.ts`). */
   tabs: Pick<BoundTabs, "ofTab">;
   liveNow: Pick<LiveNow, "answer">;
+  /** The sessions whose agent crashed (`crashes.ts`). */
+  crashes: Pick<Crashes, "dismiss">;
   realPath: RealPath;
   roster: Pick<Roster, "answer" | "list" | "agent" | "updateProfile" | "permissions" | "memory" | "modelConfig" | "setModel" | "unclaimedFolders" | "relink" | "removeOrphan" | "undoRelink">;
   /** Pomade's projects, through the connection the API is served on. */
@@ -386,7 +390,7 @@ function setLevelModelParams(raw: unknown): SetLevelModelParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath, roster, projects, open, bringBack, skills, limits, models, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -454,6 +458,10 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     [SESSIONS_LAST_MESSAGE_METHOD]: (raw): SessionsLastMessageResult => ({ message: sessionOf(raw).summary.lastAnswer }),
     [SESSIONS_FIND_METHOD]: async (raw): Promise<SessionsFindResult> => ({ sessions: await foundSessions(sessions.list(), findParams(raw), realPath) }),
     [SESSIONS_OPEN_METHOD]: (raw) => open(idOf(paramsOf(raw).id, "id")),
+    [SESSIONS_DISMISS_CRASH_METHOD]: async (raw): Promise<SessionsUpdated> => {
+      await crashes.dismiss(sessionOf(raw).id);
+      return { sessions: [sessionOf(raw)] };
+    },
     [LIVE_NOW_LIST_METHOD]: () => liveNow.answer(),
     [ROSTER_LIST_METHOD]: () => ({ agents: roster.list() }) as unknown as JsonValue,
     [ROSTER_LAUNCH_SPEC_METHOD]: async (raw): Promise<LaunchSpec> => {

@@ -1,20 +1,20 @@
 // What the Live now panel shows of the backend's rows (ARCHITECTURE §2.8): on top, one section per role
 // of the sessions that agent providers reported for a group, titled with the role's own label; then one
 // group per project — the active project first with a "current" tag, then the projects in Projects
-// panel order, the Workspace last — and in each, Needs you → Working → Idle, then the most recent. Unattended runs
-// are rows like the tabs, Working or Needs you.
+// panel order, the Workspace last — and in each, Needs you → Waiting → Working → Idle, then the most recent. Unattended
+// runs are rows like the tabs, Working or Needs you, and so are the sessions whose agent crashed, Needs you.
 
 import { WORKSPACE_PROJECT_ID, type ProjectRef } from "pomade-kit/protocol";
 
-import type { LiveGroupRow, LiveRow, LiveRowState, LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
-import { liveRowKey, needsYouCount } from "../../shared/live-now.ts";
+import type { LiveCrashedRow, LiveGroupRow, LiveNowAnswer, LiveRow, LiveRowState, LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
+import { liveRowKey } from "../../shared/live-now.ts";
 import { LIVE_LABELS } from "../core/live.ts";
 import { roleInText } from "../core/role-text.ts";
 import { namesText } from "../roster/list/provider-model.ts";
 import { sinceStamp } from "./table-model.ts";
 
 /** A row that stands under its project. */
-export type LiveProjectRow = LiveTabRow | LiveRunRow;
+export type LiveProjectRow = LiveTabRow | LiveRunRow | LiveCrashedRow;
 
 export interface LiveGroup {
   project: string;
@@ -32,11 +32,11 @@ export interface RoleSection {
   rows: LiveGroupRow[];
 }
 
-const URGENCY: Record<LiveRowState, number> = { "needs-you": 0, working: 1, idle: 2 };
+const URGENCY: Record<LiveRowState, number> = { "needs-you": 0, waiting: 1, working: 2, idle: 3 };
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Needs you → Working → Idle, then the latest `since` first; ties by tab or run. */
+/** Needs you → Waiting → Working → Idle, then the latest `since` first; ties by tab, run or session. */
 export function byUrgency(a: LiveRow, b: LiveRow): number {
   return URGENCY[a.state] - URGENCY[b.state] || Date.parse(b.since) - Date.parse(a.since) || compare(liveRowKey(a), liveRowKey(b));
 }
@@ -77,14 +77,14 @@ export function groupRows(rows: readonly LiveRow[], active: string, projects: Re
     .map(([project, list]) => ({ project, name: projectName(project, projects), current: project === active, rows: [...list].sort(byUrgency) }));
 }
 
-/** The header's count: "3 running · 1 needs you"; empty with nothing running. */
-export function headerCount(rows: readonly LiveRow[]): string {
-  if (rows.length === 0) return "";
-  const needs = needsYouCount(rows);
-  return needs === 0 ? `${rows.length} running` : `${rows.length} running · ${needs} ${needs === 1 ? "needs" : "need"} you`;
+/** The header's count: what calls the user, "2 need you · 1 waiting"; else "5 running"; empty with nothing running. */
+export function headerCount({ rows, needsYou, waiting }: Pick<LiveNowAnswer, "rows" | "needsYou" | "waiting">): string {
+  const calls = [...(needsYou === 0 ? [] : [`${needsYou} ${needsYou === 1 ? "needs" : "need"} you`]), ...(waiting === 0 ? [] : [`${waiting} waiting`])];
+  if (calls.length > 0) return calls.join(" · ");
+  return rows.length === 0 ? "" : `${rows.length} running`;
 }
 
-/** A row's first line: a run's job name; a tab's session's name; unnamed, its first message in grey; no session or no message yet, the agent's name. */
+/** A row's first line: a run's job name; its session's name; unnamed, its first message in grey; no session or no message yet, the agent's name. */
 export function rowTitle(row: LiveProjectRow): { text: string; unnamed: boolean } {
   if (row.kind === "run") return { text: row.name, unnamed: false };
   if (row.name !== null) return { text: row.name, unnamed: false };
@@ -92,14 +92,16 @@ export function rowTitle(row: LiveProjectRow): { text: string; unnamed: boolean 
   return { text: row.agentName, unnamed: false };
 }
 
-/** The last part of a row's second line: the agent's name (`agentName` is the id when the roster has no name); a run's is marked "unattended". */
+/** The last part of a row's second line: the agent's name (`agentName` is the id when the roster has no name); a run's is marked "unattended", a crashed session's "crashed". */
 export function rowAgent(row: LiveProjectRow): string {
+  if (row.kind === "crashed") return `crashed · ${row.agentName}`;
   return row.kind === "run" ? `unattended · ${row.agentName}` : row.agentName;
 }
 
 /** A row's tooltip: its state since when, as the rows and the detail panel say it, and what its
  *  click does — "Working since 09:05 — switches project and focuses the tab". */
 export function rowTooltip(row: LiveProjectRow, now: Date): string {
+  if (row.kind === "crashed") return `${LIVE_LABELS[row.state]} since ${sinceStamp(row.since, now)}, when its agent crashed — resumes it in a new tab`;
   const click =
     row.kind === "tab" ? "switches project and focuses the tab" : row.terminal === null ? "Runner did not say which terminal it runs in" : "opens the run’s terminal tab";
   return `${LIVE_LABELS[row.state]} since ${sinceStamp(row.since, now)} — ${click}`;

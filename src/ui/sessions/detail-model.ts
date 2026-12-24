@@ -8,7 +8,7 @@ import { HostError } from "pomade-kit/sdk";
 
 import type { Session, SessionProvider, TimedText } from "../../shared/sessions.ts";
 import type { Spent } from "../../shared/usage-by-day.ts";
-import { LIVE_LABELS } from "../core/live.ts";
+import { LIVE_LABELS, shownLive } from "../core/live.ts";
 import { formatMoney, formatStamp, projectLabel, rowName, sinceStamp } from "./table-model.ts";
 
 export const PROVIDER_LABELS: Record<SessionProvider, string> = {
@@ -25,7 +25,7 @@ export function detailName(session: Session): { text: string; unnamed: boolean }
 /** The panel's live line: the live state in words, then since when — "Working", "since 09:05" — or,
  *  Closed, when it was last active: "last active today, 09:05". */
 export function liveLine(session: Session, now: Date): { state: string; when: string } {
-  if (session.live !== "closed") return { state: LIVE_LABELS[session.live], when: session.liveSince === null ? "" : `since ${sinceStamp(session.liveSince, now)}` };
+  if (session.live !== "closed") return { state: LIVE_LABELS[shownLive(session)], when: session.liveSince === null ? "" : `since ${sinceStamp(session.liveSince, now)}` };
   const at = session.summary.lastActiveAt;
   return { state: LIVE_LABELS.closed, when: at === null ? "no activity recorded" : `last active ${formatStamp(at, now).replace(/^(Today|Yesterday)\b/, (day) => day.toLowerCase())}` };
 }

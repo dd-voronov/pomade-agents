@@ -4,6 +4,7 @@
 
 import { useContext, useMemo, useState, type ReactElement } from "react";
 
+import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { STARTED_SHOWN, markInFull, providerName, shownStarted, startedSessions, starterOf, type StartedSession } from "./reported-model.ts";
@@ -70,7 +71,7 @@ function StartedRow({ started: { session, depth }, now, onFollow }: { started: S
       data-depth={depth}
       onClick={() => onFollow(session.id)}
     >
-      <span className={styles.live}>{live !== null && <LiveMark state={session.live} title={live} />}</span>
+      <span className={styles.live}>{live !== null && <LiveMark state={shownLive(session)} title={live} />}</span>
       <span className={styles.name} title={name}>
         {name}
       </span>

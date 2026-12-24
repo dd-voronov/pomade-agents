@@ -110,7 +110,7 @@ describe("Runner's runs", () => {
     runs.started(claudeRun());
     runs.waiting(waiting(claudeRun(), { prompt: "permission", since: since.replace("Z", "+00:00") }));
     expect(state()).toEqual([["needs-you", since]]);
-    expect(live.ofSession("s-claude")).toEqual({ live: "needs-you", liveSince: since });
+    expect(live.ofSession("s-claude")).toEqual({ live: "needs-you", liveSince: since, waiting: false });
     runs.waiting(waiting(claudeRun(), { prompt: "a-kind-to-come", since }));
     expect(state()).toEqual([["needs-you", since]]);
     runs.waiting(waiting(claudeRun(), null));

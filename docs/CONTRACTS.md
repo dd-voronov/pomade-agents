@@ -221,6 +221,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `sessions.rename` | `{ id, name: string \| null }` | `SessionsUpdated` |
 | `sessions.moveToProject` | `{ id, project: string \| null }` | `SessionsUpdated` |
 | `sessions.open` | `SessionsOpenParams` `{ id }` | `SessionsOpenResult` `{ opened, tabId, session }` |
+| `sessions.dismissCrash` | `DismissCrashParams` `{ id }` | `SessionsUpdated` (the app's own frames; "Crashes" below) |
 | `sessions.forRepo` | `SessionsForRepoParams` `{ folder, branch? }` | `SessionsForRepoResult` `{ sessions: RepoSession[] }` |
 | `sessions.liveIn` | `SessionsLiveInParams` `{ folder }` | `SessionsLiveInResult` `{ live, sessions: LiveSession[] }` |
 | `sessions.get` | `SessionsGetParams` `{ id }` | `SessionsGetResult` `{ session: Session }` |
@@ -331,6 +332,10 @@ type Session = {
                                       // with symlinks resolved: "" at its root; null: no project, or it does not hold it
   live: SessionLiveState;             // the kit's: working · needs-you · idle · closed
   liveSince: string | null;           // when the backend saw it enter `live`; null: Closed, not seen live this run
+  waiting: boolean;                   // `idle`, and its last turn ended without the user seeing it ("Live state" below): the app's own
+                                      // screens show it as Waiting, and `live` stays `idle` for everyone else
+  crashedAt: string | null;           // when its agent crashed ("Crashes" below); null: no crash, resumed or dismissed since,
+                                      // live, or a provider's session
   tab: { tabId: string; projectId: string } | null;  // the agent tab Pomade lists bound to it (a live one
                                       // first, then the first listed); null: none
   hidden: "empty" | null;             // why the Sessions tab hides it (`HiddenReason`); null: shown
@@ -473,6 +478,7 @@ or a provider's task ("Agent providers" below), goes one way (`changeWithStatus`
 **Open / Resume — `sessions.open`** (`src/backend/sessions/open.ts`; ARCHITECTURE §2.1), through the
 connection the API is served on:
 
+- `Session.crashedAt` set → its tab, where nothing runs any more, is passed over: the resume below.
 - `Session.tab` set → `agentTabs.focus` of that tab (`opened: "tab"`); no status change. A tab
   that left the list meanwhile (`not-found`) is passed over.
 - No tab, and a Runner agent run of the session is live → `tabs.openAttached` of the run's
@@ -559,11 +565,31 @@ entry per live thing, each from its live source. Three sources:
 
 A session's `live` is the state of the entry bound to it — a tab bound to it over its provider's word,
 and that over a run of it (the tab sees the agent wait or ask; a run only that it runs), else the most urgent of several:
-`needs-you`, `working`, `idle` — else `closed`. `liveSince` is when the backend saw the session enter that state: one already there
+`needs-you`, `working`, `idle` (a waiting one first) — else `closed`. `liveSince` is when the backend saw the session enter that state: one already there
 at a listing is dated then, a state that stays across listings keeps its date, a session that
 stops running is `closed` since that moment, and one never seen live this run is `closed` since
 `null`. A live-state change is a session change like any other: a new revision, and
 `sessions.changed`.
+
+`waiting` is a tab at rest (`idle`) that Pomade says was not looked at since its last turn ended (`AgentTabInfo.seen`
+is `false`). It counts only at rest, since Pomade keeps the mark while the next turn runs. `liveSince` does not
+move when the user looks. An older Pomade sends no `seen`: nothing waits. A run and a session its provider runs never wait.
+`sessions.liveIn` and `sessions.forRepo` answer `idle` for it.
+
+### Crashes
+
+`src/backend/sessions/crashes.ts` keeps the sessions whose agent crashed, for Live now's rows and `Session.crashedAt`.
+
+- **What counts** — Pomade's `agentTab.exited` with `reason: "crash"` and a session, unless another tab, a run or
+  its provider still runs that session. `exit`, `tab-closed` and `quit` never count, nor does a tab that is
+  `exited` at a listing: Pomade's quit leaves none.
+- **What Pomade calls a crash** — any end with a status other than 0 and 130, or the tab's shell dying under the agent. So
+  an agent the user killed, or suspended with Ctrl+Z, is one too; the event does not tell the cause.
+- **When it is over** — the session runs again, wherever; the user closes the dead tab it left (a tab that is `exited` when it
+  leaves the list, with no other tab holding the session), which makes an Active session Finished too; or
+  `sessions.dismissCrash`, which changes nothing else of it: its status and record stay. A crash changes no status. An unknown id is `not-found`; a session without a crash is answered as it is.
+- **What is not known** — a crash while the backend is not connected to Pomade; and the closing of a tab whose shell lived
+  on after the crash: it is a plain terminal by then, so that crash waits for a resume or a dismissal.
 
 ### Live now
 
@@ -578,8 +604,8 @@ type LiveTabRow = {
   sessionId: string | null;   // null before the tab's first prompt
   agent: string;              // roster id: its session's agent ("Sessions" above) once the session is known, else the tab's agentId
   agentName: string;          // the roster's name for it (roster.agents); its id when the roster has none
-  state: "working" | "needs-you" | "idle";
-  since: string;              // ISO 8601: when the backend saw the tab enter `state`
+  state: LiveRowState;        // "working" | "needs-you" | "waiting" | "idle"
+  since: string;              // ISO 8601: when the backend saw the tab enter it; Waiting and the Idle after it, when the turn ended
   name: string | null;        // the session record's name; null: unnamed, or no session
   firstMessage: string | null; // the session's first message, whitespace folded to one line
 };
@@ -604,7 +630,7 @@ type LiveGroupRow = {         // a session an agent provider reported for a grou
   sessionId: string;
   agent: string;              // as LiveTabRow's: the agent that runs it; its provider's agent until its transcript is known
   agentName: string;
-  state: "working" | "needs-you" | "idle";
+  state: LiveRowState;
   since: string;
   app: string;                // the provider's app id
   role: { id; label; labelMany };  // the provider's own; labelMany titles the section
@@ -612,14 +638,32 @@ type LiveGroupRow = {         // a session an agent provider reported for a grou
   page: AppPage | null;       // what a click opens
   started: { app: string; role: { id; label; labelMany }; working: number }[];  // by role label: every role it started, 0 when none of them works
 };
-type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow;
-type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // every row, whole
+type LiveCrashedRow = {       // a session whose agent crashed ("Crashes" above)
+  kind: "crashed";
+  sessionId: string;          // what a click resumes and × dismisses
+  project: string;            // the first project it shows in, where a resume opens it; "__workspace__" when none
+  agent: string;
+  agentName: string;
+  state: "needs-you";
+  since: string;              // ISO 8601: when it crashed
+  name: string | null;
+  firstMessage: string | null;
+};
+type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow | LiveCrashedRow;
+type LiveNowAnswer = {
+  epoch: string;
+  revision: number;
+  rows: LiveRow[];            // every row, whole
+  needsYou: number;           // the rows in Needs you, crashed ones included
+  waiting: number;            // the rows in Waiting
+};
 ```
 
 - **Rows** — one per live agent-tab entry (a tab whose `state` is not `exited`), bound to a
   session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
   events" below). The answer is unordered; the panel groups and orders
-  (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and, while they wait, in Needs you.
+  (`src/ui/sessions/live-now-model.ts`); a run that waits for the user counts in Needs you.
+- **Crashed rows** — one per session with a `crashedAt`, except one that holds no messages: there is nothing to resume.
 - **Reported sessions** — a tab whose session has a report, and a session its provider runs itself, is a
   `group` row when the report names a group and no task (`worksForGroup`), and no row otherwise. A session
   both in a live tab and run by its provider is one row, the tab's. The report is read as it is kept, so a session
@@ -632,13 +676,14 @@ type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // e
   `focusable`, `tabs.openApp` of `sessions/<sessionId>` in the Workspace. A click that opened nothing is
   told in the panel. A tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
   "pomade-runner", session: terminal }, title: name, projectId: project })`; a run whose `terminal`
-  is `null` is not clickable. A group header: `project.activate` of its project.
+  is `null` is not clickable. A crashed row: `sessions.open`, and its × `sessions.dismissCrash`. A group header: `project.activate` of its project.
 - **Change notice — `liveNow.changed`** `{ epoch, revision }`: the rows are built again whenever the
-  live entries, the sessions (`sessions.changed`), the providers' reports or the roster change; an answer that differs is a
+  live entries, the sessions (`sessions.changed`), the crashes, the providers' reports or the roster change; an answer that differs is a
   new revision, published at once. A frame behind it asks `liveNow.list` again; it asks once its
   subscription stands, and every second while the backend does not answer.
-- **The badge** (`keepBadge`) — the backend sets the `agents` icon's badge (`strip.setBadge`, `urgent:
-  true`) to the number of `needs-you` rows whenever it changes, `0` clearing it. It runs from
+- **The badge** (`keepBadge`) — the backend sets the `agents` icon's badge (`strip.setBadge`) whenever it
+  changes: `needsYou` with `urgent: true` (red); when that is 0, `waiting` with `waiting: true` (amber; an older Pomade
+  shows its plain badge); when both are, `0`, which clears it. It runs from
   Pomade's start, so the badge is right before the panel's frame exists. A new connection starts from
   no badge (Pomade clears an app's badges when the app restarts); on `pomade.ready` a non-zero badge is
   set again, for a window that came up after the backend first set it.
@@ -1986,7 +2031,7 @@ type AgentRunFinished = AgentRunStarted & {
   on `pomade.ready`), and takes every `agentTab.changed`: the first project each session is seen
   bound in is its `launchedFrom`; every tab's binding feeds `Session.tab` ("Bound tabs" above), its state and folder the live state; its session and
   title feed the tab titles ("Tab titles" above), retitled through `agentTabs.setTitle`. Every
-  `agentTab.exited` feeds event B. Runner's `run.started` / `run.waiting` / `run.finished` come in on the same
+  `agentTab.exited` feeds the crashes ("Crashes" above) and event B. Runner's `run.started` / `run.waiting` / `run.finished` come in on the same
   connection ("Subscribed events" above). A rename refreshes `projectRoot` in the records of that project.
   A removed project leaves the list at once; its sessions fall to their next attribution step
   (ARCHITECTURE §2.6): a project that no longer exists holds no session.
@@ -2079,6 +2124,8 @@ type AgentRunFinished = AgentRunStarted & {
 - **Providers of this launch** (`src/backend/sessions/provider-starts.ts`) — `<stateDir>/providers.json`:
   `{ startId, apps }`, the apps that reported their agent in that launch of Pomade. Machine-local: an
   app is installed per Mac. Written once per launch and provider.
+- **Crashes** (`src/backend/sessions/crashes.ts`) — `<stateDir>/crashes.json`: `{ "<sessionId>": "<ISO time>" }`, the crashes
+  neither resumed nor dismissed. Machine-local, as the tabs are; written on each change. One that cannot be used starts empty.
 - **Run record** — `<stateDir>/backend.json`: `{ pid, version, startedAt }`, written atomically at
   start and removed on a requested stop. A record left behind names a backend that crashed or was
   killed.

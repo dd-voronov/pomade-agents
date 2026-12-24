@@ -7,6 +7,7 @@
 import { Fragment, type ReactElement } from "react";
 
 import { NoteIcon } from "../core/icons.tsx";
+import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { Checkbox } from "./Checkbox.tsx";
@@ -65,7 +66,7 @@ export function ListRow({ session, workspace, names, fork, now, selected, marks,
       onDragEnd={events.onDragEnd}
     >
       <Checkbox className={styles.check} checked={marks.checked} label="Check the session" testId="row-check" onToggle={(event) => events.onCheck(session.id, event)} />
-      <span className={styles.live}>{live !== null && <LiveMark state={session.live} title={live} />}</span>
+      <span className={styles.live}>{live !== null && <LiveMark state={shownLive(session)} title={live} />}</span>
       <div className={styles.text}>
         <div className={styles.first}>
           <SessionName session={session} names={names} fork={fork} />

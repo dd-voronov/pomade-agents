@@ -9,6 +9,7 @@
 import type { ReactElement } from "react";
 
 import { MoreIcon, NoteIcon } from "../core/icons.tsx";
+import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { Checkbox } from "./Checkbox.tsx";
@@ -69,7 +70,7 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
       <div className={styles.line}>
         <div className={`${styles.cell} ${styles.name}`} data-testid="cell-name">
           <Checkbox className={styles.check} checked={marks.checked} label="Check the session" testId="row-check" onToggle={(event) => events.onCheck(session.id, event)} />
-          {live !== null && <span className={styles.live}><LiveMark state={session.live} title={live} /></span>}
+          {live !== null && <span className={styles.live}><LiveMark state={shownLive(session)} title={live} /></span>}
           <SessionName session={session} names={names} fork={fork} withMark={!columns.agent} />
         </div>
         {columns.project && (

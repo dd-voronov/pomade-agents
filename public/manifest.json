@@ -73,6 +73,7 @@
     "sessions.lastMessage",
     "sessions.find",
     "sessions.open",
+    "sessions.dismissCrash",
     "liveNow.list",
     "roster.list",
     "roster.launchSpec",

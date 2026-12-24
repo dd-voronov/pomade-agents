@@ -5,7 +5,7 @@ import { isLiveNowAnswer } from "../../shared/live-now.ts";
 import type { RosterChanged, RosterEntry } from "../../shared/roster.ts";
 import type { SessionsChanged, Session } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
-import { keepBadge, startLiveNow } from "./live-now.ts";
+import { keepBadge, startLiveNow, type Badge } from "./live-now.ts";
 import { createLiveState, followTabs } from "./live-state.ts";
 import type { KeptReport } from "../records/record-file.ts";
 
@@ -48,8 +48,17 @@ function setup() {
   const rosterListeners = new Set<(changed: RosterChanged) => void>();
   const reports = new Map<string, KeptReport>();
   const reportListeners = new Set<(id: string) => void>();
+  const crashed = new Set<string>();
+  const crashListeners = new Set<(id: string) => void>();
   const liveNow = startLiveNow({
     live,
+    crashes: {
+      sessionIds: () => [...crashed],
+      onChange(listener) {
+        crashListeners.add(listener);
+        return () => crashListeners.delete(listener);
+      },
+    },
     sessions: {
       get: (id) => sessions.get(id),
       onChange(listener) {
@@ -94,6 +103,12 @@ function setup() {
       sessions.set(session.id, session);
       for (const listener of sessionListeners) listener({ epoch: "s", revision: 1 });
     },
+    /** The session's agent crashes, or that is over. */
+    setCrash(id: string, on: boolean) {
+      if (on) crashed.add(id);
+      else crashed.delete(id);
+      for (const listener of crashListeners) listener(id);
+    },
     /** Keep the reports, told of one by one, and wait for the rows. */
     async putReports(...next: KeptReport[]) {
       for (const one of next) {
@@ -125,7 +140,7 @@ describe("Live now", () => {
       { kind: "tab", tabId: "t2", project: "beta", sessionId: "s2", agent: "claude-pm", agentName: "PM", state: "working", since: T0, name: null, firstMessage: "why does the panel flicker" },
       { kind: "tab", tabId: "t3", project: "__workspace__", sessionId: null, agent: "claude", agentName: "Claude Code", state: "idle", since: T0, name: null, firstMessage: null },
     ]);
-    expect(liveNow.needsYou()).toBe(1);
+    expect(liveNow.answer().needsYou).toBe(1);
   });
 
   it("answers a row per Runner agent run while it runs: its job, run, project, agent, attached terminal — and counts one that waits", () => {
@@ -136,12 +151,12 @@ describe("Live now", () => {
       { kind: "run", job: "j", run: "r2", name: "Triage", project: "__workspace__", sessionId: null, agent: "codex", agentName: "codex", state: "working", since: T0, terminal: null },
       { kind: "run", job: "nightly/review", run: "r1", name: "Nightly review", project: "alpha", sessionId: "s9", agent: "claude-pm", agentName: "PM", state: "working", since: T0, terminal: "run:nightly.review:r1" },
     ]);
-    expect(liveNow.needsYou()).toBe(0);
+    expect(liveNow.answer().needsYou).toBe(0);
     const before = revisions.length;
     live.put("run", "j\0r2", { sessionId: null, agent: "codex", cwd: "/w", projectId: "__workspace__", state: "needs-you", since: "2026-11-24T09:00:00.000Z", job: "Triage", terminal: null });
     expect(liveNow.answer().rows[0]).toMatchObject({ run: "r2", state: "needs-you", since: "2026-11-24T09:00:00.000Z" });
     expect(isLiveNowAnswer(liveNow.answer())).toBe(true);
-    expect(liveNow.needsYou()).toBe(1);
+    expect(liveNow.answer().needsYou).toBe(1);
     live.put("run", "j\0r2", null);
     expect(liveNow.answer().rows.map((row) => row.kind === "run" && row.run)).toEqual(["r1"]);
     expect(revisions.length).toBe(before + 2);
@@ -152,7 +167,7 @@ describe("Live now", () => {
     setAgents([entry("claude", "Claude Code"), entry("claude-writer", "claude-writer"), entry("claude-writer-v2", "claude-writer-v2")]);
     tabs.list([tab({ tabId: "t1", sessionId: "s1", agentId: "claude-writer-v2" }), tab({ tabId: "t2", sessionId: "unknown", agentId: "claude-writer-v2" })]);
     live.put("run", "j\0r1", { sessionId: "s1", agent: "claude-writer-v2", cwd: "/w", projectId: "alpha", state: "working", job: "Nightly", terminal: null });
-    const agents = (): [string | null, string][] => liveNow.answer().rows.map((row) => [row.kind === "run" ? row.run : row.tabId, row.agent]);
+    const agents = (): [string | null, string][] => liveNow.answer().rows.map((row) => [row.kind === "run" ? row.run : row.kind === "crashed" ? row.sessionId : row.tabId, row.agent]);
     expect(agents()).toEqual([["r1", "claude-writer-v2"], ["t1", "claude-writer-v2"], ["t2", "claude-writer-v2"]]);
     putSession(testSession({ id: "s1", summary: testSummary({ id: "s1", agent: "claude-writer" }) }));
     expect(agents()).toEqual([["r1", "claude-writer"], ["t1", "claude-writer"], ["t2", "claude-writer-v2"]]);
@@ -183,7 +198,7 @@ describe("Live now", () => {
       tab({ tabId: "t4", sessionId: "own", state: "needs-you" }),
     ]);
     expect(liveNow.answer().rows.map((row) => row.kind)).toEqual(["tab", "tab", "tab", "tab"]);
-    expect(liveNow.needsYou()).toBe(4);
+    expect(liveNow.answer().needsYou).toBe(4);
     const before = revisions.length;
 
     // The reports come after the tabs are live, before any transcript.
@@ -210,7 +225,7 @@ describe("Live now", () => {
       expect.objectContaining({ kind: "tab", tabId: "t4" }),
     ]);
     expect(isLiveNowAnswer(JSON.parse(JSON.stringify(liveNow.answer())))).toBe(true);
-    expect(liveNow.needsYou()).toBe(2);
+    expect(liveNow.answer().needsYou).toBe(2);
   });
 
   it("knows a group's own tab, which no tab strip holds; a Runner run of a reported session stays a run", async () => {
@@ -269,9 +284,9 @@ describe("Live now", () => {
 
     // What a crewmate needs is its provider's to tell; what the first mate needs is in the badge.
     running("hand", "needs-you");
-    expect(liveNow.needsYou()).toBe(0);
+    expect(liveNow.answer().needsYou).toBe(0);
     running("chief", "needs-you");
-    expect(liveNow.needsYou()).toBe(1);
+    expect(liveNow.answer().needsYou).toBe(1);
 
     // Resumed in a tab too it is the tab's row, once.
     tabs.list([tab({ tabId: "t1", sessionId: "chief", state: "working" })]);
@@ -288,6 +303,51 @@ describe("Live now", () => {
     expect(liveNow.answer().rows).toEqual([expect.objectContaining({ sessionId: "chief", started: [expect.objectContaining({ working: 1 })] })]);
   });
 
+  it("tells a tab whose last turn was not seen as Waiting, and counts it apart from Needs you", () => {
+    const { tabs, liveNow } = setup();
+    tabs.list([tab({ tabId: "t1", seen: false }), tab({ tabId: "t2", seen: true }), tab({ tabId: "t3", state: "working", seen: false }), tab({ tabId: "t4", state: "needs-you" })]);
+    expect(liveNow.answer().rows.map((row) => row.state)).toEqual(["waiting", "idle", "working", "needs-you"]);
+    expect(liveNow.answer()).toMatchObject({ needsYou: 1, waiting: 1 });
+    expect(isLiveNowAnswer(JSON.parse(JSON.stringify(liveNow.answer())))).toBe(true);
+  });
+
+  it("keeps a row for a session whose agent crashed: Needs you since then, in the project it shows in", () => {
+    const { liveNow, putSession, setCrash } = setup();
+    const AT = "2026-11-24T09:10:00.000Z";
+    const session = (id: string, patch: Partial<Session> = {}): Session =>
+      testSession({ id, summary: testSummary({ id, agent: "claude-pm", firstMessage: { text: "draw\nthe beds", at: null } }), record: null, attribution: { projects: ["beta", "alpha"], by: "folder", sharedFolder: true }, crashedAt: AT, ...patch });
+    // Its transcript is not read yet.
+    setCrash("s1", true);
+    expect(liveNow.answer().rows).toEqual([]);
+    putSession(session("s1"));
+    expect(liveNow.answer()).toMatchObject({ needsYou: 1, waiting: 0 });
+    expect(liveNow.answer().rows).toEqual([{ kind: "crashed", sessionId: "s1", project: "beta", agent: "claude-pm", agentName: "PM", state: "needs-you", since: AT, name: null, firstMessage: "draw the beds" }]);
+    expect(isLiveNowAnswer(JSON.parse(JSON.stringify(liveNow.answer())))).toBe(true);
+    // Nothing to resume, and one that does not carry its crash: live again, or a provider's.
+    putSession(session("s2", { hidden: "empty" }));
+    putSession(session("s3", { crashedAt: null }));
+    setCrash("s2", true);
+    setCrash("s3", true);
+    expect(liveNow.answer().rows).toHaveLength(1);
+    setCrash("s1", false);
+    expect(liveNow.answer().rows).toEqual([]);
+  });
+
+  it("paints the badge amber for the Waiting rows only when nothing needs the user", () => {
+    const { tabs, liveNow } = setup();
+    const set: Badge[] = [];
+    const badge = keepBadge(liveNow, () => undefined);
+    badge.connected((shown) => {
+      set.push(shown);
+      return Promise.resolve();
+    });
+    tabs.list([tab({ tabId: "t1", state: "needs-you" }), tab({ tabId: "t2", seen: false })]);
+    tabs.changed(tab({ tabId: "t1", seen: true }), false);
+    badge.ready();
+    tabs.changed(tab({ tabId: "t2", seen: true }), false);
+    expect(set).toEqual([{ count: 1, urgent: true }, { count: 1, waiting: true }, { count: 1, waiting: true }, { count: 0 }]);
+  });
+
   it("keeps the badge at the Needs you rows while connected: set on a change, cleared at none, set again when Pomade is ready", async () => {
     const { tabs, liveNow } = setup();
     const set: number[] = [];
@@ -295,7 +355,7 @@ describe("Live now", () => {
     tabs.list([tab({ tabId: "t1", state: "needs-you" })]);
     expect(set).toEqual([]);
 
-    badge.connected((count) => {
+    badge.connected(({ count }) => {
       set.push(count);
       return Promise.resolve();
     });
@@ -312,7 +372,7 @@ describe("Live now", () => {
     tabs.changed(tab({ tabId: "t1", state: "needs-you" }), false);
     expect(set).toEqual([1, 2, 1, 1, 0]);
     // A new connection: Pomade shows none of the app's badges.
-    badge.connected((count) => {
+    badge.connected(({ count }) => {
       set.push(count);
       return Promise.reject(new Error("gone"));
     });

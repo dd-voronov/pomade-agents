@@ -35,6 +35,7 @@ import { resolveConfigDir, startRoster } from "../roster/roster.ts";
 import { keepBadge, startLiveNow } from "../sessions/live-now.ts";
 import { createBoundTabs } from "../sessions/bound-tabs.ts";
 import { createLiveState, followTabs } from "../sessions/live-state.ts";
+import { openCrashes } from "../sessions/crashes.ts";
 import { openSession } from "../sessions/open.ts";
 import { startRunnerRuns } from "../sessions/runner-runs.ts";
 import { openProviderStarts } from "../sessions/provider-starts.ts";
@@ -132,20 +133,21 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     log,
   });
   const live = createLiveState(options.now);
+  const crashes = await openCrashes({ stateDir: locations.stateDir, live, now: options.now, log });
   const tabs = followTabs(live);
   const bound = createBoundTabs();
   const realPath = createRealPaths();
   const starts = await openProviderStarts(locations.stateDir, log);
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
-  const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
+  const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
   const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => keepsCopy(sessions.kindOf(id) ?? "yours"), now: options.now, log });
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
     copying?.copyNow(id).catch((err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`));
   });
   const bringBack = createBringBack(copies, (id) => sessions.get(id)?.summary, log);
-  const liveNow = startLiveNow({ live, sessions, roster, reports });
+  const liveNow = startLiveNow({ live, crashes, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
 
   // The UI frames subscribe to the app's own `sessions.changed`; the backend publishes it to them
@@ -178,7 +180,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     now: options.now,
     log,
   });
-  const moves = startStatusMoves({ sessions, live, events, now: options.now, log });
+  const moves = startStatusMoves({ sessions, live, events, crashes, now: options.now, log });
   const runs = startRunnerRuns({ live, sessions, events, moves, realPath, log });
   const titles = startTabTitles({ sessions, log });
   const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
@@ -241,9 +243,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
-        badge.connected((count) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, count, urgent: true }));
+        badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
         followPomade(
           connected,
           {
@@ -261,9 +263,11 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
               titles.changed(tab, changes, session);
               moves.tabChanged(tab, changes, session);
             },
-            // The event first: it tells the session as its tab left it.
+            // The event first: it tells the session as its tab left it. Then the crash, so that the moves
+            // find the session as this end leaves it.
             tabExited: (exited) => {
               events.tabExited(exited);
+              crashes.tabExited(exited);
               moves.tabExited(exited);
             },
             runStarted: (payload) => runs.started(payload),
@@ -381,6 +385,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       await events.stop();
       connection.stop();
       sessions.stop();
+      await crashes.stop();
       reports.stop();
       roster.stop();
       await records?.stop();

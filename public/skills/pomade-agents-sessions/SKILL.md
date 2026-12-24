@@ -191,6 +191,8 @@ The JSON document (the app's `Session`):
   "folderInProject": "",            // start folder relative to that project's folder; null when outside it
   "live": "idle",                   // working · needs-you · idle · closed
   "liveSince": "2026-11-09T14:30:41.000Z",  // null: closed and not seen running since the app started
+  "waiting": false,                 // true: its last turn ended and the user has not looked at it yet (live is "idle")
+  "crashedAt": null,                // when its agent crashed, until it is resumed or dismissed; null: no crash
   "tab": { "tabId": "…", "projectId": "…" },  // the Pomade agent tab bound to it; null when none
   "hidden": null,                   // "empty": it holds no message yet (the Sessions tab hides it)
   "work": true,                     // a work session: it counts (every session but Done–skip)

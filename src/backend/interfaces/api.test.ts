@@ -133,7 +133,10 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
   return { handlers: createApi({ info, bringBack: (id) => {
     calls.push(["bringBack", id]);
     return Promise.resolve();
-  }, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
+    calls.push(["dismiss", id]);
+    return Promise.resolve();
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -181,6 +184,15 @@ describe("the API's params", () => {
     expect(calls).toEqual([]);
     expect(handlers["limits.refresh"]?.({}, ctx)).toEqual({ ...LIMITS, reading: true });
     expect(calls).toEqual([["refresh"]]);
+  });
+
+  it("dismisses the crash of a session it knows, and answers the session", async () => {
+    const { handlers, calls } = api();
+    const dismiss = async (id: unknown): Promise<unknown> => handlers["sessions.dismissCrash"]?.({ id } as never, { from: "pomade-agents" });
+    expect(await dismiss("a")).toMatchObject({ sessions: [{ id: "a" }] });
+    await expect(dismiss("nope")).rejects.toMatchObject({ code: "not-found" });
+    await expect(dismiss("")).rejects.toMatchObject({ code: "invalid-params" });
+    expect(calls).toEqual([["dismiss", "a"]]);
   });
 
   it("takes a provider's reports as its caller's, whatever the params say", async () => {

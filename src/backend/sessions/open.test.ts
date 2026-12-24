@@ -65,6 +65,13 @@ const run = (patch: Partial<LiveEntry> = {}): LiveEntry => ({
 });
 
 describe("Open / Resume", () => {
+  it("resumes a crashed session past the dead tab it left", async () => {
+    const { calls, open } = setup(done({ tab: { tabId: "dead", projectId: "alpha" }, crashedAt: "2026-11-21T10:00:00.000Z" }));
+    expect(await open()).toMatchObject({ opened: "resumed", tabId: "new-tab" });
+    expect(calls.map(([what]) => what)).toContain("resume");
+    expect(calls.map(([what]) => what)).not.toContain("focus");
+  });
+
   it("resumes a session without a tab in its project and start folder, its status as it was", async () => {
     const { calls, open } = setup(done());
     const result = await open();

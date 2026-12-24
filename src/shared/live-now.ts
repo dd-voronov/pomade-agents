@@ -1,6 +1,6 @@
 // The Live now panel's data (ARCHITECTURE §2.8, docs/CONTRACTS.md "Live now") as the UI and the backend
 // both know it: what runs now — one row per live agent tab, with what the panel shows of its
-// session, and one per Runner agent run while it runs; the method that answers it and the event
+// session, one per Runner agent run while it runs, and one per session whose agent crashed; the method that answers it and the event
 // that says it changed. Of the sessions an agent provider reported, one that works for a group has a
 // row of its own kind — in an agent tab or run by the provider itself — and one on a task or in a
 // project has none: its provider tells the user of it.
@@ -17,11 +17,12 @@ export const LIVE_NOW_LIST_METHOD = "liveNow.list";
 /** Published by the backend, unqualified, whenever `liveNow.list` would answer differently; payload `LiveNowChanged`. */
 export const LIVE_NOW_CHANGED_EVENT = "liveNow.changed";
 
-/** The strip icon whose panel is Live now, and whose badge counts the Needs you rows. */
+/** The strip icon whose panel is Live now, and whose badge counts the Needs you rows, or else the Waiting ones. */
 export const LIVE_NOW_ICON = "agents";
 
-/** A live row's state: what runs never shows Closed. */
-export type LiveRowState = Exclude<SessionLiveState, "closed">;
+/** A live row's state: what runs never shows Closed; `waiting`: at rest, its last turn's end not seen by
+ *  the user yet. */
+export type LiveRowState = Exclude<SessionLiveState, "closed"> | "waiting";
 
 /** An agent tab that runs an agent now — bound to a session or not prompted yet. */
 export type LiveTabRow = {
@@ -70,6 +71,27 @@ export type LiveRunRow = {
   terminal: string | null;
 };
 
+/** A session whose agent crashed in its tab: nothing runs, and it Needs you until it is resumed or its
+ *  crash is dismissed. */
+export type LiveCrashedRow = {
+  kind: "crashed";
+  /** What a click resumes. */
+  sessionId: string;
+  /** The first project it shows in, where a click resumes it; `"__workspace__"` for the Workspace. */
+  project: string;
+  /** Roster id. */
+  agent: string;
+  /** The agent's name in the roster; its id when the roster has none. */
+  agentName: string;
+  state: "needs-you";
+  /** When it crashed (ISO 8601). */
+  since: string;
+  /** The session's name; `null`: unnamed. */
+  name: string | null;
+  /** The session's first message, one line; `null` while there is none. */
+  firstMessage: string | null;
+};
+
 /** A role of the sessions a group's session started, and how many of them are Working now. */
 export type StartedRole = {
   /** The provider's app id. */
@@ -110,11 +132,12 @@ export type LiveGroupRow = {
 };
 
 /** One row of the panel. */
-export type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow;
+export type LiveRow = LiveTabRow | LiveRunRow | LiveGroupRow | LiveCrashedRow;
 
-/** A row's identity among the rows: its tab, its job and run, or the session its provider runs. */
+/** A row's identity among the rows: its tab, its job and run, or the session its provider runs or whose agent crashed. */
 export function liveRowKey(row: LiveRow): string {
   if (row.kind === "run") return `run:${row.job}\0${row.run}`;
+  if (row.kind === "crashed") return `crashed:${row.sessionId}`;
   return row.tabId === null ? `session:${row.sessionId}` : `tab:${row.tabId}`;
 }
 
@@ -123,6 +146,9 @@ export type LiveNowAnswer = {
   epoch: string;
   revision: number;
   rows: LiveRow[];
+  /** How many of the rows are Needs you, and how many Waiting: what the icon's badge counts. */
+  needsYou: number;
+  waiting: number;
 };
 
 /** `liveNow.changed` payload: a caller behind this revision asks `liveNow.list` again. */
@@ -131,9 +157,10 @@ export type LiveNowChanged = {
   revision: number;
 };
 
-/** The Needs you rows: the Agents icon's badge. */
-export function needsYouCount(rows: readonly LiveRow[]): number {
-  return rows.filter((row) => row.state === "needs-you").length;
+/** How many of `rows` are Needs you, and how many Waiting. */
+export function countRows(rows: readonly LiveRow[]): Pick<LiveNowAnswer, "needsYou" | "waiting"> {
+  const count = (state: LiveRowState): number => rows.filter((row) => row.state === state).length;
+  return { needsYou: count("needs-you"), waiting: count("waiting") };
 }
 
 // ── Checks for values that crossed the broker ──────────────────────────────
@@ -145,7 +172,7 @@ const isStringOrNull = (v: unknown): v is string | null => v === null || typeof 
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 
-const isLiveState = (v: unknown): v is LiveRowState => v !== "closed" && (SESSION_LIVE_STATES as readonly unknown[]).includes(v);
+const isLiveState = (v: unknown): v is LiveRowState => v === "waiting" || (v !== "closed" && (SESSION_LIVE_STATES as readonly unknown[]).includes(v));
 const isRole = (v: unknown): boolean => isObject(v) && isText(v.id) && isText(v.label) && isText(v.labelMany);
 const isStartedRole = (v: unknown): boolean => isObject(v) && isText(v.app) && isRole(v.role) && isCount(v.working);
 
@@ -155,6 +182,7 @@ function isLiveRow(value: unknown): value is LiveRow {
   const common = isText(v.project) && isStringOrNull(v.sessionId) && isText(v.agent) && isText(v.agentName) && isText(v.since);
   if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && (v.state === "working" || v.state === "needs-you") && isStringOrNull(v.terminal);
   if (!common || !isLiveState(v.state)) return false;
+  if (v.kind === "crashed") return v.state === "needs-you" && isText(v.sessionId) && isStringOrNull(v.name) && isStringOrNull(v.firstMessage);
   if (v.kind === "group") {
     return (
       (isText(v.tabId) || (v.tabId === null && v.focusable === false)) &&
@@ -173,7 +201,7 @@ function isLiveRow(value: unknown): value is LiveRow {
 
 /** True for a well-formed `liveNow.list` answer. */
 export function isLiveNowAnswer(value: unknown): value is LiveNowAnswer {
-  return isObject(value) && typeof value.epoch === "string" && isCount(value.revision) && Array.isArray(value.rows) && value.rows.every(isLiveRow);
+  return isObject(value) && typeof value.epoch === "string" && isCount(value.revision) && Array.isArray(value.rows) && value.rows.every(isLiveRow) && isCount(value.needsYou) && isCount(value.waiting);
 }
 
 /** True for a well-formed `liveNow.changed` payload. */

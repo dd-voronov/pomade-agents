@@ -44,6 +44,8 @@ export function testSession(patch: Partial<Session> = {}): Session {
     folderInProject: null,
     live: "closed",
     liveSince: null,
+    waiting: false,
+    crashedAt: null,
     tab: null,
     hidden: null,
     kind: "yours",
