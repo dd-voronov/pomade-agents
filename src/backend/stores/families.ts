@@ -29,6 +29,8 @@ export interface Families {
   sessionOf(path: string): string | null;
   /** The states of the sub-agents that count to the session whose transcript is `path`. */
   subAgentsOf(path: string): SessionState[];
+  /** Their transcripts. */
+  subAgentPathsOf(path: string): string[];
   /** The other sessions' transcripts whose sums hang on this one: of the same session id, and for Claude Code
    *  those that start with the same message without saying which one is the other's copy (`copiesOf`). */
   twinsOf(path: string): string[];
@@ -118,6 +120,14 @@ export function createFamilies(): Families {
       }
     }
     return [...found.values()];
+  };
+
+  /** The sub-agents that count to the session whose transcript is `path`. */
+  const startedIn = (path: string): Member[] => {
+    const member = members.get(path);
+    if (member === undefined || member.state.excluded) return [];
+    const key = ownKey(member);
+    return startedBy.has(key) && holder(key)?.file.path === path ? below(key) : [];
   };
 
   const countsIn = (scope: string): Map<string, string> => {
@@ -235,13 +245,8 @@ export function createFamilies(): Families {
       return session === null || session.state.excluded ? null : session.file.path;
     },
 
-    subAgentsOf(path) {
-      const member = members.get(path);
-      if (member === undefined || member.state.excluded) return [];
-      const key = ownKey(member);
-      if (!startedBy.has(key) || holder(key)?.file.path !== path) return [];
-      return below(key).map(({ state }) => state);
-    },
+    subAgentsOf: (path) => startedIn(path).map(({ state }) => state),
+    subAgentPathsOf: (path) => startedIn(path).map(({ file }) => file.path),
 
     twinsOf(path) {
       const member = members.get(path);

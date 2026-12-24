@@ -29,7 +29,7 @@ built is in `docs/modules/`; how to use the app is in `docs/user-guide/` (§1.6)
 | Part | What |
 |---|---|
 | **UI** | one web app (iframe on `pomade-app://pomade-agents/`) rendering three surfaces, chosen by route: the **Live now** panel, the **Sessions** tab, the **Roster** tab (cards, agent detail page, create agent) |
-| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` and `codex` (§3.9) |
+| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache and its own copies of the transcripts, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` and `codex` (§3.9) |
 | **Commands** | `pomade-agents` (§7) |
 
 ### 1.2 Stack
@@ -753,6 +753,7 @@ data (`app-state/pomade-agents/`).
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
 | app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; the skill folders, §3.8; the accounts and the models by difficulty, §3.10) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
+| copies of the transcripts: every session's, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/transcripts/<session-id>.tar.gz`, `.json` | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 

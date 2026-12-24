@@ -44,6 +44,8 @@ import { startSessionData } from "../sessions/session-data.ts";
 import { startSessionEvents } from "../sessions/session-events.ts";
 import { startTabTitles } from "../sessions/tab-titles.ts";
 import { startSessionStore } from "../stores/session-store.ts";
+import { COPIES_FOLDER, startCopying } from "../copies/copying.ts";
+import { openCopyStore } from "../copies/copy-store.ts";
 import { resolveHome, resolveLocations, type Env } from "./locations.ts";
 import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
@@ -123,6 +125,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     agents: { agentOf: (root) => roster.storeAgent(root), otherFolders: () => roster.claimedFolders(), onChange: (listener) => roster.onChange(() => listener()) },
     log,
   });
+  const copying =
+    locations.dataDir === null
+      ? null
+      : startCopying({ sessions: store, copies: openCopyStore({ folder: join(locations.dataDir, COPIES_FOLDER), now: options.now, log }), wanted: () => true, now: options.now, log });
   const live = createLiveState(options.now);
   const tabs = followTabs(live);
   const bound = createBoundTabs();
@@ -358,6 +364,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       reports.stop();
       roster.stop();
       await records?.stop();
+      await copying?.stop();
       await store.stop();
       await removeRunRecord(locations.stateDir, pid);
       log("stopped");

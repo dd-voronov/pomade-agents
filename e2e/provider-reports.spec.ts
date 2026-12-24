@@ -95,21 +95,23 @@ test("three reported sessions keep role, project and link over a restart, stay c
   expect(counts).toMatchObject({ week: { sessions: 3 }, projects: [{ project: "beta", sessions: 2 }, { project: "__workspace__", sessions: 1 }] });
 
   const dataDir = join(sandbox.workspace, "Apps", manifest.id);
-  const files = await sandbox.snapshot(dataDir);
+  // The copies of the transcripts are made meanwhile, whatever is reported.
+  const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !path.startsWith("transcripts/")));
+  const files = await kept();
   const { revision } = await sessions(pomade);
   await PROVIDER.reportAgent(pomade.fake);
   expect(await PROVIDER.reportSessions(pomade.fake, THREE)).toEqual([]);
   // The change notice's window passes with nothing in it.
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect((await sessions(pomade)).revision).toBe(revision);
-  expect(await sandbox.snapshot(dataDir)).toEqual(files);
+  expect(await kept()).toEqual(files);
 
   await backend.stop();
   await expect.poll(() => pomade.backendCount()).toBe(0);
   const again = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade });
   try {
     await expect.poll(now, { message: again.output() }).toEqual(expected);
-    expect(await sandbox.snapshot(dataDir)).toEqual(files);
+    expect(await kept()).toEqual(files);
   } finally {
     await again.stop();
   }

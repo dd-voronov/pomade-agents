@@ -76,11 +76,13 @@ test.describe("through a symlinked workspace", () => {
   });
 });
 
-test("the backend stops cleanly on SIGTERM and writes only its state folder (run record, parse index) and its data folder (settings, session records, agent profiles)", async ({ backend, pomade, sandbox, manifest }) => {
+test("the backend stops cleanly on SIGTERM and writes only its state folder (run record, parse index) and its data folder (settings, session records, agent profiles, copies of the transcripts)", async ({ backend, pomade, sandbox, manifest }) => {
   const stateDir = `${sandbox.userData}/app-state/${manifest.id}`;
   const dataFiles = [
     ...Object.keys(SEEDED_TRANSCRIPTS).map((path) => `workspace/Apps/${manifest.id}/sessions/${sessionIdOf(path)}.yaml`),
     ...FIXTURE_AGENTS.map((id) => `workspace/Apps/${manifest.id}/agents/${id}/agent.yaml`),
+    `workspace/Apps/${manifest.id}/transcripts/.gitignore`,
+    ...Object.keys(SEEDED_TRANSCRIPTS).flatMap((path) => [".json", ".tar.gz"].map((kind) => `workspace/Apps/${manifest.id}/transcripts/${sessionIdOf(path)}${kind}`)),
   ];
   await expect.poll(() => readRunRecord(stateDir)).not.toBeNull();
   await expect.poll(() => sandbox.snapshot(stateDir).then((files) => Object.keys(files).sort())).toEqual(["backend.json", INDEX_FILE]);

@@ -1977,6 +1977,34 @@ type AgentRunFinished = AgentRunStarted & {
   that does not exist yet, and roster changes, are checked every 2 s. Each transcript is read from the
   offset its last parse reached, opened and closed per read, and read once more 500 ms after it
   changed.
+- **Transcript copies** (`src/backend/copies/`) — `<workspace>/Apps/pomade-agents/transcripts/`: the app's own copy of every
+  session's transcript, kept when the original is gone. The originals are only read, except that putting back creates files
+  that are not there.
+  - `<session id>.tar.gz` — the whole session, nothing left out or redacted; `tar -xzf` unpacks it. First
+    `copy.json`: `{ format: 1, id, provider, folder, transcript, copiedAt, files: [{ path, size, mtimeMs }] }`, where
+    `folder` is the sessions folder the files belong in (`~/.claude/projects`, `~/.codex/sessions`, absolute) and every path is
+    relative to it. Then the files, the session's transcript first: for Claude Code all of `<encoded-cwd>/<session id>/` too
+    (sub-agents, tool results), for Codex its sub-agents' rollouts.
+  - `<session id>.json` — the same facts, each file with its `sha256`, and `archive: { size, mtimeMs }` of the
+    compressed file, so what is copied is known without unpacking. When it is missing or its `archive` is not
+    the file's, it is made again from the archive.
+  - `.gitignore` with `*`. The folder is `0700`, its files `0600`: transcripts hold live secrets.
+  - **When** — a round once the stores are read, then every hour by the clock (looked at every minute): each session whose files' sizes or modified
+    times differ from the copy's is copied again, whole; one at a time, with a pause as long as the copy took (30 s at most).
+    `Copying.copyNow(id)` copies one at once and answers `copied`, `unchanged`, `kept` (what is there is shorter), `not-wanted` or `no-original`.
+    `wanted`, given by the caller, says which sessions get a copy; every session does.
+  - **How** — each file up to the size it had when it was looked at; into a temporary file (`.pomade-agents-copy.<pid>.<random>.tmp`), brought to
+    the disk, unpacked and compared by hash with what was read, then renamed into place. A write that fails, is stopped or
+    killed leaves the copy before it; what a dead process left is removed by the next write.
+  - **Nothing is lost from a copy** — a `.jsonl` shorter than its copy, and a file that is gone, stay in the next copy as they
+    were. A session found in another folder takes its copy along, unless its transcript there is shorter. A copy that cannot be read is
+    renamed to `<session id>.tar.gz.damaged-<time>` when the next one is made. Nothing deletes a copy.
+  - **Putting back** (`CopyStore.putBack`) — writes the files to their places with the time of now, never over a file that is there,
+    the session's transcript last; all of them, checked by hash, or none. The agent's folder (`~/.claude`) must exist.
+  - **The Harvester** (`harvester.ts`) — `takeIn(copies, store, ids, signal)` takes chosen sessions from a Harvester store, which it only reads:
+    `manifest.csv` and the gzip files of its `stored_raw`. A copy that is there gets only what it lacks. Nothing in the app calls it;
+    `scripts/take-in-harvester.ts` does.
+  - No workspace open: no copies.
 - **Parse index** — `<stateDir>/session-index.json`: `{ parser, prices, files: { <path>: { mark:
   { ino, offset }, state } } }`, sub-agents' transcripts included; a state leaves out the fields that are as in a
   new one. Valid only for the same `PARSER_VERSION` and price-table

@@ -112,6 +112,8 @@ export interface SessionStore {
   /** When the session of a transcript (its summary's `transcript`) was active and what it and its sub-agents
    *  spent then, the money beyond their turns included; `null` when the transcript is not known, or is a sub-agent's. */
   spendingOf(transcript: string): Spending | null;
+  /** The transcripts of the sub-agents a session started, by its own (its summary's `transcript`). */
+  subAgentsOf(transcript: string): string[];
   /** Resolves once every session the first walk of the stores found is parsed. */
   readonly indexed: Promise<void>;
   /** Resolves once the sub-agents' transcripts that walk found are parsed too. */
@@ -547,6 +549,7 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       const entry = entries.get(transcript);
       return entry === undefined || entry.summary === null ? null : entry.spending;
     },
+    subAgentsOf: (transcript) => families.subAgentPathsOf(transcript),
     indexed,
     filled,
     async stop() {
