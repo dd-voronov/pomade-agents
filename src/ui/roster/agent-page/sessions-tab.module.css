@@ -45,6 +45,10 @@
   background: var(--warning);
 }
 
+.status[data-status="finished"] {
+  border: 1px solid var(--text-muted);
+}
+
 .status[data-status="done"] {
   background: var(--ok);
 }

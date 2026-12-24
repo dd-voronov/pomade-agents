@@ -162,15 +162,14 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   has Undo, which moves the session back where the record had it: the project or Workspace the user
   had chosen (`projectOverride`), else `null` — its automatic project.
 - **Open / Resume** — the detail panel's primary button ("Open tab", "Open run terminal" or
-  "Resume", with "Resume sets the status back to Active." under it for a session it will set
-  Active; for a session with a page of its provider's, "Open first mate" after the role), a table row's hover button before ⋯, the row menu's first entry (the menu on one
+  "Resume"; for a session with a page of its provider's, "Open first mate" after the role), a table row's hover button before ⋯, the row menu's first entry (the menu on one
   session), Enter on the selected row (the marked one in the table), and a double-click — which
   opens the row its first click was on, since that click turns the table into the list. A session
   whose report names a `page` opens it in the provider's app with `host.apps.open` ("Agent providers"
   below). For any other, each is one `sessions.open` ("Sessions" below; `src/ui/sessions/useOpenSession.ts`): the label follows
   `Session.tab` (bound: "Open tab"), else its live state (live with no tab: a Runner run), else
   "Resume". The frame takes the session from the answer; the toast says what was done ("Focused
-  the open tab “…”", "Resumed in a new agent tab in <project> · status set to Active", "Opened
+  the open tab “…”", "Resumed in a new agent tab in <project>", "Opened
   the terminal of the run “…”"), or "The session was not opened." and the backend's plain words
   — what follows " — " in its message (Pomade's own words) shows on hover only.
 - **Live now** (the panel) follows the project in front — `welcome.project`, then each
@@ -218,6 +217,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `app.info` | — | `AppInfo` |
 | `sessions.list` | `{ since?: { epoch, revision } }` | `SessionsAnswer` |
 | `sessions.setStatus` | `{ ids: string[], status, note?: string \| null }` | `SessionsUpdated` |
+| `sessions.setKind` | `SetKindParams` `{ ids: string[], kind: SessionKind \| null }` | `SessionsUpdated` |
 | `sessions.rename` | `{ id, name: string \| null }` | `SessionsUpdated` |
 | `sessions.moveToProject` | `{ id, project: string \| null }` | `SessionsUpdated` |
 | `sessions.open` | `SessionsOpenParams` `{ id }` | `SessionsOpenResult` `{ opened, tabId, session }` |
@@ -301,11 +301,16 @@ type SessionSummary = {
   firstMessage: { text; at } | null;  // the user's first and last real messages
   lastMessage: { text; at } | null;
   lastAnswer: { text; at } | null;    // the agent's last text answer
+  prompts: number;                    // how many messages the user sent, the first prompt included, whoever gave it; /exit is none
+  turnAt: string | null;              // when its latest turn started; null: none
+  unattended: boolean;                // only a script ran it (Claude's `entrypoint` sdk-cli)
   malformedLines: number;             // lines that were not JSON, skipped
 };
 
 type SessionRecord = {                // the record file's keys (below); an absent key is absent here
-  id; provider; agent; name?; status /* the kit's SessionStatus */; note?;
+  id; provider; agent; name?; status /* the kit's SessionStatus */;
+  moved?: { to: SessionStatus; why?: MoveReason; at }; // the last change of status; no why: the user's; void when `to` is not the status
+  note?; kind?: SessionKind;          // the kind the user set
   project?; projectRoot?; projectOverride?: true; launchedFrom?; forkedFrom?;
   startedByRunner?: { job }; closedTask?: { id; madeDone?: true }; outsidePomade?: true; transcript?; cwd?; updated?;
 };
@@ -329,11 +334,25 @@ type Session = {
   tab: { tabId: string; projectId: string } | null;  // the agent tab Pomade lists bound to it (a live one
                                       // first, then the first listed); null: none
   hidden: "empty" | null;             // why the Sessions tab hides it (`HiddenReason`); null: shown
+  kind: SessionKind;                  // the kind the user set, else kindFound
+  kindFound: SessionKind;             // the kind the app found
+  kindByHand: boolean;                // the user set `kind`
+  move: { to: SessionStatus; why: MoveReason; at } | null;  // why and when the app moved it to its status; null:
+                                      // the user set the status, or it never changed
   work: boolean;                      // a work session: it counts (`isWorkSession`, below)
   startedByApp: string | null;        // the app of the agent provider whose session it is: the one that reported it, else the
                                       // one whose own folder holds its transcript; null: none's. "Started by" goes by it
   reported: SessionReport | null;     // what the agent provider that runs it said of it ("Agent providers" below); null: none did
 };
+
+type SessionKind = "yours" | "crew" | "job" | "background" | "test";
+type MoveReason =
+  | "tab-closed" | "exit" | "clear" | "quiet" | "ended"   // → finished
+  | "run-ended"                                           // → done for a job, finished for any other kind
+  | "run-failed" | "run-stopped"                          // → done-skip
+  | "new-turn"                                            // → active
+  | "task-closed" | "task-opened"                         // → done, → active
+  | "first-run" | "no-tab";                               // → finished
 
 type SessionsAnswer = {
   epoch: string;                      // one backend run; revisions count within it
@@ -350,7 +369,7 @@ type SessionsUpdated = { sessions: Session[] };   // the changed sessions as the
 type SessionsOpenResult = {
   opened: "tab" | "run" | "resumed";  // its tab focused · its Runner run's terminal opened · resumed in a new tab
   tabId: string | null;               // the agent tab in front now; null for a run's terminal
-  session: Session;                   // as it is now: a resumed one Active
+  session: Session;                   // as it is now; opening changes no status
 };
 ```
 
@@ -404,6 +423,27 @@ type SessionsOpenResult = {
   `sessions.agentCounts` ("Agent counts" below). A hidden session is a work session all the same;
   only the Sessions tab leaves it out of its own counts. A group's and a status tab's row count is
   of its rows, every status alike.
+- **Kind** (`findKind` in `src/backend/sessions/kinds.ts`; ARCHITECTURE §2.4) — found anew whenever the backend
+  builds a session, from its start folder, its provider, its Runner mark, `summary.prompts` and
+  `summary.unattended`. `keepsCopy(kind)` (`src/shared/session-kinds.ts`) says whether the app keeps a copy of its
+  transcript.
+- **Moves** (ARCHITECTURE §2.4) — what follows from an event is one table, `src/backend/sessions/status-rules.ts`;
+  which event ends a session, `src/backend/sessions/status-moves.ts`:
+
+  | Heard | Taken as |
+  |---|---|
+  | `agentTab.exited` with `tab-closed` or `exit` | the session's end |
+  | `agentTab.exited` with `crash` or `quit` | nothing |
+  | `agentTab.changed` `closed` of a tab listed as `exited` | the user closed a tab with no agent in it: `tab-closed` |
+  | `agentTab.changed` `closed` of any other tab | nothing: `agentTab.exited` tells which end it is |
+  | `agentTab.changed` with `session.cause` `clear` | the end of `previousSessionId` |
+  | Runner's `run.finished` | the run's end, by `result`; an unknown one moves nothing (logged) |
+
+  The transcript is read once more before a session's end counts, so that a turn and a message written just before are in.
+  `turnAt` after `moved.at` is a new turn; for a record without `moved`, `turnAt` after the one the backend first saw
+  with that status. The app looks for quiet and silent sessions once a minute, and only while every open tab is
+  known: the tabs listed after `pomade.ready`.
+- **Done** — `SessionData.onDone(listener)` tells each session that became Done, whatever moved it there.
 
 **Attribution** (`src/backend/sessions/attribution.ts`), in order: Move to project (`override`;
 no project = the Workspace) → the place its agent provider reported (`reported`: a project, or, for
@@ -420,14 +460,15 @@ exist stands as it is. The record keeps the start folder as recorded (`cwd`). A 
 
 **Changes.** `sessions.setStatus` sets one status on every id (all are checked first: an unknown id
 is `not-found`); `note` — a string sets it (trimmed, one line, at most 500 characters), `null` or
-empty removes it, omitted keeps it. `sessions.rename` — a name (trimmed, one line, at most 200
+empty removes it, omitted keeps it. `sessions.setKind` sets the kind of every id (checked the same way), or removes
+the user's with `null`; no status moves. `sessions.rename` — a name (trimmed, one line, at most 200
 characters, the tab title's limit), `null` or empty for unnamed; the record changes, then every
 agent tab bound to the session is retitled ("Tab titles" below). `sessions.moveToProject` — a project id, `"__workspace__"` for the Workspace
 bucket, or `null` for the automatic project again; an unknown project is `not-found`. Errors:
 `invalid-params` for malformed params, `not-ready` without a workspace or before the session has a
-record, `io-error` when its record file cannot be used. Every status change, by this call, a resume
+record, `io-error` when its record file cannot be used. Every status change, by this call, a move of the app's
 or a provider's task ("Agent providers" below), goes one way (`changeWithStatus` in
-`session-data.ts`), so each gives event C, except a closing from before the task's first report.
+`session-data.ts`); which of them give event C is under "Published events".
 
 **Open / Resume — `sessions.open`** (`src/backend/sessions/open.ts`; ARCHITECTURE §2.1), through the
 connection the API is served on:
@@ -452,8 +493,7 @@ connection the API is served on:
   with "Putting the session’s files back from the app’s copy…" in its toast). Calls for one session made meanwhile get the same answer: one tab.
 - Then → `agentTabs.resume` with the session's agent, its id, the first project it shows in
   (`"__workspace__"` when none) and its start folder workspace-relative (as recorded, else with
-  symlinks resolved; omitted when none is recorded), then a status other than Active becomes
-  Active through `SessionData.changeStatus` (a failure there is logged; the resume stands).
+  symlinks resolved; omitted when none is recorded). Its status stays: the agent's next turn moves it.
 - Refusals change nothing: an unknown id `not-found` ("Its transcript is gone."); a session with
   no messages (`hidden: "empty"`) and no tab `not-found` ("It holds no messages, so there is
   nothing to resume." — its bound tab, a fresh `/clear`, is focused as any); an agent the
@@ -1440,15 +1480,14 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
   no read lists it or counts what it spent. Should a transcript of it appear, or be there already, the session
   is the transcript's, once: `own` is not read, its usage neither.
 - **Place** — "Attribution" above, `reported`.
-- **The task** — when it is first reported closed, its session becomes Done if it is Active or On
-  hold. When it is reported open again, the session becomes Active if that closing made it Done and
+- **The task** — when it is first reported closed, its session becomes Done if it is Active, On
+  hold or Finished and the user did not set its kind to Yours. When it is reported open again, the session becomes Active if that closing made it Done and
   its status has not changed since. The same report again moves nothing. The record's `closedTask`
   holds which closing was followed, so this holds over a restart, and for a session whose record
   comes later than the report. Event C goes out as for any status change, with one exception: a task
   that was closed already in the first report that named it, for whichever session (the report file's
   `closedBefore`). That is old work a provider tells of late, and no app should act on it. So a provider reports a session
-  while its task is open. On this app's first run every session there is becomes Done, one with an open
-  task too (`adoptedAt` in `settings.yaml`, below); its closing then moves nothing.
+  while its task is open.
 - **The chain** — `startedBy` may name a session no provider reported or one the app does not know.
   `startedByChain(session, get)` walks it up; a loop ends it. A session's id changes after `/clear` or a
   resume while its `member` stays, so `startedBy` may name an earlier session of the same member. The
@@ -1752,7 +1791,7 @@ type SessionEventBase = {
   cwd: string | null;                           // start folder, absolute, symlinks resolved
   transcript: string;                           // the latest transcript file, absolute
   name: string | null;                          // null: unnamed
-  status: "active" | "on-hold" | "done" | "done-skip";
+  status: "active" | "on-hold" | "finished" | "done" | "done-skip";
   startedByRunner: boolean;                     // the record has startedByRunner
   job: string | null;                           // its job name when startedByRunner, else null
   at: string;                                   // ISO 8601: when it happened
@@ -1781,6 +1820,7 @@ it. `reason` is the platform's, or `run-finished`:
   is a pause, not an end: no event.
 - An exit with no session bound (an agent never prompted, or a binding Pomade was unsure of) has
   no session to tell of: no event.
+- `status` is the session's as it ended; the move that follows is event C's to tell, or, for a run's end, nobody's.
 - A session the app does not know yet (its transcript is still being read) is waited for up to
   5 s (`CLOSED_WAIT_MS`), then left out.
 - **One end, one B.** A run's session ends when the run finishes: an `agentTab.exited` of a tab
@@ -1793,9 +1833,12 @@ it. `reason` is the platform's, or `run-finished`:
 - Subscribers treat a `reason` they do not know as an end too.
 
 **C `session.statusChanged`** — every status change (the UI's, another app's `sessions.setStatus`, a
-resume's, a provider's task's but for a closing from before its first report), per session, published **5 s after the session's last
+move of the app's), per session, published **5 s after the session's last
 change** (`STATUS_WINDOW_MS`, `src/backend/sessions/status-window.ts`):
 
+- **Not told:** the moves `run-ended`, `run-failed`, `run-stopped`, `ended`, `first-run` and `no-tab`, and a task's
+  closing from before its first report. Nobody watched those end, and a job that runs when a session becomes
+  Done would start on the end of its own run.
 - A setting that leaves the status as it was is no change.
 - Changes inside the window are one event: `from` is the status before the first, `to` the
   status after the last; each change restarts the window. A status back at `from` when the
@@ -1921,10 +1964,14 @@ type AgentRunFinished = AgentRunStarted & {
     `skillFolders`: the skill folders ("Skills" above). All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
-    run waits for the first walk of the stores, writes a Done record for every session found (no
+    run waits for the first walk of the stores, writes a Finished record for every session found (no
     notice, no prompt), then sets `adoptedAt`, keeping anything else in the file. Afterwards a
-    session without a record gets one: Done when it started before `adoptedAt`, else Active and
-    `outsidePomade` until a tab is seen bound to it or it is an agent provider's. An unusable `settings.yaml` stops new records
+    session without a record gets one: Finished when it started before `adoptedAt`, else Active and
+    `outsidePomade` until a tab is seen bound to it or it is an agent provider's. `finishedSince`: when the sessions there were sorted into the status Finished
+    (`SessionData.tabsKnown`): once, after the first walk and once every open tab is known. A session of the first run in an
+    open tab becomes Active; an Active one whose record keeps no `moved`, in no open tab, not live and not first seen
+    in this backend run becomes Finished, unless a tab of its agent with no session bound may hold it. The time is
+    written last, so a sorting cut short goes on with the ones left. An unusable `settings.yaml` stops new records
     (`recordsOff` says why) and is never written over.
   - The backend writes these files itself, not through the Host API's file methods (PLATFORM
     rule 3 allows either): records must be written whether or not the socket is up — the first
@@ -2004,7 +2051,9 @@ type AgentRunFinished = AgentRunStarted & {
     times differ from the copy's is copied again, whole (a file of the same size and another time is compared by its hash, once, and counts as changed
     only when that differs); one at a time, with a pause as long as the copy took (30 s at most).
     `Copying.copyNow(id)` copies one at once and answers `copied`, `unchanged`, `kept` (what is there is shorter), `not-wanted` or `no-original`.
-    `wanted`, given by the caller, says which sessions get a copy; every session does.
+    `wanted`, given by the caller, says which sessions get a copy: all but those of kind Test (`keepsCopy`), as the kind is when
+    a copy is due; a copy that exists stays. A session that becomes Done (`SessionData.onDone`) is copied at once; a failure
+    there is logged and leaves the status, and the next round tries again.
   - **How** — each file up to the size it had when it was looked at; into a temporary file (`.pomade-agents-copy.<pid>.<random>.tmp`), brought to
     the disk, unpacked and compared by hash with what was read, then renamed into place. A write that fails, is stopped or
     killed leaves the copy before it; what a dead process left is removed by the next write.

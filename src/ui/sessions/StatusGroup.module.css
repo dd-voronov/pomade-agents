@@ -63,6 +63,10 @@
   background: var(--warning);
 }
 
+.mark[data-status="finished"] {
+  border: 1px solid var(--text-muted);
+}
+
 .mark[data-status="done"] {
   background: var(--ok);
 }

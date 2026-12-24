@@ -1,7 +1,7 @@
 // The Sessions table through the built backend and the fake Pomade: a project's tab lists that
 // project's sessions in their status groups with counts and ~$ sums, the Workspace's tab every
 // session with a Project column; a record edited on disk and a new transcript show within ~2 s
-// without losing scroll or collapsed groups; long Done groups show their latest 10; unknown and
+// without losing scroll or collapsed groups; long Finished groups show their latest 10; unknown and
 // near-full contexts read as they should; columns leave as the tab narrows; an empty scope says so.
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -33,7 +33,7 @@ async function session(sandbox: Sandbox, id: string, cwd: string, at: string, mo
 }
 
 /** The seeded transcripts in Alpha, plus an unknown model's and a 92 % full session there, one in the
- *  Workspace bucket and one in Beta. All started before the first run, so all are adopted as Done. */
+ *  Workspace bucket and one in Beta. All started before the first run, so all are adopted as Finished. */
 async function seedAlpha(sandbox: Sandbox): Promise<void> {
   await seedIntoProject(sandbox, "alpha");
   const alpha = projectFolder(sandbox, "alpha");
@@ -44,10 +44,10 @@ async function seedAlpha(sandbox: Sandbox): Promise<void> {
 }
 
 /** 15 sessions in Beta, a day apart, the newest last. */
-const DONE_IDS = Array.from({ length: 15 }, (_, i) => `0d0e0f00-0000-4000-8000-${String(i + 1).padStart(12, "0")}`);
+const BETA_IDS = Array.from({ length: 15 }, (_, i) => `0d0e0f00-0000-4000-8000-${String(i + 1).padStart(12, "0")}`);
 async function seedFifteenInBeta(sandbox: Sandbox): Promise<void> {
   const beta = projectFolder(sandbox, "beta");
-  for (const [i, id] of DONE_IDS.entries()) await session(sandbox, id, beta, new Date(Date.UTC(2026, 9, 20 + i, 9)).toISOString());
+  for (const [i, id] of BETA_IDS.entries()) await session(sandbox, id, beta, new Date(Date.UTC(2026, 9, 20 + i, 9)).toISOString());
 }
 
 async function sessions(pomade: FakePomade): Promise<Session[]> {
@@ -56,9 +56,9 @@ async function sessions(pomade: FakePomade): Promise<Session[]> {
   return answer.sessions;
 }
 
-const recordsDone = async (pomade: FakePomade, count: number): Promise<void> => {
+const recordsAdopted = async (pomade: FakePomade, count: number): Promise<void> => {
   await expect
-    .poll(async () => (await sessions(pomade).catch(() => [])).filter((s) => s.record?.status === "done").length, { timeout: 10_000 })
+    .poll(async () => (await sessions(pomade).catch(() => [])).filter((s) => s.record?.status === "finished").length, { timeout: 10_000 })
     .toBe(count);
 };
 
@@ -82,7 +82,7 @@ test.describe("a project's sessions", () => {
     pomade,
     backend,
   }) => {
-    await recordsDone(pomade, 7);
+    await recordsAdopted(pomade, 7);
     const call = (params: JsonValue) => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, params);
     await call({ ids: [SEEDED.claude], status: "active" });
     await call({ ids: [SEEDED.folderAgent], status: "on-hold", note: "Waiting for the review" });
@@ -100,7 +100,7 @@ test.describe("a project's sessions", () => {
     const expected: Record<string, string[]> = {
       active: [SEEDED.claude],
       "on-hold": [SEEDED.folderAgent],
-      done: [UNKNOWN_MODEL, SEEDED.codex],
+      finished: [UNKNOWN_MODEL, SEEDED.codex],
       "done-skip": [NEAR_FULL],
     };
     for (const [status, ids] of Object.entries(expected)) {
@@ -109,7 +109,7 @@ test.describe("a project's sessions", () => {
       for (const [i, id] of ids.entries()) await expect(groupRows(alpha, status).nth(i)).toHaveAttribute("data-session-id", id);
     }
     await expect(alpha.getByTestId("group-sum-active")).toHaveText(formatMoney(costSum(of(SEEDED.claude)) ?? NaN));
-    await expect(alpha.getByTestId("group-sum-done")).toHaveText(formatMoney(costSum(of(UNKNOWN_MODEL, SEEDED.codex)) ?? NaN));
+    await expect(alpha.getByTestId("group-sum-finished")).toHaveText(formatMoney(costSum(of(UNKNOWN_MODEL, SEEDED.codex)) ?? NaN));
     await expect(alpha.getByTestId("group-sum-done-skip")).toHaveText("not in totals");
 
     await expect(row(alpha, SEEDED.claude).getByTestId("cell-agent")).toHaveText("claude");
@@ -128,12 +128,12 @@ test.describe("a project's sessions", () => {
     await expect(row(workspace, SEEDED.codex).getByTestId("cell-project")).toHaveText("Alpha");
     await expect(row(workspace, IN_BETA).getByTestId("cell-project")).toHaveText("Beta");
     await expect(row(workspace, IN_BUCKET).getByTestId("cell-project")).toHaveText("Workspace");
-    await expect(workspace.getByTestId("group-count-done")).toHaveText("4");
+    await expect(workspace.getByTestId("group-count-finished")).toHaveText("4");
     expect(backend.running()).toBe(true);
   });
 
   test("an unknown model shows — for context and cost; a 92 % context bar is red", async ({ page, openShell, pomade, backend }) => {
-    await recordsDone(pomade, 7);
+    await recordsAdopted(pomade, 7);
     const alpha = await openSessions(page, openShell, pomade, "alpha");
     const unknown = row(alpha, UNKNOWN_MODEL);
     await expect(unknown.getByTestId("cell-context")).toHaveText("—");
@@ -150,7 +150,7 @@ test.describe("a project's sessions", () => {
   });
 
   test("columns leave as the tab narrows: effort, model, ~$ est., context, then agent; name and last active stay", async ({ page, openShell, pomade, backend }) => {
-    await recordsDone(pomade, 7);
+    await recordsAdopted(pomade, 7);
     const alpha = await openSessions(page, openShell, pomade, "alpha");
     const table = alpha.getByTestId("sessions-table");
     await page.setViewportSize({ width: 1600, height: 640 });
@@ -172,34 +172,34 @@ test.describe("a project's sessions", () => {
   });
 });
 
-test.describe("fifteen Done sessions", () => {
+test.describe("fifteen Finished sessions", () => {
   test.use({ seed: { into: seedFifteenInBeta }, viewport: { width: 1280, height: 560 } });
 
-  test("Done shows the latest 10 and Show all 15, and back; a group collapses and expands", async ({ page, openShell, pomade, backend }) => {
-    await recordsDone(pomade, 15 + 3);
+  test("Finished shows the latest 10 and Show all 15, and back; a group collapses and expands", async ({ page, openShell, pomade, backend }) => {
+    await recordsAdopted(pomade, 15 + 3);
     const beta = await openSessions(page, openShell, pomade, "beta");
-    const done = groupRows(beta, "done");
-    await expect(beta.getByTestId("group-count-done")).toHaveText("15");
-    await expect(done).toHaveCount(10);
-    await expect(done.first()).toHaveAttribute("data-session-id", DONE_IDS[14] ?? "");
-    await expect(beta.getByTestId("group-more-done")).toHaveText("Showing 10 of 15 · Show all 15");
+    const finished = groupRows(beta, "finished");
+    await expect(beta.getByTestId("group-count-finished")).toHaveText("15");
+    await expect(finished).toHaveCount(10);
+    await expect(finished.first()).toHaveAttribute("data-session-id", BETA_IDS[14] ?? "");
+    await expect(beta.getByTestId("group-more-finished")).toHaveText("Showing 10 of 15 · Show all 15");
 
     await beta.getByRole("button", { name: "Show all 15" }).click();
-    await expect(done).toHaveCount(15);
-    await expect(done.last()).toHaveAttribute("data-session-id", DONE_IDS[0] ?? "");
+    await expect(finished).toHaveCount(15);
+    await expect(finished.last()).toHaveAttribute("data-session-id", BETA_IDS[0] ?? "");
     await beta.getByRole("button", { name: "Show the latest 10 only" }).click();
-    await expect(done).toHaveCount(10);
+    await expect(finished).toHaveCount(10);
 
-    const toggle = beta.getByTestId("group-toggle-done");
+    const toggle = beta.getByTestId("group-toggle-finished");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(done).toHaveCount(0);
-    await expect(beta.getByTestId("group-more-done")).toHaveCount(0);
+    await expect(finished).toHaveCount(0);
+    await expect(beta.getByTestId("group-more-finished")).toHaveCount(0);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(done).toHaveCount(10);
+    await expect(finished).toHaveCount(10);
 
-    for (const status of ["active", "on-hold", "done-skip"]) await expect(beta.getByTestId(`group-empty-${status}`)).toBeVisible();
+    for (const status of ["active", "on-hold", "done", "done-skip"]) await expect(beta.getByTestId(`group-empty-${status}`)).toBeVisible();
     await expect(beta.getByTestId("group-empty-active")).toHaveText("Nothing active. New sessions start here.");
     expect(backend.running()).toBe(true);
   });
@@ -212,25 +212,25 @@ test.describe("fifteen Done sessions", () => {
     manifest,
     backend,
   }) => {
-    await recordsDone(pomade, 15 + 3);
+    await recordsAdopted(pomade, 15 + 3);
     const beta = await openSessions(page, openShell, pomade, "beta");
-    await expect(groupRows(beta, "done")).toHaveCount(10);
+    await expect(groupRows(beta, "finished")).toHaveCount(10);
     await beta.getByRole("button", { name: "Show all 15" }).click();
     await beta.getByTestId("group-toggle-done-skip").click();
     const table = beta.getByTestId("sessions-table");
     await table.evaluate((el) => el.scrollTo({ top: 200 }));
     await expect.poll(() => table.evaluate((el) => el.scrollTop)).toBe(200);
 
-    const id = DONE_IDS[3] ?? "";
+    const id = BETA_IDS[3] ?? "";
     const record = join(sandbox.workspace, "Apps", manifest.id, "sessions", `${id}.yaml`);
     const text = await readFile(record, "utf8");
     const edited = Date.now();
-    await writeFile(record, `${text.replace("status: done", "status: on-hold")}note: Blocked on the platform\n`);
+    await writeFile(record, `${text.replace("status: finished", "status: on-hold")}note: Blocked on the platform\n`);
     await expect(groupRows(beta, "on-hold")).toHaveCount(1, { timeout: WITHIN_MS });
     expect(Date.now() - edited).toBeLessThan(WITHIN_MS);
     await expect(row(beta, id)).toHaveAttribute("data-status", "on-hold");
     await expect(row(beta, id).getByTestId("session-note")).toHaveText("Blocked on the platform");
-    await expect(groupRows(beta, "done")).toHaveCount(14);
+    await expect(groupRows(beta, "finished")).toHaveCount(14);
 
     const created = Date.now();
     await session(sandbox, FRESH, projectFolder(sandbox, "beta"), new Date(Date.now() + 1000).toISOString());
@@ -249,7 +249,7 @@ test.describe("fifteen Done sessions", () => {
 
 test("a scope with no sessions shows the empty state", async ({ page, openShell, pomade, backend }) => {
   // The seeded sessions started outside the fixture projects: they are the Workspace's.
-  await recordsDone(pomade, 3);
+  await recordsAdopted(pomade, 3);
   const alpha = await openSessions(page, openShell, pomade, "alpha");
   await expect(alpha.getByTestId("sessions-empty")).toContainText("No sessions in Alpha yet");
   await expect(alpha.getByTestId("sessions-count")).toHaveText("0 work sessions");

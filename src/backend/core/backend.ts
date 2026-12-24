@@ -42,8 +42,10 @@ import { startProviderLive } from "../sessions/provider-live.ts";
 import { startReports } from "../sessions/reports.ts";
 import { startSessionData } from "../sessions/session-data.ts";
 import { startSessionEvents } from "../sessions/session-events.ts";
+import { startStatusMoves } from "../sessions/status-moves.ts";
 import { startTabTitles } from "../sessions/tab-titles.ts";
 import { startSessionStore } from "../stores/session-store.ts";
+import { keepsCopy } from "../../shared/session-kinds.ts";
 import { COPIES_FOLDER, startCopying } from "../copies/copying.ts";
 import { openCopyStore } from "../copies/copy-store.ts";
 import { createBringBack } from "../copies/bring-back.ts";
@@ -129,7 +131,6 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     agents: { agentOf: (root) => roster.storeAgent(root), otherFolders: () => roster.claimedFolders(), onChange: (listener) => roster.onChange(() => listener()) },
     log,
   });
-  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: () => true, now: options.now, log });
   const live = createLiveState(options.now);
   const tabs = followTabs(live);
   const bound = createBoundTabs();
@@ -137,7 +138,12 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const starts = await openProviderStarts(locations.stateDir, log);
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
-  const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, now: options.now, log });
+  const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
+  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => keepsCopy(sessions.kindOf(id) ?? "yours"), now: options.now, log });
+  // A failed copy leaves the status as it is; the next round tries again.
+  sessions.onDone(({ id }) => {
+    copying?.copyNow(id).catch((err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`));
+  });
   const bringBack = createBringBack(copies, (id) => sessions.get(id)?.summary, log);
   const liveNow = startLiveNow({ live, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
@@ -172,7 +178,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     now: options.now,
     log,
   });
-  const runs = startRunnerRuns({ live, sessions, events, realPath, log });
+  const moves = startStatusMoves({ sessions, live, events, now: options.now, log });
+  const runs = startRunnerRuns({ live, sessions, events, moves, realPath, log });
   const titles = startTabTitles({ sessions, log });
   const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
   const skillFolders = startSkillFolderSettings({
@@ -231,7 +238,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
               resume: (params) => connected.agentTabs.resume(params),
               openAttached: (params) => connected.tabs.openAttached(params),
             },
-            { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack, log },
+            { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
         const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
@@ -242,17 +249,23 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           {
             setProjects: (projects) => sessions.setProjects(projects),
             bind: (sessionId, projectId) => sessions.bind(sessionId, projectId),
-            listTabs: (list) => {
+            listTabs: (list, whole) => {
               tabs.list(list);
               bound.list(list);
               titles.list(list);
+              moves.listTabs(list, whole);
             },
             tabChanged: (tab, changes, session) => {
               tabs.changed(tab, changes.includes("closed"));
               bound.changed(tab, changes.includes("closed"));
               titles.changed(tab, changes, session);
+              moves.tabChanged(tab, changes, session);
             },
-            tabExited: (exited) => events.tabExited(exited),
+            // The event first: it tells the session as its tab left it.
+            tabExited: (exited) => {
+              events.tabExited(exited);
+              moves.tabExited(exited);
+            },
             runStarted: (payload) => runs.started(payload),
             runWaiting: (payload) => runs.waiting(payload),
             runFinished: (payload) => runs.finished(payload),
@@ -266,6 +279,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       onDisconnect() {
         host = null;
         badge.disconnected();
+        // The moves first: tabs that go with the connection are no tabs the user closed.
+        moves.drop();
         // Pomade's agents end with it; a Pomade that comes back lists its tabs again. Runner's run
         // finished and a provider's reports are not heard while the connection is down, so no run and no
         // provider's session is held across it.
@@ -356,6 +371,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       modelSettings.stop();
       limitCalls.abort();
       runs.stop();
+      moves.stop();
       running.stop();
       titles.stop();
       skills.stop();

@@ -259,7 +259,7 @@
   cursor: default;
 }
 
-/* A narrow panel lays the four statuses out two by two, so each label reads whole. */
+/* A narrow panel lays the statuses out in two columns, so each label reads whole. */
 @container detail (max-width: 420px) {
   .segmented {
     display: grid;

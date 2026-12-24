@@ -15,6 +15,7 @@ import {
   type SessionsForRepoResult,
   type SessionsLiveInParams,
   type SessionsLiveInResult,
+  SESSION_STATUSES,
 } from "pomade-kit/protocol";
 import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
@@ -86,6 +87,7 @@ import {
   SESSIONS_OPEN_METHOD,
   SESSION_NAME_MAX,
   SESSIONS_RENAME_METHOD,
+  SESSIONS_SET_KIND_METHOD,
   SESSIONS_SET_STATUS_METHOD,
   SESSION_NOTE_MAX,
   isSessionStatus,
@@ -99,6 +101,7 @@ import {
   type SessionsSince,
   type SessionsUpdated,
 } from "../../shared/sessions.ts";
+import { SESSION_KINDS, isSessionKind } from "../../shared/session-kinds.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, providerCounts, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
 import type { RealPath } from "../core/real-paths.ts";
@@ -123,7 +126,7 @@ import type { SkillsCatalogService } from "../roster/skills-catalog.ts";
 
 export interface ApiSources {
   info: AppInfo;
-  sessions: Pick<SessionData, "answer" | "list" | "get" | "changeStatus" | "rename" | "moveToProject">;
+  sessions: Pick<SessionData, "answer" | "list" | "get" | "changeStatus" | "setKind" | "rename" | "moveToProject">;
   /** When each session spent its tokens (`timeline.ts`). */
   usage: Pick<SessionStore, "spendingOf">;
   live: Pick<LiveState, "entries">;
@@ -408,6 +411,10 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     if (agent === undefined || agent.orphan) throw new HostError("not-found", `No agent ${JSON.stringify(id)} in the roster`);
     return agent;
   };
+  const idsOf = (ids: unknown): string[] => {
+    if (!Array.isArray(ids) || ids.length === 0) throw new HostError("invalid-params", '"ids" must be a non-empty list of session ids');
+    return [...new Set(ids.map((id) => idOf(id, "ids")))];
+  };
   const listedIds = (): string[] => roster.list().map((a) => a.id);
   const creating = (): AgentCreationSource => {
     if (creation === undefined || creation === null) throw new HostError("not-ready", "No agent profiles are kept (no workspace is open), so agents cannot be created");
@@ -418,12 +425,16 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, realPath
     [SESSIONS_LIST_METHOD]: (params) => sessions.answer(sinceOf(params)),
     [SESSIONS_SET_STATUS_METHOD]: (raw) => {
       const params = paramsOf(raw);
-      const { ids, status } = params;
-      if (!Array.isArray(ids) || ids.length === 0) throw new HostError("invalid-params", '"ids" must be a non-empty list of session ids');
-      const unique = [...new Set(ids.map((id) => idOf(id, "ids")))];
-      if (!isSessionStatus(status)) throw new HostError("invalid-params", '"status" must be one of active, on-hold, done, done-skip');
+      const { status } = params;
+      const unique = idsOf(params.ids);
+      if (!isSessionStatus(status)) throw new HostError("invalid-params", `"status" must be one of ${SESSION_STATUSES.join(", ")}`);
       const note = params.note === undefined ? undefined : textOf(params, "note", SESSION_NOTE_MAX);
       return updated(sessions.changeStatus(unique, status, note));
+    },
+    [SESSIONS_SET_KIND_METHOD]: (raw) => {
+      const { ids, kind } = paramsOf(raw);
+      if (kind !== null && !isSessionKind(kind)) throw new HostError("invalid-params", `"kind" must be one of ${SESSION_KINDS.join(", ")}, or null`);
+      return updated(sessions.setKind(idsOf(ids), kind));
     },
     [SESSIONS_RENAME_METHOD]: (raw) => {
       const params = paramsOf(raw);

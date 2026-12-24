@@ -57,6 +57,10 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
       calls.push(["changeStatus", ids, status, note]);
       return Promise.resolve(ids.map((id) => testSession({ id })));
     },
+    setKind: (ids, kind) => {
+      calls.push(["setKind", ids, kind]);
+      return Promise.resolve(ids.map((id) => testSession({ id })));
+    },
     rename: (id, name) => {
       calls.push(["rename", id, name]);
       return Promise.resolve(testSession({ id }));
@@ -256,6 +260,9 @@ describe("the API's params", () => {
     expect(await handlers["sessions.setStatus"]?.({ ids: ["a", "b", "a"], status: "on-hold", note: "why" }, ctx)).toMatchObject({ sessions: [{ id: "a" }, { id: "b" }] });
     await handlers["sessions.setStatus"]?.({ ids: ["a"], status: "done" }, ctx);
     await handlers["sessions.setStatus"]?.({ ids: ["a"], status: "done", note: null }, ctx);
+    await handlers["sessions.setStatus"]?.({ ids: ["a"], status: "finished" }, ctx);
+    expect(await handlers["sessions.setKind"]?.({ ids: ["a", "b", "a"], kind: "test" }, ctx)).toMatchObject({ sessions: [{ id: "a" }, { id: "b" }] });
+    await handlers["sessions.setKind"]?.({ ids: ["a"], kind: null }, ctx);
     expect(await handlers["sessions.rename"]?.({ id: "a", name: null }, ctx)).toMatchObject({ sessions: [{ id: "a" }] });
     await handlers["sessions.moveToProject"]?.({ id: "a", project: "__workspace__" }, ctx);
     expect(await handlers["sessions.open"]?.({ id: "a" }, ctx)).toMatchObject({ opened: "resumed", tabId: "t1", session: { id: "a" } });
@@ -265,6 +272,9 @@ describe("the API's params", () => {
       ["changeStatus", ["a", "b"], "on-hold", "why"],
       ["changeStatus", ["a"], "done", undefined],
       ["changeStatus", ["a"], "done", null],
+      ["changeStatus", ["a"], "finished", undefined],
+      ["setKind", ["a", "b"], "test"],
+      ["setKind", ["a"], null],
       ["rename", "a", null],
       ["moveToProject", "a", "__workspace__"],
       ["open", "a"],
@@ -277,9 +287,12 @@ describe("the API's params", () => {
     ["sessions.setStatus", null],
     ["sessions.setStatus", { ids: [], status: "done" }],
     ["sessions.setStatus", { ids: ["a", 1], status: "done" }],
-    ["sessions.setStatus", { ids: ["a"], status: "finished" }],
+    ["sessions.setStatus", { ids: ["a"], status: "over" }],
     ["sessions.setStatus", { ids: ["a"], status: "done", note: "two\nlines" }],
     ["sessions.setStatus", { ids: ["a"], status: "done", note: "x".repeat(501) }],
+    ["sessions.setKind", { ids: ["a"] }],
+    ["sessions.setKind", { ids: ["a"], kind: "mine" }],
+    ["sessions.setKind", { ids: [], kind: null }],
     ["sessions.rename", { id: "a" }],
     ["sessions.open", { id: "" }],
     ["sessions.open", null],

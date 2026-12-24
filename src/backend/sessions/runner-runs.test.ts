@@ -45,6 +45,7 @@ describe("Runner's runs", () => {
   let listeners: Set<(changed: SessionsChanged) => void>;
   let marks: [string, string][];
   let ends: [string, string][];
+  let results: [string, string][];
   let lines: string[];
   let runs: RunnerRuns;
   const realPath = (path: string): Promise<string> => Promise.resolve(path.replace("/ws/link/", "/ws/Projects/"));
@@ -61,6 +62,7 @@ describe("Runner's runs", () => {
     listeners = new Set();
     marks = [];
     ends = [];
+    results = [];
     lines = [];
     runs = startRunnerRuns({
       live,
@@ -73,6 +75,7 @@ describe("Runner's runs", () => {
         markStartedByRunner: (id, job) => marks.push([id, job]),
       },
       events: { runFinished: (id, job) => ends.push([id, job]) },
+      moves: { runEnded: (id, result) => results.push([id, result]) },
       realPath,
       log: (line) => lines.push(line),
     });
@@ -150,6 +153,7 @@ describe("Runner's runs", () => {
     expect(await liveIn("/ws")).toEqual({ live: false, sessions: [] });
     expect(live.ofSession("s-claude").live).toBe("closed");
     expect(ends).toEqual([["s-claude", "Nightly review"]]);
+    expect(results).toEqual([["s-claude", "failed"]]);
   });
 
   it("changes nothing for a script, service or git run, and logs a malformed agent run once per event", async () => {
@@ -204,6 +208,7 @@ describe("Runner's runs", () => {
     await settle();
     runs.finished(finished(codexRun(), { sessionId: "runner-found" }));
     expect(ends).toEqual([["runner-found", "Codex pass"]]);
+    expect(results).toEqual([["runner-found", "done"]]);
     expect(marks).toEqual([
       ["guessed", "Codex pass"],
       ["runner-found", "Codex pass"],

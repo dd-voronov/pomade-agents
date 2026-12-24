@@ -17,7 +17,7 @@ function fileOf(initial: string | null) {
     put,
     text: () => text,
     store: {
-      settings: () => (text === null ? { ok: true as const, value: { adoptedAt: null } } : parseSettings(text)),
+      settings: () => (text === null ? { ok: true as const, value: { adoptedAt: null, finishedSince: null } } : parseSettings(text)),
       settingsText: () => text,
       rewriteSettings: (rewrite: (text: string | null) => string) =>
         Promise.resolve().then(() => {

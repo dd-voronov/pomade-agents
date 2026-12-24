@@ -60,7 +60,7 @@ test.describe("the pomade-agents command in Pomade", () => {
       const answer = (await pomade.apps.call(manifest.id, SESSIONS_GET_METHOD, { id: SESSION }).catch(() => null)) as { session?: Session } | null;
       return answer?.session;
     };
-    await expect.poll(async () => (await session())?.record?.status, { timeout: 20_000 }).toBe("done");
+    await expect.poll(async () => (await session())?.record?.status, { timeout: 20_000 }).toBe("finished");
 
     const opened = (await pomade.apps.call(manifest.id, SESSIONS_OPEN_METHOD, { id: SESSION }, { timeoutMs: 20_000 })) as { tabId: string };
     await expect(page.getByText(`AGENT_RESUMED ${SESSION}`)).toBeVisible({ timeout: 10_000 });

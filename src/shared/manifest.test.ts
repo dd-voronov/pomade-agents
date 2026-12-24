@@ -61,6 +61,7 @@ describe("manifest.json", () => {
     const sessions = {
       answer: () => ({ epoch: "e", revision: 0, full: true, sessions: [], removed: [], indexing: false, recordsOff: null }),
       changeStatus: none,
+      setKind: none,
       rename: none,
       moveToProject: none,
       list: () => [],

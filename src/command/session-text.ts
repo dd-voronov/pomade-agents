@@ -7,6 +7,7 @@ import { contextPercent, type Session, type TimedText } from "../shared/sessions
 
 export const STATUS_WORDS: Record<SessionStatus, string> = {
   active: "Active",
+  finished: "Finished",
   "on-hold": "On hold",
   done: "Done",
   "done-skip": "Done–skip/Failed",

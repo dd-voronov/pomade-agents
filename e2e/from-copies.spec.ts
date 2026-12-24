@@ -90,7 +90,7 @@ test.describe("sessions whose originals are gone", () => {
   });
 
   test("stay in the list with name, cost and messages, through a restart, and answer every read", async ({ page, openShell, pomade, sandbox, backend }) => {
-    await expect.poll(async () => (await sessionOf(pomade))?.record?.status, { message: backend.output() }).toBe("done");
+    await expect.poll(async () => (await sessionOf(pomade))?.record?.status, { message: backend.output() }).toBe("finished");
     await pomade.fake.callApi(SESSIONS_RENAME_METHOD, { id: GONE, name: "Quiz import" });
     await expect.poll(async () => (await sessionOf(pomade))?.summary.costUsd?.toFixed(2)).toBe("6.00");
     const reads = (): Promise<unknown[]> =>
@@ -151,7 +151,7 @@ test.describe("sessions whose originals are gone", () => {
     }
     expect(pomade.fake.openedAgentTabs).toEqual([]);
     expect(await isThere(transcript(sandbox))).toBe(false);
-    await expect(row(alpha, GONE)).toHaveAttribute("data-status", "done");
+    await expect(row(alpha, GONE)).toHaveAttribute("data-status", "finished");
   });
 
   test("another app's resume finds the files too: by sessions.open, and by the launch line it asks for", async ({ pomade, sandbox, backend }) => {

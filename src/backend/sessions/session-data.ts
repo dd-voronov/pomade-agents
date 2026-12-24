@@ -3,9 +3,20 @@
 // the records on disk, Pomade's projects and tabs and what runs now change.
 //
 // - **First sight.** A session without a record gets one (`rules.ts`). The first run waits for the
-//   first walk of the stores, records every session found then as Done, and only then writes
+//   first walk of the stores, records every session found then as Finished, and only then writes
 //   `settings.yaml` with `adoptedAt` — a first run cut short starts over and keeps the records it
 //   wrote.
+// - **The sorting into Finished**, once per data folder, when Pomade told every open tab: a session an
+//   agent tab holds that the first run found becomes Active, and an Active one of a record that never kept a
+//   change of its status becomes Finished when no tab holds it and nothing runs it. One that a tab
+//   with no session known may hold stays as it is. Then `settings.yaml` gets `finishedSince`: a
+//   sorting cut short goes on with the ones left.
+// - **Kinds** (`kinds.ts`): found from the session as it is now; the record's `kind`, set by the user, wins.
+// - **Moves the app makes** (`status-rules.ts`): `happened` applies what `status-moves.ts` tells of; a new
+//   turn is seen here — the transcript's latest turn started after the last change of the status, or, in
+//   a record that kept none, after the one the transcript had when this backend first saw the session
+//   with this status. So a turn only found again after a restart is none.
+// - **Done**: whatever made a session Done, `onDone` tells it.
 // - **Records follow.** The fields the app keeps current in a record (transcript, start folder,
 //   first binding, the Runner job that started it, project and its root) are written when they
 //   change; a record that cannot be read is left alone and its session shows without one. A
@@ -28,9 +39,10 @@
 
 import { randomUUID } from "node:crypto";
 
-import { WORKSPACE_PROJECT_ID, type SessionStatus } from "pomade-kit/protocol";
+import { WORKSPACE_PROJECT_ID, type AgentTabInfo, type SessionStatus } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
+import type { SessionKind } from "../../shared/session-kinds.ts";
 import type {
   Session,
   SessionRecord,
@@ -46,9 +58,11 @@ import type { RealPath } from "../core/real-paths.ts";
 import { attribute, folderInProject, type ProjectPlace } from "./attribution.ts";
 import type { BoundTabs } from "./bound-tabs.ts";
 import { hiddenReason } from "./hidden.ts";
+import { findKind, isTestPlace } from "./kinds.ts";
 import type { LiveState } from "./live-state.ts";
 import type { Reports } from "./reports.ts";
-import { followTask, isRecordId, latestSummary, newRecord, refreshRecord, sameRecord, withStatus, type RecordContext } from "./rules.ts";
+import { followTask, isRecordId, latestSummary, newRecord, refreshRecord, sameRecord, type RecordContext } from "./rules.ts";
+import { afterCause, isTold, lastChange, moveOf, withStatus, type StatusCause } from "./status-rules.ts";
 
 const NOTIFY_MS = 150;
 /** Records written at once while the first run adopts the sessions. */
@@ -58,6 +72,8 @@ const ADOPT_BATCH = 16;
 export interface SummarySource {
   answer(since?: SessionsSince): SummariesAnswer;
   onChange(listener: (changed: SessionsChanged) => void): () => void;
+  /** Read a transcript once more now; resolves once what it holds is in the answer. */
+  reread(transcript: string): Promise<void>;
 }
 
 export interface SessionDataOptions {
@@ -73,6 +89,8 @@ export interface SessionDataOptions {
   reports: Pick<Reports, "ofSession" | "appOfAgent" | "describe" | "onSession" | "onAgents">;
   /** Folders with symlinks resolved: start folders are compared with project folders that way. */
   realPath: RealPath;
+  /** The open workspace's root, as Pomade names it and with symlinks resolved; empty without one. */
+  workspaces: readonly string[];
   now: () => Date;
   log: (line: string) => void;
 }
@@ -93,6 +111,8 @@ export interface SessionData {
   list(): Session[];
   /** One session as it is now; `undefined` when no transcript of it is known. */
   get(id: string): Session | undefined;
+  /** The session's kind, of one the stores know but no notice told of yet too; `null`: no transcript of it is known. */
+  kindOf(id: string): SessionKind | null;
   /** Pomade's projects, in sidebar order; `null` while not known. */
   projects(): readonly ProjectPlace[] | null;
   /** Called (coalesced) after sessions changed; returns an unsubscribe function. */
@@ -103,11 +123,27 @@ export interface SessionData {
   bind(sessionId: string, projectId: string): void;
   /** A Runner agent run of job `job` (its name) started session `sessionId`: its record gets `startedByRunner: { job }`. */
   markStartedByRunner(sessionId: string, job: string): void;
-  /** Set the status of sessions — the one way a status changes. `note`: a string sets it, `null` removes it, omitted keeps it. */
+  /** Set the status of sessions, as the user does. `note`: a string sets it, `null` removes it, omitted keeps it. */
   changeStatus(ids: readonly string[], status: SessionStatus, note?: string | null): Promise<Session[]>;
-  /** Called after a session's status changed, by `changeStatus` or with its provider's task, unless that
-   *  one was closed before the app first heard of it; returns an unsubscribe function. */
+  /** Set the kind of sessions; `null`: the app decides again. Moves no status, for what happened before either. */
+  setKind(ids: readonly string[], kind: SessionKind | null): Promise<Session[]>;
+  /** Something happened to a session with a usable record: its status moves as `status-rules.ts` says, when
+   *  `still` holds of the session. A new turn the app did not follow yet counts first. */
+  happened(id: string, cause: StatusCause, still?: (session: Session) => boolean): Promise<void>;
+  /** Read the session's transcripts once more; resolves once the session holds what they say. */
+  reread(id: string): Promise<void>;
+  /** Every open tab is known, with those of Pomade's last run; `null`: not known (any more). */
+  tabsKnown(tabs: readonly AgentTabInfo[] | null): void;
+  /** The sessions that were there before the status Finished are sorted into it. */
+  sorted(): boolean;
+  /** Called after a session's status changed, by `changeStatus`, with its provider's task unless that one
+   *  was closed before the app first heard of it, or by a move other apps are told of (`isTold`); returns
+   *  an unsubscribe function. */
   onStatusChange(listener: (change: StatusChange) => void): () => void;
+  /** Called with a session once it became Done, whatever moved it there: the user, its run's end, its
+   *  provider's task, a hand edit of its record. Not for one that was Done when the backend first saw
+   *  it. Returns an unsubscribe function. */
+  onDone(listener: (session: Session) => void): () => void;
   /** Name a session; `null`: unnamed. */
   rename(id: string, name: string | null): Promise<Session>;
   /** Name a session that has no name; one with a name keeps it. */
@@ -131,7 +167,7 @@ interface Entry {
 }
 
 export function startSessionData(options: SessionDataOptions): SessionData {
-  const { summaries: source, records, noRecords, live, tabs, reports, realPath, now, log } = options;
+  const { summaries: source, records, noRecords, live, tabs, reports, realPath, workspaces, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -146,6 +182,14 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   /** Runner marks not in the session's record yet: session id → job name. */
   const runnerJobs = new Map<string, string>();
   let adopting = false;
+  let sorting = false;
+  /** Every open tab once they are known. */
+  let openTabs: readonly AgentTabInfo[] | null = null;
+  /** Sessions that had no record when this backend first saw them. */
+  const firstSeen = new Set<string>();
+  /** Each session's status as last seen, and its latest turn when it was first seen with it, read from the same
+   *  place: the app's copy may lack turns the original has, and one that comes back with them has no new turn. */
+  const seen = new Map<string, { status: SessionStatus; turnAt: string | null; fromCopy: boolean }>();
   /** Start folders with symlinks resolved; one not resolved yet is absent. */
   const realCwds = new Map<string, string>();
   const resolving = new Map<string, Promise<void>>();
@@ -156,6 +200,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
   let flushTimer: NodeJS.Timeout | null = null;
   const listeners = new Set<(changed: SessionsChanged) => void>();
   const statusListeners = new Set<(change: StatusChange) => void>();
+  const doneListeners = new Set<(session: Session) => void>();
   const nameListeners = new Set<(id: string, name: string | null) => void>();
   let notifyTimer: NodeJS.Timeout | null = null;
 
@@ -258,6 +303,36 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     removed.delete(id);
   };
 
+  /** Its agent started a turn the record's status does not know of. */
+  const hasNewTurn = (record: SessionRecord): boolean => {
+    const turnAt = latest(record.id)?.turnAt ?? null;
+    if (turnAt === null) return false;
+    const change = lastChange(record);
+    const known = seen.get(record.id);
+    if (change === null && known?.status !== record.status) return false;
+    const since = change?.at ?? known?.turnAt ?? null;
+    return since === null || Date.parse(turnAt) > Date.parse(since);
+  };
+
+  const withNewTurn = (record: SessionRecord, kind: SessionKind, at: string): SessionRecord =>
+    hasNewTurn(record) ? afterCause("new-turn", record, kind, at) : record;
+
+  /** When a change of the status made now counts from: never before the turn the transcript has, whose time may
+   *  come from another clock. */
+  const changeTime = (id: string): string => {
+    const at = now().toISOString();
+    const turnAt = latest(id)?.turnAt ?? null;
+    return turnAt !== null && Date.parse(turnAt) > Date.parse(at) ? turnAt : at;
+  };
+
+  /** Keep the session's status as seen; true when it just became Done. */
+  const noteStatus = (id: string, record: SessionRecord, { turnAt, fromCopy }: SessionSummary): boolean => {
+    const was = seen.get(id);
+    // While the stores are first read, a later transcript of the session may still come.
+    if (was === undefined || was.status !== record.status || was.fromCopy !== fromCopy || indexing) seen.set(id, { status: record.status, turnAt, fromCopy });
+    return was !== undefined && was.status !== "done" && record.status === "done";
+  };
+
   const reconcile = (id: string): void => {
     const summary = latest(id);
     if (summary === null) {
@@ -274,15 +349,26 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     const realCwd = realCwdOf(summary);
     const resolved = realCwd !== undefined;
     if (records !== null && held === undefined) {
+      firstSeen.add(id);
       const firstRun = adoptedAt();
       if (!isRecordId(id)) problem = "its session id cannot name a file";
-      else if (firstRun !== null && !adopting && resolved) writeOnce(id, () => create(newRecord(contextOf(summary), firstRun)));
+      else if (firstRun !== null && !adopting && resolved) writeOnce(id, () => create(newRecord(contextOf(summary), firstRun, now().toISOString())));
     } else if (record !== null && resolved && !sameRecord(refreshRecord(record, contextOf(summary)), record)) {
       refresh(id);
     }
     const report = reports.ofSession(id);
-    if (record !== null && followTask(record, report?.task) !== record) follow(id);
+    if (record !== null && followTask(record, report?.task, "") !== record) follow(id);
     const cwd = realCwd ?? summary.cwd;
+    const startedByApp = appOf(summary);
+    const kindFound = findKind({
+      summary,
+      testPlace: cwd !== null && isTestPlace(cwd, workspaces),
+      startedByApp: startedByApp !== null,
+      startedByRunner: record?.startedByRunner !== undefined || runnerJobs.has(id),
+    });
+    const kind = record?.kind ?? kindFound;
+    const becameDone = record !== null && noteStatus(id, record, summary);
+    if (record !== null && withNewTurn(record, kind, "") !== record) followTurn(id);
     const attribution = attribute({ cwd, record, reported: report?.place ?? null, projects });
     put(id, {
       id,
@@ -295,9 +381,15 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       tab: tabs.ofSession(id),
       hidden: hiddenReason(summary),
       work: isWorkSession({ summary, record }),
-      startedByApp: appOf(summary),
+      startedByApp,
       reported: report === null ? null : reports.describe(report),
+      kind,
+      kindFound,
+      kindByHand: record?.kind !== undefined,
+      move: record === null ? null : moveOf(record),
     });
+    const session = entries.get(id)?.session;
+    if (becameDone && session !== undefined) for (const listener of doneListeners) listener(session);
   };
 
   const flush = (): void => {
@@ -347,7 +439,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       indexing = answer.indexing;
       changed();
     }
-    if (!indexing) void adoptOnFirstRun();
+    if (!indexing) void adoptOnFirstRun().then(sortOnce);
   };
 
   // ── The first run ────────────────────────────────────────────────────────
@@ -365,15 +457,87 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       });
       await Promise.all(found.flatMap((summary) => (summary.cwd === null ? [] : [resolveCwd(summary.cwd)])));
       for (let i = 0; i < found.length; i += ADOPT_BATCH) {
-        await Promise.all(found.slice(i, i + ADOPT_BATCH).map((summary) => create(newRecord(contextOf(summary), null))));
+        await Promise.all(found.slice(i, i + ADOPT_BATCH).map((summary) => create(newRecord(contextOf(summary), null, at))));
       }
       await records.adopt(at);
-      log(`sessions: first run — ${found.length} existing sessions recorded as Done`);
+      log(`sessions: first run — ${found.length} existing sessions recorded as Finished`);
     } catch (err) {
       log(`sessions: the first run could not finish: ${message(err)}`);
     } finally {
       adopting = false;
       markAll();
+    }
+  };
+
+  // ── The sorting into Finished ────────────────────────────────────────────
+
+  /** A tab whose session is not known may hold this one: the same agent in the same folder, not silent
+   *  since the tab's agent was launched. */
+  const mayBeIn = (tab: AgentTabInfo, summary: SessionSummary): boolean => {
+    if (tab.sessionId !== null || tab.agentId !== summary.agent) return false;
+    const cwd = realCwdOf(summary) ?? summary.cwd;
+    if (tab.cwd !== null && cwd !== null && tab.cwd !== cwd) return false;
+    return tab.launchedAt === null || summary.lastActiveAt === null || Date.parse(summary.lastActiveAt) >= Date.parse(tab.launchedAt);
+  };
+
+  /** The record as the sorting leaves it: the same one when it stays. */
+  const sortedRecord = (record: SessionRecord, at: string): SessionRecord => {
+    const { id } = record;
+    const summary = latest(id);
+    if (summary === null) return record;
+    if (tabs.ofSession(id) !== null) {
+      if (record.status !== "finished" || lastChange(record)?.why !== "first-run") return record;
+      const { moved: _, ...rest } = record;
+      return { ...rest, status: "active" };
+    }
+    if (record.status !== "active" || lastChange(record) !== null || firstSeen.has(id) || live.ofSession(id).live !== "closed") return record;
+    if ((openTabs ?? []).some((tab) => mayBeIn(tab, summary))) return record;
+    return withStatus(record, "finished", at, "no-tab");
+  };
+
+  const isSorted = (): boolean => {
+    const settings = records?.settings();
+    return settings?.ok === true && settings.value.finishedSince !== null;
+  };
+
+  const sortOnce = async (): Promise<void> => {
+    if (records === null || sorting || adopting || indexing || stopped || openTabs === null || adoptedAt() === null || isSorted()) return;
+    const mayGoOn = (): boolean => openTabs !== null && !stopped;
+    sorting = true;
+    const at = now().toISOString();
+    try {
+      const ids = [...transcriptsOf.keys()];
+      await Promise.all(ids.flatMap((id) => latest(id)?.cwd ?? []).map(resolveCwd));
+      let count = 0;
+      const left = ids.filter((id) => {
+        const record = records.get(id)?.value ?? null;
+        return record !== null && sortedRecord(record, at) !== record;
+      });
+      for (let i = 0; i < left.length; i += ADOPT_BATCH) {
+        // Pomade went away: its tabs are not known any more, and the next listing goes on.
+        if (!mayGoOn()) return;
+        await Promise.all(
+          left.slice(i, i + ADOPT_BATCH).map((id) =>
+            records.update(id, (record) => (mayGoOn() ? sortedRecord(record, at) : record)).then(
+              () => {
+                count += 1;
+                mark(id);
+              },
+              (err: unknown) => {
+                if (!(err instanceof RecordError)) throw err;
+              },
+            ),
+          ),
+        );
+      }
+      if (!mayGoOn()) return;
+      await records.markFinishedSince(at);
+      log(`sessions: sorted into Finished once — ${count} sessions changed`);
+      changed();
+    } catch (err) {
+      log(`sessions: could not sort the sessions into Finished: ${message(err)}`);
+    } finally {
+      sorting = false;
     }
   };
 
@@ -429,11 +593,20 @@ export function startSessionData(options: SessionDataOptions): SessionData {
         (record) => {
           const report = reports.ofSession(id);
           closedBefore = report?.closedBefore === true;
-          return followTask(record, report?.task);
+          return followTask(record, report?.task, changeTime(id));
         },
         () => closedBefore,
       ).catch((err: unknown) => log(`sessions: could not follow the task of ${id}: ${message(err)}`));
     });
+
+  const kindOf = (id: string): SessionKind => entries.get(id)?.session.kind ?? "yours";
+
+  const followTurn = (id: string): void =>
+    writeOnce(id, () =>
+      changeWithStatus(id, (record) => withNewTurn(record, kindOf(id), changeTime(id))).catch((err: unknown) =>
+        log(`sessions: could not follow the new turn of ${id}: ${message(err)}`),
+      ),
+    );
 
   const withText = (record: SessionRecord, key: "name" | "note", text: string | null | undefined): SessionRecord => {
     if (text === undefined) return record;
@@ -473,7 +646,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     }
     changed();
     markAll();
-    void adoptOnFirstRun();
+    void adoptOnFirstRun().then(sortOnce);
   });
   pull();
 
@@ -495,6 +668,12 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     get(id) {
       flush();
       return entries.get(id)?.session;
+    },
+
+    kindOf(id) {
+      if (!transcriptsOf.has(id)) pull();
+      flush();
+      return entries.get(id)?.session.kind ?? null;
     },
 
     projects: () => projects,
@@ -524,8 +703,53 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     async changeStatus(ids, status, note) {
       for (const id of ids) requireRecord(id);
       const out: Session[] = [];
-      for (const id of ids) out.push(await changeWithStatus(id, (record) => withText(withStatus(record, status), "note", note)));
+      for (const id of ids) out.push(await changeWithStatus(id, (record) => withText(record.status === status ? record : withStatus(record, status, changeTime(id)), "note", note)));
       return out;
+    },
+
+    async setKind(ids, kind) {
+      for (const id of ids) requireRecord(id);
+      const out: Session[] = [];
+      for (const id of ids) {
+        out.push(
+          await change(id, ({ kind: _, ...record }) => (kind === null ? record : { ...record, kind })),
+        );
+      }
+      return out;
+    },
+
+    async happened(id, cause, still = () => true) {
+      flush();
+      requireRecord(id);
+      await changeWithStatus(
+        id,
+        (record) => {
+          flush();
+          const session = entries.get(id)?.session;
+          if (session === undefined || !still(session)) return record;
+          const at = changeTime(id);
+          return afterCause(cause, withNewTurn(record, session.kind, at), session.kind, at);
+        },
+        () => !isTold(cause),
+      );
+    },
+
+    async reread(id) {
+      await Promise.all([...(transcriptsOf.get(id) ?? [])].map((path) => source.reread(path)));
+      pull();
+      flush();
+    },
+
+    tabsKnown(listed) {
+      openTabs = listed;
+      void sortOnce();
+    },
+
+    sorted: isSorted,
+
+    onDone(listener) {
+      doneListeners.add(listener);
+      return () => doneListeners.delete(listener);
     },
 
     onStatusChange(listener) {

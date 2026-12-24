@@ -24,8 +24,8 @@
 
 import { startCounting, type Counting } from "./counted.ts";
 import { tierFor } from "./prices.ts";
-import { codexInputPrompt, codexPrompt } from "./prompts.ts";
-import { noteMessage, noteSpent, noteTime, timedText, type CodexTotals, type SessionState } from "./session-state.ts";
+import { codexAsks, codexInputAsks, codexInputPrompt, codexPrompt } from "./prompts.ts";
+import { noteMessage, noteSpent, noteTime, noteTurn, timedText, type CodexTotals, type SessionState } from "./session-state.ts";
 
 type Shape = Record<string, unknown>;
 
@@ -52,14 +52,22 @@ function itemText(content: unknown, partType: string): string {
   return parts.join("\n");
 }
 
+/** The user sent a message: a turn starts. */
+function noteAsked(state: SessionState, at: unknown): void {
+  state.prompts += 1;
+  noteTurn(state, at);
+}
+
 function applyItem(state: SessionState, payload: Shape, at: unknown): void {
   if (payload.type !== "message") return;
   if (payload.role === "assistant") {
     const text = itemText(payload.content, "output_text");
     if (text.trim() !== "") state.lastAnswer = timedText(text, at);
   } else if (payload.role === "user" && !state.codexUserEvents) {
-    const prompt = codexInputPrompt(itemText(payload.content, "input_text"));
+    const text = itemText(payload.content, "input_text");
+    const prompt = codexInputPrompt(text);
     if (prompt !== null) noteMessage(state, prompt, at);
+    if (codexInputAsks(text)) noteAsked(state, at);
   }
 }
 
@@ -144,9 +152,12 @@ export function applyCodexRecord(state: SessionState, record: unknown, counting:
           state.codexUserEvents = true;
           state.firstMessage = null;
           state.lastMessage = null;
+          state.prompts = 0;
+          state.turnAt = null;
         }
         const prompt = codexPrompt(payload.message);
         if (prompt !== null) noteMessage(state, prompt, record.timestamp);
+        if (codexAsks(payload.message)) noteAsked(state, record.timestamp);
       }
       return;
     case "response_item":

@@ -133,7 +133,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 - **One provider session id = one session.**
   - `/compact` and resume (`claude --resume`, `codex resume`, Pomade's Resume) keep the id, so
     they keep the session.
-  - `/clear` creates a new id, so it's a new session: unnamed and Active.
+  - `/clear` creates a new id, so it's a new session: unnamed and Active. The one before is over (§2.4).
   - A fork (Claude's `/branch`, Codex's `/fork`) creates a new session named "<name> (fork)", with
     `forkedFrom` recorded; a fork of an unnamed session is unnamed. Claude's `/fork` copies in the
     background and leaves the tab on its session, so its copy is a session like any other.
@@ -150,7 +150,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
     says so under Resume.
   - Otherwise the session is resumed in a new agent tab in its project (`pomade:E-033`). When its original is gone, its
     files are first put back from the app's copy (§4); when that fails, nothing opens and the user is told why.
-  - Resuming a session whose status isn't Active sets it to **Active**.
+  - Resuming changes no status; the agent's next turn does (§2.4).
 
 ### 2.2 Sources
 
@@ -218,15 +218,48 @@ Two separate columns:
 
 | | Values | Set by |
 |---|---|---|
-| **Status** | Active · On hold · Done · Done–skip/Failed | the user, in the Agents UI (row, detail panel, bulk); a resume; the closing of an agent provider's task (§2.10) |
+| **Status** | Active · On hold · Finished · Done · Done–skip/Failed | the user, in the Agents UI (row, detail panel, bulk); the app, in the moves below |
 | **Live state** | Working · Needs you · Idle · Closed | detected: the platform's live state per agent tab (`pomade:E-033`); Runner agent runs from its events — Needs you while Runner says the run waits, else Working while it runs, unless a tab attached to the session says otherwise; the sessions an agent provider runs itself, as it reports them (§2.10), a tab first here too; anything not running is Closed |
 
 - **New sessions start Active.**
-- **On the app's first run, every session that already exists is set to Done**, silently.
+- **Finished** says a session is over and nobody judged it: Done is the user's word, or a job's own result.
+- **On the app's first run, every session that already exists becomes Finished**, silently; one in an
+  open tab is Active.
 - **An optional one-line note** attaches to any status.
-- **Resuming** a non-Active session sets it to Active.
-- **A provider's task** (§2.10): its closing makes an Active or On hold session Done, and its opening
-  again takes that back unless the status was changed since. Nothing else ever changes a status.
+
+**The moves the app makes.** Each leaves in the record why and when it was made; a status the user sets clears that.
+
+| What happened | From | To |
+|---|---|---|
+| its tab was closed, its agent quit (`/exit`), `/clear` started another session in its tab | Active | Finished |
+| it runs outside Pomade, and was quiet for 3 days | Active | Finished |
+| a script ran it (`claude -p`), and it was silent for 15 minutes | Active | Finished |
+| its Runner run ended, a Job | Active, or Finished by the app | Done; failed or stopped: Done–skip/Failed |
+| its Runner run ended, any other kind | Active | Finished |
+| its agent started a new turn | Finished, On hold, Done (not by its task's closing) | Active |
+| its provider's task closed (§2.10) | Active, On hold, Finished | Done; one the user made Yours stays |
+| that task opened again, the status not changed since | Done | Active |
+
+- **What moves nothing:** a crash of the agent, Pomade quitting, a resume, an in-session `/resume` or a fork that
+  leaves the session, a turn only found again after a restart, and any end the app cannot tell apart from these.
+  A session another tab, a run or its provider still holds is not over.
+- **No session of kind Yours is ever moved to Done or Done–skip/Failed** by the app.
+- **A turn** starts with a message of the user's, or when the agent goes on from something else that asked it to (a
+  finished background task).
+- **Once per data folder**, when the status Finished is new to it and every open tab is known, an Active session
+  in no open tab becomes Finished; one that a tab with no session known may hold stays.
+
+**Kinds.** The app finds what sort of session each is, by the first of these that holds; the user can set another by
+hand, which moves no status: the new kind's rules hold from the next event on.
+
+| Kind | The session |
+|---|---|
+| **Test** | started in a temporary folder or a test workspace (a folder named `pomade-test…`), the open workspace aside; its transcript is not copied |
+| **Crew** | is an agent provider's (§2.10) |
+| **Job** | was started by a Runner job's run, whose prompt is the only message in it; with one of the user's own it is Yours |
+| **Background** | was run only by a script (`claude -p`), with nobody watching |
+| **Yours** | is any other |
+
 - **Done–skip/Failed** is excluded from cost roll-ups (a toggle includes it), and readers like
   the Session Analyzer treat it separately.
 
@@ -277,8 +310,8 @@ selected, the **list with the detail panel** once one is.
   "Workspace (no project)" entry is the Workspace bucket).
 - **Header:** "Sessions", the scope's name, the session count and the sum of ~$ est.
   (Done–skip/Failed left out).
-- **Statuses**, in order: Active · On hold · Done · Done–skip/Failed. Rows are sorted by last
-  activity, newest first. Done and Done–skip/Failed show their latest 10 with "Show all N" when
+- **Statuses**, in order: Active · On hold · Finished · Done · Done–skip/Failed. Rows are sorted by last
+  activity, newest first. Finished, Done and Done–skip/Failed show their latest 10 with "Show all N" when
   they hold more than 12.
 - **Marks:** status is a small colored square; live state is a round mark — a spinner for
   Working, a red dot for Needs you, a grey dot for Idle, nothing for Closed.
@@ -303,7 +336,7 @@ selected, the **list with the detail panel** once one is.
   count and "Clear".
 - **Selecting several:** the row's checkbox, Cmd+click, Shift+click or Shift+arrows for a range,
   Space, Cmd+A. While rows are checked a bar replaces the toolbar: "N selected", **Set status**
-  with the four statuses, Clear. Bulk sets no note.
+  with the five statuses, Clear. Bulk sets no note.
 - **Changing a status:** the detail panel, the bulk bar, the row menu (right-click, or ⋯ on
   hover), or dragging rows onto a status (a group header, a status tab). Every change shows a
   toast with **Undo**.
@@ -320,7 +353,7 @@ selected, the **list with the detail panel** once one is.
 
 **Table — nothing selected.** One scrolling table over the full width:
 
-- A column header, then four collapsible groups with sticky headers; each header carries the
+- A column header, then five collapsible groups with sticky headers; each header carries the
   status mark, the count and the group's ~$ sum (Done–skip/Failed: "not in totals"). No group is
   ever hidden.
 - One 28 px line per session: checkbox · live mark · name · project (Workspace scope) · agent ·
@@ -754,9 +787,9 @@ data (`app-state/pomade-agents/`).
 |---|---|---|
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
-| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; the skill folders, §3.8; the accounts and the models by difficulty, §3.10) | yes |
+| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, §3.8; the accounts and the models by difficulty, §3.10) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
-| copies of the transcripts: every session's, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/transcripts/<session-id>.tar.gz`, `.json` | yes |
+| copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/transcripts/<session-id>.tar.gz`, `.json` | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
@@ -772,8 +805,10 @@ id: 7b5c3451-0370-4bf9-b6fd-617d56545a78
 provider: claude-code            # claude-code | codex
 agent: claude                    # roster id
 name: G4 agents grill            # absent = unnamed
-status: active                   # active | on-hold | done | done-skip
+status: active                   # active | on-hold | finished | done | done-skip
+moved: { to: active, why: new-turn, at: 2026-11-09T14:31:58Z }  # the last change of status; no why: the user made it
 note: waiting for the v0.2.6 test round   # optional
+kind: yours                      # set by the user; absent = the app finds it (§2.4)
 project: <stable project id>     # effective project (§2.6), the first in sidebar order on a shared root; absent = Workspace
 projectRoot: Projects/Pomade     # workspace-relative, refreshed on project rename
 projectOverride: true            # set when the user used Move to project
@@ -804,6 +839,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `app.info()` | the app's version, start time, workspace (as Pomade names it and resolved), data folder and state folder | the app's frames |
 | `sessions.list({ since? })` | every session, or the changes since `{ epoch, revision }`; `sessions.changed` says when | the Sessions tab |
 | `sessions.setStatus({ ids, status, note? })` | sets one status (and the note) on every id; the changed sessions | the Sessions tab, other apps |
+| `sessions.setKind({ ids, kind })` | sets the kind of every id by hand, or lets the app decide again with `null`; moves no status; the changed sessions | the Sessions tab |
 | `sessions.rename({ id, name })` | names or unnames a session and retitles its agent tabs; the changed session | the Sessions tab, other apps |
 | `sessions.moveToProject({ id, project })` | sets the project override, or clears it with `null`; the changed session | the Sessions tab, other apps |
 | `sessions.open({ id })` | focuses the session's agent tab, opens its Runner run's terminal, or resumes it in a new tab — not one its provider shows on a page of its own: `{ opened, tabId, session }` | the Sessions tab |
@@ -853,7 +889,7 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 
 - **`RepoSession`** = `{ id, agent, name | null, status, live, cwd, branch | null,
   project | null, startedAt, lastActiveAt }`.
-  - `status`: `active` · `on-hold` · `done` · `done-skip` (§2.4)
+  - `status`: `active` · `on-hold` · `finished` · `done` · `done-skip` (§2.4)
   - `live`: `working` · `needs-you` · `idle` · `closed` (§2.4)
   - `name: null` = unnamed; `branch: null` = the provider records none (Codex); `project: null` =
     the Workspace bucket
@@ -886,7 +922,7 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 |---|---|---|
 | **A** `session.turnFinished` | an agent answered and waits | declared; not emitted (P-013). When it is, only while someone subscribes |
 | **B** `session.closed` | the session's process ended: `/exit`, tab closed, crash, a Runner run finished | yes |
-| **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session), a resume or a provider's task (§2.10; not one closed before its first report), 5 s after the change | yes |
+| **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session) or the app (§2.4; the exceptions are below), 5 s after the change | yes |
 | `provider.ready` | the backend has begun to serve its API: agent providers report now (§2.10). Payload `{}` | yes |
 
 The app's own frames hear seven more, published unqualified by the backend: change notices
@@ -914,6 +950,10 @@ C adds `from` and `to`. B adds `reason`: exit · tab-closed · crash · run-fini
 **How C is timed:** it goes out 5 s after the session's last status change. A change taken back
 inside the window (the Sessions tab's Undo) publishes nothing; several changes inside it publish
 one event, from the first `from` to the last `to`. A requested stop publishes the pending ones.
+
+**What C leaves out:** the end of a Runner run or of a script's session (B tells a run's), a task closed before
+its first report (§2.10), and the moves of the first run and into the new status Finished. A Runner job that runs
+when a session becomes Done would otherwise start on the end of its own run, over and over.
 
 Runner's loop guard (it never fires its "agent session finished" hook for its own runs) reads
 `startedByRunner`. C does not depend on it. Example use: Done → Runner runs the
@@ -943,7 +983,7 @@ pomade-agents show     [--session <id>] [--json]
 
 - **Without `--session`,** the command acts on the session bound to the terminal tab it runs in.
   The tab is identified by an environment variable Pomade gives every terminal.
-- **There is no status command.** Status is the user's, in the UI.
+- **There is no status command.** The user sets the status in the UI.
 - **The format skill**, `pomade-agents-sessions`, ships from this repo in the app's build. It
   teaches agents and scripts to read the session records (§4) and to use this command.
 - **Every failure** is one line on stderr with its own exit status (CONTRACTS "Command"); with

@@ -64,6 +64,7 @@
     "app.info",
     "sessions.list",
     "sessions.setStatus",
+    "sessions.setKind",
     "sessions.rename",
     "sessions.moveToProject",
     "sessions.forRepo",

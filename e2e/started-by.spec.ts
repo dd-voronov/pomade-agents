@@ -64,7 +64,7 @@ async function transcripts(sandbox: Sandbox, ids: readonly string[]): Promise<vo
 
 /** The first mate and its crewmates, one session of the user's, one unattended run, and the seeded sessions. */
 async function seedSessions(pomade: FakePomade, sandbox: Sandbox, reports: ProviderSession[] = THREE): Promise<void> {
-  await expect.poll(async () => (await sessionOf(pomade, SEEDED))?.record?.status).toBe("done");
+  await expect.poll(async () => (await sessionOf(pomade, SEEDED))?.record?.status).toBe("finished");
   await PROVIDER.reportAgent(pomade.fake);
   expect(await PROVIDER.reportSessions(pomade.fake, reports)).toEqual([]);
   await transcripts(sandbox, [MATE, TIMER, CARDS, MINE, RUN]);

@@ -15,7 +15,8 @@
 //   app never heard start is taken from it as from a run started.
 // - **Run finished** — the live entry goes, and event B goes out for the run's session: the one
 //   the payload names, else the one the app placed, else one placed now. No session: nothing is
-//   published (logged).
+//   published (logged). Then its status moves by the run's result (`status-moves.ts`): B tells the
+//   session as its run left it.
 // - Other kinds of run (script, service, git) are not the app's and are ignored; a payload that
 //   claims an agent run without its fields is logged and ignored.
 //
@@ -31,6 +32,7 @@ import { foundSessions } from "./for-runner.ts";
 import type { LiveFacts, LiveState } from "./live-state.ts";
 import type { SessionData } from "./session-data.ts";
 import type { SessionEvents } from "./session-events.ts";
+import type { StatusMoves } from "./status-moves.ts";
 
 /** How long before a run's `startedAt` its session may have started (clocks and rounding). */
 export const PLACE_BEFORE_MS = 5_000;
@@ -41,6 +43,7 @@ export interface RunnerRunsOptions {
   live: Pick<LiveState, "put" | "entries">;
   sessions: Pick<SessionData, "list" | "onChange" | "markStartedByRunner">;
   events: Pick<SessionEvents, "runFinished">;
+  moves: Pick<StatusMoves, "runEnded">;
   realPath: RealPath;
   log: (line: string) => void;
 }
@@ -84,7 +87,7 @@ const entryOf = ({ started, sessionId, waiting }: Run): LiveFacts => ({
   terminal: runTerminal(started),
 });
 
-export function startRunnerRuns({ live, sessions, events, realPath, log }: RunnerRunsOptions): RunnerRuns {
+export function startRunnerRuns({ live, sessions, events, moves, realPath, log }: RunnerRunsOptions): RunnerRuns {
   const runs = new Map<string, Run>();
 
   /** The session a run without an id started, by its folder, agent and start; `null`: none yet. */
@@ -184,6 +187,7 @@ export function startRunnerRuns({ live, sessions, events, realPath, log }: Runne
         }
         sessions.markStartedByRunner(sessionId, finished.name);
         events.runFinished(sessionId, finished.name);
+        moves.runEnded(sessionId, finished.result);
       };
       const known = finished.sessionId ?? held?.sessionId ?? null;
       if (known !== null) {

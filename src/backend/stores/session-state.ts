@@ -33,6 +33,15 @@ export interface SessionState {
   firstMessage: TimedText | null;
   lastMessage: TimedText | null;
   lastAnswer: TimedText | null;
+  /** The user's messages (`SessionSummary.prompts`). */
+  prompts: number;
+  /** When the latest turn started. */
+  turnAt: string | null;
+  /** Claude: something else than the user's message asked the agent to go on; the answer starts the turn. */
+  opening: boolean;
+  /** Claude: records written by a script's run, and by any other way to run Claude Code. */
+  scripted: boolean;
+  attended: boolean;
   malformed: number;
   /** The usage records counted in `timeline` (`counted.ts`). */
   counted: string;
@@ -87,6 +96,11 @@ export function newSessionState(subAgent = false): SessionState {
     firstMessage: null,
     lastMessage: null,
     lastAnswer: null,
+    prompts: 0,
+    turnAt: null,
+    opening: false,
+    scripted: false,
+    attended: false,
     malformed: 0,
     counted: "",
     open: null,
@@ -144,6 +158,11 @@ export function isSessionState(value: unknown): value is SessionState {
     isTimedTextOrNull(v.firstMessage) &&
     isTimedTextOrNull(v.lastMessage) &&
     isTimedTextOrNull(v.lastAnswer) &&
+    isNumber(v.prompts) &&
+    isStringOrNull(v.turnAt) &&
+    typeof v.opening === "boolean" &&
+    typeof v.scripted === "boolean" &&
+    typeof v.attended === "boolean" &&
     isNumber(v.malformed) &&
     isCounted(v.counted) &&
     (v.open === null || (Array.isArray(v.open) && v.open.every(isOpenMessage))) &&
@@ -191,6 +210,13 @@ export function noteMessage(state: SessionState, text: string, at: unknown): voi
   state.lastMessage = message;
 }
 
+/** A turn started at a record's `timestamp`; one without a usable time, at the latest the transcript gave. */
+export function noteTurn(state: SessionState, timestamp: unknown): void {
+  const at = typeof timestamp === "string" && !Number.isNaN(Date.parse(timestamp)) ? timestamp : state.lastActiveAt;
+  state.opening = false;
+  if (at !== null && (state.turnAt === null || Date.parse(at) > Date.parse(state.turnAt))) state.turnAt = at;
+}
+
 export interface SummaryMeta {
   /** The id from the file name: Claude's whole name, Codex's trailing uuid. */
   fileId: string;
@@ -229,6 +255,9 @@ export function summarize(state: SessionState, meta: SummaryMeta, subAgents: Tim
     firstMessage: state.firstMessage,
     lastMessage: state.lastMessage,
     lastAnswer: state.lastAnswer,
+    prompts: state.prompts,
+    turnAt: state.turnAt,
+    unattended: state.scripted && !state.attended,
     malformedLines: state.malformed,
   };
 }

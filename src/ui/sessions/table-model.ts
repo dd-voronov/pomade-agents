@@ -9,6 +9,7 @@ import { LIVE_LABELS } from "../core/live.ts";
 
 export const STATUS_LABELS: Record<SessionStatus, string> = {
   active: "Active",
+  finished: "Finished",
   "on-hold": "On hold",
   done: "Done",
   "done-skip": "Done–skip/Failed",
@@ -18,6 +19,7 @@ export const STATUS_LABELS: Record<SessionStatus, string> = {
  *  each carries its full label as a tooltip. */
 export const STATUS_SHORT_LABELS: Record<SessionStatus, string> = {
   active: "Active",
+  finished: "Finished",
   "on-hold": "On hold",
   done: "Done",
   "done-skip": "Skip/Failed",
@@ -26,6 +28,7 @@ export const STATUS_SHORT_LABELS: Record<SessionStatus, string> = {
 /** The one line an empty group shows. */
 export const EMPTY_GROUP_TEXT: Record<SessionStatus, string> = {
   active: "Nothing active. New sessions start here.",
+  finished: "Nothing finished.",
   "on-hold": "Nothing on hold.",
   done: "Nothing done yet.",
   "done-skip": "Nothing skipped or failed.",
@@ -58,7 +61,7 @@ export function byActivity(a: Session, b: Session): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** The scope's sessions in their four status groups, each newest activity first. */
+/** The scope's sessions in their five status groups, each newest activity first. */
 export function groupByStatus(sessions: Iterable<Session>, scopeId: string): Record<SessionStatus, Session[]> {
   const groups = Object.fromEntries(SESSION_STATUSES.map((status) => [status, [] as Session[]])) as Record<SessionStatus, Session[]>;
   for (const session of sessions) if (inScope(session, scopeId)) groups[statusOf(session)].push(session);
@@ -87,14 +90,14 @@ export function workCost(sessions: readonly Session[]): number | null {
 
 // ── The latest-10 rule ──────────────────────────────────────────────────────
 
-/** How many rows a long Done or Done–skip/Failed group shows until "Show all". */
+/** How many rows a long Finished, Done or Done–skip/Failed group shows until "Show all". */
 export const LATEST_SHOWN = 10;
 /** A group holding more than this many rows is cut to the latest `LATEST_SHOWN`. */
 export const CUT_ABOVE = 12;
 
 /** Whether a group with `count` rows is long enough to be cut to the latest rows. */
 export function isLong(status: SessionStatus, count: number): boolean {
-  return (status === "done" || status === "done-skip") && count > CUT_ABOVE;
+  return (status === "finished" || status === "done" || status === "done-skip") && count > CUT_ABOVE;
 }
 
 /** The rows a group shows: the latest `LATEST_SHOWN` of a long group unless it is expanded. */

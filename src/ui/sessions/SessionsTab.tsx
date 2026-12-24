@@ -174,7 +174,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     () => (isFiltering(criteria) ? groupByStatus(scoped.filter((session) => matches(session, criteria)), scope.id) : null),
     [scoped, criteria, scope.id],
   ) ?? groups;
-  const matchTotal = shown.active.length + shown["on-hold"].length + shown.done.length + shown["done-skip"].length;
+  const matchTotal = SESSION_STATUSES.reduce((sum, status) => sum + shown[status].length, 0);
   const shownExpanded = filtering ? EVERY_STATUS : expanded;
   const candidate = selectedId === null ? undefined : copy?.byId.get(selectedId);
   const selected = candidate !== undefined && inTab(candidate) ? candidate : null;
@@ -275,22 +275,23 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const clicked = useRef<string | null>(null);
 
   /** A double-click opens the row its first click was on. The first click turns the table into the
-   *  list, so the second may land on another row, or beside the list. */
+   *  list, so the second may land on another row, beside the list, or on a button or a field of the panel, which
+   *  must not get it: taken before any of them. */
   const onTabClick = (event: MouseEvent<HTMLElement>): void => {
-    const target = event.target instanceof Element ? event.target : null;
     if (event.detail <= 1) {
-      if (target?.closest('[data-testid="session-row"]') == null) clicked.current = null;
+      // A click on a row itself sets it, after this.
+      clicked.current = null;
       return;
     }
-    if (!isDoubleClick(event) || clicked.current === null || target?.closest("button, input, textarea, a") != null) return;
+    if (!isDoubleClick(event) || clicked.current === null) return;
+    event.preventDefault();
+    event.stopPropagation();
     openById(clicked.current);
   };
 
   const events: RowEvents = {
     onClick: (id, event) => {
       if (event.detail <= 1) clicked.current = id;
-      // The second click of a double-click: `onTabClick` opens the session.
-      if (isDoubleClick(event)) return;
       if (event.metaKey || event.ctrlKey) {
         setChecked(toggledCheck(checked, id));
         setAnchor(id);
@@ -531,7 +532,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   }
 
   return (
-    <div className={styles.tab} data-checking={checked.size > 0 ? "" : undefined} onClick={onTabClick}>
+    <div className={styles.tab} data-checking={checked.size > 0 ? "" : undefined} onClickCapture={onTabClick}>
       <header className={styles.head}>
         <h1 className={styles.title}>Sessions</h1>
         <span className={styles.scope} data-testid="sessions-scope">

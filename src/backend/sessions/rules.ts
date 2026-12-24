@@ -1,19 +1,22 @@
 // What a session record holds, decided from what the app knows (ARCHITECTURE §2.4, §2.6, §4): the record
 // a session gets when the app first sees it, and the fields the app keeps current in it afterwards.
 //
-// First sight: on the first run (the adoption) every session is Done; later, a session started
-// before the adoption is Done too (its record went missing, or it ran on another Mac), and any other
+// First sight: on the first run (the adoption) every session is Finished; later, a session started
+// before the adoption is Finished too (its record went missing, or it ran on another Mac), and any other
 // is Active and "outside Pomade" until a Pomade tab is seen bound to it or an agent provider reports it. A session a Runner agent
 // run started carries the job's name (`startedByRunner`) from the moment the app hears of the run.
 //
 // The task an agent provider reported a session for moves its status once per closing (`followTask`):
-// a closed task makes an Active or On hold session Done, and the task opening again takes that back
-// unless the status was changed since. The record's `closedTask` holds which closing was followed.
+// a closed task makes an Active, On hold or Finished session Done, and the task opening again takes that
+// back unless the status was changed since. The record's `closedTask` holds which closing was followed.
+// A session the user made Yours is never led to Done: its task's closing is followed without a move.
+// Every other move the app makes by itself is in `status-rules.ts`.
 
 import type { SessionPlace, SessionTask } from "pomade-kit/protocol";
 
 import type { SessionRecord, SessionSummary } from "../../shared/sessions.ts";
 import { attribute, type ProjectPlace } from "./attribution.ts";
+import { lastChange, withStatus } from "./status-rules.ts";
 
 /** What the app knows about a session besides its record. */
 export interface RecordContext {
@@ -48,37 +51,29 @@ export function latestSummary(summaries: Iterable<SessionSummary>): SessionSumma
   return latest;
 }
 
-/** The record for a session the app sees for the first time. `adoptedAt` is the first run's time;
- *  `null` while the first run adopts the sessions that exist. */
-export function newRecord(context: RecordContext, adoptedAt: string | null): SessionRecord {
+/** The record for a session the app sees for the first time, now, at `at`. `adoptedAt` is the first run's
+ *  time; `null` while the first run adopts the sessions that exist. */
+export function newRecord(context: RecordContext, adoptedAt: string | null, at: string): SessionRecord {
   const { summary } = context;
   const existed =
     adoptedAt === null || (summary.startedAt !== null && Date.parse(summary.startedAt) < Date.parse(adoptedAt));
-  const record: SessionRecord = { id: summary.id, provider: summary.provider, agent: summary.agent, status: existed ? "done" : "active" };
+  const record: SessionRecord = { id: summary.id, provider: summary.provider, agent: summary.agent, status: "active" };
   if (!existed) record.outsidePomade = true;
-  return refreshRecord(record, context);
+  return refreshRecord(existed ? withStatus(record, "finished", at, "first-run") : record, context);
 }
 
-/** The record with `status` set. A status changed since its task's closing made the session Done is no
- *  longer the closing's: the task opening again leaves it. */
-export function withStatus(record: SessionRecord, status: SessionRecord["status"]): SessionRecord {
-  const next = { ...record, status };
-  if (next.closedTask !== undefined && status !== record.status) next.closedTask = { id: next.closedTask.id };
-  return next;
-}
-
-/** The record after what its report says of its task: the same one when that was followed already. */
-export function followTask(record: SessionRecord, task: SessionTask | undefined): SessionRecord {
+/** The record after what its report says of its task, at `at`: the same one when that was followed already. */
+export function followTask(record: SessionRecord, task: SessionTask | undefined, at: string): SessionRecord {
   const followed = record.closedTask;
   if (task === undefined || task.closed === (followed?.id === task.id)) return record;
   if (task.closed) {
-    const makesDone = record.status === "active" || record.status === "on-hold";
-    return makesDone ? { ...record, status: "done", closedTask: { id: task.id, madeDone: true } } : { ...record, closedTask: { id: task.id } };
+    const open = record.status === "active" || record.status === "on-hold" || record.status === "finished";
+    if (!open || record.kind === "yours") return { ...record, closedTask: { id: task.id } };
+    return { ...withStatus(record, "done", at, "task-closed"), closedTask: { id: task.id, madeDone: true } };
   }
   const next: SessionRecord = { ...record };
   delete next.closedTask;
-  if (followed?.madeDone && record.status === "done") next.status = "active";
-  return next;
+  return followed?.madeDone && record.status === "done" ? withStatus(next, "active", at, "task-opened") : next;
 }
 
 /** The record with the fields the app keeps current: the agent its store belongs to, the transcript
@@ -95,7 +90,8 @@ export function refreshRecord(record: SessionRecord, { summary, realCwd, boundIn
   }
   // A provider is an app of Pomade: its sessions were started in Pomade, their tabs seen or not.
   if (startedByApp) delete next.outsidePomade;
-  // A status set by hand in the file is a change of it like any other.
+  // A status set by hand in the file is a change of it like any other: what is kept of the one before is void.
+  if (lastChange(next) === null) delete next.moved;
   if (next.closedTask?.madeDone && next.status !== "done") next.closedTask = { id: next.closedTask.id };
   if (projects === null) return next;
   // A Move to a project that no longer exists is void: the session goes back to its automatic project.

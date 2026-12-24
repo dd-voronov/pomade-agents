@@ -51,7 +51,7 @@ test("show --json in an agent tab prints that tab's session, as sessions.get ans
   const printed = JSON.parse(run.stdout) as Session;
   expect(printed.id).toBe(CLAUDE);
   expect(printed.tab).toEqual({ tabId: "tab-claude", projectId: "alpha" });
-  expect(printed.record).toMatchObject({ id: CLAUDE, status: "done", agent: "claude" });
+  expect(printed.record).toMatchObject({ id: CLAUDE, status: "finished", agent: "claude" });
   expect(printed).toEqual({ ...expected, live: printed.live, liveSince: printed.liveSince });
 
   const other = await command(sandbox, manifest.id, ["show", "--json"], "tab-codex");
@@ -69,7 +69,7 @@ test("show --session names any session, outside Pomade's terminals too, and prin
   expect(text).toMatchObject({ code: 0, stderr: "" });
   const lines = text.stdout.split("\n");
   expect(lines[0]).toBe("Unnamed session");
-  expect(lines).toContain("status        Done");
+  expect(lines).toContain("status        Finished");
   expect(lines).toContain("work session  yes — it counts");
   expect(text.stdout).toMatch(/^live {10}Working since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/m);
   expect(lines).toContain(`id            ${CODEX}`);

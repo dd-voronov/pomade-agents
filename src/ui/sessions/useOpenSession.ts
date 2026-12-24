@@ -42,7 +42,7 @@ export function useOpenSession(
           const answer = await host.apps.call(host.welcome.appId, SESSIONS_OPEN_METHOD, params, { timeoutMs: putsBack ? PUT_BACK_TIMEOUT_MS : ANSWER_TIMEOUT_MS });
           if (!isSessionsOpenResult(answer)) throw new Error("the backend's answer was malformed");
           update([answer.session]);
-          show(openedText(session, answer, names), null);
+          show(openedText(answer, names), null);
         } catch (err) {
           const failed = notOpenedText(err);
           show(failed.text, null, failed.reason);

@@ -25,8 +25,9 @@ import type { ProjectPlace } from "../sessions/attribution.ts";
 export interface PlatformFacts {
   setProjects(projects: ProjectPlace[]): void;
   bind(sessionId: string, projectId: string): void;
-  /** Every agent tab, as Pomade lists them now. */
-  listTabs(tabs: readonly AgentTabInfo[]): void;
+  /** Every agent tab, as Pomade lists them now; `whole`: with every tab of its last run, which it restores
+   *  before it tells `pomade.ready`. */
+  listTabs(tabs: readonly AgentTabInfo[], whole: boolean): void;
   /** One agent tab as it is now, and what changed (`closed`: it left the list); `session`: why its
    *  session changed, with a `session` change. */
   tabChanged(tab: AgentTabInfo, changes: readonly AgentTabChange[], session: AgentTabSessionChange | undefined): void;
@@ -94,10 +95,12 @@ export function followPomade(host: HostClient, facts: PlatformFacts, { workspace
   const bindTab = (tab: AgentTabInfo): void => {
     if (tab.sessionId !== null) facts.bind(tab.sessionId, tab.projectId);
   };
+  let isReady = false;
   const loadTabs = async (): Promise<void> => {
+    const whole = isReady;
     const tabs = await host.agentTabs.list();
     for (const tab of tabs) bindTab(tab);
-    facts.listTabs(tabs);
+    facts.listTabs(tabs, whole);
   };
   const run = (what: string, task: () => Promise<void>): void => {
     task().catch((err: unknown) => log(`pomade: could not ${what}: ${message(err)}`));
@@ -130,6 +133,7 @@ export function followPomade(host: HostClient, facts: PlatformFacts, { workspace
       host.events.subscribe(RUN_WAITING_EVENT, (payload) => facts.runWaiting(payload)),
       host.events.subscribe("app.backend", (payload) => facts.appBackend(payload)),
       host.events.subscribe("pomade.ready", () => {
+        isReady = true;
         facts.ready();
         run("list the projects", loadProjects);
         run("list the agent tabs", loadTabs);

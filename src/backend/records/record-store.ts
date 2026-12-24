@@ -43,7 +43,7 @@ import {
   rewriteProvider,
   rewriteRecord,
   rewriteReport,
-  settingsWithAdoptedAt,
+  settingsWithTime,
   type AppSettings,
   type KeptProvider,
   type KeptReport,
@@ -56,6 +56,9 @@ export const PROFILE_FILE = "agent.yaml";
 export const REPORTS_FOLDER = "reports";
 export const PROVIDERS_FOLDER = "providers";
 export const SETTINGS_FILE = "settings.yaml";
+
+/** What a missing `settings.yaml` holds. */
+const NO_SETTINGS: AppSettings = { adoptedAt: null, finishedSince: null };
 
 /** How long watch events gather before the files they name are read. */
 const SETTLE_MS = 40;
@@ -124,6 +127,8 @@ export interface RecordStore {
   /** Write the first run's time into `settings.yaml`, unless the file holds one already. Rejects
    *  when the file cannot be read. */
   adopt(adoptedAt: string): Promise<void>;
+  /** The same for the time the existing sessions were sorted into Finished. */
+  markFinishedSince(at: string): Promise<void>;
   /** Called after a record (`id`) or the settings (`null`) changed in memory; returns an unsubscribe function. */
   onChange(listener: (id: string | null) => void): () => void;
   /** The agent profiles, `agents/<id>/agent.yaml`. */
@@ -509,7 +514,7 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
 
   // ── Settings ─────────────────────────────────────────────────────────────
 
-  let settings: Parsed<AppSettings> = { ok: true, value: { adoptedAt: null } };
+  let settings: Parsed<AppSettings> = { ok: true, value: NO_SETTINGS };
   let settingsText: string | null = null;
   const reloadSettings = (): Promise<void> =>
     queue(SETTINGS_KEY, async () => {
@@ -517,7 +522,7 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
       if (text === settingsText) return;
       settingsText = text;
       recheckLater(SETTINGS_KEY, reloadSettings);
-      settings = text === null ? { ok: true, value: { adoptedAt: null } } : parseSettings(text);
+      settings = text === null ? { ok: true, value: NO_SETTINGS } : parseSettings(text);
       if (!settings.ok) log(`records: ${join(dataDir, SETTINGS_FILE)} cannot be used: ${settings.problem}`);
       emit(null);
     });
@@ -608,6 +613,20 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
 
   // ── Writing ──────────────────────────────────────────────────────────────
 
+  /** Write one of the app's times into the settings, unless the file holds it already. */
+  const writeTime = (key: keyof AppSettings, at: string): Promise<void> =>
+    queue(SETTINGS_KEY, async () => {
+      const path = join(dataDir, SETTINGS_FILE);
+      const text = await readText(path);
+      if (text === null) {
+        await writeNew(path, settingsWithTime(null, key, at));
+        return;
+      }
+      const parsed = parseSettings(text);
+      if (!parsed.ok) throw new Error(`${path} cannot be used: ${parsed.problem}`);
+      if (parsed.value[key] === null) await replace(path, settingsWithTime(text, key, at));
+    }).then(reloadSettings);
+
   return {
     get: records.get,
     settings: () => settings,
@@ -617,19 +636,8 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
     reports,
     providers,
 
-    adopt(adoptedAt) {
-      return queue(SETTINGS_KEY, async () => {
-        const path = join(dataDir, SETTINGS_FILE);
-        const text = await readText(path);
-        if (text === null) {
-          await writeNew(path, settingsWithAdoptedAt(null, adoptedAt));
-          return;
-        }
-        const parsed = parseSettings(text);
-        if (!parsed.ok) throw new Error(`${path} cannot be used: ${parsed.problem}`);
-        if (parsed.value.adoptedAt === null) await replace(path, settingsWithAdoptedAt(text, adoptedAt));
-      }).then(reloadSettings);
-    },
+    adopt: (adoptedAt) => writeTime("adoptedAt", adoptedAt),
+    markFinishedSince: (at) => writeTime("finishedSince", at),
 
     onChange(listener) {
       listeners.add(listener);

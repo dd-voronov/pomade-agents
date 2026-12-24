@@ -10,7 +10,6 @@ import type { Session, SessionsOpenResult } from "../../shared/sessions.ts";
 import { roleInText } from "../core/role-text.ts";
 import { toastName } from "./check-model.ts";
 import { failureText, type FailureText } from "./detail-model.ts";
-import { statusOf } from "./table-model.ts";
 
 /** What Open / Resume does: open the page its provider named for the session, focus its agent tab, open
  *  its Runner run's terminal, or resume it in a new agent tab. */
@@ -64,7 +63,7 @@ export function openTooltip(session: Session): string {
   return `Open the ${roleInText(at.role)}’s ${"screen" in at.page ? "screen" : "page"} (Enter)`;
 }
 
-/** The hint under the panel's button: a resume sets a status other than Active back to Active; a
+/** The hint under the panel's button when it does not resume: a
  *  session with no messages has nothing to resume, and one its provider runs now, or ran
  *  with its own agent, cannot be resumed. */
 export function openHint(session: Session): string | null {
@@ -72,14 +71,14 @@ export function openHint(session: Session): string | null {
   if (runBy(session) !== null) return "The app that started it runs it now, so it cannot be resumed.";
   if (session.reported !== null && session.reported.agent === session.summary.agent) return "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab.";
   if (session.hidden === "empty") return "It holds no messages, so there is nothing to resume.";
-  return statusOf(session) !== "active" ? "Resume sets the status back to Active." : null;
+  return null;
 }
 
 /** What the toast says while a session's files, which its agent no longer has, are put back before it resumes. */
 export const PUTTING_BACK = "Putting the session’s files back from the app’s copy…";
 
-/** What the toast says once `sessions.open` did `result` for `before` (the session as it was). */
-export function openedText(before: Session, result: SessionsOpenResult, names: ReadonlyMap<string, string>): string {
+/** What the toast says once `sessions.open` did `result`. */
+export function openedText(result: SessionsOpenResult, names: ReadonlyMap<string, string>): string {
   const name = toastName(result.session);
   switch (result.opened) {
     case "tab":
@@ -89,8 +88,7 @@ export function openedText(before: Session, result: SessionsOpenResult, names: R
     case "resumed": {
       const project = result.session.attribution.projects[0] ?? WORKSPACE_PROJECT_ID;
       const where = project === WORKSPACE_PROJECT_ID ? "the Workspace" : (names.get(project) ?? project);
-      const activated = statusOf(before) !== "active" && statusOf(result.session) === "active";
-      return `Resumed in a new agent tab in ${where}${activated ? " · status set to Active" : ""}`;
+      return `Resumed in a new agent tab in ${where}`;
     }
   }
 }

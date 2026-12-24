@@ -9,8 +9,13 @@
 //   per id, at the first record's time. With older models the first records hold only a part of the
 //   output tokens: what a later record has more is added there. `<synthetic>` records (API errors Claude
 //   Code writes itself) are no turn;
-// - `user`: the user's messages (`prompts.ts`);
+// - `user`: the user's messages (`prompts.ts`), and what starts a turn: such a message at once, a
+//   finished background task or another agent's word once the agent answers it. So a resume, a local command
+//   or `/exit` starts none;
+// - `attachment`: a message the user sent while the agent worked counts as one of theirs;
 // - `cost-state`: Claude Code's own total of what the session cost (`recorded.ts`).
+//
+// Each record's `entrypoint` says how Claude Code ran: by a script (`claude -p`) or by a person.
 //
 // Every other record type (snapshots, titles, modes, queue operations, …) only counts for time.
 //
@@ -21,9 +26,9 @@
 
 import { keyOf, startCounting, type Counting } from "./counted.ts";
 import { tierFor } from "./prices.ts";
-import { claudePrompt } from "./prompts.ts";
+import { claudeAsks, claudePrompt, isQueuedMessage } from "./prompts.ts";
 import { noteTotal, recordedUsd } from "./recorded.ts";
-import { noteMessage, noteSpent, noteTime, timedText, type OpenMessage, type SessionState } from "./session-state.ts";
+import { noteMessage, noteSpent, noteTime, noteTurn, timedText, type OpenMessage, type SessionState } from "./session-state.ts";
 import { spend, wholeUsage } from "./timeline.ts";
 import { KINDS, zeroTokens, type Tokens } from "./usage.ts";
 
@@ -31,6 +36,9 @@ type Shape = Record<string, unknown>;
 
 const isObject = (v: unknown): v is Shape => typeof v === "object" && v !== null && !Array.isArray(v);
 const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** The `entrypoint` of a record written by `claude -p`. */
+const SCRIPT_ENTRYPOINT = "sdk-cli";
 
 const SYNTHETIC_MODEL = "<synthetic>";
 
@@ -83,6 +91,7 @@ function applyAssistant(state: SessionState, record: Shape, message: Shape, coun
   const model = typeof message.model === "string" ? message.model : null;
   if (model === null || model === SYNTHETIC_MODEL || record.isApiErrorMessage === true) return;
   if (!state.excluded) {
+    if (state.opening && !isObject(record.forkedFrom)) noteTurn(state, record.timestamp);
     state.model = model;
     state.effort = typeof record.effort === "string" ? record.effort : null;
   }
@@ -111,6 +120,8 @@ export function applyClaudeRecord(state: SessionState, record: unknown, counting
     return;
   }
   if (isObject(record.forkedFrom)) state.fork = true;
+  else if (record.entrypoint === SCRIPT_ENTRYPOINT) state.scripted = true;
+  else if (typeof record.entrypoint === "string") state.attended = true;
   if (state.cwd === null && typeof record.cwd === "string" && record.cwd !== "") state.cwd = record.cwd;
   if (state.branch === null && typeof record.gitBranch === "string" && record.gitBranch !== "") state.branch = record.gitBranch;
   if (record.isSidechain === true) return;
@@ -120,6 +131,14 @@ export function applyClaudeRecord(state: SessionState, record: unknown, counting
   } else if (record.type === "user") {
     const prompt = claudePrompt(record);
     if (prompt !== null) noteMessage(state, prompt, record.timestamp);
+    if (isObject(record.forkedFrom)) return;
+    const asks = claudeAsks(record);
+    if (asks === "user") {
+      state.prompts += 1;
+      noteTurn(state, record.timestamp);
+    } else if (asks === "other") state.opening = true;
+  } else if (record.type === "attachment") {
+    if (!isObject(record.forkedFrom) && isQueuedMessage(record)) state.prompts += 1;
   } else if (record.type === "cost-state") {
     const usd = recordedUsd(record);
     if (usd !== null) noteTotal(state, record.sessionId, usd, wholeUsage(state.timeline));

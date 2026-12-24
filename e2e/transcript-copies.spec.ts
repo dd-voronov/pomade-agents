@@ -1,20 +1,22 @@
 // The app's own copies of the transcripts (T-069), made by the built backend: every session of every store
 // soon after the start, each with its sub-agents, private and out of git; again when the session
-// changed; whole after a backend killed in the middle of one; and put back, once the originals are gone,
+// changed, and at once when it is set Done, kind Test aside; whole after a backend killed in the middle of one; and put back, once the originals are gone,
 // byte for byte. The originals never change.
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+
+import type { JsonValue } from "pomade-kit/protocol";
 
 import { BUILT_BACKEND } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import { fixtureSnapshots, type Sandbox } from "../harness/sandbox.ts";
 import { openCopyStore, type CopyStore } from "../src/backend/copies/copy-store.ts";
-import { SESSIONS_LIST_METHOD, isSessionsAnswer } from "../src/shared/sessions.ts";
+import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, SESSIONS_SET_KIND_METHOD, SESSIONS_SET_STATUS_METHOD, isSessionsAnswer } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
 import { answer, claudeSession, prompt } from "./transcripts.ts";
 
@@ -88,6 +90,38 @@ test.describe("copies of the transcripts", () => {
       expect(await copies.get(BUILTIN)).toEqual(list[1]);
     } finally {
       await again.stop();
+    }
+  });
+
+  test("a session set Done is copied at once, a Test one gets no copy, by hand or found, and a copy that fails leaves the status", async ({ sandbox, pomade, backend }) => {
+    await expect.poll(async () => (await storeOf(sandbox).list()).length, { message: backend.output(), timeout: 15_000 }).toBe(3);
+    const call = (method: string, params: JsonValue): Promise<JsonValue> => pomade.fake.callApi(method, params);
+    const [FOUND, BY_HAND] = ["0d0d0d0d-0000-4000-8000-000000000001", "0d0d0d0d-0000-4000-8000-000000000002"];
+    const later = (): string => new Date().toISOString();
+    // The next round is an hour away: only becoming Done copies these.
+    const source = await claudeSession(sandbox, LARGE, prompt("Build the quiz import", later()));
+    await claudeSession(sandbox, FOUND, prompt("Try it", later(), "/private/tmp/quizlab"));
+    await claudeSession(sandbox, BY_HAND, prompt("Try it too", later()));
+    const setDone = (id: string): Promise<boolean> => call(SESSIONS_SET_STATUS_METHOD, { ids: [id], status: "done" }).then(() => true, () => false);
+    await expect.poll(() => call(SESSIONS_SET_KIND_METHOD, { ids: [BY_HAND], kind: "test" }).then(() => true, () => false)).toBe(true);
+    for (const id of [FOUND, BY_HAND, LARGE]) await expect.poll(() => setDone(id)).toBe(true);
+    await expect.poll(() => copiedSize(sandbox, LARGE), { message: backend.output() }).toBe((await stat(source)).size);
+    expect((await storeOf(sandbox).list()).map(({ id }) => id)).toHaveLength(4);
+    expect([await copiedSize(sandbox, FOUND), await copiedSize(sandbox, BY_HAND)]).toEqual([null, null]);
+
+    // The folder cannot be written: the status stands.
+    await call(SESSIONS_SET_KIND_METHOD, { ids: [BY_HAND], kind: null });
+    await call(SESSIONS_SET_STATUS_METHOD, { ids: [BY_HAND], status: "active" });
+    const aside = `${folderOf(sandbox)}-aside`;
+    await rename(folderOf(sandbox), aside);
+    await writeFile(folderOf(sandbox), "");
+    try {
+      expect(await setDone(BY_HAND)).toBe(true);
+      await expect.poll(() => backend.output()).toContain(`${BY_HAND} is Done but could not be copied`);
+      expect(await call(SESSIONS_GET_METHOD, { id: BY_HAND })).toMatchObject({ session: { record: { status: "done" } } });
+    } finally {
+      await rm(folderOf(sandbox));
+      await rename(aside, folderOf(sandbox));
     }
   });
 

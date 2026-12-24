@@ -122,6 +122,9 @@ export interface SessionStore {
   /** When the session of a transcript (its summary's `transcript`) was active and what it and its sub-agents
    *  spent then, the money beyond their turns included; `null` when the transcript is not known, or is a sub-agent's. */
   spendingOf(transcript: string): Spending | null;
+  /** Read a transcript once more now, for what no event told of yet; resolves once that is in the
+   *  summaries, at once for one the store does not know. */
+  reread(transcript: string): Promise<void>;
   /** The transcripts of the sub-agents a session started, by its own (its summary's `transcript`). */
   subAgentsOf(transcript: string): string[];
   /** Resolves once every session the first walk of the stores found is parsed. */
@@ -196,6 +199,8 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
   /** Transcripts to read from their start, whatever was parsed of them. */
   const afresh = new Set<string>();
   const pendingFolders = new Map<string, { root: StoreRoot; folder: string }>();
+  /** Called once a read that starts from now on is over, by path. */
+  const rereads = new Map<string, (() => void)[]>();
   const inFlight = new Set<string>();
   const subAgentsInFlight = new Set<string>();
   /** By session, the transcripts to read from its copy: the sessions' own, and Claude Code sub-agents'. */
@@ -601,10 +606,13 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       if (reading.has(path)) continue;
       pending.delete(path);
       reading.add(path);
+      const waiting = rereads.get(path) ?? [];
+      rereads.delete(path);
       read(file)
         .catch((err: unknown) => log(`sessions: could not read ${path}: ${err instanceof Error ? err.message : String(err)}`))
         .finally(() => {
           reading.delete(path);
+          for (const done of waiting) done();
           pump();
         });
     }
@@ -765,12 +773,23 @@ export async function startSessionStore(options: SessionStoreOptions): Promise<S
       const entry = entries.get(transcript);
       return entry === undefined || entry.summary === null ? null : entry.spending;
     },
+    reread(transcript) {
+      const file = entries.get(transcript)?.file;
+      if (file === undefined || stopped) return Promise.resolve();
+      return new Promise((resolve) => {
+        rereads.set(transcript, [...(rereads.get(transcript) ?? []), resolve]);
+        queueFile(file);
+        pump();
+      });
+    },
     subAgentsOf: (transcript) => families.subAgentPathsOf(transcript),
     indexed,
     filled,
     async stop() {
       if (stopped) return;
       stopped = true;
+      for (const waiting of rereads.values()) for (const done of waiting) done();
+      rereads.clear();
       clearInterval(tick);
       unsubscribeAgents();
       unsubscribeCopies?.();

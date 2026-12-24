@@ -262,4 +262,18 @@ describe("the session store", () => {
     await store.indexed;
     expect(store.answer()).toMatchObject({ summaries: [], indexing: false });
   });
+
+  it("reads a transcript once more on demand: what it holds is in the answer when that resolves", async () => {
+    const s = await start();
+    await s.indexed;
+    const last = (): string | undefined => s.answer().summaries.find((x) => x.transcript === claudeFile())?.lastMessage?.text;
+    for (const text of ["First", "Second"]) {
+      await appendFile(claudeFile(), `${JSON.stringify({ type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, timestamp: "2026-11-11T08:00:00.000Z" })}\n`);
+      await s.reread(claudeFile());
+      expect(last()).toBe(text);
+    }
+    await s.reread("/no/such.jsonl");
+    await s.stop();
+    await s.reread(claudeFile());
+  });
 });

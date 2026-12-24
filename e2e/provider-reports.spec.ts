@@ -51,7 +51,7 @@ async function agents(pomade: FakePomade): Promise<ReportedAgent[] | null> {
 }
 
 /** The first run is over: a session started from now on is Active. */
-const ready = (pomade: FakePomade, backend: BackendProcess): Promise<void> => expect.poll(() => statusOf(pomade, SEEDED), { message: backend.output() }).toBe("done");
+const ready = (pomade: FakePomade, backend: BackendProcess): Promise<void> => expect.poll(() => statusOf(pomade, SEEDED), { message: backend.output() }).toBe("finished");
 
 /** A session of the built-in `claude`, prompted in the project `alpha`'s folder a moment after now. */
 async function transcript(sandbox: Sandbox, id: string): Promise<void> {

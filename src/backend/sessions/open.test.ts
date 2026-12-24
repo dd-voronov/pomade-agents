@@ -10,7 +10,6 @@ const WS = "/ws";
 
 function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Record<string, { orphan: boolean }>; host?: Partial<OpenHost>; workspace?: string | null; bringBack?: OpenSources["bringBack"] } = {}) {
   const calls: unknown[][] = [];
-  let current = session;
   const host: OpenHost = {
     focus: (tabId) => {
       calls.push(["focus", tabId]);
@@ -30,12 +29,7 @@ function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Reco
   const workspace = options.workspace === undefined ? WS : options.workspace;
   const sources: OpenSources = {
     sessions: {
-      get: (id) => (id === current.id ? current : undefined),
-      changeStatus: (ids, status) => {
-        calls.push(["changeStatus", ids, status]);
-        if (current.record !== null) current = { ...current, record: { ...current.record, status } };
-        return Promise.resolve([current]);
-      },
+      get: (id) => (id === session.id ? session : undefined),
     },
     live: { entries: () => options.entries ?? [] },
     roster: { agent: (id) => (agents[id] === undefined ? undefined : ({ orphan: agents[id].orphan } as never)) },
@@ -43,7 +37,6 @@ function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Reco
     workspaceReal: workspace,
     realPath: (p) => Promise.resolve(p),
     bringBack: options.bringBack ?? (() => Promise.resolve()),
-    log: (line) => calls.push(["log", line]),
   };
   return { calls, open: (id = session.id) => openSession(id, host, sources) };
 }
@@ -72,17 +65,16 @@ const run = (patch: Partial<LiveEntry> = {}): LiveEntry => ({
 });
 
 describe("Open / Resume", () => {
-  it("resumes a session without a tab in its project and start folder, and sets a Done one Active", async () => {
+  it("resumes a session without a tab in its project and start folder, its status as it was", async () => {
     const { calls, open } = setup(done());
     const result = await open();
     expect(calls).toEqual([
       ["resume", { agentId: "claude", sessionId: "s1", projectId: "alpha", cwd: "Projects/alpha/sub" }],
-      ["changeStatus", ["s1"], "active"],
     ]);
-    expect(result).toMatchObject({ opened: "resumed", tabId: "new-tab", session: { record: { status: "active" } } });
+    expect(result).toMatchObject({ opened: "resumed", tabId: "new-tab", session: { record: { status: "done" } } });
   });
 
-  it("leaves an Active session's status alone, and resumes in the Workspace project at the workspace's root", async () => {
+  it("resumes in the Workspace project at the workspace's root", async () => {
     const { calls, open } = setup(
       done({
         summary: testSummary({ id: "s1", cwd: WS }),
@@ -94,13 +86,13 @@ describe("Open / Resume", () => {
     expect(calls).toEqual([["resume", { agentId: "claude", sessionId: "s1", projectId: "__workspace__", cwd: "" }]]);
   });
 
-  it("resumes without a folder when none is recorded, and without a status change when there is no record", async () => {
+  it("resumes without a folder when none is recorded, one with no record too", async () => {
     const { calls, open } = setup(done({ summary: testSummary({ id: "s1", cwd: null }), record: null }));
     await open();
     expect(calls).toEqual([["resume", { agentId: "claude", sessionId: "s1", projectId: "alpha" }]]);
   });
 
-  it("focuses the tab bound to the session: no second tab, no status change", async () => {
+  it("focuses the tab bound to the session: no second tab", async () => {
     const { calls, open } = setup(done({ tab: { tabId: "t7", projectId: "beta" }, live: "idle" }));
     expect(await open()).toMatchObject({ opened: "tab", tabId: "t7" });
     expect(calls).toEqual([["focus", "t7"]]);
@@ -117,7 +109,7 @@ describe("Open / Resume", () => {
       host: { focus: () => Promise.reject(new HostError("not-found", "No agent tab")) },
     });
     expect(await open()).toMatchObject({ opened: "resumed" });
-    expect(calls.map((c) => c[0])).toEqual(["resume", "changeStatus"]);
+    expect(calls.map((c) => c[0])).toEqual(["resume"]);
   });
 
   it("opens a Runner run's terminal instead of a second agent on the transcript", async () => {
@@ -181,7 +173,7 @@ describe("Open / Resume", () => {
     const failed = await open(what === "a session no transcript is known of" ? "gone" : "s1").catch((err: unknown) => err);
     expect(failed).toBeInstanceOf(HostError);
     expect(failed).toMatchObject({ code, message: text });
-    expect(calls.filter((c) => c[0] === "changeStatus")).toEqual([]);
+    expect(calls).toEqual([]);
   });
 
   it("puts the session's files back before it resumes, and does not resume without them", async () => {
@@ -201,21 +193,5 @@ describe("Open / Resume", () => {
     await setup(done(), { bringBack, agents: {} }).open().catch(() => undefined);
     await setup(done({ summary: testSummary({ id: "s1", cwd: "/elsewhere" }) }), { bringBack }).open().catch(() => undefined);
     expect(back).toEqual([]);
-  });
-
-  it("still answers the resume when the status cannot be set, and logs it", async () => {
-    const calls: string[] = [];
-    const result = await openSession("s1", { focus: () => Promise.resolve(), resume: () => Promise.resolve({ tabId: "t" }), openAttached: () => Promise.resolve() }, {
-      sessions: { get: () => done(), changeStatus: () => Promise.reject(new Error("EACCES")) },
-      live: { entries: () => [] },
-      roster: { agent: () => ({ orphan: false }) as never },
-      workspace: WS,
-      workspaceReal: WS,
-      realPath: (p) => Promise.resolve(p),
-      bringBack: () => Promise.resolve(),
-      log: (line) => calls.push(line),
-    });
-    expect(result.opened).toBe("resumed");
-    expect(calls).toEqual(["sessions: resumed s1 but could not set it Active: EACCES"]);
   });
 });

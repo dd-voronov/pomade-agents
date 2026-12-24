@@ -65,7 +65,7 @@ async function sessions(pomade: FakePomade): Promise<Session[]> {
 
 const sessionOf = async (pomade: FakePomade, id: string): Promise<Session | undefined> => (await sessions(pomade).catch(() => [])).find((s) => s.id === id);
 
-/** Every seeded session has its record (the first run adopted them as Done); DOCS and ONE are made Active. */
+/** Every seeded session has its record (the first run adopted them as Finished); DOCS and ONE are made Active. */
 async function ready(pomade: FakePomade): Promise<void> {
   const set = (params: JsonValue) => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, params);
   await expect.poll(async () => set({ ids: [DOCS, ONE, BUCKET, ...Object.values(SEEDED)], status: "done" }).then(() => true, () => false), { timeout: 10_000 }).toBe(true);

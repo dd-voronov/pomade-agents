@@ -41,7 +41,7 @@ describe("the record store", () => {
 
   it("starts empty with no first run, and makes only its sessions folder", async () => {
     const s = await open();
-    expect(s.settings()).toEqual({ ok: true, value: { adoptedAt: null } });
+    expect(s.settings()).toEqual({ ok: true, value: { adoptedAt: null, finishedSince: null } });
     expect(s.get("a")).toBeUndefined();
     expect(await readdir(dataDir)).toEqual([SESSIONS_FOLDER]);
   });
@@ -53,7 +53,7 @@ describe("the record store", () => {
     await writeFile(fileOf("bad"), "id: [\n");
     await writeFile(join(dataDir, SESSIONS_FOLDER, "notes.txt"), "not a record");
     const s = await open();
-    expect(s.settings()).toEqual({ ok: true, value: { adoptedAt: "2026-11-01T00:00:00.000Z" } });
+    expect(s.settings()).toEqual({ ok: true, value: { adoptedAt: "2026-11-01T00:00:00.000Z", finishedSince: null } });
     expect(s.get("a")).toEqual({ value: record("a", { status: "done" }), problem: null });
     expect(s.get("bad")).toMatchObject({ value: null, problem: expect.stringContaining("not valid YAML") });
     expect(lines.join("\n")).toContain("bad.yaml cannot be used");
@@ -149,7 +149,7 @@ describe("the record store", () => {
   it("writes the first run's settings once, never over settings that are there", async () => {
     const s = await open();
     await s.adopt("2026-11-17T12:00:00.000Z");
-    expect(s.settings()).toEqual({ ok: true, value: { adoptedAt: "2026-11-17T12:00:00.000Z" } });
+    expect(s.settings()).toEqual({ ok: true, value: { adoptedAt: "2026-11-17T12:00:00.000Z", finishedSince: null } });
     await s.adopt("2026-12-01T00:00:00.000Z");
     expect(await readFile(join(dataDir, SETTINGS_FILE), "utf8")).toBe("adoptedAt: 2026-11-17T12:00:00.000Z\n");
   });

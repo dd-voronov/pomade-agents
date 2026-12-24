@@ -145,4 +145,13 @@ describe("a Codex rollout", () => {
     expect(s.costUsd).toBeNull();
     expect(s.context).toEqual({ used: 80_000, window: 353_400 });
   });
+
+  it("counts the user's messages and starts a turn with each, /exit and Codex's own context aside, by one kind of record", () => {
+    const at = (second: number): string => `2026-11-13T09:00:0${second}.000Z`;
+    const event = (second: number, message: string): string => `${JSON.stringify({ timestamp: at(second), type: "event_msg", payload: { type: "user_message", message } })}\n`;
+    const item = (second: number, text: string): string => `${JSON.stringify({ timestamp: at(second), type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } })}\n`;
+    const context = item(1, "<environment_context>\n<cwd>/w</cwd>\n</environment_context>");
+    expect(summaryOf("codex", context + item(2, "Fix it") + item(3, "And test it"))).toMatchObject({ prompts: 2, turnAt: at(3), unattended: false });
+    expect(summaryOf("codex", context + item(2, "Fix it") + event(3, "Fix it") + item(4, "Read a.md") + event(5, "Read a.md") + event(6, "/exit"))).toMatchObject({ prompts: 2, turnAt: at(5) });
+  });
 });

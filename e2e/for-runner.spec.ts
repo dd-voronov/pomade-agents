@@ -72,7 +72,7 @@ test.describe("reads", () => {
 
     const got = (await pomade.fake.callApi(SESSIONS_GET_METHOD, { id: SEEDED_CLAUDE }, RUNNER)) as { session: unknown };
     expect(isSession(got.session)).toBe(true);
-    expect(got.session).toMatchObject({ id: SEEDED_CLAUDE, summary: { provider: "claude-code", cwd: alpha }, record: { status: "done" }, live: "closed" });
+    expect(got.session).toMatchObject({ id: SEEDED_CLAUDE, summary: { provider: "claude-code", cwd: alpha }, record: { status: "finished" }, live: "closed" });
 
     expect(await pomade.fake.callApi(SESSIONS_LAST_MESSAGE_METHOD, { id: SEEDED_CLAUDE }, RUNNER)).toEqual({ message: { text: "Done.", at: "2026-11-10T09:03:05.000Z" } });
     await expect.poll(() => pomade.fake.callApi(SESSIONS_LAST_MESSAGE_METHOD, { id: FIRST }, RUNNER)).toEqual({ message: { text: MARKDOWN, at: expect.any(String) } });
@@ -154,7 +154,7 @@ test("B reaches a subscriber when the agent in a bound tab exits and when a boun
       ],
     },
   });
-  // There before the first run: adopted as Done.
+  // There before the first run: adopted as Finished.
   await sessionIn(sandbox, FIRST, "alpha", -1);
   await sessionIn(sandbox, SECOND, "alpha", 0);
   const backend = spawnBackend(sandbox, { entry: BUILT_BACKEND });
@@ -186,7 +186,7 @@ test("B reaches a subscriber when the agent in a bound tab exits and when a boun
       cwd: alpha,
       transcript: join(sandbox.home, ".claude", "projects", "-e2e", `${SECOND}.jsonl`),
       name: null,
-      status: "done",
+      status: "finished",
       startedByRunner: false,
       job: null,
       at: expect.any(String),
@@ -199,7 +199,7 @@ test("B reaches a subscriber when the agent in a bound tab exits and when a boun
     const stopped = Date.now();
     expect(await backend.stop()).toMatchObject({ code: 0, killed: false });
     expect(Date.now() - stopped, "the pending C goes out at once on stop").toBeLessThan(STATUS_WINDOW_MS);
-    expect(changed).toEqual([expect.objectContaining({ sessionId: FIRST, from: "done", to: "on-hold" })]);
+    expect(changed).toEqual([expect.objectContaining({ sessionId: FIRST, from: "finished", to: "on-hold" })]);
     expect(closed).toHaveLength(2);
   } finally {
     await backend.stop();

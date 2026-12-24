@@ -1,5 +1,5 @@
 // The bulk bar (ARCHITECTURE §2.7 "Selecting several"): while rows are checked it takes the toolbar's
-// place — "N selected", Set status with the four statuses, Clear. Bulk sets no note. Another bulk
+// place — "N selected", Set status with the five statuses, Clear. Bulk sets no note. Another bulk
 // action is one more control before the spacer.
 
 import type { ReactElement } from "react";

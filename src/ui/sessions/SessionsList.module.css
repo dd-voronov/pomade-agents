@@ -73,7 +73,7 @@
 }
 
 /* A narrow list keeps the open tab's label; the others show their mark and count, the label as a tooltip. */
-@container list (max-width: 400px) {
+@container list (max-width: 500px) {
   .tab[aria-selected="false"] .label {
     display: none;
   }

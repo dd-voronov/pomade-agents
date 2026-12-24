@@ -1,6 +1,6 @@
 ---
 name: pomade-agents-sessions
-description: Read Pomade's agent-session data — the session records the Agents app keeps (name, status, note, project, transcript) in <workspace>/Apps/pomade-agents/sessions/, and the `pomade-agents show` command for one session's full data with tokens, cost, live state and whether it is a work session. Use when a script or an agent needs session names or statuses, counts or sums sessions (only work sessions count — every session but Done–skip), wants to label or filter sessions, or asks "which session is this / what is its name or status". Status is the user's alone; never edit the record files.
+description: Read Pomade's agent-session data — the session records the Agents app keeps (name, status, note, project, transcript) in <workspace>/Apps/pomade-agents/sessions/, and the `pomade-agents show` command for one session's full data with tokens, cost, live state and whether it is a work session. Use when a script or an agent needs session names or statuses, counts or sums sessions (only work sessions count — every session but Done–skip), wants to label or filter sessions, or asks "which session is this / what is its name or status". Only the user and the app set a status; never edit the record files.
 ---
 
 # Pomade agent sessions — records and the `pomade-agents` command
@@ -15,8 +15,8 @@ for one session's complete, current picture.
 - **Read only.** Only the app writes the records — through its UI, its API and its command. Never
   edit, create, rename or delete a record file: the app keeps tab titles and events in step with
   them, and a hand edit bypasses that.
-- **Status is the user's.** The user sets it, in the Agents UI. There is no command or file
-  edit that sets it — don't look for one.
+- **Never set a status.** The user sets it, in the Agents UI, and the app moves it by itself in the few
+  cases below. There is no command or file edit for it — don't look for one.
 - **Derived numbers are not in the files.** Tokens, ~$ cost, context fill, messages and live state
   come from the transcripts, through `pomade-agents show --json`.
 
@@ -35,11 +35,11 @@ for one session's complete, current picture.
   `.<id>.yaml.<pid>.<n>.tmp` beside a record and renames it over the record.
 - A record is written the first time the app sees a session and rewritten on every change. It stays
   when the transcript is deleted. A session started a moment ago may not have one yet; on the app's
-  first run every session found is recorded as `done`.
+  first run every session found is recorded as `finished`, and as `active` when an open tab holds it.
 
 ## Record format
 
-YAML, one flat mapping (`startedByRunner` and `closedTask` are nested mappings). Example:
+YAML, one flat mapping (`moved`, `startedByRunner` and `closedTask` are nested mappings). Example:
 
 ```yaml
 id: 7b5c3451-0370-4bf9-b6fd-617d56545a78
@@ -62,8 +62,10 @@ updated: 2026-11-09T14:32:00.000Z
 | `provider` | yes | `claude-code` or `codex` | — |
 | `agent` | yes | the roster id of the agent whose profile holds the session's transcript store: `claude`, `codex`, or a folder agent's id — the name of its folder under `Agents/`, unless its profile was re-linked to a renamed folder; for a transcript in a Pomade app's own folder, the id of that app's agent, which is not in the roster; the app keeps it current | — |
 | `name` | no | the session's name, one line (also its Pomade tab's title) | unnamed |
-| `status` | yes | `active`, `on-hold`, `done` or `done-skip` (below) | — |
+| `status` | yes | `active`, `on-hold`, `finished`, `done` or `done-skip` (below) | — |
+| `moved` | no | `{ to: <status>, why: <reason>, at: <time> }`: the last change of `status`; `why` only when the app made it (below). Ignore it when `to` is not the `status` | the status never changed, or it is not known when |
 | `note` | no | a one-line note the user attached to the status | no note |
+| `kind` | no | `yours`, `crew`, `job`, `background` or `test`: the kind the user set (below) | the app decides: `show --json` says which |
 | `project` | no | the stable id of the Pomade project the session belongs to (the first one, when several projects share its folder) | the Workspace — no project |
 | `projectRoot` | no | that project's folder, relative to the workspace | no project |
 | `projectOverride` | no | `true`: the user chose `project` (Move to project) | the app placed it |
@@ -92,17 +94,42 @@ Reading rules:
 
 | Value | In the UI | Meaning |
 |---|---|---|
-| `active` | Active | being worked on. Every new session starts here; resuming a session in Pomade sets it back to Active |
+| `active` | Active | being worked on. Every new session starts here, and a new turn of its agent brings a finished, on-hold or done one back |
 | `on-hold` | On hold | paused; usually has a `note` saying why |
-| `done` | Done | finished, and it counts |
-| `done-skip` | Done–skip/Failed | finished but not worth counting: failed, abandoned, a throwaway |
+| `finished` | Finished | over, and nobody judged it yet: its tab was closed, its agent quit |
+| `done` | Done | its work is done: the user said so, or a job ran well |
+| `done-skip` | Done–skip/Failed | over but not worth counting: failed, abandoned, a throwaway |
 
 - **Done–skip sessions are not work sessions** (below): they count nowhere.
-- Only three things change a status: the user; a resume, which sets Active; and the task of a session
-  another app runs (`reported` below): when the task closes, an `active` or `on-hold` session becomes
-  `done`, and when it opens again, `active`, unless the status was changed in between. It is not the live state:
-  whether an agent is running now (Working, Needs you, Idle, Closed) is detected, not recorded —
-  `show` reports it.
+- A status is changed by the user, and by the app in these cases. `moved.why` in the record and `move.why`
+  in `show --json` name the case:
+
+| Why | To | What happened |
+|---|---|---|
+| `tab-closed`, `exit`, `clear` | `finished` | an `active` session's tab was closed, its agent quit, `/clear` started another session in its tab |
+| `quiet` | `finished` | an `active` session outside Pomade did nothing for three days |
+| `ended` | `finished` | an `active` session a script started (`claude -p`) is over |
+| `run-ended` | `done`, `finished` | its Runner job's run ended well: `done` for a `job`, `finished` for any other kind |
+| `run-failed`, `run-stopped` | `done-skip` | a `job`'s run failed, or the user stopped it |
+| `new-turn` | `active` | the agent of a `finished`, `on-hold` or `done` session started a new turn |
+| `task-closed`, `task-opened` | `done`, `active` | the app that runs the session (`reported` below) closed its task, or opened it again |
+| `first-run`, `no-tab` | `finished` | it was there before the app first ran, or before the app knew the status `finished` |
+
+- Resuming a session changes nothing by itself; a crash of its agent and Pomade quitting change nothing either.
+- The status is not the live state: whether an agent is running now (Working, Needs you, Idle, Closed) is
+  detected, not recorded — `show` reports it.
+
+## Kinds
+
+| Kind | Meaning |
+|---|---|
+| `yours` | the user works in it |
+| `crew` | a Pomade app that runs agents of its own started it |
+| `job` | a Pomade Runner job's run, with no message of the user's but the job's prompt |
+| `background` | a script started it (`claude -p`), with nobody watching |
+| `test` | started in a temporary folder or a test workspace |
+
+The app finds the kind; one the user set wins and is the record's `kind`.
 
 ## Work sessions — which sessions count
 
@@ -151,6 +178,9 @@ The JSON document (the app's `Session`):
     "firstMessage": { "text": "…", "at": "…" },     // the user's first and last messages; null when none
     "lastMessage": { "text": "…", "at": "…" },
     "lastAnswer": { "text": "…", "at": "…" },       // the agent's last text answer; null when none
+    "prompts": 3,                            // how many messages the user sent, the first prompt included
+    "turnAt": "2026-11-09T14:28:02.000Z",    // when the latest turn started; null when none did
+    "unattended": false,                     // run only by a script (`claude -p`)
     "malformedLines": 0
   },
   "record": { "id": "…", "provider": "…", "agent": "…", "name": "…", "status": "on-hold", "note": "…" },
@@ -164,6 +194,10 @@ The JSON document (the app's `Session`):
   "tab": { "tabId": "…", "projectId": "…" },  // the Pomade agent tab bound to it; null when none
   "hidden": null,                   // "empty": it holds no message yet (the Sessions tab hides it)
   "work": true,                     // a work session: it counts (every session but Done–skip)
+  "kind": "crew",                   // yours · crew · job · background · test: the user's choice, else kindFound
+  "kindFound": "crew",              // the kind the app found
+  "kindByHand": false,              // the user set the kind
+  "move": null,                     // { to, why, at }: why and when the app moved it to its status; null when the user set it, or it never changed
   "startedByApp": "harbor",         // the Pomade app whose session it is: it reported it, or the transcript is in the app's own folder; null: none's
   "reported": {                     // what the app that runs the session (an agent provider) said of it; null when none did
     "app": "harbor", "agent": "harbor-crew",        // the app's id; its agent's id, null when not reported
