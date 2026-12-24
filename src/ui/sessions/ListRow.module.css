@@ -71,7 +71,10 @@
   white-space: nowrap;
 }
 
+/* The name's room holds the time of the last activity too. */
 .first {
+  --name-room: 120px;
+
   height: 19px;
 }
 

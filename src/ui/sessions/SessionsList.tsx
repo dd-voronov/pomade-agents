@@ -1,5 +1,5 @@
 // The list beside the detail panel (ARCHITECTURE §2.7 "List with the detail panel"): the five status
-// tabs with their counts, which take rows dropped on them, then the open tab's sessions as two-line rows — a long Done or
+// tabs with their counts, which take rows dropped on them, then the open tab's sessions as two-line rows — a long Finished, Done or
 // Done–skip/Failed tab cut to its latest rows with "Show all N", unless the selected session is
 // further down — or its one-line empty text. While a search or filter is on, no tab is open: the
 // list shows the matches of every status in collapsible groups, or says nothing matches; opening a

@@ -1,13 +1,13 @@
 // The settings behind the sessions and the archive (T-073), through the built backend's API: which sessions are watched, the folders
 // of transcripts the user adds, and the originals of old sessions leaving the agents' folders and coming back with a resume.
 
-import { mkdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
-import { snapshotFolder, type Sandbox } from "../harness/sandbox.ts";
+import { snapshotFolder } from "../harness/sandbox.ts";
 import {
   SESSION_SETTINGS_CHANGED_EVENT,
   SETTINGS_ADD_TRANSCRIPT_FOLDER_METHOD,
@@ -21,13 +21,7 @@ import {
 } from "../src/shared/session-settings.ts";
 import { SESSIONS_LIST_METHOD, SESSIONS_OPEN_METHOD, isSessionsAnswer } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
-import { answer, projectFolder, prompt } from "./transcripts.ts";
-
-const DAY = 24 * 60 * 60_000;
-const JOB = "0c073000-0000-4000-8000-0000000000e1";
-const YOURS = "0c073000-0000-4000-8000-0000000000e2";
-const ADDED = "0c073000-0000-4000-8000-0000000000e3";
-const ago = (days: number): string => new Date(Date.now() - days * DAY).toISOString();
+import { ADDED, JOB, OLD_SESSIONS_POMADE, seedOldSessions } from "./old-sessions-fixtures.ts";
 
 async function call(pomade: FakePomade, method: string, params?: JsonValue): Promise<SessionSettings> {
   const reply = await pomade.fake.callApi(method, params);
@@ -40,30 +34,8 @@ const listed = async (pomade: FakePomade): Promise<string[]> => {
   return isSessionsAnswer(reply) && !reply.indexing ? reply.sessions.map((s) => s.id) : [];
 };
 
-async function put(path: string, content: string, at: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, content);
-  await utimes(path, new Date(at), new Date(at));
-}
-
-const own = (sandbox: Sandbox): string => join(sandbox.home, ".claude/projects/-e2e");
-
-/** Two sessions Done five days ago, one a Runner job's and one of the user's own, and a folder of an old Mac. */
-async function seed(sandbox: Sandbox): Promise<void> {
-  const cwd = projectFolder(sandbox, "alpha");
-  const at = ago(5);
-  for (const id of [JOB, YOURS]) {
-    await put(join(own(sandbox), `${id}.jsonl`), prompt("Review the night's PRs", at, cwd) + answer({ model: "claude-opus-5-6", input: 100, at, cwd }), at);
-    await put(join(own(sandbox), id, "subagents/agent-a1.jsonl"), answer({ model: "claude-opus-5-6", input: 100, at, cwd }), at);
-    const byRunner = id === JOB ? "startedByRunner:\n  job: Nightly review\n" : "";
-    await put(join(sandbox.workspace, "Apps/pomade-agents/sessions", `${id}.yaml`), `id: ${id}\nprovider: claude-code\nagent: claude\nstatus: done\nmoved:\n  to: done\n  at: ${at}\n${byRunner}`, at);
-  }
-  await put(join(sandbox.workspace, "Apps/pomade-agents/settings.yaml"), `adoptedAt: ${ago(30)}\nfinishedSince: ${ago(30)}\n`, at);
-  await put(join(sandbox.root, "old-mac/projects/-work", `${ADDED}.jsonl`), prompt("Plan the quiz", at, "/work/quiz") + answer({ model: "claude-opus-5-6", input: 100, at, cwd: "/work/quiz" }), at);
-}
-
 test.describe("the settings behind the sessions", () => {
-  test.use({ seed: { into: seed }, pomadeSeed: { files: { "Projects/alpha/README.md": "" }, sessions: [{ agentId: "claude", sessionId: JOB, cwd: "Projects/alpha" }] } });
+  test.use({ seed: { into: seedOldSessions }, pomadeSeed: OLD_SESSIONS_POMADE });
 
   test("a folder of an old Mac is added, watched or not, and taken off again; every number follows", async ({ sandbox, pomade, backend }) => {
     await expect.poll(async () => (await read(pomade))?.indexing, { message: backend.output(), timeout: 15_000 }).toBe(false);

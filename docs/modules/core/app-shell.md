@@ -189,7 +189,8 @@ Used by `sessions` and `roster`; change one here and every surface changes.
 
 The app's own settings are one page (`src/ui/settings/SettingsPage.tsx`, route `settings`) and one
 file, `<workspace>/Apps/pomade-agents/settings.yaml`. The gear that opens it is titled **Settings —
-accounts, models, skill folders**. The page holds **Accounts** and **Models by difficulty**
+sessions, archive, accounts, models, skill folders**. The page holds **Sessions to watch**, **Transcript folders** and **Archive**
+([session settings](session-settings.md#the-page)), **Accounts** and **Models by difficulty**
 (`ModelChoice.tsx`, rules in [limits](limits.md#settings)), then the skill folders. It lists the **skill folders** — the
 workspace folders the skills catalog reads, subfolders included — each with its skill count and
 the links that point into it ("5 links from 3 agents"). **Add folder…** goes through Pomade's
@@ -215,6 +216,6 @@ Interfaces: [CONTRACTS "Skills"](../../CONTRACTS.md#skills) and
 
 Tests that touch this page's parts: `routes.test.ts`, `skill-folders.test.ts`,
 `settings-copy.test.ts`, `model-settings.test.ts`, `model-choice-copy.test.ts` (unit); the e2e specs
-`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `model-choice` ([Testing](testing.md)).
+`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `session-settings-page`, `model-choice` ([Testing](testing.md)).
 
-Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062, T-071, T-073, T-076.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062, T-071, T-073, T-074, T-076.

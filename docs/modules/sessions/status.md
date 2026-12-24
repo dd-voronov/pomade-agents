@@ -86,8 +86,11 @@ when, and Live now shows the session as Needs you ([live-now](live-now.md)).
 
 - **What counts** is an `agentTab.exited` with the reason `crash`, unless the session runs elsewhere too.
   A crash of an agent provider's session is its app's to tell of.
-- **It is over** when the session runs again, when the user dismisses it (`sessions.dismissCrash`), or when they close the dead tab. Only
-  that last one moves the status, as any closed tab does.
+- **It is over** when the session runs again, when the user dismisses it (`sessions.dismissCrash`), sets another
+  status on it (`changeStatus`; the status it has already does not count), or closes the dead tab, which moves the status as any
+  closed tab does.
+- **A session listed only for its crash** ([watched](../core/session-settings.md#which-sessions-are-watched)) leaves the list with it: the answer
+  of the change does not hold it, so its row goes, its panel closes and no Undo is offered.
 
 What Pomade calls a crash and what the app cannot know: [CONTRACTS "Crashes"](../../CONTRACTS.md#crashes).
 
@@ -103,4 +106,4 @@ Unit: `status-rules.test.ts`, `status-moves.test.ts`, `kinds.test.ts`, `crashes.
 `session-data.test.ts`. End to end: `e2e/finished.spec.ts` (ends, runs, turns, the sorting), `e2e/live-now-finished.spec.ts` and
 `e2e/live-now-states.spec.ts` (crashes), `e2e/provider-reports.spec.ts` (tasks), `e2e/watched-live.spec.ts`.
 
-Tickets: T-070, T-071, T-073, T-076.
+Tickets: T-070, T-071, T-073, T-074, T-076.

@@ -13,7 +13,7 @@ import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { Checkbox } from "./Checkbox.tsx";
-import { openKind, openLabel } from "./open-model.ts";
+import { openKind, openLabel, openRefusal } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import type { RowEvents, RowMarks } from "./row-events.ts";
 import { Highlighted, SearchSnippet } from "./Highlight.tsx";
@@ -43,6 +43,7 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
   const project = columns.project ? projectLabel(session, names) : "";
   const model = summary.model;
   const open = openKind(session);
+  const refusal = openRefusal(session);
   const live = liveTitle(session, now);
   return (
     <div
@@ -107,7 +108,8 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
           <button
             type="button"
             className={styles.more}
-            title={openLabel(session)}
+            disabled={refusal !== null}
+            title={refusal ?? openLabel(session)}
             aria-label={openLabel(session)}
             tabIndex={-1}
             draggable={false}

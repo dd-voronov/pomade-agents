@@ -7,8 +7,9 @@
 // nothing: neither is a crash. An end while the session runs elsewhere too — another tab, a Runner
 // run — is none either: it is still at work.
 //
-// It is over when an agent runs the session again, wherever it was resumed, when the user dismisses it, or
-// when they close the dead tab it left (`status-moves.ts`, which tells that). Kept in `<stateDir>/crashes.json`, machine-local as the tabs are, so that a crash not looked at yet
+// It is over when an agent runs the session again, wherever it was resumed, when the user dismisses it or sets
+// the session's status (`session-data.ts`), or when they close the dead tab it left (`status-moves.ts`, which
+// tells that). Kept in `<stateDir>/crashes.json`, machine-local as the tabs are, so that a crash not looked at yet
 // is there after a restart and a dismissed one is not.
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -34,7 +35,7 @@ export interface Crashes {
   ofSession(sessionId: string): string | null;
   /** Every session with a crash. */
   sessionIds(): string[];
-  /** The user has taken note of the session's crash, or closed the dead tab it left; resolves once that is kept. */
+  /** The user has taken note of the session's crash, set its status, or closed the dead tab it left; resolves once that is kept. */
   dismiss(sessionId: string): Promise<void>;
   /** Called with a session whose crash came or went; returns an unsubscribe function. */
   onChange(listener: (sessionId: string) => void): () => void;

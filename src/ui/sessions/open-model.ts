@@ -10,6 +10,7 @@ import type { Session, SessionsOpenResult } from "../../shared/sessions.ts";
 import { roleInText } from "../core/role-text.ts";
 import { toastName } from "./check-model.ts";
 import { failureText, type FailureText } from "./detail-model.ts";
+import { statusOf } from "./table-model.ts";
 
 /** What Open / Resume does: open the page its provider named for the session, focus its agent tab, open
  *  its Runner run's terminal, or resume it in a new agent tab. */
@@ -59,19 +60,29 @@ export function openLabel(session: Session): string {
 
 export function openTooltip(session: Session): string {
   const at = pageOf(session);
-  if (at === null) return OPEN_TOOLTIPS[openInPomade(session)];
+  if (at === null) return openRefusal(session) ?? OPEN_TOOLTIPS[openInPomade(session)];
   return `Open the ${roleInText(at.role)}’s ${"screen" in at.page ? "screen" : "page"} (Enter)`;
 }
 
-/** The hint under the panel's button when it does not resume: a
- *  session with no messages has nothing to resume, and one its provider runs now, or ran
- *  with its own agent, cannot be resumed. */
+/** Why Resume is off for `session`, in one sentence; `null` while the action can be tried. */
+export function openRefusal(session: Session): string | null {
+  if (session.summary.addedFolder === null || openKind(session) !== "resumed") return null;
+  return "Its transcript is in a folder you added. No agent looks there, so it cannot be resumed.";
+}
+
+/** The hint under the panel's Resume: why it cannot be resumed — a session with no messages has nothing to
+ *  resume, and one its provider runs now, or ran with its own agent, cannot be — else what becomes of its
+ *  status, when a new turn moves it (`statusAfter` in the backend's `status-rules.ts`). */
 export function openHint(session: Session): string | null {
   if (openKind(session) !== "resumed") return null;
+  const refusal = openRefusal(session);
+  if (refusal !== null) return refusal;
   if (runBy(session) !== null) return "The app that started it runs it now, so it cannot be resumed.";
   if (session.reported !== null && session.reported.agent === session.summary.agent) return "Its app runs it with an agent of its own, so it cannot be resumed in an agent tab.";
   if (session.hidden === "empty") return "It holds no messages, so there is nothing to resume.";
-  return null;
+  const status = statusOf(session);
+  const stays = status === "active" || status === "done-skip" || (status === "done" && session.record?.closedTask?.madeDone === true);
+  return stays ? null : "The status changes to Active when the agent starts a new turn.";
 }
 
 /** What the toast says while a session's files, which its agent no longer has, are put back before it resumes. */

@@ -44,25 +44,27 @@ export function useStatusMoves(
     async (ids: readonly string[], status: SessionStatus, from: MoveFrom): Promise<boolean> => {
       const moved = changing(ids, status, sessions.current ?? new Map());
       if (moved.length === 0) return true;
-      const earlier = new Map(moved.map((s) => [s.id, statusOf(s)] as const));
-      const failed = await change(moved.map((s) => s.id), "status", status);
-      if (failed !== null) {
-        if (from === "elsewhere") refused(failed.text, failed.reason);
+      const changed = await change(moved.map((s) => s.id), "status", status);
+      if (!changed.ok) {
+        if (from === "elsewhere") refused(changed.failure.text, changed.failure.reason);
         return false;
       }
+      // One listed only for its crash is listed no more, so nothing can be set on it.
+      const listed = new Set(changed.sessions.map((s) => s.id));
+      const earlier = new Map(moved.filter((s) => listed.has(s.id)).map((s) => [s.id, statusOf(s)] as const));
       const undo = (): void => {
         close();
         void (async () => {
           for (const call of undoCalls(earlier)) {
             const back = await change(call.ids, "undo", call.status);
-            if (back !== null) {
-              refused(back.text, back.reason);
+            if (!back.ok) {
+              refused(back.failure.text, back.failure.reason);
               return;
             }
           }
         })();
       };
-      show(movedText(moved, status), undo);
+      show(movedText(moved, status), earlier.size === 0 ? null : undo);
       return true;
     },
     [change, close, refused, show],

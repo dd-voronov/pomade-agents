@@ -8,19 +8,33 @@ kind: reference
 # Live now
 
 Click the **Agents** icon in Pomade's strip: the side panel **Live now** lists the agents running right now,
-across all projects (some [sessions another app runs](#sessions-another-app-runs) are left to that app). The icon's badge is the number of agents that **Need you** — it is right from Pomade's
-start, before you ever open the panel, and disappears when none is waiting.
+across all projects (some [sessions another app runs](#sessions-another-app-runs) are left to that app).
+
+## What the colours mean
+
+| Mark | State | What it means | What you do |
+|---|---|---|---|
+| Red, with **!** | **Needs you** | The agent asks you something or wants a permission, and it stopped until you answer. Or the agent crashed | Answer it, or resume it |
+| Amber dot | **Waiting** | The agent ended its turn, and you have not looked at its tab since | Look when you have time |
+| Blue spinner | **Working** | The agent works | Nothing |
+| Grey ring | **Idle** | The agent ended its turn and you have seen it | Nothing |
+
+A look is enough: once you open the tab, amber turns grey. The state comes from the agent, not from you. The status —
+Active, Done and so on — is another thing: [Statuses](sessions.md#statuses).
+
+**The badge** on the Agents icon is red with the number of agents that need you. When none does, it is amber with the
+number that wait. With neither there is no badge. It is right from Pomade's start, before you open the panel.
 
 ## What you see
 
-The header says `3 running · 1 needs you` (nothing when nothing runs). Two buttons, **Sessions** and
+The header says who calls you, `1 needs you · 2 waiting`; when nobody does, `3 running`; nothing when nothing runs. Two buttons, **Sessions** and
 **Roster**, open the Agents tab at that view, or bring it forward if it is open.
 
 Below any [sections for another app's groups](#sessions-another-app-runs), the rows are grouped by project: the project in front first, marked `current`, then the others in the
 Projects panel's order, the Workspace last. A group header shows the project's name and how many rows it has. Inside
-a group the rows are ordered: **Needs you**, then **Working**, then **Idle**, the most recent first.
+a group the rows are ordered: **Needs you**, then **Waiting**, **Working** and **Idle**, the most recent first.
 
-A row has the agent's state mark (a spinner for Working, a red dot for Needs you, a grey dot for Idle), a title, how
+A row has the agent's mark, a title, how
 long ago it entered that state (`now`, `5m`, `3h`), then the state word and the agent (`Claude`, `Codex`, or a folder agent's id).
 Hover the row for "Working since 09:05 — switches project and focuses the tab".
 
@@ -28,13 +42,16 @@ Hover the row for "Working since 09:05 — switches project and focuses the tab"
   tab that has not been prompted yet shows the agent's name.
 - **Unattended runs** — agents Runner runs on a schedule or trigger — show with ⏱, the job's name as the
   title and `unattended · <agent>`. They are Working, or Need you while the
-  job waits for your answer; a waiting one counts in the badge.
+  job waits for your answer; such a run counts in the badge.
+- **Crashed sessions** — `Needs you · crashed`. The row stays, also after Pomade restarts, until you resume the
+  session, set its status, close the dead tab it left or press × on the row. The × changes no status.
 
 ## Go there
 
 - Click an agent-tab row: Pomade switches to that tab's project and focuses the tab.
 - Click an unattended run: its terminal opens as a tab in its project. A run whose terminal Runner did not
   report cannot be clicked; its tooltip says so.
+- Click a crashed session: it resumes in a new tab.
 - Click a project's header (`Switch to <project>`): the project comes to the front with the tab it last had
   in front.
 

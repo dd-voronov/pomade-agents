@@ -1,7 +1,7 @@
 // Where Live now meets the status (ARCHITECTURE §2.4, §2.8), through the built backend and the fake Pomade:
 // a crash and its dismissal change no status; closing the dead tab a crash left makes the session Finished
-// and ends its row, as closing the tab of a waiting one does; a crashed session set Finished and resumed is
-// Active at its next turn.
+// and ends its row, as closing the tab of a waiting one does; a status the user sets on a crashed session
+// ends its row too, and resumed it is Active at its next turn.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import type { AgentTabExitedPayload } from "pomade-kit/protocol";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session, type SessionsGetResult } from "../src/shared/sessions.ts";
+import { SESSIONS_GET_METHOD, SESSIONS_OPEN_METHOD, SESSIONS_SET_STATUS_METHOD, type Session, type SessionsGetResult } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
@@ -86,15 +86,18 @@ test("a crash and its dismissal leave the status; closing the dead tab it left, 
   expect(await state(pomade, DISMISSED)).toEqual(["active", null, false]);
 });
 
-test("a crashed session set Finished stays so when it is resumed, and is Active at its next turn", async ({ page, openShell, pomade, sandbox, backend }) => {
+test("a status set on a crashed session ends its row; it stays so when the session is resumed, and is Active at its next turn", async ({ page, openShell, pomade, sandbox, backend }) => {
   const alpha = await start(pomade, sandbox, backend.output);
   const { panel } = await openShell(page);
   exited(pomade, RESUMED, "crash");
   pomade.fake.closeAgentTab(tabOf(RESUMED));
+  const crashed = panel.locator(`[data-testid="live-row"][data-crashed="${RESUMED}"]`);
+  await expect(crashed).toBeVisible();
   await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [RESUMED], status: "finished" });
-  expect(await state(pomade, RESUMED)).toEqual(["finished", null, true]);
+  expect(await state(pomade, RESUMED)).toEqual(["finished", null, false]);
+  await expect(crashed).toHaveCount(0);
 
-  await panel.locator(`[data-testid="live-row"][data-crashed="${RESUMED}"]`).click();
+  await pomade.fake.callApi(SESSIONS_OPEN_METHOD, { id: RESUMED });
   await expect.poll(async () => (await sessionOf(pomade, RESUMED))?.live, { message: backend.output() }).toBe("idle");
   expect(await state(pomade, RESUMED)).toEqual(["finished", null, false]);
 

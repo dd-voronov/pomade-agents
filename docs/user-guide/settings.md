@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/settings.md
 audience: users
-holds: the app's Settings page — accounts, models by difficulty and skill folders — for users
+holds: the app's Settings page — which sessions are watched, transcript folders, the archive, accounts, models by difficulty and skill folders — for users
 kind: reference
 ---
 
@@ -9,6 +9,48 @@ kind: reference
 
 Click the gear at the right of the **Sessions | Roster** bar. The page holds the Agents app's own
 settings, kept in `Apps/pomade-agents/settings.yaml` in your workspace, so they travel with it.
+
+## Sessions to watch
+
+- **Every session found** — wherever it was started. This is the choice at first.
+- **Only sessions in the workspace** — those started in the workspace folder or below it. A session started elsewhere shows only
+  while it is open in Pomade, runs, or has crashed and waits for you.
+
+The number beside each choice says how many sessions it lists. A session that is not watched leaves the list and the totals. Nothing is
+deleted: choose the other one and it is back as it was. The app makes no new [copies](sessions.md#copies-and-the-archive) of it meanwhile.
+
+## Transcript folders
+
+An agent writes each session into a file, the transcript. The app finds sessions by reading these files. The agents' own folders are
+always read. Add a folder if you keep transcripts in another place too, such as those of an old Mac.
+
+- **Add folder…** — type the path: a full one, one from `~`, or one inside the workspace. If the folder cannot be used, the reason stands
+  under the field. The app only reads the folder.
+- **Remove** — its sessions leave the list. The folder and its files stay on disk.
+- **Not found** — the folder is not there now, for example because a disk is not connected. Its sessions still show, from the app's own
+  copies. The app looks again by itself.
+
+You can read a session from an added folder, but not resume it: no agent looks there.
+
+## Archive
+
+Off until you turn it on. It frees disk space by removing the original files of old sessions from the agents' folders.
+What a copy is and what happens to a session: [Copies and the archive](sessions.md#copies-and-the-archive).
+
+- **What is archived** — only sessions of kind **Job** and **Background**, 3 days after they became Done or Done–skip/Failed.
+  Sessions of kind **Yours** and **Crew** are never archived.
+- **What stays** — the app's own copy. The session is still in the list, and **Resume** puts the files back.
+- **Turning it on** asks once more and says how many sessions lose their original files now. Turning it off asks nothing; what
+  was archived stays archived.
+- **On every Mac.** The setting is in your workspace. Each Mac that has this workspace removes the originals it has.
+
+Under the switch:
+
+- **Old enough now** — sessions the archive may take, on or off.
+- **Archived on this Mac** — how many it took, and the space freed.
+- **Waiting** — why it does nothing at the moment, for example until the app knows every open tab.
+- **Sessions left as they are** — each with the reason, for example that a tab has it or that a file is not in the copy. Click a name to
+  open the session. The app tries again every hour. When in doubt, it always leaves the files.
 
 ## Accounts
 
@@ -86,6 +128,10 @@ A line at the top says why, and the controls it affects are off:
 - `settings.yaml` cannot be used (not valid YAML, for example) — the app never writes over such a
   file; fix it by hand and the page follows. Meanwhile, if the folders cannot be read, the app uses the two
   default folders, and if the accounts or models cannot be read, nothing is chosen.
+  The archive is off. The sessions to watch and the transcript folders stay as they were last read.
 
-You can edit `settings.yaml` by hand at any time: the page and the Skills tabs follow the file (`levels`,
-`accounts` and `skillFolders`).
+While the app still reads the sessions for the first time, a line says that the numbers may grow. “The Agents backend is not
+answering” means that the app's background part is not running; the page asks again every second.
+
+You can edit `settings.yaml` by hand at any time: the page and the Skills tabs follow the file (`watch`,
+`transcriptFolders`, `archive`, `levels`, `accounts` and `skillFolders`).

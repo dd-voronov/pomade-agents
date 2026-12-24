@@ -8,7 +8,7 @@ import { useCallback } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { SESSIONS_OPEN_METHOD, isSessionsOpenResult, type Session, type SessionsOpenParams } from "../../shared/sessions.ts";
-import { PUTTING_BACK, notOpenedText, openKind, openedText, pageNotOpenedText, pageOf } from "./open-model.ts";
+import { PUTTING_BACK, notOpenedText, openKind, openRefusal, openedText, pageNotOpenedText, pageOf } from "./open-model.ts";
 import { providerName, type ReportedNames } from "./reported-model.ts";
 import type { Toasts } from "./useToast.ts";
 
@@ -34,6 +34,8 @@ export function useOpenSession(
         });
         return;
       }
+      const refusal = openRefusal(session);
+      if (refusal !== null) return show(`The session was not opened. ${refusal}`, null);
       const open = async (): Promise<void> => {
         const params: SessionsOpenParams = { id: session.id };
         const putsBack = session.summary.fromCopy && openKind(session) === "resumed";

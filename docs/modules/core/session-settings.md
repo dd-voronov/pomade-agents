@@ -1,16 +1,16 @@
 ---
 doc: docs/modules/core/session-settings.md
 audience: engineers, product
-holds: the settings behind the sessions, backend side — which sessions are watched, the transcript folders the user added, the archive's switch, how they are kept in settings.yaml, and the numbers the Settings page shows
+holds: the settings behind the sessions — which sessions are watched, the transcript folders the user added, the archive's switch, how they are kept in settings.yaml, the numbers, and the part of the Settings page that shows them
 kind: reference
 ---
 
-# Session settings (backend)
+# Session settings
 
 Three settings decide which sessions the app shows and what it does with old ones: which sessions are watched, which
-folders beside the agents' own are read, and whether [the archive](../stores/archive.md) is on. Code: `src/backend/settings/`,
+folders beside the agents' own are read, and whether [the archive](../stores/archive.md) is on. Code: `src/backend/settings/`, `src/ui/settings/`,
 shapes in `src/shared/session-settings.ts`. The methods, params and refusals:
-[CONTRACTS "Session settings"](../../CONTRACTS.md#session-settings). The page that shows them: [app shell](app-shell.md#settings).
+[CONTRACTS "Session settings"](../../CONTRACTS.md#session-settings). The page as a whole: [app shell](app-shell.md#settings).
 
 | File | Does |
 |---|---|
@@ -54,9 +54,32 @@ How their sessions are read, and what happens when the folder is gone: [stores](
 `settings.sessions` counts what each watch choice lists, the sessions read from each folder, and the archive's state. Hidden sessions are not counted. All folder agents are
 one row, `Agents/*/projects`. The numbers move with the sessions, so a reader asks again on `sessions.changed` too.
 
+## The page
+
+Three sections on top of the Settings page (`SessionSettings.tsx`), their words in `session-settings-copy.ts`.
+
+- **`useSessionSettings`** asks `settings.sessions`, again on `sessionSettings.changed` and `sessions.changed`, when the tab comes back into view,
+  and every second while there is no answer (`useAnswer.ts`, which the accounts and models use too). A change takes the settings its
+  answer carries. Until the first answer, and while `off` or a change is under way, every control is locked; `off` stands once on top of
+  the page, whichever settings say it.
+- **Sessions to watch** — two choices, each with its number of sessions. A choice holds at once, with Undo.
+- **Transcript folders** — a folder is typed, not picked: Pomade's picker takes none outside the workspace. A refusal stands under
+  the field in the backend's words, the path still there to mend. Remove asks first when sessions leave with the folder or the folder is not there now; a
+  folder that is not there gets no Undo, for it could not be added again.
+- **Archive** — what it does stands beside the switch before it is on. Turning it on asks once more, with the number of
+  sessions whose originals go (`oldEnough`). Turning it off does not ask, and gives no Undo: Undo would turn it on
+  without asking.
+- **What the archive left** — the first three with **Show all N**, each with its `detail`; a name opens the session in the Workspace's
+  Sessions tab, which lists every one. The names come from `useSessions`, asked only while there is such a list.
+- **Narrow** (560 px and less, a container query) — what a folder holds goes under its path, and a reason under its session's name.
+
+A session of an added folder (`summary.addedFolder`) cannot be resumed; the Sessions tab says so ([sessions tab](../sessions/sessions-tab.md#open--resume)).
+
 ## Tests
 
 `src/backend/settings/session-settings.test.ts`; end to end `e2e/session-settings.spec.ts` (a folder added and taken off, the
 archive on, a resume after it) and `e2e/watched-live.spec.ts` (sessions of other folders while they run or wait).
+The page: `session-settings-copy.test.ts`, `e2e/session-settings-page.spec.ts` (every control through the built backend; the states and widths from a
+backend of the spec's own).
 
-Tickets: T-073, T-076.
+Tickets: T-073, T-074, T-076.

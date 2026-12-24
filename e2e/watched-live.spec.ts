@@ -5,7 +5,7 @@
 import { mkdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { JsonValue } from "pomade-kit/protocol";
+import { WORKSPACE_PROJECT_ID, type JsonValue } from "pomade-kit/protocol";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
@@ -13,7 +13,8 @@ import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, type AgentRunStarted } from "../
 import { SESSION_CLOSED_EVENT } from "../src/shared/session-events.ts";
 import { SETTINGS_SET_WATCH_METHOD } from "../src/shared/session-settings.ts";
 import { SESSIONS_DISMISS_CRASH_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
-import { expect, openWindow, test } from "./fixtures.ts";
+import { sessionsRoute } from "../src/ui/core/routes.ts";
+import { expect, openWindow, test, type Shell } from "./fixtures.ts";
 import { answer, claudeSession, prompt } from "./transcripts.ts";
 
 const CRASHED = "0c073000-0000-4000-8000-0000000000f1";
@@ -67,6 +68,38 @@ test("a crash in another folder keeps its row and its session until it is dismis
   await pomade.fake.callApi(SETTINGS_SET_WATCH_METHOD, { watch: "all" });
   expect(await listedIds(pomade)).toEqual([CRASHED, QUIET]);
   await expect(panel.getByTestId("live-row")).toHaveCount(0);
+});
+
+/** The crashed session's details in the Workspace's Sessions tab, only the workspace's sessions watched. */
+async function openCrashed(pomade: FakePomade, shell: Shell, output: string) {
+  await expect.poll(() => listedIds(pomade), { message: output, timeout: 15_000 }).toEqual([CRASHED, QUIET]);
+  await pomade.fake.callApi(SETTINGS_SET_WATCH_METHOD, { watch: "workspace" });
+  pomade.fake.emitEvent("agentTab.exited", { tabId: "tab-crash", projectId: "alpha", agentId: "claude", sessionId: CRASHED, reason: "crash" });
+  pomade.fake.closeAgentTab("tab-crash");
+  await expect.poll(async () => typeof (await listed(pomade))?.[0]?.crashedAt).toBe("string");
+  pomade.fake.openAppTab({ projectId: WORKSPACE_PROJECT_ID, route: sessionsRoute(CRASHED) });
+  const tab = shell.tabFrame(WORKSPACE_PROJECT_ID);
+  await expect(tab.getByTestId("detail-panel")).toHaveAttribute("data-session-id", CRASHED);
+  return tab;
+}
+
+test("a dismissed crash that was all a session was listed for takes its row and closes its panel, with no message", async ({ page, openShell, pomade, backend }) => {
+  const tab = await openCrashed(pomade, await openShell(page), backend.output());
+  await tab.getByTestId("detail-dismiss").click();
+  await expect(tab.getByTestId("detail-panel")).toHaveCount(0);
+  await expect(tab.locator(`[data-session-id="${CRASHED}"]`)).toHaveCount(0);
+  // Now, not in the end: a message goes by itself.
+  await expect(tab.getByTestId("toast")).toHaveCount(0, { timeout: 500 });
+});
+
+test("a status set on a session listed only for its crash takes it off the list, and offers no Undo", async ({ page, openShell, pomade, backend }) => {
+  const tab = await openCrashed(pomade, await openShell(page), backend.output());
+  await tab.getByTestId("status-done").click();
+  await expect(tab.getByTestId("toast-text")).toHaveText("“Sort the photos” → Done");
+  // Now, not in the end: the toast goes by itself, its Undo with it.
+  await expect(tab.getByTestId("toast-undo")).toHaveCount(0, { timeout: 500 });
+  await expect(tab.getByTestId("detail-panel")).toHaveCount(0);
+  expect(await listedIds(pomade)).toEqual([]);
 });
 
 test("a run in another folder gets its session, and its end is followed and told", async ({ pomade, sandbox, backend }) => {

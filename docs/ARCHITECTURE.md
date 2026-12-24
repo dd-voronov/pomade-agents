@@ -307,7 +307,7 @@ Also:
 - The detail panel shows the start folder relative to the project root ("started in `docs/`").
 - Every agent counts, whether or not it's connected to the project.
 - A session created after the first run, never bound to a Pomade tab and no agent provider's (§2.10)
-  is marked **"outside Pomade"**. Its live state is always Closed.
+  is marked **"outside Pomade"**: in the lists only when its kind is Yours, in the detail panel for every kind but Job. Its live state is always Closed.
 
 ### 2.7 Sessions tab
 
@@ -324,12 +324,13 @@ selected, the **list with the detail panel** once one is.
 - **Statuses**, in order: Active · On hold · Finished · Done · Done–skip/Failed. Rows are sorted by last
   activity, newest first. Finished, Done and Done–skip/Failed show their latest 10 with "Show all N" when
   they hold more than 12.
-- **Marks:** status is a small colored square; live state is a round mark — a spinner for
-  Working, a red dot for Needs you, a grey dot for Idle, nothing for Closed.
-- **Name:** the session's name, or the first message in grey when it is unnamed; a fork mark;
-  chips for an unattended run (⏱ + job name), "shared folder" and "outside Pomade".
-- **The mark** of a session an agent provider runs (§2.10): a chip after the agent's name with the
-  provider's icon and the task's label ("claude [QUIZ-3]"), or the role's for a session on no task
+- **Marks:** status is a small colored square with a sign of its own — Active full, On hold two bars, Finished
+  hollow, Done a tick, Done–skip/Failed a dash; live state is a round mark — a spinner for Working, a red disc
+  with "!" for Needs you (a crashed session too), an amber dot for Waiting, a grey ring for Idle, nothing for Closed.
+- **Name:** the kind's grey icon (none for Yours; no column of its own); the session's name, or the first message in grey when it is unnamed; a fork mark;
+  chips for an unattended run (its job's name), "shared folder" and, on Yours only, "outside Pomade". A chip that does not fit is left out.
+- **The mark** of a session an agent provider runs (§2.10): a chip after the agent's name with
+  the task's label ("claude [QUIZ-3]"), or the role's for a session on no task
   ("claude [First mate]") — purple when it was reported for a group, the accent otherwise. The tooltip
   says it in full: "Crewmate · QUIZ-3, started by Crew", "First mate · <group>, …". A long label is cut.
 - **Context %** is a bar with the number: amber from 75 %, red from 90 %. A model missing from
@@ -338,20 +339,22 @@ selected, the **list with the detail panel** once one is.
 - **Search** covers names, the first and last message, the last agent answer, notes, and of a
   provider's report the task's label and title and the role's label; a match
   outside what the row shows adds a snippet line under it ("Last message: …"), and matches are
-  highlighted. **Filters:** agent, who started the session, folder (workspace-relative paths in the
+  highlighted. **Filters:** agent, kind, who started the session, folder (workspace-relative paths in the
   Workspace scope) and, in the Workspace scope, project. **Started by** offers Anyone, Me and each
   provider with a session of the tab, by its agent's name; an unattended run is neither the
   user's nor a provider's. Like Agent and Folder it always shows, with Me alone while there is no
-  provider. In a narrow tab the Folder button is its icon and the match count leaves.
+  provider. In a narrow tab the search takes a line of its own, the Folder button is its icon and the match count leaves.
   While a search or filter is on, the toolbar shows the match
   count and "Clear".
 - **Selecting several:** the row's checkbox, Cmd+click, Shift+click or Shift+arrows for a range,
   Space, Cmd+A. While rows are checked a bar replaces the toolbar: "N selected", **Set status**
-  with the five statuses, Clear. Bulk sets no note.
+  with the five statuses, **Kind**, Clear; as tall as the toolbar at every width. Bulk sets no note.
 - **Changing a status:** the detail panel, the bulk bar, the row menu (right-click, or ⋯ on
   hover), or dragging rows onto a status (a group header, a status tab). Every change shows a
   toast with **Undo**.
-- **Keys:** ↑ ↓ move, Space checks, Enter opens the page or tab, or resumes, F2 renames, `/` focuses search, Esc
+- **Changing a kind:** the detail panel, the bulk bar or the row menu, with "Let the app decide" once the user set
+  one; a toast with **Undo**. No status moves.
+- **Keys:** ↑ ↓ move, Space checks, 1 to 5 set the status of the checked rows, else of the marked one, Enter opens the page or tab, or resumes, F2 renames, `/` focuses search, Esc
   clears the checks, then closes the detail panel.
 - **Empty states:** no sessions in this scope; nothing matches (with "Clear search and
   filters"); a line in each empty status.
@@ -382,7 +385,7 @@ becomes two panes:
   filter is on, the list shows the matches of every status, grouped, instead of one tab.
 - **Right, the detail panel**, over the rest of the width:
   - the name (click or F2 to rename in place), close
-  - live state and since when, or last active
+  - live state and since when, or last active; for a crashed session when it crashed, and **Dismiss**
   - **Open tab / Resume · Rename · Move to project**; for a session with a page in its provider's app the
     first is that page, named after the role ("Open first mate"), here, in the row and its menu, on Enter and on a double-click. A
     session for a group has no Move to project: it belongs to no one project
@@ -391,8 +394,8 @@ becomes two panes:
     not listed
   - notes for a Runner-started session, a fork (with a link to its parent), a shared folder,
     outside Pomade
-  - **Status** as four buttons, with the one-line note field under them
-  - facts: project, started in (folder relative to the project, branch), started, last active,
+  - **Status** as five buttons, under them why the app moved it, when it did, and the one-line note field
+  - facts: kind, project, started in (folder relative to the project, branch), started, last active,
     days active (a group's session only: the days it spent anything on, over its whole life), agent and provider, model and effort, context %, ~$ est. and how much of it is the sub-agents'
     ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none)
   - **Sessions it started,** when there are any, with their number and ~$: each with its live mark, name,
@@ -423,7 +426,7 @@ becomes two panes:
   - Within a project: Needs you → Waiting → Working → Idle, then the most recent.
   - **Waiting** (amber): the agent ended its turn and the user has not looked at its tab since. Once seen it
     is Idle (grey).
-  - **A session whose agent crashed** stays, in Needs you, until the user opens it (it resumes in a new tab), dismisses it with
+  - **A session whose agent crashed** stays, in Needs you, until the user opens it (it resumes in a new tab), sets another status on it, dismisses it with
     the row's × or closes the dead tab it left; a restart keeps it. Neither the crash nor the × changes its status. A quit agent, a closed tab and Pomade's own quit leave no row.
   - Row, two lines: the name (or the first message in grey) and since when; then the live state
     in words and the agent.

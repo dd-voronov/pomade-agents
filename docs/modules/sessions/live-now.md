@@ -16,13 +16,13 @@ panel surface. Row shapes: [CONTRACTS "Live now"](../../CONTRACTS.md#live-now).
 Built by the backend (`backend/sessions/live-now.ts`, `startLiveNow`) from the live state ([session-data](session-data.md)
 "Live state and bound tabs"), not by the UI:
 
-- **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `waiting`, `idle`; `exited` is not live). Waiting is an idle tab whose last turn the user has not seen. The row is, bound to
+- **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `waiting`, `idle`; `exited` is not live). Waiting is an idle tab whose last turn the user has not seen. The tab is bound to
   a session no provider reported or not yet prompted. Carries the session's name and first message (one line), the agent's
   roster id (`agent`) and roster name (`agentName`, its id when the roster has none) and `since`.
 - **Run row** — one per Runner agent run from its run started to its run finished: Needs you while Runner says it waits (`run.waiting`), else Working, titled
   by the job's name, with the run's attached terminal when Runner named it ([session-data](session-data.md)
   "Runner runs"). A run stays a run row whether its session is reported or not.
-- **Crashed row** — one per session whose agent crashed, Needs you since the crash, until it runs again, is dismissed or its dead tab is closed
+- **Crashed row** — one per session whose agent crashed, Needs you since the crash, until it runs again, is dismissed, gets another status from the user or its dead tab is closed
   ([status](status.md#crashes)). A session with no messages has none: there is nothing to resume.
 - **Group row** — a session a provider reported for a group and no task, live in a tab or run by the provider itself
   ([ARCHITECTURE](../../ARCHITECTURE.md) §2.10): the provider's app, role, group, page, and `started`, by
@@ -54,7 +54,7 @@ The answer is unordered; the panel orders it.
 - **Groups** — one per project that has tab, run or crashed rows: the active project first with a "current" tag, then projects in
   Projects panel order, the Workspace last (`groupRows`). Inside a group: Needs you → Waiting → Working → Idle, then
   the latest `since` first, ties by the row's key (`byUrgency`).
-- **Row** — live mark, title, time since (`formatAgo`), state word · agent. The agent shown is the row's
+- **Row** — live mark (`LiveMark`: a red disc with "!" for Needs you, an amber dot for Waiting, a spinner for Working, a grey ring for Idle), title, time since (`formatAgo`), state word · agent. The agent shown is the row's
   `agentName` (`rowAgent`): "Claude", "Codex", a folder agent's id. Title: a run's job name; a
   tab's session name, else its first message in grey, else the agent's name (`rowTitle`). Run rows carry a ⏱
   and "unattended · <agent>", crashed rows "crashed · <agent>". The tooltip is "Working since 09:05 — switches project and focuses the tab" /

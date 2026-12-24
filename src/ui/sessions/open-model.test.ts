@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionReport } from "../../shared/providers.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
-import { notOpenedText, openHint, openKind, openLabel, openTooltip, openedText, pageNotOpenedText } from "./open-model.ts";
+import { notOpenedText, openHint, openKind, openLabel, openRefusal, openTooltip, openedText, pageNotOpenedText } from "./open-model.ts";
 
 const NAMES = new Map([["alpha", "Alpha"]]);
 
@@ -25,11 +25,25 @@ describe("Open / Resume", () => {
     expect(openKind(session())).toBe("resumed");
   });
 
-  it("hints why it cannot be resumed, and nothing where it can", () => {
-    expect(openHint(session())).toBeNull();
-    expect(openHint(session({ record: { id: "s1", provider: "claude-code", agent: "claude", status: "active" } }))).toBeNull();
+  it("hints why it cannot be resumed, and what a new turn does to the status where it moves it", () => {
+    const record = { id: "s1", provider: "claude-code", agent: "claude" } as const;
+    const moves = "The status changes to Active when the agent starts a new turn.";
+    for (const status of ["on-hold", "finished", "done"] as const) expect(openHint(session({ record: { ...record, status } }))).toBe(moves);
+    for (const status of ["active", "done-skip"] as const) expect(openHint(session({ record: { ...record, status } }))).toBeNull();
+    // A session a closed task made Done stays Done.
+    expect(openHint(session({ record: { ...record, status: "done", closedTask: { id: "t-1", madeDone: true } } }))).toBeNull();
     expect(openHint(session({ tab: { tabId: "t", projectId: "alpha" } }))).toBeNull();
     expect(openHint(session({ hidden: "empty" }))).toBe("It holds no messages, so there is nothing to resume.");
+  });
+
+  it("refuses to resume a session read from a folder the user added, and nothing else of it", () => {
+    const added = (over: Partial<Session> = {}): Session => session({ summary: testSummary({ addedFolder: "/old-mac/projects" }), ...over });
+    const why = "Its transcript is in a folder you added. No agent looks there, so it cannot be resumed.";
+    expect(openRefusal(added())).toBe(why);
+    expect(openHint(added())).toBe(why);
+    expect(openTooltip(added())).toBe(why);
+    expect(openRefusal(added({ tab: { tabId: "t", projectId: "alpha" } }))).toBeNull();
+    expect(openRefusal(session({}))).toBeNull();
   });
 
   it("says what was done", () => {

@@ -9,7 +9,7 @@ import { HostError } from "pomade-kit/sdk";
 import type { Session, SessionProvider, TimedText } from "../../shared/sessions.ts";
 import type { Spent } from "../../shared/usage-by-day.ts";
 import { LIVE_LABELS, shownLive } from "../core/live.ts";
-import { formatMoney, formatStamp, projectLabel, rowName, sinceStamp } from "./table-model.ts";
+import { formatMoney, inlineStamp, projectLabel, rowName, sinceStamp } from "./table-model.ts";
 
 export const PROVIDER_LABELS: Record<SessionProvider, string> = {
   "claude-code": "Claude Code",
@@ -23,11 +23,12 @@ export function detailName(session: Session): { text: string; unnamed: boolean }
 }
 
 /** The panel's live line: the live state in words, then since when — "Working", "since 09:05" — or,
- *  Closed, when it was last active: "last active today, 09:05". */
+ *  Closed, when it was last active: "last active today, 09:05"; for a crashed session, when it crashed. */
 export function liveLine(session: Session, now: Date): { state: string; when: string } {
+  if (session.crashedAt !== null) return { state: LIVE_LABELS[shownLive(session)], when: `crashed ${inlineStamp(session.crashedAt, now)}` };
   if (session.live !== "closed") return { state: LIVE_LABELS[shownLive(session)], when: session.liveSince === null ? "" : `since ${sinceStamp(session.liveSince, now)}` };
   const at = session.summary.lastActiveAt;
-  return { state: LIVE_LABELS.closed, when: at === null ? "no activity recorded" : `last active ${formatStamp(at, now).replace(/^(Today|Yesterday)\b/, (day) => day.toLowerCase())}` };
+  return { state: LIVE_LABELS.closed, when: at === null ? "no activity recorded" : `last active ${inlineStamp(at, now)}` };
 }
 
 // ── Marker notes ────────────────────────────────────────────────────────────
@@ -39,7 +40,8 @@ export type MarkerNote =
   | { kind: "shared-folder"; projects: string }
   | { kind: "outside-pomade" };
 
-/** The notes above the status: an unattended run, a fork (with its parent), a shared folder, outside Pomade. */
+/** The notes above the status: an unattended run, a fork (with its parent), a shared folder, outside Pomade
+ *  (not for a job: Runner ran it). */
 export function markerNotes(session: Session, byId: ReadonlyMap<string, Session>, names: ReadonlyMap<string, string>, inTab: (id: string) => boolean): MarkerNote[] {
   const notes: MarkerNote[] = [];
   const job = session.record?.startedByRunner?.job;
@@ -50,7 +52,7 @@ export function markerNotes(session: Session, byId: ReadonlyMap<string, Session>
     notes.push({ kind: "fork", parentName: parent === undefined ? null : rowName(parent).text, parent: parent !== undefined && inTab(parentId) ? parentId : null });
   }
   if (session.attribution.sharedFolder) notes.push({ kind: "shared-folder", projects: session.attribution.projects.map((id) => names.get(id) ?? id).join(" and ") });
-  if (session.record?.outsidePomade) notes.push({ kind: "outside-pomade" });
+  if (session.record?.outsidePomade && session.kind !== "job") notes.push({ kind: "outside-pomade" });
   return notes;
 }
 
@@ -146,9 +148,9 @@ export function draftNote(draft: string): string | undefined {
 
 // ── A failed change ─────────────────────────────────────────────────────────
 
-/** What a change sets: a status, a note, the earlier statuses back (Undo), a name, a project, or
- *  the earlier project back (Undo); or Open / Resume. */
-export type ChangeKind = "status" | "note" | "undo" | "rename" | "move" | "move-back" | "open";
+/** What a change sets: a status, a note, the earlier statuses back (Undo), a name, a project, the
+ *  earlier project back (Undo), a kind, or the earlier kinds back (Undo); or Open / Resume, or a crash's Dismiss. */
+export type ChangeKind = "status" | "note" | "undo" | "rename" | "move" | "move-back" | "kind" | "kind-back" | "open" | "dismiss";
 
 /** A failed change as the panel shows it: `text` in plain words, `reason` (the backend's own
  *  words, paths included) on hover. */
@@ -173,7 +175,10 @@ const LEADS: Record<ChangeKind, string> = {
   rename: "The name was not saved.",
   move: "The session was not moved.",
   "move-back": "The session was not moved back.",
+  kind: "The kind was not changed.",
+  "kind-back": "The earlier kind was not set back.",
   open: "The session was not opened.",
+  dismiss: "The crash was not dismissed.",
 };
 
 /** What the panel says when a change fails: what was not done and, in plain words, why. */

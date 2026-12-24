@@ -113,7 +113,7 @@ memory yet.` when there is none; Codex agents have none.
 
 ## Sessions
 
-The agent's latest 50 sessions across every project, newest first: status mark, live mark, name, project,
+The agent's latest 50 sessions across every project, newest first: status mark, live mark, the kind's icon, name, project,
 model and effort, ~$ est., last active. The **Project** menu filters to one project (with counts); **Clear**
 removes the filter, and the filter survives a reload. **Open in Sessions** opens the Workspace's Sessions tab
 filtered to this agent (and the project, if one is chosen), with every session and every action

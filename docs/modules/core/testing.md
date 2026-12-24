@@ -149,7 +149,7 @@ set with `test.use`:
 
 A spec that does not use `backend` runs with none, which is how "backend not answering" is tested.
 `e2e/transcripts.ts` writes Claude Code transcript lines into a sandbox (`prompt`, `answer`,
-`claudeSession`, `projectFolder`, `seedIntoProject`). `e2e/roster-fixtures.ts` is a roster to look
+`claudeSession`, `projectFolder`, `seedIntoProject`). `e2e/old-sessions-fixtures.ts` seeds sessions old enough for the archive and a folder of an old Mac. `e2e/roster-fixtures.ts` is a roster to look
 at: `seedRoster(sandbox)` writes agent folders and profiles (a very long id and role among them)
 and each agent's work sessions (`SESSION_PLAN`, `agentSession`) before the backend starts, and
 `ROSTER_PROJECTS` is the projects, with long names and the agents each offers, that the fake

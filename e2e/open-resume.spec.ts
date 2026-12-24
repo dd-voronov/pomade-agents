@@ -87,7 +87,7 @@ test.describe("Open / Resume", () => {
     await row(alpha, OVER).click();
     const open = alpha.getByTestId("detail-open");
     await expect(open).toHaveText("Resume");
-    await expect(alpha.getByTestId("detail-open-hint")).toHaveCount(0);
+    await expect(alpha.getByTestId("detail-open-hint")).toHaveText("The status changes to Active when the agent starts a new turn.");
     await open.click();
 
     await expect.poll(() => pomade.fake.openedAgentTabs).toEqual([

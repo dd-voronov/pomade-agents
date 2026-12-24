@@ -9,8 +9,8 @@ import { LIVE_LABELS, shownLive } from "../core/live.ts";
 
 export const STATUS_LABELS: Record<SessionStatus, string> = {
   active: "Active",
-  finished: "Finished",
   "on-hold": "On hold",
+  finished: "Finished",
   done: "Done",
   "done-skip": "Done–skip/Failed",
 };
@@ -19,17 +19,23 @@ export const STATUS_LABELS: Record<SessionStatus, string> = {
  *  each carries its full label as a tooltip. */
 export const STATUS_SHORT_LABELS: Record<SessionStatus, string> = {
   active: "Active",
-  finished: "Finished",
   "on-hold": "On hold",
+  finished: "Finished",
   done: "Done",
   "done-skip": "Skip/Failed",
 };
 
+/** The key that sets each status: its place in the list, from 1. */
+export const statusKey = (status: SessionStatus): string => String(SESSION_STATUSES.indexOf(status) + 1);
+
+/** The status `key` sets; `null` for a key that sets none. */
+export const statusOfKey = (key: string): SessionStatus | null => SESSION_STATUSES.find((status) => statusKey(status) === key) ?? null;
+
 /** The one line an empty group shows. */
 export const EMPTY_GROUP_TEXT: Record<SessionStatus, string> = {
   active: "Nothing active. New sessions start here.",
-  finished: "Nothing finished.",
   "on-hold": "Nothing on hold.",
+  finished: "Nothing finished. A session comes here when its tab closes.",
   done: "Nothing done yet.",
   "done-skip": "Nothing skipped or failed.",
 };
@@ -42,9 +48,9 @@ export function inScope(session: Session, scopeId: string): boolean {
   return scopeId === WORKSPACE_PROJECT_ID || session.attribution.projects.includes(scopeId);
 }
 
-/** A session's status; one without a record yet (the first run still adopting it) is Done. */
+/** A session's status; one without a record yet is Finished, the status the first run gives it. */
 export function statusOf(session: Session): SessionStatus {
-  return session.record?.status ?? "done";
+  return session.record?.status ?? "finished";
 }
 
 const activityTime = (session: Session): number => {
@@ -242,13 +248,20 @@ export function formatStamp(iso: string | null, now: Date): string {
   return `${MONTHS[at.getMonth()]} ${at.getDate()}${year}, ${time}`;
 }
 
+/** A time inside a sentence: "today, 09:05", "yesterday, 18:40", "Nov 3, 09:05". */
+export function inlineStamp(iso: string | null, now: Date): string {
+  return formatStamp(iso, now).replace(/^(Today|Yesterday)\b/, (day) => day.toLowerCase());
+}
+
 /** A time after "since": "09:05" today, "yesterday, 18:40", "Nov 3, 09:05". */
 export function sinceStamp(iso: string | null, now: Date): string {
   return formatStamp(iso, now).replace(/^Today, /, "").replace(/^Yesterday\b/, "yesterday");
 }
 
-/** The live mark's tooltip, "Working since 09:05"; `null` for a Closed session, which shows no mark. */
+/** The live mark's tooltip, "Working since 09:05", for a crashed session "Needs you since 14:50, when its agent
+ *  crashed"; `null` for any other Closed session, which shows no mark. */
 export function liveTitle(session: Session, now: Date): string | null {
+  if (session.crashedAt !== null) return `${LIVE_LABELS[shownLive(session)]} since ${sinceStamp(session.crashedAt, now)}, when its agent crashed`;
   if (session.live === "closed") return null;
   const label = LIVE_LABELS[shownLive(session)];
   return session.liveSince === null ? label : `${label} since ${sinceStamp(session.liveSince, now)}`;
@@ -275,7 +288,8 @@ export function projectLabel(session: Session, names: ReadonlyMap<string, string
 export type Chip = { kind: "hidden" | "runner" | "shared-folder" | "outside-pomade"; text: string; tooltip: string };
 
 /** The row's chips: why it is hidden ("hidden — no messages"), an unattended run (⏱ + job),
- *  "shared folder", "outside Pomade". */
+ *  "shared folder", "outside Pomade" (only on a session of the user's own: any other kind's icon says
+ *  already that nobody sat in a Pomade tab). */
 export function chipsOf(session: Session, names: ReadonlyMap<string, string>): Chip[] {
   const chips: Chip[] = [];
   if (session.hidden === "empty") chips.push({ kind: "hidden", text: "hidden — no messages", tooltip: "Hidden from the tab: no message from you and no answer yet. It shows once it has one." });
@@ -285,8 +299,15 @@ export function chipsOf(session: Session, names: ReadonlyMap<string, string>): C
     const projects = session.attribution.projects.map((id) => names.get(id) ?? id).join(" and ");
     chips.push({ kind: "shared-folder", text: "shared folder", tooltip: `Its start folder is the root of ${projects}` });
   }
-  if (session.record?.outsidePomade) chips.push({ kind: "outside-pomade", text: "outside Pomade", tooltip: "Started outside Pomade: no tab, no live state" });
+  if (session.record?.outsidePomade && session.kind === "yours") chips.push({ kind: "outside-pomade", text: "outside Pomade", tooltip: "Started outside Pomade: no tab, no live state" });
   return chips;
+}
+
+/** About how wide a chip with `text` is, in px, with the gap before it: enough to tell whether it fits. */
+export function chipWidth(text: string): number {
+  let width = 18;
+  for (const char of text) width += (char.codePointAt(0) ?? 0) >= 0x2e80 ? 11 : /\p{Lu}/u.test(char) ? 7.5 : 6;
+  return width;
 }
 
 /** The fork mark's tooltip, naming the parent session when it is known; `null` for a session that is no fork. */

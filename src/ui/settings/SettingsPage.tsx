@@ -1,43 +1,32 @@
-// The app's Settings page (route `settings`, ARCHITECTURE §3.8): the accounts and the models by difficulty
+// The app's Settings page (route `settings`, ARCHITECTURE §3.8): the sessions to watch, the transcript folders and
+// the archive (`SessionSettings.tsx`), the accounts and the models by difficulty
 // (`ModelChoice.tsx`), then the skill folders the skills catalog
 // reads, each with its skill count and the links that point into it; **Add folder…** through
 // Pomade's folder picker; **Remove**, which first warns — naming the agents — when links depend on
 // the folder, and keeps the links. Every change of the folders offers Undo.
 
 import { useState, type ReactElement } from "react";
-import { HostError, type HostClient } from "pomade-kit/sdk";
+import type { HostClient } from "pomade-kit/sdk";
 
 import type { SkillFolder } from "../../shared/skills.ts";
 import { useNow } from "../core/useNow.ts";
 import { FolderIcon, PlusIcon, TrashIcon, WarningIcon } from "../core/icons.tsx";
 import { Toast } from "../sessions/Toast.tsx";
 import { useToast } from "../sessions/useToast.ts";
-import { addedText, dependText, linksText, plural, refusedText, removedText } from "./settings-copy.ts";
+import { addedText, dependText, failureOf, linksText, plural, refusedText, removedText } from "./settings-copy.ts";
 import { ModelChoice } from "./ModelChoice.tsx";
+import { SessionSettings } from "./SessionSettings.tsx";
 import styles from "./SettingsPage.module.css";
 import { useModelSettings } from "./useModelSettings.ts";
+import { useSessionSettings } from "./useSessionSettings.ts";
 import { useSkillsCatalog } from "./useSkillsCatalog.ts";
 
 const FOLDERS_UNCHANGED = "The skill folders were not changed.";
 
-/** Why a change did not go through, in plain words; the backend's own message is the hover text. */
-function failure(err: unknown, unchanged = FOLDERS_UNCHANGED): { text: string; title: string } {
-  const message = err instanceof Error ? err.message : String(err);
-  const code = err instanceof HostError ? err.code : null;
-  const cause =
-    code === "not-ready" || code === "invalid-params"
-      ? message
-      : code === "io-error"
-        ? "The settings file could not be written."
-        : code === "app-absent" || code === "app-not-responding"
-          ? "The Agents backend is not answering."
-          : "Something went wrong.";
-  return { text: `${unchanged} ${cause}`, title: message };
-}
-
 export function SettingsPage({ host }: { host: HostClient }): ReactElement {
   const { catalog, setFolders } = useSkillsCatalog(host);
   const models = useModelSettings(host);
+  const sessionSettings = useSessionSettings(host);
   const now = useNow(30_000);
   const { toast, show } = useToast();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -47,10 +36,11 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
   const off = catalog?.foldersOff ?? null;
   const locked = catalog === null || off !== null || busy;
 
+  const sessionsOff = sessionSettings.settings?.off ?? null;
   const modelsOff = models.settings?.off ?? null;
   const orSay = (change: Promise<void>, unchanged: string): void => {
     change.catch((err: unknown) => {
-      const { text, title } = failure(err, unchanged);
+      const { text, title } = failureOf(err, unchanged);
       show(text, null, title);
     });
   };
@@ -72,13 +62,13 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
             if (!undone.ok) show(refusedText(undone.folder, undone.reason), null);
           },
           (err: unknown) => {
-            const { text, title } = failure(err);
+            const { text, title } = failureOf(err, FOLDERS_UNCHANGED);
             show(text, null, title);
           },
         );
       });
     } catch (err) {
-      const { text, title } = failure(err);
+      const { text, title } = failureOf(err, FOLDERS_UNCHANGED);
       show(text, null, title);
     } finally {
       setBusy(false);
@@ -90,7 +80,7 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
     try {
       picked = (await host.files.pickFolder({})).path;
     } catch (err) {
-      const { text, title } = failure(err);
+      const { text, title } = failureOf(err, FOLDERS_UNCHANGED);
       show(text, null, title);
       return;
     }
@@ -131,12 +121,19 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
               <div>{off}</div>
             </div>
           )}
-          {modelsOff !== null && modelsOff !== off && (
+          {sessionsOff !== null && sessionsOff !== off && (
+            <div className={`${styles.notice} ${styles.offNotice}`} data-testid="sessions-off">
+              <WarningIcon size={14} />
+              <div>{sessionsOff}</div>
+            </div>
+          )}
+          {modelsOff !== null && modelsOff !== off && modelsOff !== sessionsOff && (
             <div className={`${styles.notice} ${styles.offNotice}`} data-testid="models-off">
               <WarningIcon size={14} />
               <div>{modelsOff}</div>
             </div>
           )}
+          <SessionSettings host={host} state={sessionSettings} show={show} />
           <ModelChoice
             settings={models.settings}
             now={now}

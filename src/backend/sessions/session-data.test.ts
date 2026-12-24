@@ -75,6 +75,10 @@ describe("the session data", () => {
   };
   const crashes: SessionDataOptions["crashes"] = {
     ofSession: (id) => crashedAt.get(id) ?? null,
+    dismiss: (id) => {
+      crash(id, null);
+      return Promise.resolve();
+    },
     onChange(listener) {
       heardCrash = listener;
       return () => undefined;
@@ -216,6 +220,20 @@ describe("the session data", () => {
     const { epoch, revision } = d.answer();
     crash("out", null);
     expect(d.answer({ epoch, revision }).removed).toEqual(["out"]);
+    expect(session("out")).toBeUndefined();
+  });
+
+  it("answers a status set on a session listed only for its crash without it: it has left the list", async () => {
+    const source = fakeSource();
+    const texts = { firstMessage: { text: "Hello", at: null } };
+    source.put(summary("out", { ...texts, cwd: "/elsewhere" }), summary("in", { ...texts, cwd: ws }));
+    source.indexed();
+    const d = await start(source);
+    await vi.waitFor(() => expect(["out", "in"].map(status)).toEqual(["finished", "finished"]), SOON);
+    crash("out", FIRST_RUN);
+    setWatch("workspace");
+    expect(session("out")).toBeDefined();
+    expect((await d.changeStatus(["out", "in"], "done")).map(({ id }) => id)).toEqual(["in"]);
     expect(session("out")).toBeUndefined();
   });
 
@@ -938,6 +956,20 @@ describe("the session data", () => {
     await d.happened("s", "exit");
     expect((await d.changeStatus(["s"], "finished", "look again"))[0]?.move?.why).toBe("exit");
     expect((await d.changeStatus(["s"], "done"))[0]).toMatchObject({ move: null, record: { status: "done", moved: { to: "done", at: FIRST_RUN } } });
+  });
+
+  it("ends a crash with a status the user sets, and leaves it for a call that keeps the status and for a move of the app's own", async () => {
+    await adopted();
+    const source = fakeSource();
+    source.put(summary("s", { startedAt: AFTER }));
+    const d = await start(source);
+    await expect.poll(() => status("s"), SOON).toBe("active");
+    crash("s", FIRST_RUN);
+    await d.changeStatus(["s"], "active", "look again");
+    expect(session("s")?.crashedAt).toBe(FIRST_RUN);
+    await d.happened("s", "exit");
+    expect(session("s")).toMatchObject({ crashedAt: FIRST_RUN, record: { status: "finished" } });
+    expect((await d.changeStatus(["s"], "done"))[0]).toMatchObject({ crashedAt: null, record: { status: "done" } });
   });
 
   it("finds a session's kind, lets the user set another and takes it back, and moves no status for it", async () => {

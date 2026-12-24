@@ -51,7 +51,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 | tab | `roster/<agent>`, `roster/<agent>/<tab>` | Roster — the agent's page on `<tab>` (below) |
 | tab | `roster/<agent>/sessions?project=<id>` | Roster — the agent's Sessions tab with its Project filter on `<id>` (`agentSessionsRoute`, `agentProjectOf`) |
 | tab | any other `roster/…` | Roster |
-| tab | `settings` | the app's Settings — the accounts and the models by difficulty ("Model choice" below), the skill folders ("Skills" below) |
+| tab | `settings` | the app's Settings — the sessions to watch, the transcript folders and the archive ("Session settings" below), the accounts and the models by difficulty ("Model choice" below), the skill folders ("Skills" below) |
 | tab | `sessions?agent=<id>&project=<id>&startedBy=<app id>` | Sessions — as `sessions`, with the Agent, Project and Started by filters preset, each part optional (below) |
 
 - **The Roster list's navigation** (`RosterActions`, `src/ui/roster/list/actions.ts`): the name and
@@ -594,7 +594,8 @@ move when the user looks. An older Pomade sends no `seen`: nothing waits. A run 
 - **What Pomade calls a crash** — any end with a status other than 0 and 130, or the tab's shell dying under the agent. So
   an agent the user killed, or suspended with Ctrl+Z, is one too; the event does not tell the cause.
 - **When it is over** — the session runs again, wherever; the user closes the dead tab it left (a tab that is `exited` when it
-  leaves the list, with no other tab holding the session), which makes an Active session Finished too; or
+  leaves the list, with no other tab holding the session), which makes an Active session Finished too;
+  the user sets another status on it (`sessions.setStatus`; a call that keeps the status does not count), and one listed only for its crash is then not in the answer; or
   `sessions.dismissCrash`, which changes nothing else of it: its status and record stay. A crash changes no status. An unknown id is `not-found`; a session without a crash is answered as it is, and one listed only for its crash (`settings.setWatch`) is in the answer no more.
 - **What is not known** — a crash while the backend is not connected to Pomade; and the closing of a tab whose shell lived
   on after the crash: it is a plain terminal by then, so that crash waits for a resume or a dismissal.

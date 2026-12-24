@@ -96,7 +96,7 @@ export interface SessionDataOptions {
   /** What runs now: each session's live state. */
   live: Pick<LiveState, "ofSession" | "onChange" | "entries">;
   /** The sessions whose agent crashed. */
-  crashes: Pick<Crashes, "ofSession" | "onChange">;
+  crashes: Pick<Crashes, "ofSession" | "dismiss" | "onChange">;
   /** The agent tab each session is bound to. */
   tabs: Pick<BoundTabs, "ofSession" | "onChange" | "all">;
   /** What agent providers reported of their sessions. */
@@ -794,7 +794,22 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     async changeStatus(ids, status, note) {
       for (const id of ids) requireRecord(id);
       const out: Session[] = [];
-      for (const id of ids) out.push(await changeWithStatus(id, (record) => withText(record.status === status ? record : withStatus(record, status, changeTime(id)), "note", note)));
+      for (const id of ids) {
+        const before = { status };
+        const session = await changeWithStatus(id, (record) => {
+          before.status = record.status;
+          return withText(record.status === status ? record : withStatus(record, status, changeTime(id)), "note", note);
+        });
+        if (before.status !== status && crashes.ofSession(id) !== null) {
+          // Whoever judges a crashed session has seen the crash.
+          await crashes.dismiss(id);
+          flush();
+        }
+        // The crash may be all it was listed for.
+        const entry = entries.get(id);
+        if (entry === undefined) out.push(session);
+        else if (entry.watched) out.push(entry.session);
+      }
       return out;
     },
 

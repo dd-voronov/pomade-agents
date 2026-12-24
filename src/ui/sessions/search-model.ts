@@ -8,9 +8,11 @@
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import { SESSION_KINDS } from "../../shared/session-kinds.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { relativeTo, sameMessage } from "./detail-model.ts";
 import { WORKSPACE_TARGET } from "./edit-model.ts";
+import { KIND_LABELS } from "./kind-model.ts";
 
 // ── The search ──────────────────────────────────────────────────────────────
 
@@ -169,17 +171,17 @@ export function folderOf(session: Session, workspaceScope: boolean, workspaceRoo
 
 // ── Filters ─────────────────────────────────────────────────────────────────
 
-export type FilterKind = "agent" | "folder" | "project" | "startedBy";
+export type FilterKind = "agent" | "folder" | "project" | "startedBy" | "kind";
 
 /** The Started by filter's value for the sessions the user started: no app has this id. */
 export const STARTED_BY_ME = "__me__";
 
 /** The filters that are on: an agent (roster id), a folder (`Folder.key`), a project (stable id, or
  *  `WORKSPACE_PROJECT_ID` for the Workspace bucket), who started the session (a provider's app id, or
- *  `STARTED_BY_ME`); `null` for off. */
+ *  `STARTED_BY_ME`), a kind (`SessionKind`); `null` for off. */
 export type Filters = Record<FilterKind, string | null>;
 
-export const NO_FILTERS: Filters = { agent: null, folder: null, project: null, startedBy: null };
+export const NO_FILTERS: Filters = { agent: null, folder: null, project: null, startedBy: null, kind: null };
 
 /** The places a session shows in, as the Project filter knows them. */
 export function projectsOf(session: Session): readonly string[] {
@@ -213,10 +215,11 @@ export function isFiltering(criteria: Pick<Criteria, "pattern" | "filters">): bo
 
 /** True when the session passes the search and every filter that is on, but `skip`. */
 export function matches(session: Session, criteria: Criteria, skip: FilterKind | null = null): boolean {
-  const { agent, folder, project, startedBy } = criteria.filters;
+  const { agent, folder, project, startedBy, kind } = criteria.filters;
   if (skip !== "agent" && agent !== null && session.summary.agent !== agent) return false;
   if (skip !== "project" && project !== null && !projectsOf(session).includes(project)) return false;
   if (skip !== "startedBy" && startedBy !== null && startedByOf(session) !== startedBy) return false;
+  if (skip !== "kind" && kind !== null && session.kind !== kind) return false;
   if (skip !== "folder" && folder !== null && criteria.folder(session).key !== folder) return false;
   return criteria.pattern === null || searchHits(session, criteria.pattern);
 }
@@ -254,12 +257,18 @@ export function startedByMenu(sessions: readonly Session[], criteria: Criteria, 
   return { all, options: [{ key: STARTED_BY_ME, label: "Me", count: mine }, ...apps] };
 }
 
+/** The Kind filter's menu: every kind, in the order the app names them, also one no session has. */
+export function kindMenu(sessions: readonly Session[], criteria: Criteria): FilterMenu {
+  const left = sessions.filter((session) => matches(session, criteria, "kind"));
+  return { all: left.length, options: SESSION_KINDS.map((kind) => ({ key: kind, label: KIND_LABELS[kind], count: left.filter((session) => session.kind === kind).length })) };
+}
+
 /** The Agent, Folder or Project filter's menu: every value the tab's sessions hold, counted over the sessions that pass the
  *  search and the other filters. Agents by name; folders with the root first, then the relative
  *  paths, the absolute ones and "no folder recorded";
  *  projects in the order of `names` (Projects panel order), one `names` lacks after them, then the
  *  Workspace bucket. */
-export function filterMenu(kind: Exclude<FilterKind, "startedBy">, sessions: readonly Session[], criteria: Criteria, names: ReadonlyMap<string, string>): FilterMenu {
+export function filterMenu(kind: Exclude<FilterKind, "startedBy" | "kind">, sessions: readonly Session[], criteria: Criteria, names: ReadonlyMap<string, string>): FilterMenu {
   const labels = new Map<string, string>();
   const counts = new Map<string, number>();
   let all = 0;

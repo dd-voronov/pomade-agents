@@ -317,3 +317,42 @@ export function RefreshIcon({ size = 16 }: IconProps): ReactElement {
     </Glyph>
   );
 }
+
+/** A person — a session the user works in. */
+export function PersonIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <circle cx="8" cy="5.25" r="2.5" />
+      <path d="M3.25 13.25c0-2.5 2.1-4 4.75-4s4.75 1.5 4.75 4" />
+    </Glyph>
+  );
+}
+
+/** A ship's wheel — a session Crew runs. */
+export function WheelIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <circle cx="8" cy="8" r="4" />
+      <circle cx="8" cy="8" r="1" />
+      <path d="M8 1.25V7M8 9v5.75M1.25 8H7M9 8h5.75M3.25 3.25l4 4M8.75 8.75l4 4M12.75 3.25l-4 4M7.25 8.75l-4 4" />
+    </Glyph>
+  );
+}
+
+/** Code brackets — a session a script started. */
+export function ScriptIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M4.75 4.75L1.5 8l3.25 3.25M11.25 4.75L14.5 8l-3.25 3.25M9.25 3.5l-2.5 9" />
+    </Glyph>
+  );
+}
+
+/** A flask — a session that is a test. */
+export function FlaskIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M6 2h4M6.75 2v4.25L3 12.5c-.4.8.1 1.5 1 1.5h8c.9 0 1.4-.7 1-1.5L9.25 6.25V2M4.75 10h6.5" />
+    </Glyph>
+  );
+}

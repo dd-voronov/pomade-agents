@@ -124,7 +124,7 @@ names who calls it today.
 | `sessions.rename` | names or unnames a session and retitles its tabs; `SessionsUpdated` | the Sessions tab |
 | `sessions.moveToProject` | sets or clears the project override; `SessionsUpdated` | the Sessions tab |
 | `sessions.open` | focuses the session's tab, opens its run's terminal, or resumes it (`SessionsOpenResult`); a session with neither whose provider named a page is refused (`not-found`) | the Sessions tab (Open / Resume), the Live now panel (a crashed session) |
-| `sessions.dismissCrash` | takes a crashed session out of Live now; its status stays; `SessionsUpdated` | the Live now panel (×) |
+| `sessions.dismissCrash` | takes a crashed session out of Live now; its status stays; `SessionsUpdated` | the Live now panel (×), the Sessions tab |
 | `sessions.get` | one `Session` ([Reads for Runner](../../CONTRACTS.md#reads-for-runner)) | the command (`--session`), Runner, git |
 | `sessions.lastMessage` | the agent's last answer, capped at 4000 characters | Runner (result cards) |
 | `sessions.find` | sessions started exactly in a folder within a time window | Runner (runs without a pre-set id) |

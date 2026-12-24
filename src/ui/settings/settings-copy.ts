@@ -1,4 +1,6 @@
-// The Settings page's words: counts, the Remove warning, and what a toast says after a change.
+// The Settings page's words: counts, the Remove warning, what a toast says after a change, and why one failed.
+
+import { HostError } from "pomade-kit/sdk";
 
 import type { SkillFolder } from "../../shared/skills.ts";
 
@@ -22,3 +24,18 @@ export function addedText(path: string, skills: number): string {
 export const removedText = (path: string): string => `Removed ${path} from Skill folders.`;
 
 export const refusedText = (path: string, reason: string): string => `${path} was not added. ${reason}`;
+
+/** Why a change did not go through, `unchanged` first, in plain words; the backend's own message is the hover text. */
+export function failureOf(err: unknown, unchanged: string): { text: string; title: string } {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = err instanceof HostError ? err.code : null;
+  const cause =
+    code === "not-ready" || code === "invalid-params" || code === "not-found"
+      ? message
+      : code === "io-error"
+        ? "The settings file could not be written."
+        : code === "app-absent" || code === "app-not-responding"
+          ? "The Agents backend is not answering."
+          : "Something went wrong.";
+  return { text: `${unchanged} ${cause}`, title: message };
+}

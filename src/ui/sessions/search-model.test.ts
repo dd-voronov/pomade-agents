@@ -11,6 +11,7 @@ import {
   folderOf,
   highlightParts,
   isFiltering,
+  kindMenu,
   matchCount,
   matches,
   searchHits,
@@ -257,6 +258,22 @@ describe("the search over a provider's report", () => {
     expect(snippetOf(onTask, pattern("shuffle"))).toEqual({ label: "Task", text: "Shuffle the answers" });
     expect(snippetOf(onTask, pattern("diver"))).toEqual({ label: "Role", text: "Diver" });
     expect(snippetOf(forGroup, pattern("diver"))).toBeNull();
+  });
+});
+
+describe("the Kind filter", () => {
+  const all = [testSession({ id: "a" }), testSession({ id: "b", kind: "crew" }), testSession({ id: "c", kind: "crew" }), testSession({ id: "d", kind: "test", kindByHand: true })];
+  const criteria = (kind: string | null): Criteria => ({ pattern: null, filters: { ...NO_FILTERS, kind }, folder: (s) => folderOf(s, true, []) });
+
+  it("leaves the sessions of one kind", () => {
+    expect(all.filter((s) => matches(s, criteria("crew"))).map((s) => s.id)).toEqual(["b", "c"]);
+    expect(isFiltering(criteria("crew"))).toBe(true);
+  });
+
+  it("offers every kind with its count, also one no session has", () => {
+    const menu = kindMenu(all, criteria("crew"));
+    expect(menu.all).toBe(4);
+    expect(menu.options.map((o) => [o.label, o.count])).toEqual([["Yours", 1], ["Crew", 2], ["Job", 0], ["Background", 0], ["Test", 1]]);
   });
 });
 

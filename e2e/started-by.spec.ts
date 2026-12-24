@@ -113,7 +113,7 @@ test("a first mate and two crewmates show as three linked sessions with their ma
     await expect(row(frame, id).getByTestId("cell-project")).toHaveText(project);
     await expect(row(frame, id).getByTestId("cell-agent")).toHaveText(`claude${text}`);
     await expect(mark(row(frame, id).getByTestId("cell-agent"))).toHaveAttribute("title", title);
-    await expect(mark(row(frame, id)).getByTestId("provider-icon")).toBeVisible();
+    await expect(row(frame, id).getByTestId("cell-name").getByTestId("kind-icon")).toHaveAttribute("data-kind", "crew");
     await expect(row(frame, id).getByTestId("cell-model")).toHaveText("claude-opus-5-6 · high");
   }
   await expect(mark(row(frame, MINE))).toHaveCount(0);

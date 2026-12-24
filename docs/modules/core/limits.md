@@ -38,7 +38,7 @@ and ["Backend"](../../CONTRACTS.md#backend). Users: [Roster](../../user-guide/ro
 | `src/backend/core/run-program.ts`, `src/backend/roster/shell.ts` (`findProgram`) | running a program with a time limit; finding it as the user's shell does |
 | `src/shared/limits.ts`, `limits-pace.ts`, `model-choice.ts` | the shapes, guards and levels; the pace of a window |
 | `src/ui/limits/` | `useLimits`, the words and tones (`limits-model.ts`), the header's button and popover, Live now's section |
-| `src/ui/settings/ModelChoice.tsx`, `model-choice-copy.ts`, `useModelSettings.ts` | Settings › Accounts and Models by difficulty |
+| `src/ui/settings/ModelChoice.tsx`, `model-choice-copy.ts`, `useModelSettings.ts` (on `useAnswer.ts`) | Settings › Accounts and Models by difficulty |
 
 The usage parser, the pace, the bands and the chooser are ported from Infinitary (MIT); the notices are in
 `public/THIRD-PARTY-NOTICES.txt`.

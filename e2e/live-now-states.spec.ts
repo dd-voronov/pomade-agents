@@ -15,6 +15,7 @@ import { BUILT_BACKEND } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
+import { LIVE_NOW_LIST_METHOD, type LiveNowAnswer } from "../src/shared/live-now.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_RENAME_METHOD, type SessionsGetResult } from "../src/shared/sessions.ts";
 import { apiServed, expect, openWindow, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
@@ -156,6 +157,9 @@ test("a crashed session keeps its row, Needs you, through a restart until it is 
     expect(await backend.stop()).toMatchObject({ code: 0, killed: false });
     backend = start();
     await expect.poll(() => sessionOf(pomade, BEDS).then((s) => typeof s.crashedAt, () => null), { message: backend.output() }).toBe("string");
+    // The panel shows the rows it had until this backend has its own.
+    const listed = async (): Promise<number> => ((await pomade.fake.callApi(LIVE_NOW_LIST_METHOD).catch(() => null)) as LiveNowAnswer | null)?.needsYou ?? 0;
+    await expect.poll(listed, { message: backend.output() }).toBe(1);
     await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
     await expect(panel.getByTestId("live-row")).toHaveCount(1);
 

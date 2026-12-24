@@ -16,5 +16,5 @@ export const LIVE_LABELS: Record<ShownLiveState, string> = {
   closed: "Closed",
 };
 
-/** The state a session shows. */
-export const shownLive = ({ live, waiting }: Pick<Session, "live" | "waiting">): ShownLiveState => (waiting ? "waiting" : live);
+/** The state a session shows: one whose agent crashed needs the user, though nothing runs. */
+export const shownLive = ({ live, waiting, crashedAt }: Pick<Session, "live" | "waiting" | "crashedAt">): ShownLiveState => (crashedAt !== null ? "needs-you" : waiting ? "waiting" : live);

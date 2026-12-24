@@ -22,11 +22,11 @@ The header names the scope (**Workspace · all projects** in the Workspace's tab
 except those in **Done–skip/Failed**. Hidden sessions are never counted, and neither a search nor a filter
 changes the header. `Indexing…` shows while the agents' stores are still being read for the first time.
 
-Below the header, a search field and filters (**Project** — in the Workspace's tab —, **Agent**, **Started by**,
+Below the header, a search field and filters (**Project** — in the Workspace's tab —, **Agent**, **Kind**, **Started by**,
 **Folder**), then
-four groups, each with its status, its count and the cost of its work sessions: **Active**, **On hold**,
-**Done**, **Done–skip/Failed**. The count of a group is of its rows; the Done–skip/Failed group shows
-`not in totals` instead of a cost. A group's chevron hides and shows its rows. A long Done or Done–skip/Failed group
+five groups, each with its [status](#statuses), its count and the cost of its work sessions: **Active**, **On hold**,
+**Finished**, **Done**, **Done–skip/Failed**. The count of a group is of its rows; the Done–skip/Failed group shows
+`not in totals` instead of a cost. A group's chevron hides and shows its rows. A long Finished, Done or Done–skip/Failed group
 shows its latest 10 with **Show all N**; **Show the latest 10 only** goes back.
 
 Columns, left to right: **Name**, **Project** (Workspace's tab), **Agent**, **Model · effort**, **Context**,
@@ -34,11 +34,13 @@ Columns, left to right: **Name**, **Project** (Workspace's tab), **Agent**, **Mo
 Name and Last active always stay.
 
 - **Name** — the name you gave the session; a session without one shows its first message in grey.
-  A fork has a fork mark; chips say `shared folder`, `outside Pomade`, or ⏱ and a job name for an
-  unattended run (started by Runner, not by you). A session another app runs has a mark of its own
+  A grey icon before it shows its [kind](#kinds); a fork has a fork mark after it. Chips say `shared folder`,
+  `outside Pomade` (you started it in a terminal of your own, not in a Pomade tab), or the job's name for a run of a
+  Runner job. In a narrow tab a chip that does not fit is left out. A session another app runs has a mark of its own
   ([below](#sessions-another-app-runs)).
-- **Live mark** before the name — a spinner while the agent is Working, a red dot when it Needs you, a
-  grey dot when it is Idle, nothing when it is Closed. Hover for "Working since 09:05".
+- **Live mark** at the left edge — what the agent does now: a blue spinner when it is Working, a red mark when it
+  Needs you, an amber dot when it is Waiting, a grey ring when it is Idle, nothing when it is Closed.
+  [What the colours mean](live-now.md#what-the-colours-mean). Hover for "Working since 09:05".
 - **Context** — how full the model's context window was at its last turn; amber from 75 %, red from 90 %.
 - **~$ est.** — the estimated cost, with that of the sub-agents the session started. Once a Claude Code
   session exits, it is Claude Code's own total. `—` means unknown; hover for why (no answer yet, or the
@@ -51,20 +53,57 @@ Hover a row for its checkbox, its **Open tab** / **Resume** button (or the one t
 same menu.
 
 A new session appears within a couple of seconds, as Active. Sessions that existed when the app first
-ran were put in Done.
+ran are in Finished.
+
+## Statuses
+
+A status says where the session is in your work. You can set any status at any time. The app also moves some
+sessions by itself; the line under the status buttons then says why, for example
+`Finished: its tab was closed · today, 14:05`.
+
+| Status | What it means | What moves a session there by itself |
+|---|---|---|
+| **Active** (full blue square) | Work goes on | It is new. Or its agent starts a new turn while it is On hold, Finished or Done |
+| **On hold** (two amber bars) | You put it aside | Nothing, only you |
+| **Finished** (empty grey square) | It ended, and nobody said the work is done | It was Active, and: its tab was closed, its agent was quit (`/exit`), `/clear` started a new session, its script ended, or it had no open tab and nothing happened in it for 3 days |
+| **Done** (green square with a tick) | The work is done | The Runner job that ran it ended well, or its task was closed in the app that runs it |
+| **Done–skip/Failed** (grey square with a dash) | Dropped, or it failed. Its cost is in no total | The Runner job that ran it failed or was stopped |
+
+- Your own session never becomes Done by itself. Only you say that.
+- **Resume alone changes no status.** The session becomes Active when its agent starts a new turn. The panel says so under
+  **Resume**. Two exceptions stay as they are: a Done–skip/Failed session, and one that is Done because its task was closed.
+- Quitting Pomade changes no status, and neither does a crash. A crashed session is red until you deal with it
+  ([below](#when-an-agent-crashed)).
+- If a closed task is opened again, its session becomes Active, unless the status was changed in between.
+
+## Kinds
+
+A kind says who runs the session. The app finds it by itself. A grey icon before the name shows it; hover for what it
+means. Your own sessions have no icon.
+
+| Kind | What it is |
+|---|---|
+| **Yours** | You work in it. Also a Runner job's session once you write into it |
+| **Crew** (a ship's wheel) | An app that runs agents, such as Crew, runs it |
+| **Job** (a stopwatch) | A run of a Runner job, with nobody in it |
+| **Background** (code brackets) | A script started it |
+| **Test** (a flask) | A try-out, started in a temporary or test folder. The app keeps no copy of it |
+
+If the app is wrong, change the kind: click **Kind** in the panel, or right-click a row → **Change kind…**. **Let the
+app decide** takes your choice back. **Undo** in the toast works here too. A change of the kind moves no status.
 
 ## Read a session
 
-Click a row. The tab becomes a list with the session's panel on the right. The list's four tabs —
-**Active**, **On hold**, **Done**, **Skip/Failed**, each with a count — switch the status shown; the list
+Click a row. The tab becomes a list with the session's panel on the right. The list's five tabs —
+**Active**, **On hold**, **Finished**, **Done**, **Skip/Failed**, each with a count — switch the status shown; the list
 opens on the selected session's status. The panel shows:
 
-- its name, the **×** (or Esc) that closes it, and its live state: "Working · since 09:05", or, Closed, "Closed · last active today, 09:05";
+- its name, the **×** (or Esc) that closes it, and its live state: "Working · since 09:05", or, Closed, "Closed · last active today, 09:05"; for a [crashed](#when-an-agent-crashed) one, when it crashed, and **Dismiss**;
 - the buttons **Open tab** / **Resume**, **Rename**, **Move to project**;
 - for a session another app runs, who started it;
-- notes about how it started: an unattended run, a fork (a link to the parent), a shared folder, outside Pomade;
-- **Status**: four buttons and a note field;
-- facts: **Project**, **Started in** (the start folder relative to the project, `./` for its root, with the
+- notes about how it started: an unattended run, a fork (a link to the parent), a shared folder, outside Pomade (not for a job);
+- **Status**: five buttons, why the app moved the status, and a note field;
+- facts: **Kind** (click it to change it), **Project**, **Started in** (the start folder relative to the project, `./` for its root, with the
   branch), **Started**, **Last active**, **Agent**, **Model**, **Context**, **~$ est.** (`~$42.00 · sub-agents ~$31.00` when
   sub-agents spent a part of it);
 - **First message**, **Last message**, **Last agent answer**. Long texts are cut; **Show more** / **Show less**.
@@ -73,11 +112,8 @@ opens on the selected session's status. The panel shows:
 
 ## Set a status
 
-A status is where you put the session in your work: **Active**, **On hold**, **Done**, **Done–skip/Failed**.
-New sessions start Active; resuming a session makes it Active. An app that runs a session for a task
-changes it too: when the task closes, an Active or On hold session becomes **Done**; when the task opens
-again, the session becomes Active, unless its status was changed in between. Nothing else changes it.
-
+- Press **1** to **5** — Active, On hold, Finished, Done, Done–skip/Failed — for the checked rows, or for the
+  selected one when none is checked. While you type in a field, the keys only write.
 - In the panel, click a status button. Add a one-line note in the field **Add a one-line note…**: Enter or
   leaving the field saves, an empty field removes the note, Esc discards. Changing only the status keeps the note.
 - From the row's menu: **Set status** → a status.
@@ -91,9 +127,9 @@ If a change is refused, the panel (or the toast) says why and the row stays as i
 
 - Click a row's checkbox, or Cmd/Ctrl+click a row, to check it. Shift+click checks a range. Cmd+A (Ctrl+A)
   checks every row shown. The checkbox in the column header checks or clears them all.
-- The bar **N selected** replaces the search row. **Set status** → pick a status; **Clear** (or Esc)
-  clears the checks.
-- Right-click or ⋯ on a checked row: **Set status · N sessions**. Dragging a checked row drags them all.
+- The bar **N selected** replaces the search and the filters. Pick a status (or press 1 to 5), or **Kind** to change the kind; **Clear**
+  (or Esc) clears the checks.
+- Right-click or ⋯ on a checked row: **Set status · N sessions** and **Change kind · N sessions…**. Dragging a checked row drags them all.
 
 The checks clear once the change went through, and stay if it was refused. Rows that leave the list (or no
 longer match your search) are unchecked.
@@ -119,8 +155,8 @@ for a group belongs to no one project: it is in the Workspace and has no **Move 
   session another app runs, its task and role. Several
   words are one phrase. Matches are marked; a hit hidden in the row appears as a line under it
   (`Agent: …`, `Task: …`, `Role: …`). The toolbar shows `N matches` and **Clear**.
-- **Project**, **Agent**, **Started by**, **Folder** open menus of the values the tab holds, each with a count
-  of what it would leave; **All projects** / **All agents** / **Anyone** / **All folders** remove the filter.
+- **Project**, **Agent**, **Kind**, **Started by**, **Folder** open menus of the values the tab holds, each with a count
+  of what it would leave; **All projects** / **All agents** / **All kinds** / **Anyone** / **All folders** remove the filter.
   **Started by** offers **Me** and each app that runs sessions, by its agent's name; an unattended run is
   neither. Coming from **Open in Sessions** on an agent's page, the tab opens with the **Agent** (and
   **Project**) filter already set, and from an app's card in the Roster with **Started by**; **Clear**
@@ -146,18 +182,47 @@ row, or a double-click:
   page opens, never an agent tab. If it does not open, a toast says why.
 - **Open tab** — the session has an agent tab: Pomade switches to it.
 - **Open run terminal** — an unattended run is running it with no tab: its terminal opens.
-- **Resume** — the session is Closed: it starts again in a new agent tab, in its project and start folder, and
-  a status other than Active becomes **Active**.
+- **Resume** — the session is Closed: it starts again in a new agent tab, in its project and start folder. Its status
+  changes to **Active** when the agent starts a new turn, not before.
 
 A toast says what was done, or why not (for example, the session started outside the workspace, its agent is
 not in the roster, or it has no messages).
+
+A session from a [folder you added](settings.md#transcript-folders) cannot be resumed: no agent looks there. Its **Resume** is grey
+and says so.
+
+## Copies and the archive
+
+An agent keeps each session in a file and may delete old ones. So the app keeps a copy of its own of every session it watches, but not of Test ones, in
+your workspace (`Apps/pomade-agents/transcripts`). Copies are made every hour, and at once when a session becomes Done.
+
+- **If the agent's file is gone**, the session is still in the list, with its messages and cost. **Resume** puts the file back first.
+- **Copies are private.** Transcripts can hold passwords and keys. Only you can read the folder, and it stays out of git. It does travel with
+  your workspace to your other Macs.
+- **Nothing deletes a copy.**
+- **The archive** is a switch in [Settings](settings.md#archive), off at first. It removes the agent's files of old Job and Background
+  sessions, to free disk space, and only after it has checked the copy. For you nothing else changes.
+
+## When an agent crashed
+
+A session whose agent ended with an error shows red, as **Needs you**, here and in [Live now](live-now.md). Its status
+stays. The red goes away when you:
+
+- **Resume** it — the session goes on in a new tab;
+- set a status, any other than the one it has;
+- press **Dismiss** in its panel, right-click it → **Dismiss the crash**, or press × on its row in Live now;
+- close the dead tab, if the crash left one. An Active session becomes Finished then.
+
+If you watch [only sessions in the workspace](settings.md#sessions-to-watch), a crashed one from elsewhere then leaves the list.
+
+An agent you stopped by force counts as crashed too: the app cannot tell the two apart.
 
 ## Sessions another app runs
 
 Another Pomade app that runs agents (Crew, for example) can tell the Agents app which sessions are its own.
 They stay the sessions of the agent that ran them and count once, for that agent.
 
-- **The mark** follows the agent (the name, in a narrow tab): the app's icon and the task the session works
+- **The mark** follows the agent (the name, in a narrow tab): the task the session works
   on (`QUIZ-3`), or its role when it has no task (for example Crew's "First mate"). It is purple for a
   session that works for a group. Hover for the role, the task or group, and who started it.
 - **The project** is the one the app reports; a session for a group is in the Workspace. **Move to project**
