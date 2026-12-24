@@ -244,6 +244,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             tabExited: (exited) => events.tabExited(exited),
             runStarted: (payload) => runs.started(payload),
+            runWaiting: (payload) => runs.waiting(payload),
             runFinished: (payload) => runs.finished(payload),
             appBackend: (payload) => running.backend(payload),
             providersListen: (listening) => running.heard(listening),

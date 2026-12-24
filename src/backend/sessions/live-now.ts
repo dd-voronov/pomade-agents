@@ -108,7 +108,7 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
         sessionId: entry.sessionId,
         agent,
         agentName,
-        state: "working",
+        state: entry.state === "needs-you" ? "needs-you" : "working",
         since: entry.since,
         terminal: entry.terminal,
       };

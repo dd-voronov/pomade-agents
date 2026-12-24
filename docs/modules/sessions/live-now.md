@@ -19,9 +19,9 @@ Built by the backend (`backend/sessions/live-now.ts`, `startLiveNow`) from the l
 - **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `idle`; `exited` is not live), bound to
   a session no provider reported or not yet prompted. Carries the session's name and first message (one line), the agent's
   roster id (`agent`) and roster name (`agentName`, its id when the roster has none) and `since`.
-- **Run row** — one per Runner agent run from its run started to its run finished: always Working, titled
+- **Run row** — one per Runner agent run from its run started to its run finished: Needs you while Runner says it waits (`run.waiting`), else Working, titled
   by the job's name, with the run's attached terminal when Runner named it ([session-data](session-data.md)
-  "Runner runs"). Runs never need you; a run stays a run row whether its session is reported or not.
+  "Runner runs"). A run stays a run row whether its session is reported or not.
 - **Group row** — a live tab whose session a provider reported for a group and no task
   ([ARCHITECTURE](../../ARCHITECTURE.md) §2.10): the provider's app, role, group, page, and `started`, by
   role, how many of the sessions it started at any depth are Working (what any session of the same member

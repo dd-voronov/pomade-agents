@@ -4,7 +4,7 @@
 // subscriber hears B with `run-finished`. A run without a session id is placed by its folder and
 // start once its transcript appears. Script and git runs, and a malformed agent run, change
 // nothing. A tab attached to a run's session gives one B, the run's. Runs are let go of when the
-// connection to Pomade ends.
+// connection to Pomade ends, and come back when Runner tells of them again.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { BUILT_BACKEND, FIXTURE_PROJECTS } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, type AgentRunFinished, type AgentRunStarted } from "../src/shared/runner-events.ts";
+import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT, type AgentRunFinished, type AgentRunStarted } from "../src/shared/runner-events.ts";
 import { SESSION_CLOSED_EVENT, isSessionClosedEvent } from "../src/shared/session-events.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
@@ -60,7 +60,7 @@ const sessionOf = async (pomade: FakePomade, id: string): Promise<Session | null
 
 /** The backend follows Runner's events, and the first run is over. */
 async function ready(pomade: FakePomade, message: string): Promise<void> {
-  await expect.poll(() => pomade.fake.subscriptions, { message }).toEqual(expect.arrayContaining([RUN_STARTED_EVENT, RUN_FINISHED_EVENT]));
+  await expect.poll(() => pomade.fake.subscriptions, { message }).toEqual(expect.arrayContaining([RUN_STARTED_EVENT, RUN_WAITING_EVENT, RUN_FINISHED_EVENT]));
   await expect
     .poll(async () => {
       const answer = await pomade.fake.callApi(SESSIONS_LIST_METHOD).catch(() => null);
@@ -187,6 +187,13 @@ test("a tab attached to a run's session shows the tab's state and gives one B, t
     await expect.poll(() => pomade.backendCount(), { message: backend.output(), timeout: 15_000 }).toBe(1);
     await expect.poll(() => liveIn(pomade, alpha).catch(() => null), { message: backend.output() }).toEqual({ live: false, sessions: [] });
     expect((await sessionOf(pomade, ATTACHED))?.live).toBe("closed");
+
+    // Runner tells its new listener of the run, which waits by now.
+    await ready(pomade, backend.output());
+    const since = at(-60);
+    publishAsRunner(pomade, RUN_WAITING_EVENT, { ...agentRun(sandbox, { sessionId: ATTACHED, run: "run-4" }), waiting: { prompt: "question", since } });
+    await expect.poll(async () => (await sessionOf(pomade, ATTACHED))?.live, { message: backend.output() }).toBe("needs-you");
+    expect((await sessionOf(pomade, ATTACHED))?.liveSince).toBe(since);
   } finally {
     await backend.stop();
     await pomade.close();

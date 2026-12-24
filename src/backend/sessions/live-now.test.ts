@@ -128,7 +128,7 @@ describe("Live now", () => {
     expect(liveNow.needsYou()).toBe(1);
   });
 
-  it("answers a row per Runner agent run while it runs: its job, run, project, agent, attached terminal — never Needs you", () => {
+  it("answers a row per Runner agent run while it runs: its job, run, project, agent, attached terminal — and counts one that waits", () => {
     const { live, liveNow, revisions } = setup();
     live.put("run", "nightly/review\0r1", { sessionId: "s9", agent: "claude-pm", cwd: "/w", projectId: "alpha", state: "working", job: "Nightly review", terminal: "run:nightly.review:r1" });
     live.put("run", "j\0r2", { sessionId: null, agent: "codex", cwd: "/w", projectId: "__workspace__", state: "working", job: "Triage", terminal: null });
@@ -138,9 +138,13 @@ describe("Live now", () => {
     ]);
     expect(liveNow.needsYou()).toBe(0);
     const before = revisions.length;
+    live.put("run", "j\0r2", { sessionId: null, agent: "codex", cwd: "/w", projectId: "__workspace__", state: "needs-you", since: "2026-11-24T09:00:00.000Z", job: "Triage", terminal: null });
+    expect(liveNow.answer().rows[0]).toMatchObject({ run: "r2", state: "needs-you", since: "2026-11-24T09:00:00.000Z" });
+    expect(isLiveNowAnswer(liveNow.answer())).toBe(true);
+    expect(liveNow.needsYou()).toBe(1);
     live.put("run", "j\0r2", null);
     expect(liveNow.answer().rows.map((row) => row.kind === "run" && row.run)).toEqual(["r1"]);
-    expect(revisions.length).toBe(before + 1);
+    expect(revisions.length).toBe(before + 2);
   });
 
   it("names a row's agent by its session once known — the agent its store belongs to, which a re-link changes — else by the tab or run", () => {

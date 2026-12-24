@@ -216,7 +216,7 @@ Two separate columns:
 | | Values | Set by |
 |---|---|---|
 | **Status** | Active · On hold · Done · Done–skip/Failed | the user, in the Agents UI (row, detail panel, bulk); a resume; the closing of an agent provider's task (§2.10) |
-| **Live state** | Working · Needs you · Idle · Closed | detected: the platform's live state per agent tab (`pomade:E-033`); Runner agent runs from its events — Working while the run runs, unless a tab attached to the session says otherwise; the sessions an agent provider runs itself, as it reports them (§2.10), a tab first here too; anything not running is Closed |
+| **Live state** | Working · Needs you · Idle · Closed | detected: the platform's live state per agent tab (`pomade:E-033`); Runner agent runs from its events — Needs you while Runner says the run waits, else Working while it runs, unless a tab attached to the session says otherwise; the sessions an agent provider runs itself, as it reports them (§2.10), a tab first here too; anything not running is Closed |
 
 - **New sessions start Active.**
 - **On the app's first run, every session that already exists is set to Done**, silently.
@@ -918,8 +918,8 @@ Session Analyzer script on that transcript.
   names) and `project.updated` (the frames only: a project's offered agents, group or name)
 - its own notices `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`,
   `skills.changed`, `limits.changed`, `provider.changed` and `roster.creating`, by the frames
-- Runner's run started / run finished of agent runs (`pomade-runner:run.started`,
-  `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,
+- Runner's run started / waiting / finished of agent runs (`pomade-runner:run.started`,
+  `pomade-runner:run.waiting`, `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,
   `liveIn` and B. A run without a session id is matched to its session by folder and start time.
   Runs are held in memory: one still running when the connection to Pomade ends is let go of
 

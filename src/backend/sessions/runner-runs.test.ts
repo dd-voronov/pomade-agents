@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { AgentRunFinished, AgentRunStarted } from "../../shared/runner-events.ts";
+import type { AgentRunFinished, AgentRunStarted, AgentRunWaiting } from "../../shared/runner-events.ts";
 import type { Session, SessionsChanged } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { liveSessions } from "./for-git.ts";
@@ -28,6 +28,8 @@ const claudeRun = (patch: Partial<AgentRunStarted> = {}): AgentRunStarted => ({
 });
 const codexRun = (patch: Partial<AgentRunStarted> = {}): AgentRunStarted => claudeRun({ job: "codex-pass", name: "Codex pass", sessionId: null, agent: "codex", ...patch });
 const finished = (run: AgentRunStarted, patch: Partial<AgentRunFinished> = {}): AgentRunFinished => ({ ...run, result: "done", exitCode: 0, ...patch });
+
+const waiting = (run: AgentRunStarted, wait: AgentRunWaiting["waiting"]): AgentRunWaiting => ({ ...run, waiting: wait });
 
 const codexSession = (id: string, startedAt: string, cwd = "/ws/link/alpha"): Session =>
   testSession({ id, summary: testSummary({ id, provider: "codex", agent: "codex", cwd, startedAt, lastActiveAt: startedAt }) });
@@ -99,6 +101,49 @@ describe("Runner's runs", () => {
     ]);
   });
 
+  it("is Needs you since the wait began, through a change of its kind, and Working again when it goes on", () => {
+    const state = () => live.entries().map((e) => [e.state, e.since]);
+    const since = later(-60_000);
+    runs.started(claudeRun());
+    runs.waiting(waiting(claudeRun(), { prompt: "permission", since: since.replace("Z", "+00:00") }));
+    expect(state()).toEqual([["needs-you", since]]);
+    expect(live.ofSession("s-claude")).toEqual({ live: "needs-you", liveSince: since });
+    runs.waiting(waiting(claudeRun(), { prompt: "a-kind-to-come", since }));
+    expect(state()).toEqual([["needs-you", since]]);
+    runs.waiting(waiting(claudeRun(), null));
+    expect(state()).toEqual([["working", START]]);
+    expect(marks, "one session, one mark").toEqual([["s-claude", "Nightly review"]]);
+  });
+
+  it("takes a run it never heard start from run.waiting, at work or not, and its finish ends it", () => {
+    runs.waiting(waiting(claudeRun(), { prompt: "question", since: START }));
+    runs.waiting(waiting(claudeRun({ run: "r2", sessionId: "s-other" }), null));
+    expect(live.entries().map((e) => [e.sessionId, e.state])).toEqual([["s-claude", "needs-you"], ["s-other", "working"]]);
+    expect(marks.map(([id]) => id)).toEqual(["s-claude", "s-other"]);
+    runs.finished(finished(claudeRun()));
+    expect(live.ofSession("s-claude").live).toBe("closed");
+    expect(ends).toEqual([["s-claude", "Nightly review"]]);
+  });
+
+  it("keeps the session it placed while Runner names none, and takes the one and the terminal Runner names later", async () => {
+    putSessions(codexSession("placed", later(1000)));
+    runs.started(codexRun());
+    await settle();
+    runs.waiting(waiting(codexRun(), { prompt: "trust", since: START }));
+    expect(live.entries()).toMatchObject([{ sessionId: "placed", state: "needs-you", terminal: null }]);
+    runs.waiting(waiting(codexRun({ sessionId: "named", terminal: "run:codex-pass:r1" }), null));
+    expect(live.entries()).toMatchObject([{ sessionId: "named", state: "working", terminal: "run:codex-pass:r1" }]);
+    expect(marks.map(([id]) => id)).toEqual(["placed", "named"]);
+  });
+
+  it("places a run whose wait came while its session was not there yet, still waiting", async () => {
+    runs.started(codexRun());
+    runs.waiting(waiting(codexRun(), { prompt: "permission", since: START }));
+    putSessions(codexSession("its-own", later(1000)));
+    await settle();
+    expect(live.entries()).toMatchObject([{ sessionId: "its-own", state: "needs-you", since: START }]);
+  });
+
   it("drops a finished run from liveIn and ends its session with its job", async () => {
     runs.started(claudeRun());
     runs.finished(finished(claudeRun(), { result: "failed", exitCode: 1 }));
@@ -111,17 +156,20 @@ describe("Runner's runs", () => {
     for (const kind of ["script", "service", "git"]) {
       const other = { job: "j", name: "J", run: "r", kind, folder: "", project: null, trigger: "manual" };
       runs.started(other);
+      runs.waiting({ ...other, waiting: null });
       runs.finished({ ...other, result: "done", exitCode: 0 });
     }
     expect(lines).toEqual([]);
     const { cwd: _cwd, ...noCwd } = claudeRun();
     runs.started(noCwd);
+    runs.waiting(claudeRun());
     runs.finished({ ...finished(claudeRun()), startedAt: "now" });
     expect(live.entries()).toEqual([]);
     expect(await liveIn("/")).toEqual({ live: false, sessions: [] });
     expect([marks, ends]).toEqual([[], []]);
     expect(lines).toEqual([
       "runner: a run.started is not an agent run the app can place (its cwd is missing or not valid); ignored",
+      "runner: a run.waiting is not an agent run the app can place (its waiting is missing or not valid); ignored",
       "runner: a run.finished is not an agent run the app can place (its startedAt is missing or not valid); ignored",
     ]);
   });

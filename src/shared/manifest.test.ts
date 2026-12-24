@@ -14,7 +14,7 @@ import { MODELS_CHANGED_EVENT } from "./model-choice.ts";
 import { LIVE_NOW_CHANGED_EVENT } from "./live-now.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "./providers.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT } from "./roster.ts";
-import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT } from "./runner-events.ts";
+import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT } from "./runner-events.ts";
 import { SESSION_CLOSED_EVENT, SESSION_STATUS_CHANGED_EVENT, SESSION_TURN_FINISHED_EVENT } from "./session-events.ts";
 import { SKILLS_CHANGED_EVENT } from "./skills.ts";
 
@@ -42,7 +42,7 @@ describe("manifest.json", () => {
     expect(parsed.manifest.capabilities).toEqual(["project.read", "agentTabs.read", "agentTabs.write", "tabs.open", "files.read", "project.write"]);
     expect(parsed.manifest.events).toEqual({
       publish: ["sessions.changed", ROSTER_CHANGED_EVENT, LIVE_NOW_CHANGED_EVENT, SESSION_TURN_FINISHED_EVENT, SESSION_CLOSED_EVENT, SESSION_STATUS_CHANGED_EVENT, SKILLS_CHANGED_EVENT, ROSTER_CREATING_EVENT, LIMITS_CHANGED_EVENT, MODELS_CHANGED_EVENT, PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT],
-      subscribe: ["pomade-agents:sessions.changed", "pomade-agents:roster.changed", `pomade-agents:${LIVE_NOW_CHANGED_EVENT}`, "pomade.ready", "app.backend", "project.created", "project.renamed", "project.removed", "project.updated", "agentTab.changed", "agentTab.exited", RUN_STARTED_EVENT, RUN_FINISHED_EVENT, `pomade-agents:${SKILLS_CHANGED_EVENT}`, `pomade-agents:${ROSTER_CREATING_EVENT}`, `pomade-agents:${LIMITS_CHANGED_EVENT}`, `pomade-agents:${MODELS_CHANGED_EVENT}`, `pomade-agents:${PROVIDER_CHANGED_EVENT}`],
+      subscribe: ["pomade-agents:sessions.changed", "pomade-agents:roster.changed", `pomade-agents:${LIVE_NOW_CHANGED_EVENT}`, "pomade.ready", "app.backend", "project.created", "project.renamed", "project.removed", "project.updated", "agentTab.changed", "agentTab.exited", RUN_STARTED_EVENT, RUN_FINISHED_EVENT, RUN_WAITING_EVENT, `pomade-agents:${SKILLS_CHANGED_EVENT}`, `pomade-agents:${ROSTER_CREATING_EVENT}`, `pomade-agents:${LIMITS_CHANGED_EVENT}`, `pomade-agents:${MODELS_CHANGED_EVENT}`, `pomade-agents:${PROVIDER_CHANGED_EVENT}`],
     });
   });
 

@@ -228,13 +228,14 @@ Specs: `for-runner.spec.ts`, `bulk-status.spec.ts`.
 
 ## Runner runs
 
-`runner-runs.ts`: Runner's `run.started` / `run.finished` of an agent run (other kinds are ignored; a
+`runner-runs.ts`: Runner's `run.started` / `run.waiting` / `run.finished` of an agent run (other kinds are ignored; a
 malformed one is logged) — the app never calls Runner. A started run is a live entry (Working, the job's
 name, its attached terminal when the payload names it) and marks its session `startedByRunner` (held until
 the record is there). A run without a session id (Codex) is placed by agent, folder and start time
 (`PLACE_BEFORE_MS` 5 s before to `PLACE_AFTER_MS` 60 s after `startedAt`; not taken by another run or
-tab), retried whenever sessions change. Runs live in memory and are dropped when the connection to Pomade
-ends. Specs: `runner-runs.spec.ts`. Tickets: T-015.
+tab), retried whenever sessions change. A waiting run is Needs you since the wait began, Working again when it
+goes on. Runs live in memory and are dropped when the connection to Pomade
+ends; Runner tells of every running agent run by `run.waiting` once the backend listens again. Specs: `runner-runs.spec.ts`. Tickets: T-015.
 
 ## Reads for other apps
 

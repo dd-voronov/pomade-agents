@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, readRunFinished, readRunStarted, runTerminal, type AgentRunFinished, type AgentRunStarted } from "./runner-events.ts";
+import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT, readRunFinished, readRunStarted, readRunWaiting, runTerminal, type AgentRunFinished, type AgentRunStarted } from "./runner-events.ts";
 
 const STARTED: AgentRunStarted = {
   job: "nightly-review",
@@ -20,8 +20,8 @@ const STARTED: AgentRunStarted = {
 const FINISHED: AgentRunFinished = { ...STARTED, result: "done", exitCode: 0 };
 
 describe("Runner's run events", () => {
-  it("are Runner's run.started and run.finished", () => {
-    expect([RUN_STARTED_EVENT, RUN_FINISHED_EVENT]).toEqual(["pomade-runner:run.started", "pomade-runner:run.finished"]);
+  it("are Runner's run.started, run.waiting and run.finished", () => {
+    expect([RUN_STARTED_EVENT, RUN_WAITING_EVENT, RUN_FINISHED_EVENT]).toEqual(["pomade-runner:run.started", "pomade-runner:run.waiting", "pomade-runner:run.finished"]);
   });
 
   it("read an agent run with its fields, a Codex run with no session id yet, and extra fields", () => {
@@ -30,6 +30,15 @@ describe("Runner's run events", () => {
     expect(readRunStarted({ ...STARTED, startedAt: "2026-11-21T04:00:01+01:00" })).toHaveProperty("agent");
     expect(readRunFinished(FINISHED)).toEqual({ agent: FINISHED });
     expect(readRunFinished({ ...FINISHED, result: "stopped-by-you", exitCode: null })).toHaveProperty("agent");
+  });
+
+  it("read a run that waits with any kind of prompt, or is at work, and refuse a wait that is not one", () => {
+    const since = "2026-11-21T04:10:00+01:00";
+    for (const waiting of [null, { prompt: "permission", since }, { prompt: "a-kind-to-come", since }]) expect(readRunWaiting({ ...STARTED, waiting })).toEqual({ agent: { ...STARTED, waiting } });
+    for (const waiting of [undefined, true, {}, { prompt: "", since }, { prompt: "trust" }, { prompt: "trust", since: "2026-11-21T03:10:00" }])
+      expect(readRunWaiting({ ...STARTED, waiting })).toEqual({ problem: "its waiting is missing or not valid" });
+    expect(readRunWaiting({ ...STARTED, kind: "script", waiting: null })).toEqual({ other: true });
+    expect(readRunWaiting({ ...STARTED, cwd: "", waiting: null })).toEqual({ problem: "its cwd is missing or not valid" });
   });
 
   it("name the run's attached terminal when the payload carries a keeper session id, else none", () => {

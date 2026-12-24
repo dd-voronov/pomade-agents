@@ -4,11 +4,11 @@
 // switches to the project and focuses no tab. The Agents icon's
 // badge counts the Needs you rows — set by the backend, so it is right before the panel was ever
 // opened — and clears when none is left. A Runner agent run is a ⏱ row with its job's name from its
-// run started to its run finished; a click opens its attached terminal tab in its project.
+// run started to its run finished, Needs you and in the badge while Runner says it waits; a click opens its attached terminal tab in its project.
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, type AgentRunStarted } from "../src/shared/runner-events.ts";
+import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT, type AgentRunStarted } from "../src/shared/runner-events.ts";
 import { SESSIONS_RENAME_METHOD } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
 import { claudeSession, projectFolder, prompt } from "./transcripts.ts";
@@ -137,7 +137,7 @@ test.describe("an unattended run", () => {
   test.use({ pomadeSeed: { agentTabs: [{ tabId: "tab-alpha", projectId: "alpha", agentId: "claude", sessionId: null, state: "needs-you" }] } });
 
   test("is a ⏱ row with its job's name while it runs; a click opens its attached terminal in its project; run finished takes it away", async ({ page, openShell, pomade, sandbox, backend }) => {
-    await expect.poll(() => pomade.fake.subscriptions, { message: backend.output() }).toEqual(expect.arrayContaining([RUN_STARTED_EVENT, RUN_FINISHED_EVENT]));
+    await expect.poll(() => pomade.fake.subscriptions, { message: backend.output() }).toEqual(expect.arrayContaining([RUN_STARTED_EVENT, RUN_WAITING_EVENT, RUN_FINISHED_EVENT]));
     const run: AgentRunStarted = {
       job: "reviews/nightly",
       name: "Nightly review",
@@ -166,6 +166,17 @@ test.describe("an unattended run", () => {
     await expect(panel.getByTestId("live-group-head")).toHaveText(["Alphacurrent1", "Beta1"]);
     await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 1 needs you");
     expect(pomade.fake.badges).toEqual({ agents: { count: 1, urgent: true } });
+
+    // It stops for the user: red, since the wait began, counted; and it goes on.
+    pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: { prompt: "permission", since: minutesAgo(170) } } as JsonValue);
+    await expect(row.getByTestId("live-row-state")).toHaveText("Needs you");
+    await expect(row.getByTestId("live-mark")).toHaveAttribute("data-state", "needs-you");
+    await expect(row.getByTestId("live-row-since")).toHaveText("2h");
+    await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 2 need you");
+    await expect.poll(() => pomade.fake.badges).toEqual({ agents: { count: 2, urgent: true } });
+    pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: null } as JsonValue);
+    await expect(row.getByTestId("live-row-state")).toHaveText("Working");
+    await expect.poll(() => pomade.fake.badges).toEqual({ agents: { count: 1, urgent: true } });
 
     await row.click();
     await expect.poll(() => pomade.fake.openedTabs).toEqual([

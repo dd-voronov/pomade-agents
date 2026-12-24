@@ -5,7 +5,7 @@
 // doing and its title (`agentTabs.list`, again on `pomade.ready`, then every `agentTab.changed`;
 // pomade:E-033) —
 // and every end of an agent process in a tab, with the session bound to it then (`agentTab.exited`).
-// Runner's run started / run finished (`pomade-runner:run.started`, `pomade-runner:run.finished`)
+// Runner's run started / waiting / finished (`pomade-runner:run.started`, `run.waiting`, `run.finished`)
 // come through the same bus, as Runner publishes them; the app never calls Runner.
 // Of the agent providers it learns that one's backend stopped (`app.backend`), and whether anybody
 // listens to `provider.ready`.
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import type { AgentTabChange, AgentTabExitedPayload, AgentTabInfo, AgentTabSessionChange, ProjectInfo } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
-import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT } from "../../shared/runner-events.ts";
+import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT } from "../../shared/runner-events.ts";
 import { PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import type { ProjectPlace } from "../sessions/attribution.ts";
 
@@ -34,6 +34,8 @@ export interface PlatformFacts {
   tabExited(exited: AgentTabExitedPayload): void;
   /** Runner's run started, its payload as it crossed the bus. */
   runStarted(payload: unknown): void;
+  /** Runner's run waiting, its payload as it crossed the bus. */
+  runWaiting(payload: unknown): void;
   /** Runner's run finished, its payload as it crossed the bus. */
   runFinished(payload: unknown): void;
   /** Some app's backend began or ended, the payload as it crossed the bus. */
@@ -124,6 +126,8 @@ export function followPomade(host: HostClient, facts: PlatformFacts, { workspace
       host.events.subscribe("agentTab.exited", (exited) => facts.tabExited(exited)),
       host.events.subscribe(RUN_STARTED_EVENT, (payload) => facts.runStarted(payload)),
       host.events.subscribe(RUN_FINISHED_EVENT, (payload) => facts.runFinished(payload)),
+      // After run finished: Runner answers this one with every running run, and the end of any of them must be heard.
+      host.events.subscribe(RUN_WAITING_EVENT, (payload) => facts.runWaiting(payload)),
       host.events.subscribe("app.backend", (payload) => facts.appBackend(payload)),
       host.events.subscribe("pomade.ready", () => {
         facts.ready();

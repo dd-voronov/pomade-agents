@@ -29,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -504,8 +504,8 @@ entry per live thing, each from its live source. Three sources:
   `agentTab.changed`; the tabs are dropped when the connection ends). A tab is live while its
   `state` is `working`, `needs-you` or `idle`; `exited`, or a tab that left the list, runs nothing.
 - **Runner's agent runs** (`src/backend/sessions/runner-runs.ts`, "Subscribed events" below). A
-  run is `working` from its run started to its run finished, bound to its session once that is
-  known.
+  run is live from its run started to its run finished: `needs-you` while Runner says it waits, else
+  `working`; bound to its session once that is known.
 - **The sessions agent providers run themselves** (`src/backend/sessions/provider-live.ts`, "Agent
   providers" below, `live`), from the report that says so to the one that doesn't.
 
@@ -544,8 +544,8 @@ type LiveRunRow = {
   sessionId: string | null;   // the session it runs; null while not known
   agent: string;              // roster id: as LiveTabRow's — its session's agent once known, else the run's
   agentName: string;          // as LiveTabRow's
-  state: "working";           // a run is Working from its run started to its run finished
-  since: string;              // ISO 8601: when the backend heard it start
+  state: "working" | "needs-you";  // Needs you while Runner says it waits for the user, else Working
+  since: string;              // ISO 8601: a wait since it began, as Runner says; else when the backend heard of it
   terminal: string | null;    // its session in Runner's keeper: what a click attaches to; null: not named
 };
 type LiveGroupRow = {         // a session an agent provider reported for a group ("Agent providers" below), in a tab or run by it
@@ -571,7 +571,7 @@ type LiveNowAnswer = { epoch: string; revision: number; rows: LiveRow[] };  // e
 - **Rows** — one per live agent-tab entry (a tab whose `state` is not `exited`), bound to a
   session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
   events" below). The answer is unordered; the panel groups and orders
-  (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and never in Needs you.
+  (`src/ui/sessions/live-now-model.ts`); runs count in "N running" and, while they wait, in Needs you.
 - **Reported sessions** — a tab whose session has a report, and a session its provider runs itself, is a
   `group` row when the report names a group and no task (`worksForGroup`), and no row otherwise. A session
   both in a live tab and run by its provider is one row, the tab's. The report is read as it is kept, so a session
@@ -1799,8 +1799,8 @@ change** (`STATUS_WINDOW_MS`, `src/backend/sessions/status-window.ts`):
 Pomade's own `app.backend` ends the sessions of an agent provider whose backend stopped ("Agent
 providers" above). A Pomade that does not know the event accepts the subscription and never sends it.
 
-Runner's run events (`src/shared/runner-events.ts`: `RUN_STARTED_EVENT`, `RUN_FINISHED_EVENT`, the
-readers `readRunStarted` / `readRunFinished`), declared in the manifest's `events.subscribe` and
+Runner's run events (`src/shared/runner-events.ts`: `RUN_STARTED_EVENT`, `RUN_WAITING_EVENT`, `RUN_FINISHED_EVENT`, the
+readers `readRunStarted` / `readRunWaiting` / `readRunFinished`), declared in the manifest's `events.subscribe` and
 taken by the backend (`src/backend/sessions/runner-runs.ts`). The app never calls Runner (PLATFORM
 rule 4). Events are live only: one published while the backend is not connected is never heard.
 
@@ -1823,6 +1823,13 @@ type AgentRunStarted = {
   terminal?: string | null; // optional: the run's session in Runner's keeper (`run:<encoded job>:<run>`),
                             // what Live now's click attaches to; absent, null or not a keeper session id: none
 };
+// pomade-runner:run.waiting
+type AgentRunWaiting = AgentRunStarted & {   // sessionId, terminal: as Runner knows them now
+  waiting: {
+    prompt: string;        // non-empty: permission · trust · question · consent · unknown · not-started, or a new one
+    since: string;         // ISO 8601 with a zone: when the wait began, kept when it turns into another kind
+  } | null;                // null: the run is at work
+};
 // pomade-runner:run.finished
 type AgentRunFinished = AgentRunStarted & {
   result: string;          // non-empty: done · failed · stopped-by-you
@@ -1842,13 +1849,18 @@ type AgentRunFinished = AgentRunStarted & {
   started exactly in `cwd` (symlinks resolved) from 5 s before `startedAt` to 60 s after
   (`PLACE_BEFORE_MS`, `PLACE_AFTER_MS`, the `sessions.find` matching), that no other run, no
   agent tab and no provider holds — tried again whenever the sessions change, until the run is placed or finishes.
+- **Run waiting** — the run's live entry is `needs-you` since `waiting.since`, whatever the `prompt`, and
+  `working` again with `waiting: null`. The payload replaces what the app holds of the run, but a session it
+  placed stays when `sessionId` is `null`. Runner sends it when a wait begins, changes kind or ends, and
+  of every running agent run once the event gains a subscriber: a run the app never heard start is taken from it as
+  from a run started. Nothing follows a run's `run.finished`.
 - **Run finished** — its live entry goes; B with `reason: "run-finished"` ("Published events"
   above) for the payload's `sessionId`, else the session the app placed, else one placed now by
   the same rule; that session gets the mark too. A run finished the app never heard start (it
   started while the backend was not connected) ends its session the same way.
 - **Runs held** live in the backend's memory only: all of them are let go of when the connection
   to Pomade ends (no run finished can be heard while it is down) and when the backend stops — no
-  live entry stays and no B is published for them. `pomade.ready` drops nothing. A record's
+  live entry stays and no B is published for them; the ones still running come back by `run.waiting`. `pomade.ready` drops nothing. A record's
   `startedByRunner` stays.
 
 ## Backend
@@ -1916,7 +1928,7 @@ type AgentRunFinished = AgentRunStarted & {
   on `pomade.ready`), and takes every `agentTab.changed`: the first project each session is seen
   bound in is its `launchedFrom`; every tab's binding feeds `Session.tab` ("Bound tabs" above), its state and folder the live state; its session and
   title feed the tab titles ("Tab titles" above), retitled through `agentTabs.setTitle`. Every
-  `agentTab.exited` feeds event B. Runner's `run.started` / `run.finished` come in on the same
+  `agentTab.exited` feeds event B. Runner's `run.started` / `run.waiting` / `run.finished` come in on the same
   connection ("Subscribed events" above). A rename refreshes `projectRoot` in the records of that project.
   A removed project leaves the list at once; its sessions fall to their next attribution step
   (ARCHITECTURE §2.6): a project that no longer exists holds no session.

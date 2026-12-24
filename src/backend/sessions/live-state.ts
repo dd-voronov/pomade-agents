@@ -3,14 +3,14 @@
 // run's job and run, a provider's session); each source replaces or changes only its own entries. Agent tabs are a source (`agentTabs.list`, then every `agentTab.changed`;
 // pomade:E-033): a tab is live while its state is `working`, `needs-you` or `idle`, and `exited`
 // or gone means nothing runs there. Runner's agent runs are another (`runner-runs.ts`): a run is
-// Working from its run started to its run finished. The third are the sessions agent providers run in
+// live from its run started to its run finished, Needs you while Runner says it waits, else Working. The third are the sessions agent providers run in
 // processes of their own (`provider-live.ts`): live from the report that says so to the one that doesn't.
 //
 // A session's live state is that of the live entry bound to it — the most urgent when several are
 // (needs-you, then working, then idle) — and Closed when none is. A tab bound to the session wins
-// over its provider and over a run of it, and its provider over a run: the tab sees the agent wait or
-// ask, a run only that it runs. `since` is when the backend saw
-// the session enter that state: a state already there when the backend first lists it is dated
+// over its provider and over a run of it, and its provider over a run: the tab sees the agent itself, a
+// run only what Runner told of it. `since` is when the backend saw
+// the session enter that state, or when its source says it did: a state already there when the backend first lists it is dated
 // then, and a session never seen live this run is Closed since `null`.
 
 import type { AgentTabInfo, SessionLiveState } from "pomade-kit/protocol";
@@ -43,7 +43,7 @@ export interface LiveEntry {
   terminal: string | null;
   /** Root processes of a provider's session, when it named them. */
   pids?: readonly number[];
-  /** When the backend saw it enter `state` with this session (ISO 8601). */
+  /** When it entered `state` (ISO 8601): as its source says, else when the backend saw it, with this session. */
   since: string;
 }
 
@@ -53,8 +53,8 @@ export interface SessionLive {
   liveSince: string | null;
 }
 
-/** What a source says of one of its entries; the live state adds the rest. */
-export type LiveFacts = Omit<LiveEntry, "since" | "source" | "key">;
+/** What a source says of one of its entries, with `since` when it knows it; the live state adds the rest. */
+export type LiveFacts = Omit<LiveEntry, "since" | "source" | "key"> & { since?: string };
 
 export interface LiveState {
   /** Replace every entry of `source` with `entries`, by key (a tab's id). */
@@ -122,10 +122,10 @@ export function createLiveState(now: () => Date): LiveState {
     if (snapshot() !== entriesBefore) for (const listener of entryListeners) listener();
   };
 
-  /** The entry as it stands after a change: it keeps its `since` while its state and session stay. */
+  /** The entry as it stands after a change: without a `since` of its source's it keeps the one it has while its state and session stay. */
   const dated = (source: LiveSourceKind, key: string, next: LiveFacts, at: string): LiveEntry => {
     const held = live.get(`${source}\0${key}`);
-    const since = held !== undefined && held.state === next.state && held.sessionId === next.sessionId ? held.since : at;
+    const since = next.since ?? (held !== undefined && held.state === next.state && held.sessionId === next.sessionId ? held.since : at);
     return { ...next, source, key, since };
   };
 

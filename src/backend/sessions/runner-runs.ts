@@ -1,5 +1,6 @@
 // Runner's agent runs in the session data (ARCHITECTURE §2.4, §5, §6; docs/CONTRACTS.md "Subscribed
-// events"), from its `run.started` / `run.finished` — the app never calls Runner (PLATFORM rule 4).
+// events"), from its `run.started` / `run.waiting` / `run.finished` — the app never calls Runner (PLATFORM
+// rule 4).
 //
 // - **Run started** — the run is a live entry (`source: "run"`, Working, the job's name, its
 //   attached terminal when the payload names it), so `sessions.liveIn` lists it, Live now shows it
@@ -9,6 +10,9 @@
 //   `PLACE_BEFORE_MS` before its `startedAt` to `PLACE_AFTER_MS` after, not run by another run and
 //   not bound to an agent tab — tried again whenever the sessions change, until it is placed or
 //   finishes.
+// - **Run waiting** — the run's live entry is Needs you since the wait began, and Working again when
+//   the wait ends. Runner tells a new listener of every running agent run this way, so a run the
+//   app never heard start is taken from it as from a run started.
 // - **Run finished** — the live entry goes, and event B goes out for the run's session: the one
 //   the payload names, else the one the app placed, else one placed now. No session: nothing is
 //   published (logged).
@@ -16,11 +20,12 @@
 //   claims an agent run without its fields is logged and ignored.
 //
 // Runs live in memory only: they are gone when the backend stops, and `drop` lets go of every run
-// when the connection to Pomade ends — no run finished is heard while it is down.
+// when the connection to Pomade ends — no run finished is heard while it is down; Runner tells of the
+// ones still running once the app listens again.
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
-import { readRunFinished, readRunStarted, runTerminal, type AgentRunStarted } from "../../shared/runner-events.ts";
+import { readRunFinished, readRunStarted, readRunWaiting, runTerminal, type AgentRunStarted, type AgentRunWaiting } from "../../shared/runner-events.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { foundSessions } from "./for-runner.ts";
 import type { LiveFacts, LiveState } from "./live-state.ts";
@@ -43,6 +48,8 @@ export interface RunnerRunsOptions {
 export interface RunnerRuns {
   /** Runner's `run.started`, as it crossed the bus. */
   started(payload: unknown): void;
+  /** Runner's `run.waiting`, as it crossed the bus. */
+  waiting(payload: unknown): void;
   /** Runner's `run.finished`, as it crossed the bus. */
   finished(payload: unknown): void;
   /** Let go of every run: no live entries, nothing published. */
@@ -54,6 +61,8 @@ interface Run {
   started: AgentRunStarted;
   /** The session it runs; `null` while not known. */
   sessionId: string | null;
+  /** What it waits for the user with; `null`: at work. */
+  waiting: AgentRunWaiting["waiting"];
 }
 
 /** A run's live entry key: its job's id and its run id. */
@@ -65,12 +74,12 @@ export function runOfKey(key: string): { job: string; run: string } {
   return { job: key.slice(0, at), run: key.slice(at + 1) };
 }
 
-const entryOf = ({ started, sessionId }: Run): LiveFacts => ({
+const entryOf = ({ started, sessionId, waiting }: Run): LiveFacts => ({
   sessionId,
   agent: started.agent,
   cwd: started.cwd,
   projectId: started.project ?? WORKSPACE_PROJECT_ID,
-  state: "working",
+  ...(waiting === null ? { state: "working" } : { state: "needs-you", since: new Date(waiting.since).toISOString() }),
   job: started.name,
   terminal: runTerminal(started),
 });
@@ -105,7 +114,7 @@ export function startRunnerRuns({ live, sessions, events, realPath, log }: Runne
       for (const [key, run] of runs) {
         if (run.sessionId !== null) continue;
         const id = await placeOf(run.started, takenNow());
-        // Placing is one pass at a time; a run started again or finished meanwhile is another object or gone.
+        // Placing is one pass at a time; a run Runner told of again or finished meanwhile is another object or gone.
         if (id === null || runs.get(key) !== run) continue;
         run.sessionId = id;
         live.put("run", key, entryOf(run));
@@ -122,6 +131,17 @@ export function startRunnerRuns({ live, sessions, events, realPath, log }: Runne
 
   const unsubscribe = sessions.onChange(() => placeAll());
 
+  /** Keep a run as Runner tells of it now. */
+  const hold = (started: AgentRunStarted, waiting: Run["waiting"]): void => {
+    const key = runKey(started.job, started.run);
+    const held = runs.get(key)?.sessionId ?? null;
+    const run: Run = { started, sessionId: started.sessionId ?? held, waiting };
+    runs.set(key, run);
+    live.put("run", key, entryOf(run));
+    if (run.sessionId === null) placeAll();
+    else if (run.sessionId !== held) sessions.markStartedByRunner(run.sessionId, started.name);
+  };
+
   const malformed = (event: string, problem: string): void => log(`runner: a ${event} is not an agent run the app can place (${problem}); ignored`);
 
   return {
@@ -132,13 +152,17 @@ export function startRunnerRuns({ live, sessions, events, realPath, log }: Runne
         malformed("run.started", read.problem);
         return;
       }
-      const started = read.agent;
-      const key = runKey(started.job, started.run);
-      const run: Run = { started, sessionId: started.sessionId };
-      runs.set(key, run);
-      live.put("run", key, entryOf(run));
-      if (run.sessionId !== null) sessions.markStartedByRunner(run.sessionId, started.name);
-      else placeAll();
+      hold(read.agent, null);
+    },
+
+    waiting(payload) {
+      const read = readRunWaiting(payload);
+      if ("other" in read) return;
+      if ("problem" in read) {
+        malformed("run.waiting", read.problem);
+        return;
+      }
+      hold(read.agent, read.agent.waiting);
     },
 
     finished(payload) {

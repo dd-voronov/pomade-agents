@@ -74,6 +74,7 @@ describe("the roster", () => {
     await agentFolder("odd name");
     const r = await start();
     await expect.poll(() => readdir(join(dataDir, "agents")).catch(() => []), SOON).toEqual(["claude", "claude-libra", "codex"]);
+    await expect.poll(() => r.answer().agents.every((a) => a.profile !== null), SOON).toBe(true);
     expect(await readFile(profilePath("claude-libra"), "utf8")).toBe(
       [
         "id: claude-libra",
@@ -93,7 +94,6 @@ describe("the roster", () => {
       ].join("\n"),
     );
     expect(await readFile(profilePath("codex"), "utf8")).toContain("configDir: ~/.codex\n");
-    await expect.poll(() => r.answer().agents.every((a) => a.profile !== null), SOON).toBe(true);
     expect(r.answer().agents.map((a) => [a.id, a.name, a.model, a.effort, a.orphan, a.configDir])).toEqual([
       ["claude", "Claude", "opus", "high", false, join(home, ".claude")],
       ["codex", "Codex", "gpt-5.2-codex", "medium", false, join(home, ".codex")],

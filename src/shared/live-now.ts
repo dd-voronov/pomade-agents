@@ -45,7 +45,7 @@ export type LiveTabRow = {
   firstMessage: string | null;
 };
 
-/** A Runner agent run while it runs — an unattended run: Working from its run started to its run finished. */
+/** A Runner agent run while it runs — an unattended run: Needs you while Runner says it waits for the user, else Working. */
 export type LiveRunRow = {
   kind: "run";
   /** The job's id. */
@@ -62,8 +62,8 @@ export type LiveRunRow = {
   agent: string;
   /** The agent's name in the roster; its id when the roster has none. */
   agentName: string;
-  state: "working";
-  /** When the backend heard it start (ISO 8601). */
+  state: "working" | "needs-you";
+  /** When it entered `state` (ISO 8601): a wait since Runner says it began, else when the backend heard of it. */
   since: string;
   /** Its session in Runner's keeper: what a click opens as an attached terminal; `null` when
    *  Runner's run started did not name it. */
@@ -153,7 +153,7 @@ function isLiveRow(value: unknown): value is LiveRow {
   if (!isObject(value)) return false;
   const v = value;
   const common = isText(v.project) && isStringOrNull(v.sessionId) && isText(v.agent) && isText(v.agentName) && isText(v.since);
-  if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && v.state === "working" && isStringOrNull(v.terminal);
+  if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && (v.state === "working" || v.state === "needs-you") && isStringOrNull(v.terminal);
   if (!common || !isLiveState(v.state)) return false;
   if (v.kind === "group") {
     return (

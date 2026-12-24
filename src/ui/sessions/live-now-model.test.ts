@@ -82,6 +82,12 @@ describe("Live now's groups", () => {
     expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => (r.kind === "tab" ? r.tabId : r.run))).toEqual(["needs", "working-new", "working-old", "idle-new", "idle-old"]);
   });
 
+  it("puts a run that waits among the Needs you rows, and counts it", () => {
+    const rows = [row("working", { state: "working" }), run("r", { state: "needs-you" })];
+    expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => r.kind)).toEqual(["run", "tab"]);
+    expect(headerCount(rows)).toBe("2 running · 1 needs you");
+  });
+
   it("places a run among the Working rows by its start", () => {
     const rows = [row("idle"), run("r-new", { since: "2026-11-24T10:03:00.000Z" }), row("needs", { state: "needs-you" }), row("working", { state: "working", since: "2026-11-24T10:02:00.000Z" })];
     expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => (r.kind === "tab" ? r.tabId : r.run))).toEqual(["needs", "r-new", "working", "idle"]);

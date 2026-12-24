@@ -2,7 +2,7 @@
 // of the sessions that agent providers reported for a group, titled with the role's own label; then one
 // group per project — the active project first with a "current" tag, then the projects in Projects
 // panel order, the Workspace last — and in each, Needs you → Working → Idle, then the most recent. Unattended runs
-// are rows like the tabs (always Working) and count in "N running"; they never need you.
+// are rows like the tabs, Working or Needs you.
 
 import { WORKSPACE_PROJECT_ID, type ProjectRef } from "pomade-kit/protocol";
 

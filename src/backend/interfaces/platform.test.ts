@@ -21,7 +21,7 @@ describe("whether anybody listens to provider.ready", () => {
         hasSubscribers: () => new Promise<boolean>((resolve) => (answer = resolve)),
       },
     } as unknown as HostClient;
-    const facts: PlatformFacts = { setProjects: nothing, bind: nothing, listTabs: nothing, tabChanged: nothing, tabExited: nothing, runStarted: nothing, runFinished: nothing, appBackend: nothing, ready: nothing, providersListen: (listening) => heard.push(listening) };
+    const facts: PlatformFacts = { setProjects: nothing, bind: nothing, listTabs: nothing, tabChanged: nothing, tabExited: nothing, runStarted: nothing, runWaiting: nothing, runFinished: nothing, appBackend: nothing, ready: nothing, providersListen: (listening) => heard.push(listening) };
     followPomade(host, facts, { workspace: null, log: nothing });
     return {
       heard,

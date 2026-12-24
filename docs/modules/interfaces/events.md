@@ -69,7 +69,7 @@ Subscribers name them `pomade-agents:<name>`.
 | `project.updated` | the frames only (`useProjects`, the Roster's `useRoster`, the agent page's `useVisibleAgents`, Live now's `useGroupNames`) | a project's offered agents, group or name changed: names, groups and Connected to are read again. The backend does not subscribe |
 | `agentTab.changed`, `agentTab.exited` | the backend | live state, bound tabs, tab titles, event B |
 | `pomade.ready` | the backend | tabs and projects read again, the Live now badge allowed |
-| `pomade-runner:run.started`, `pomade-runner:run.finished` | the backend | live entries, placing, event B |
+| `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` | the backend | live entries, placing, event B |
 | `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `roster.creating`, `limits.changed`, `models.changed`, `provider.changed` | the frames | the app's own notices, above |
 
 - **From Pomade**, taken by `followPomade` (`interfaces/platform.ts`) on every connection and

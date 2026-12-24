@@ -48,6 +48,7 @@
       "agentTab.exited",
       "pomade-runner:run.started",
       "pomade-runner:run.finished",
+      "pomade-runner:run.waiting",
       "pomade-agents:skills.changed",
       "pomade-agents:roster.creating",
       "pomade-agents:limits.changed",
