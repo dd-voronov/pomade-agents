@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATABASE_FILE, DatabaseOffError, analysisDatabase, inTransaction } from "./database.ts";
 import { SCHEMA_VERSION } from "./schema.ts";
@@ -93,9 +93,11 @@ describe("the analysis database", () => {
     const before = await readFile(path);
     const database = analysisDatabase(folder);
     for (let i = 0; i < 2; i += 1) {
-      const use = (): unknown => database.use((db) => db.exec("DELETE FROM suggestions"));
+      const work = vi.fn();
+      const use = (): unknown => database.use(work);
       expect(use).toThrow(DatabaseOffError);
       expect(use).toThrow(why);
+      expect(work).not.toHaveBeenCalled();
     }
     expect((await readFile(path)).equals(before)).toBe(true);
   });
