@@ -53,7 +53,8 @@ test("the first run records every existing session as Finished, silently, and a 
     "c41f7e2a-9b3d-4e60-8d15-3a7b9c2e1f04": "finished",
     "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d": "finished",
   });
-  expect(await readFile(join(dataDir, "settings.yaml"), "utf8")).toMatch(/^adoptedAt: \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
+  // The time of the first run is written after its last record.
+  await expect.poll(() => readFile(join(dataDir, "settings.yaml"), "utf8").catch(() => ""), { message: backend.output() }).toMatch(/^adoptedAt: \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
   expect(await readFile(join(dataDir, "sessions", "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13.yaml"), "utf8")).toContain("status: finished");
   expect(pomade.fake.notices).toEqual([]);
 
