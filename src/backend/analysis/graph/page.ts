@@ -381,10 +381,11 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
     return one.id;
   }));
   const { page, ...place } = pageOf(hits, ({ placed }) => placed.node.id, params.after, params.limit ?? SEARCH_LIMIT);
+  const matches = search.matches(typed, page.map(({ placed }) => placed.node.id));
   return {
     topic: topic === null || asked !== undefined ? null : topicNamed(topic),
     topics: topics.slice(0, TOPICS_MAX).map(({ entity, signals: many }) => ({ ...topicNamed(entity), signals: many })),
-    items: page.map(({ placed }): FoundRow => ({ ...describe.rowOf(placed), matches: search.matches(typed, placed.node.id) })),
+    items: page.map(({ placed }): FoundRow => ({ ...describe.rowOf(placed), matches: matches.get(placed.node.id) ?? { text: [], quote: [] } })),
     total: hits.length,
     leftOut,
     choices: {
