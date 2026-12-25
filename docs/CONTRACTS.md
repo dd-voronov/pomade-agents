@@ -210,7 +210,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/numbers.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts`, `src/shared/analysis-runs.ts`, `src/shared/language.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/numbers.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts`, `src/shared/analysis-runs.ts`, `src/shared/language.ts`, `src/shared/suggestions.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -2017,7 +2017,7 @@ type Piece = {
 
 **Analysis database** — `<workspace>/Apps/pomade-agents/analysis.sqlite`, SQLite, 0600, kept out of git by a line in the folder's `.gitignore`. `application_id` `0x506f6d41`,
 `user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`),
-`language_finds`, `language_words` (the user's own words that were read, per piece, day and script), `documents` (each version of a document with its text), `suggestions` (`new`, `accepted`, `applied`, `refused`, each with its date; `project` NULL: everywhere), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
+`language_finds`, `language_words` (the user's own words that were read, per piece, day and script), `documents` (each version of a document with its text), `suggestions` (`project` NULL: everywhere; `state` as its steps leave it), `suggestion_steps` (what the user did with each, with its time, and when it was taken back), `looked_sessions` (which sessions of a project the stream `work` covers, one a line), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
 `pieces`, `runs`, `run_sources`, `work` (a step given to an agent), `finds` (every find of the knowledge stream with what became of it), `marks` (what the user found wrong). Only the backend writes it. A file that is
 damaged, another program's or of a newer version is never written.
 
@@ -2028,7 +2028,7 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 
 | Method | Params → answer |
 |---|---|
-| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, left, skillNotes }`. `left` (`{ stream, why }[]`): the streams that cannot run now, as when the graph is refused; the others run. It is an error only when a stream was named, or none can. `limit`: absent, the setting `sessionsPerRun`, or as many as are named when those are more; at most 100. The stream `work` without `optimiseFor` in `options` gets the setting `aim`. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, left, options, skillNotes }`. `options`: what the steps are told, with what the settings added. `left` (`{ stream, why }[]`): the streams that cannot run now, as when the graph is refused; the others run. It is an error only when a stream was named, or none can. `limit`: absent, the setting `sessionsPerRun`, or as many as are named when those are more, and for `work` 100; at most 100. The stream `work` without `optimiseFor` in `options` gets the setting `aim`. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
 | `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, skillPath, source, piece }` or `null`; `skillPath`: the `SKILL.md` to follow, absolute, `null` when the app has none of that name. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
 | `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
 | `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
@@ -2043,7 +2043,7 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 - **The skills in the workspace** — `Knowledge/_skills/apps/pomade-agents/<name>/`, a copy of each `skills/analysis-*` of the build, made at the backend's start (`src/backend/skills/placed-skills.ts`).
   `.placed.json` in it: `{ version, files: { <path>: <sha256> } }`, as it was put there. Only a copy that still matches it is replaced, and not by an older version; anything else stays.
   `skillNotes`: sentences for the user on what stayed or could not be placed. Without `Knowledge` nothing is made and `skillPath` is in the installed app ([skills](modules/analysis/skills.md)).
-- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list`, `results` or `schedule` answers differently.
+- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list`, `results`, `schedule` or `suggestions` answers differently.
 - **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
   database or the graph cannot be used.
 - **`spent`** (`{ tokens, costUsd }`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
@@ -2055,7 +2055,7 @@ A run now, by Runner's schedule, and once more over what was read (`src/shared/a
 | Method | Params → answer |
 |---|---|
 | `analysis.run` | `{ what?, sources?, again?, aim?, agent?, background? }` → `{ tabId, launch, sources, left }`. Opens an agent tab that leads a run; the caller opens nothing. `what`: `sessions` (absent) or `work`. `again`: the `sources` from their beginning. `launch`: what Pomade was asked for, `{ agentId, projectId, mode, prompt, background? }`. `sources`: what became of each, as in `analysis.ask`. `left`: the streams that cannot run now, as in `analysis.start`. `not-ready` with the reason: a run is on, or nothing waits |
-| `analysis.again` | `{ sources, streams? }` → as `analysis.ask`: read from the beginning in the next run; a document whole, as it is now |
+| `analysis.again` | `{ sources, streams? }` → as `analysis.ask`: read from the beginning in the next run; a document whole, as it is now; a project, in the stream `work`, with all its sessions |
 | `analysis.schedule` | → `{ noRunner, sessions, sessionsPerRun, work, aim, off }`. `noRunner`: why there is no schedule, or `null`. `sessions`, `work`: `{ path, exists, problem, on, time, words, next, agent, mode }` as the job's file says. `sessionsPerRun`: how many sources a run takes, sessions and documents alike. `off`: why the two settings cannot be changed or are not taken, or `null` |
 | `analysis.setSchedule` | `{ what, on?, time?, sessionsPerRun?, aim? }` → as `analysis.schedule`. `sessionsPerRun` (1–100) with `sessions`, `aim` (`speed`, `effort`, `tokens`) with `work`. `not-ready`: no Runner, or a file that cannot be used |
 
@@ -2089,6 +2089,26 @@ What the language stream found in how the user writes, the documents it reads, a
 - **Errors:** those of the runs; `not-found` for a document that is not there. A `settings` call answers `not-ready` with `off`'s words.
 - `analysis.changed` also says that a document was added, its answers changed, or a project was switched. A file put into the folder by hand is seen at the next read.
 
+### Suggestions
+
+What the stream `work` suggests for the user's agreement docs, and what the user makes of it (`src/shared/suggestions.ts`; when it runs, what is checked, the names of the numbers:
+[how we work](modules/analysis/how-we-work.md)). A run of it is `analysis.start` `{ streams: ["work"], options: { optimiseFor: "speed" | "effort" | "tokens" }, sources? }`, `sources` being projects. Without
+`optimiseFor` the one of `analysis.schedule` is taken; with another word, or another stream beside it: `invalid-params`. None of these methods changes a document.
+
+| Method | Params → answer |
+|---|---|
+| `analysis.suggestions` | `{ states?, project?, session?, limit? }` → `{ suggestions, totals, waiting, lastRun, running }`, the newest first. `project: null`: those for everywhere. `session`: those with a proof from it. `limit` 200, at most 5000. `totals`: per state, of that project and session. `waiting`: `{ project, sessions, failed? }[]`, what the next run would cover. `lastRun`, `running`: runs of this stream |
+| `analysis.suggestion` | `{ id }` → `Suggestion`: `why`, `proof`, `unlike`, `steps`, `run` and `skill` beside what the list has |
+| `analysis.accept` | `{ id, text? }` → `Suggestion`. `text`: the user's own wording, kept as `ownText` beside `text` |
+| `analysis.refuse` | `{ id, reason?, inDocs? }`, one of the two at least → `Suggestion` |
+| `analysis.apply` · `analysis.takeBack` | `{ id }` → `Suggestion`: a document has it now · the last step undone |
+| `analysis.forAgent` | `{ project }`, `null` for everywhere → `{ project, ids, text }`: the accepted ones not applied yet, as Markdown for the agent that puts them into the documents; none: `text` is empty |
+
+- **A suggestion in a list:** `{ id, title, text, ownText, project, strength, optimisedFor, state, madeAt, since, refused, sessions }`. `strength`: `strong`, `fair` or `weak`. `state`: `new` → `accepted` → `applied`,
+  or `new` → `refused`; `since`: when it came into it. `refused`: `{ reason, inDocs }` or `null`. `analysis.results` of a session has those with a proof from it under `suggestions`.
+- **`proof`:** `{ kind: "quote", session, quote, line, saidAt, by }` or `{ kind: "number", session, number, value, line }`, each checked when it was handed in.
+- **Errors:** `not-found`: no such suggestion; `not-ready`: not from this state, and the message says from which. The same step once more changes nothing.
+
 ## Command
 
 `pomade-agents` (manifest `commands`; ARCHITECTURE §7), source `src/command/` — `main.ts` (the entry:
@@ -2101,7 +2121,7 @@ the app itself).
 ```
 pomade-agents show [--session <id>] [--json]
 pomade-agents analysis facts --session <id> [--json]
-pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--json]
+pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--lines <a>-<b>] [--json]
 pomade-agents analysis start [--limit <n>] [--stream <s>]… [--session <id>]… [--document <name>]… [--project <id>]… [--set <k>=<v>]…
 pomade-agents analysis next --run <n> · end --run <n>
 pomade-agents analysis work --id <n> [--out <folder>]
@@ -2114,6 +2134,9 @@ pomade-agents analysis mark --find <n>|--language-find <n>|--signal <id> [--note
 pomade-agents analysis language [--type <type>]… [--from <day>] [--to <day>] [--project <id>] [--situation <words>] [--habit <h>] [--language <l>] [--kind <k>] [--session <id>|--document <name>] [--wrong] [--limit <n>]
 pomade-agents analysis documents · add-document --file <path> · about-document --document <name>  (both: [--for <text>] [--situation <text>])
 pomade-agents analysis contradictions · settle --holds <signal> --gives <signal> · settle --both <signal> --both <signal> [--undo] · job [--write]
+pomade-agents analysis suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>] · suggestion --id <n>
+pomade-agents analysis accept --id <n> [--text <text>] · refuse --id <n> [--reason <text>] [--in-docs] · apply --id <n> · take-back --id <n>
+pomade-agents analysis to-apply --project <id> | --everywhere
 pomade-agents graph lately [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
 pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--limit <n>] [--after <mark>]
 pomade-agents --help · pomade-agents <command> --help
@@ -2129,11 +2152,11 @@ pomade-agents --help · pomade-agents <command> --help
   last message and last answer (one line, at most 100 characters), tokens, ~$ cost, context, Runner
   job, transcript (and that it is gone, when only the app's copy is left), id. Times in UTC; no colour or escape sequence. A line whose value is unknown is
   left out. For people: its layout is not a contract.
-- **`analysis`:** `--json` prints the answer of `analysis.facts` or `analysis.text` ("Analysis" above), with only the piece `--piece` names. Without it, the facts as
+- **`analysis`:** `--json` prints the answer of `analysis.facts` or `analysis.text` ("Analysis" above), with only the piece `--piece` names and only the entries that begin on the transcript's lines `--lines` names. Without it, the facts as
   `label  value` lines (not a contract), or the text: `# session …`, then per piece `### piece <n> of <m> · lines <a>–<b> · about <t> tokens[ · read before]`
   and its text. The backend has 60 s.
 - **`graph`:** each prints the method's answer ("Looking through the knowledge graph" above) as one JSON document.
-- **`analysis`, the runs:** each prints the method's answer ("Analysis runs" above) as one JSON document; only `job` prints the job, or where it was written. `work --out` writes `work.json`
+- **`analysis`, the runs:** each prints the method's answer ("Analysis runs" to "Suggestions" above) as one JSON document; only `job` prints the job, or where it was written, and `to-apply` the text of `analysis.forAgent`. `work --out` writes `work.json`
   and the texts into the folder and prints their names. `hand-in` reads the result from the file or standard input. `start` names the agent's session (`CLAUDE_CODE_SESSION_ID`,
   `CODEX_THREAD_ID`), else its tab. `schedule` without a change prints `analysis.schedule`, else it sets, `sessions` unless `--for` says otherwise. `next` asks again by itself on `again`. `add-document` that is refused exits 1 with the reason.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on

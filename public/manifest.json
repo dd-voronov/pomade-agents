@@ -152,7 +152,14 @@
     "analysis.setSchedule",
     "graph.lately",
     "graph.search",
-    "graph.node"
+    "graph.node",
+    "analysis.suggestions",
+    "analysis.suggestion",
+    "analysis.accept",
+    "analysis.refuse",
+    "analysis.apply",
+    "analysis.takeBack",
+    "analysis.forAgent"
   ],
   "commands": [
     {

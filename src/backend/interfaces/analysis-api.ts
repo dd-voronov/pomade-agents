@@ -52,8 +52,8 @@ import type { AnalysisService } from "../analysis/runs/service.ts";
 
 type Params = Record<string, unknown>;
 
-const NOTE_MAX = 2000;
-const LIST_MAX = 5000;
+export const NOTE_MAX = 2000;
+export const LIST_MAX = 5000;
 const CODES = { unknown: "not-found", "not-now": "not-ready", invalid: "invalid-params" } as const;
 
 export const wrong = (problem: string): HostError => new HostError("invalid-params", problem);

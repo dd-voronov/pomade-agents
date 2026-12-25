@@ -50,7 +50,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
   steps, the alias, Needs login and the setup prompt).
 - [analysis](analysis/index.md) — the prepared text (entries, authors, pieces, streams, secrets), the technical facts
   and the analysis database; the numbers over many sessions ([numbers](analysis/numbers.md)); the runs ([runs](analysis/runs.md): how work is given to agents and taken in, what is due,
-  the JSON of each step, how to add a step); the skills its agents follow ([skills](analysis/skills.md): what each decides, changing one, how they get into the workspace).
+  the JSON of each step, how to add a step); the stream that suggests how to work better ([how we work](analysis/how-we-work.md)); the skills its agents follow ([skills](analysis/skills.md): what each decides, changing one, how they get into the workspace).
 - [interfaces](interfaces/index.md) — the published API ([api](interfaces/api.md): every method
   by family and who reads it, the three lists that must agree, validation, `sessions.ofTab`, what
   Pomade itself reads, the shared types), the events ([events](interfaces/events.md): published

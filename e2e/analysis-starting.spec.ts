@@ -1,5 +1,5 @@
 // How an analysis is started, over the built backend (T-090): the tab "Run now" opens and the kind its session has, Runner's job file as the
-// place of the schedule, and a session that is read once more.
+// place of the schedule, a session that is read once more, and "how we work" from Run now to a suggestion.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,10 +7,11 @@ import { join } from "node:path";
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, type AnalysisSchedule, type RunNowAnswer } from "../src/shared/analysis-starting.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
+import type { Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
@@ -87,6 +88,46 @@ test("Run now opens one agent tab whose session is a Job and never analysed; a s
   const { readings, knowledge } = await as<AnalysisResults>(["results", "--session", TALK]);
   expect(readings).toMatchObject([{ number: 1, askedAt: null, skills: { extract: ["v1"] } }, { number: 2, skills: { extract: ["v2"] } }]);
   expect(knowledge.map(({ reading, verdict, signal }) => [reading, verdict, signal])).toEqual([[1, "new", "sig-000001"], [2, "repeat", "sig-000001"]]);
+});
+
+test("Run now for how we work goes from the tab to a suggestion, by the set aim, and its schedule has a job of its own", async ({ backend, pomade, sandbox, manifest }) => {
+  const as = <T>(args: readonly string[], stdin?: string): Promise<T> => told<T>(sandbox, manifest.id, args, stdin);
+  await apiServed(pomade, () => backend.output());
+  await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then((found) => (found as { session: Session }).session.record?.status, () => null), { message: backend.output() }).toBe("finished");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analysed");
+  await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
+  await expect.poll(async () => (await as<Suggestions>(["suggestions"])).waiting, { message: backend.output(), timeout: 15_000 }).toEqual([{ project: "alpha", sessions: 1 }]);
+
+  await mkdir(join(sandbox.workspace, "Apps/pomade-runner"), { recursive: true });
+  expect(await as<AnalysisSchedule>(["schedule", "--for", "work", "--on", "--weekly", "fri@18:00", "--aim", "effort"])).toMatchObject({ sessions: { exists: false }, work: { exists: true, on: true, time: { every: "week", day: "fri", at: "18:00" } }, aim: "effort" });
+  const job = await readFile(join(sandbox.workspace, "Apps/pomade-runner/jobs/how-we-work.md"), "utf8");
+  expect(job).toContain("enabled: true");
+  expect(job).toContain("pomade-agents analysis start --stream work\n");
+
+  // A project that is named is looked at though nothing stands out in it.
+  const { launch } = await as<RunNowAnswer>(["run", "--for", "work", "--project", "alpha"]);
+  expect(launch.prompt).toContain("read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it");
+  const begun = / {4}pomade-agents analysis (.*)/.exec(launch.prompt)?.[1]?.split(" ") ?? [];
+  expect(begun).toEqual(["start", "--stream", "work", "--project", "alpha"]);
+  const look = async (args: readonly string[], aim: string, suggestions: unknown[]): Promise<void> => {
+    const { run, options, limit } = await as<RunStarted>(args);
+    expect({ options, limit }).toEqual({ options: { optimiseFor: aim }, limit: 100 });
+    await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow(`A run is on already: run ${run}`);
+    const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
+    expect(assignment).toMatchObject({ step: "suggest", source: { kind: "project", id: "alpha" } });
+    expect((await as<WorkAnswer>(["work", "--id", String(assignment?.work)])).material).toMatchObject({ optimiseFor: aim, sessions: [{ id: TALK }] });
+    await as(["hand-in", "--work", String(assignment?.work)], JSON.stringify({ suggestions }));
+    await as(["end", "--run", String(run)]);
+  };
+  await look(begun, "effort", [{ title: "Read aloud first", text: "Have each question read aloud before the answers show.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: TALK, quote: FIND.quote }] }]);
+  expect(await as<Suggestions>(["suggestions"])).toMatchObject({ suggestions: [{ optimisedFor: "effort", state: "new" }], waiting: [] });
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analysed");
+
+  // Once more, with an aim of its own.
+  const again = await as<RunNowAnswer>(["run", "--for", "work", "--project", "alpha", "--again", "--aim", "tokens"]);
+  expect(again.sources).toMatchObject([{ asked: ["work"], why: null }]);
+  await look(/ {4}pomade-agents analysis (.*)/.exec(again.launch.prompt)?.[1]?.split(" ") ?? [], "tokens", []);
+  expect((await as<Suggestions>(["suggestions"])).totals).toEqual({ new: 1, accepted: 0, applied: 0, refused: 0 });
 });
 
 test("the schedule is what Runner's job file says, whoever wrote it, and all else in the file stays", async ({ backend, pomade, sandbox, manifest }) => {

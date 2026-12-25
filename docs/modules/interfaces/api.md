@@ -38,7 +38,7 @@ what.
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
   | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.facts`, `analysis.text` |
-  | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` | the other `analysis.*` |
+  | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` and `suggestions-api.ts` | the other `analysis.*` |
   | `analysisStarting` (`AnalysisStarting`) | Runner's job files, `settings.yaml` and Pomade (`agentTabs.launch`); params in `analysis-starting-api.ts` | `analysis.run`, `again`, `schedule`, `setSchedule` |
   | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
   | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.*` |
@@ -236,6 +236,7 @@ without is kept and listed nowhere.
 | `analysis.text` | its prepared text, in pieces | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command |
+| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for how to work, and what the user makes of them ([Suggestions](../../CONTRACTS.md#suggestions)) | the command |
 | `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command |
 | `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command |
 
@@ -298,6 +299,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
 | `analysis-runs.ts` | the methods of the runs, `analysis.changed`, their shapes, `RUN_LIMIT`, `SOURCE_KINDS`, `SOURCE_STATES` |
 | `language.ts` | the language methods, the find types, the documents' and the switch's shapes |
+| `suggestions.ts` | the methods of the suggestions, their shapes, `STRENGTHS`, `SUGGESTION_STATES` |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |

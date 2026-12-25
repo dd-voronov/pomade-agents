@@ -83,6 +83,15 @@ describe("pomade-agents analysis", () => {
     expect(JSON.parse(r.out)).toEqual({ ...TEXT, pieces: [TEXT.pieces[0]] });
   });
 
+  it("prints only the entries that begin on some lines, whole and under their day", async () => {
+    const text = "== 2026-11-20 (UTC) ==\nL10 09:00:00 USER: one\n more of one\nL12 AGENT: two\n== 2026-11-21 (UTC) ==\nL15 USER: three\n";
+    const answer = { ...TEXT, pieces: [piece(1, { text }), piece(2)] };
+    const lines = async (range: string): Promise<string[]> => (await run(["text", "--session", "s1", "--lines", range], answer)).out.trimEnd().split("\n").slice(1);
+    expect(await lines("9-11")).toEqual([expect.stringContaining("### piece 1 of 2 · lines 10–10"), "== 2026-11-20 (UTC) ==", "L10 09:00:00 USER: one", " more of one"]);
+    expect((await lines("12-20")).filter((line) => !line.startsWith("#"))).toEqual(["== 2026-11-20 (UTC) ==", "L12 AGENT: two", "== 2026-11-21 (UTC) ==", "L15 USER: three", "L20 USER: part 2"]);
+    expect(await run(["text", "--session", "s1", "--lines", "13-14"], answer)).toMatchObject({ code: EXIT.failed, out: "", err: 'pomade-agents: no entry of session "s1" begins on the lines 13 to 14; it has 29 lines.\n' });
+  });
+
   it("prints the facts, long lists cut, or all of them as JSON", async () => {
     const r = await run(["facts", "--session", "s1"], FACTS);
     expect(r).toMatchObject({ code: 0, calls: [["analysis.facts", { id: "s1" }, 60_000]] });
@@ -115,6 +124,8 @@ describe("pomade-agents analysis", () => {
     [["text", "--session", "a", "--stream", "all"], "--stream is one of knowledge, language, work"],
     [["text", "--session", "a", "--from", "x"], "--from needs a number from 0"],
     [["text", "--session", "a", "--piece", "0"], "--piece needs a number from 1"],
+    [["text", "--session", "a", "--lines", "9-3"], "--lines needs two lines of the transcript, as 120-180"],
+    [["facts", "--session", "a", "--lines", "1-3"], "unknown option --lines"],
     [["text", "a"], 'analysis text takes no argument (got "a")'],
   ])("refuses %j as usage, before it connects", async (args, problem) => {
     expect(await run(args)).toMatchObject({ code: EXIT.usage, out: "", connected: false, err: `pomade-agents: ${problem}. Run "pomade-agents analysis --help" for usage.\n` });

@@ -130,14 +130,22 @@ it("goes by the job's agent when that is there, and never without a Claude agent
   await expect(now.run({})).rejects.toThrow("no Claude agent");
 });
 
-it("refuses how we work while the app has no steps for it", async () => {
-  await expect(now.run({ what: "work", aim: "tokens" })).rejects.toThrow("no steps for the stream work");
+it("opens a tab for how we work beside the other, with what it optimises for, and once more for a project that is named", async () => {
   await expect(now.run({ aim: "tokens" })).rejects.toMatchObject({ code: "invalid" });
-  expect(launch).not.toHaveBeenCalled();
+  await expect(now.run({ what: "work" })).rejects.toThrow("Nothing waits");
+  await rig.put(ID, TALK);
+  await now.run({});
+  const { launch: params } = await now.run({ what: "work", aim: "tokens" });
+  expect(params.prompt).toContain("pomade-agents analysis start --stream work --set optimiseFor=tokens\n");
+  now.drop();
+  await expect(now.run({ what: "work", sources: [{ kind: "project", id: "quizlab" }], again: true })).rejects.toThrow("work: it was not read yet");
 });
 
 it("a run takes as many as the settings say, or all that are named", async () => {
   for (const id of [ID, OTHER]) await rig.put(id, TALK);
-  await rig.settings.set({ sessionsPerRun: 1 });
+  await rig.settings.set({ sessionsPerRun: 1, aim: "effort" });
+  // That is no number of projects.
+  expect(await rig.service.start({ streams: ["work"] })).toMatchObject({ limit: 100, options: { optimiseFor: "effort" } });
+  expect(await rig.service.start({ streams: ["work"], limit: 3, options: { optimiseFor: "tokens" } })).toMatchObject({ limit: 3, options: { optimiseFor: "tokens" } });
   expect([(await rig.service.start({})).limit, (await rig.service.start({ sources: [session(ID), session(OTHER)] })).limit, (await rig.service.start({ limit: 7 })).limit]).toEqual([1, 2, 7]);
 });

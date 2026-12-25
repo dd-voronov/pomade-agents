@@ -6,10 +6,11 @@ import { GraphBusyError } from "../analysis/graph/lock.ts";
 import { RunError } from "../analysis/runs/runs.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
 import { analysisHandlers } from "./analysis-api.ts";
+import { suggestionHandlers } from "./suggestions-api.ts";
 
 /** Answers each call with its name and what it was given. */
 const service = new Proxy({}, { get: (_, name) => (...given: unknown[]) => [name, ...given] }) as unknown as AnalysisService;
-const call = async (method: string, params?: unknown, from: AnalysisService | null = service): Promise<unknown> => analysisHandlers(from)[method]?.(params as never, { from: "pomade-agents" });
+const call = async (method: string, params?: unknown, from: AnalysisService | null = service): Promise<unknown> => ({ ...analysisHandlers(from), ...suggestionHandlers(from) })[method]?.(params as never, { from: "pomade-agents" });
 
 it.each<[string, unknown, unknown[]]>([
   ["analysis.start", { limit: 100, sources: [{ kind: "session", id: "a", more: 1 }], streams: ["work"], options: { a: "b" }, tabId: "t", more: 1 }, ["start", { limit: 100, sources: [{ kind: "session", id: "a" }], streams: ["work"], options: { a: "b" }, tabId: "t" }]],
@@ -27,6 +28,16 @@ it.each<[string, unknown, unknown[]]>([
   ["analysis.addDocument", { name: "a.md", text: "", for: "Nora" }, ["addDocument", { name: "a.md", text: "", for: "Nora" }]],
   ["analysis.addDocument", { path: "/tmp/a.md", writtenAt: "2026-11-01T00:00:00Z" }, ["addDocument", { path: "/tmp/a.md", writtenAt: "2026-11-01T00:00:00Z" }]],
   ["analysis.setDocument", { name: "a.md", for: null, situation: "a day off" }, ["setDocument", { name: "a.md", situation: "a day off", for: null }]],
+  ["analysis.suggestions", undefined, ["suggestions", {}]],
+  ["analysis.suggestions", { states: ["new"], project: null, session: "a", limit: 3 }, ["suggestions", { states: ["new"], project: null, session: "a", limit: 3 }]],
+  ["analysis.suggestion", { id: 3 }, ["suggestion", 3]],
+  ["analysis.accept", { id: 3 }, ["accept", { id: 3 }]],
+  ["analysis.accept", { id: 3, text: " Ask first. " }, ["accept", { id: 3, text: "Ask first." }]],
+  ["analysis.refuse", { id: 3, inDocs: true }, ["refuse", { id: 3, inDocs: true }]],
+  ["analysis.refuse", { id: 3, reason: "no" }, ["refuse", { id: 3, reason: "no" }]],
+  ["analysis.apply", { id: 3 }, ["apply", 3]],
+  ["analysis.takeBack", { id: 3 }, ["takeBack", 3]],
+  ["analysis.forAgent", { project: null }, ["forAgent", null]],
 ])("%s takes %j", async (method, params, expected) => {
   expect(await call(method, params)).toEqual(expected);
 });
@@ -56,6 +67,13 @@ it.each<[string, unknown]>([
   ["analysis.setDocument", { name: "a.md" }],
   ["analysis.settle", { both: ["sig-000001"] }],
   ["analysis.settle", { both: ["sig-000001", "sig-000002"], holds: "sig-000001" }],
+  ["analysis.suggestions", { states: ["open"] }],
+  ["analysis.suggestions", { project: 1 }],
+  ["analysis.suggestion", {}],
+  ["analysis.accept", { id: 3, text: " " }],
+  ["analysis.refuse", { id: 3 }],
+  ["analysis.refuse", { id: 3, inDocs: false }],
+  ["analysis.forAgent", {}],
 ])("%s refuses %j", async (method, params) => {
   await expect(call(method, params)).rejects.toMatchObject({ code: "invalid-params" });
 });

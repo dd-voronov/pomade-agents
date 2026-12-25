@@ -11,7 +11,7 @@ import { ANALYSIS_FACTS_METHOD, ANALYSIS_TEXT_METHOD, STREAMS, isPreparedText, i
 import { runsCommand, RUNS_COMMANDS } from "./analysis-runs.ts";
 import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, RECORDS_FOLDER, call, connected, unexpected, unknownSession, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
 import { graphCommand } from "./graph.ts";
-import { factsText, preparedText } from "./analysis-text.ts";
+import { factsText, linesOf, preparedText, type Lines } from "./analysis-text.ts";
 import { sessionText } from "./session-text.ts";
 
 export const SHOW_USAGE = `Usage: ${COMMAND} show [--session <id>] [--json]
@@ -50,7 +50,7 @@ files in <workspace>/${RECORDS_FOLDER}/; the pomade-agents-sessions skill descri
 
 export const ANALYSIS_USAGE = `Usage: ${COMMAND} analysis facts --session <id> [--json]
        ${COMMAND} analysis text --session <id> [--stream <stream>] [--from <line>]
-                                        [--piece <n>] [--json]
+                                        [--piece <n>] [--lines <a>-<b>] [--json]
 
 Print what the app makes of a session by rules, without AI, from its copy of the transcript.
 
@@ -66,6 +66,7 @@ Print what the app makes of a session by rules, without AI, from its copy of the
   --from <line>      text: the last line read before; what comes up to it is marked as read,
                      and what is new begins a piece of its own
   --piece <n>        text: only this piece; a long session comes in several
+  --lines <a>-<b>    text: only the entries that begin on these lines of the transcript
   --json             one JSON document, the shape the app's analysis.facts or analysis.text
                      answers
   --help             print this help
@@ -145,6 +146,7 @@ interface AnalysisOptions {
   stream: Stream | null;
   from: number | null;
   piece: number | null;
+  lines: Lines | null;
   json: boolean;
 }
 
@@ -163,7 +165,7 @@ export function parseAnalysis(args: readonly string[]): AnalysisOptions | null {
       continue;
     }
     const [option = "", ...value] = arg.split("=");
-    const known = option === "--session" || (what === "text" && ["--stream", "--from", "--piece"].includes(option));
+    const known = option === "--session" || (what === "text" && ["--stream", "--from", "--piece", "--lines"].includes(option));
     if (!known) throw usageFailure(arg.startsWith("-") ? `unknown option ${option}` : `analysis ${what} takes no argument (got "${arg}")`, help);
     if (given.has(option)) throw usageFailure(`${option} is given twice`, help);
     const text = arg.includes("=") ? value.join("=") : (rest[++i] ?? "");
@@ -181,7 +183,10 @@ export function parseAnalysis(args: readonly string[]): AnalysisOptions | null {
   if (session === undefined) throw usageFailure("analysis needs --session <id>", help);
   const stream = given.get("--stream") ?? null;
   if (stream !== null && !isStream(stream)) throw usageFailure(`--stream is one of ${STREAMS.join(", ")}`, help);
-  return { what, session, stream, from: number("--from", 0), piece: number("--piece", 1), json };
+  const asked = given.get("--lines");
+  const [, first, last] = /^(\d+)-(\d+)$/.exec(asked ?? "") ?? [];
+  if (asked !== undefined && (first === undefined || Number(first) > Number(last))) throw usageFailure("--lines needs two lines of the transcript, as 120-180", help);
+  return { what, session, stream, from: number("--from", 0), piece: number("--piece", 1), lines: first === undefined ? null : { from: Number(first), through: Number(last) }, json };
 }
 
 async function analysis(args: readonly string[], deps: CommandDeps): Promise<number> {
@@ -191,7 +196,7 @@ async function analysis(args: readonly string[], deps: CommandDeps): Promise<num
     deps.out(ANALYSIS_USAGE);
     return EXIT.ok;
   }
-  const { what, session: id, stream, from, piece, json } = options;
+  const { what, session: id, stream, from, piece, lines, json } = options;
   const link = await connected(deps);
   try {
     const ask = (method: string, params: JsonValue): Promise<unknown> => call(link, method, params, () => unknownSession(id), ANALYSIS_TIMEOUT_MS);
@@ -205,8 +210,10 @@ async function analysis(args: readonly string[], deps: CommandDeps): Promise<num
     const text = await ask(ANALYSIS_TEXT_METHOD, params);
     if (!isPreparedText(text)) throw unexpected(ANALYSIS_TEXT_METHOD);
     const total = text.pieces.length;
-    const pieces = piece === null ? text.pieces : text.pieces.filter(({ number }) => number === piece);
-    if (piece !== null && pieces.length === 0) throw new Failure(EXIT.failed, `the text of session ${JSON.stringify(id)} has ${total === 1 ? "1 piece" : `${total} pieces`}, so there is no piece ${piece}.`);
+    const whole = piece === null ? text.pieces : text.pieces.filter(({ number }) => number === piece);
+    if (piece !== null && whole.length === 0) throw new Failure(EXIT.failed, `the text of session ${JSON.stringify(id)} has ${total === 1 ? "1 piece" : `${total} pieces`}, so there is no piece ${piece}.`);
+    const pieces = lines === null ? whole : linesOf(whole, lines);
+    if (pieces.length === 0 && lines !== null) throw new Failure(EXIT.failed, `no entry of session ${JSON.stringify(id)} begins on the lines ${lines.from} to ${lines.through}; it has ${text.through} lines.`);
     deps.out(json ? `${JSON.stringify({ ...text, pieces }, null, 2)}\n` : preparedText({ ...text, pieces }, total));
     return EXIT.ok;
   } finally {

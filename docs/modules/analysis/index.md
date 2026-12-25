@@ -8,7 +8,7 @@ kind: reference
 # analysis
 
 What the app makes of a session for whoever studies it: the **prepared text**, the conversation as an agent can read it, and the **facts**,
-its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), by [the skills](skills.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
+its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), by [the skills](skills.md); one stream looks at [how we work](how-we-work.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
 says how they come about. What many sessions cost and took by period is in [numbers](numbers.md). Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
 
 ## From a copy to an answer
@@ -85,7 +85,7 @@ and their tests in `testsMs`; `tools`, `testRuns` and `turns` are the session's 
 
 `<workspace>/Apps/pomade-agents/analysis.sqlite` (`database.ts`, tables in `schema.ts`), through `node:sqlite`. It is made at the backend's first start. The facts of a session are kept there
 and counted again when its copy, the rules (`FACTS_RULES`) or what is known of its start changed ([in the background](numbers.md#counting-in-the-background)). While the file cannot be used, facts are
-counted for each answer and the reason is in the log. The rest is how far each stream is, the runs with their works, what was found, and the texts of the user's [documents](runs.md#documents).
+counted for each answer and the reason is in the log. The rest is how far each stream is, the runs with their works, what was found, the texts of the user's [documents](runs.md#documents), and what the user made of the suggestions.
 
 - Opened for each use, and written with the rollback journal: one file, which a sync or a restore may replace at any time.
 - A damaged file, another program's, and one of a newer version are left as they are.

@@ -29,9 +29,11 @@ import {
   type NextAnswer,
   type WorkAnswer,
 } from "../shared/analysis-runs.ts";
-import { AIMS } from "../shared/analysis-starting.ts";
+import { AIMS, AIM_OPTION } from "../shared/analysis-starting.ts";
+import { SUGGESTION_STATES } from "../shared/suggestions.ts";
 import { HELP, SOURCE_OPTIONS, asking, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
 import { STARTING_COMMANDS } from "./analysis-starting.ts";
+import { SUGGESTION_COMMANDS } from "./analysis-suggestions.ts";
 import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_LANGUAGE_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, LANGUAGE_TYPES, type AddDocumentResult } from "../shared/language.ts";
 import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, call, connected, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
 
@@ -45,7 +47,10 @@ A run, by the agent that leads it:
                       begin a run over what is due, at most as many sources as "analysis
                       schedule" says or --limit (up to ${RUN_LIMIT_MAX}), or over the sources that
                       are named, due or not; --set tells its steps something, as the
-                      skill of a stream says
+                      skill of a stream says.
+                      "How we work" runs apart, over up to ${RUN_LIMIT_MAX} projects with sessions that
+                      became Done since its last run: start --stream work [--project <id>]…
+                      [--set ${AIM_OPTION}=${AIMS.join("|")}], else as "analysis schedule" says
   next --run <n>      the next piece of work, for a fresh agent; "then" says what to do:
                       do it, wait until a work is handed in, or end the run
   end --run <n>       end the run
@@ -106,7 +111,22 @@ The user's language:
   about-document --document <name> [--for <text>] [--situation <text>]
                       change what is said about one
 
-Streams: ${STREAMS.join(", ")}. Each command prints JSON, but for job.
+Suggestions for how to work, which the stream work makes; none of this changes a document:
+  suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>]
+                      what was suggested, how many sessions wait to be looked at, the last run.
+                      States: ${SUGGESTION_STATES.join(", ")}
+  suggestion --id <n>    one with its proof and all that became of it
+  accept --id <n> [--text <text>]
+                      accept it, perhaps in your own wording
+  refuse --id <n> [--reason <text>] [--in-docs]
+                      refuse it: why, or that the documents say it already
+  apply --id <n>      an accepted one is in its document now
+  take-back --id <n>  undo the last of these steps
+  to-apply --project <id> | --everywhere
+                      the accepted ones with their proof, as one text for the agent that
+                      puts them into the documents
+
+Streams: ${STREAMS.join(", ")}. Each command prints JSON, but for job and to-apply.
 
 Exit status: as "${COMMAND} show", and: 8 the result is not right, nothing was kept · 9 the
 work was given to another agent meanwhile, leave it.
@@ -265,6 +285,7 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     };
   },
   ...STARTING_COMMANDS,
+  ...SUGGESTION_COMMANDS,
 };
 
 export const RUNS_COMMANDS: readonly string[] = Object.keys(COMMANDS);

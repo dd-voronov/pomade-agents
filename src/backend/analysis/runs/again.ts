@@ -45,7 +45,7 @@ export async function readAgain({ database, streams, now }: AgainOptions, { sour
   for (const source of sources) {
     const asked: Stream[] = [];
     const left: { stream: Stream; why: string }[] = [];
-    const defs = streams.filter((def) => (named === undefined ? def.alone !== true : named.includes(def.stream)));
+    const defs = streams.filter((def) => named === undefined || named.includes(def.stream));
     for (const def of defs) {
       const from = def.sources.find(({ kind }) => kind === source.kind);
       if (from === undefined) continue;

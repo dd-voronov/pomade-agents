@@ -16,7 +16,8 @@ export type StartKind = "sessions" | "work";
 export const START_KINDS: readonly StartKind[] = ["sessions", "work"];
 export const isStartKind = (v: unknown): v is StartKind => (START_KINDS as readonly unknown[]).includes(v);
 
-/** What "how we work" optimises for, and the option its run is told it by. */
+/** What "how we work" optimises for: the time work takes, what the user has to do for it, or what it uses up. All three are looked for; this one
+ *  wins where they conflict. `AIM_OPTION`: the option its run is told it by. */
 export type Aim = "speed" | "effort" | "tokens";
 export const AIMS: readonly Aim[] = ["speed", "effort", "tokens"];
 export const isAim = (v: unknown): v is Aim => (AIMS as readonly unknown[]).includes(v);

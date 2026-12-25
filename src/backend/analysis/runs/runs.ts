@@ -13,7 +13,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { Stream } from "../../../shared/analysis.ts";
-import { RUN_LIMIT, type AskParams, type Asked, type Assignment, type Failed, type HandInAnswer, type HandInParams, type NextAnswer, type RunStarted, type SourceRef, type StartRunParams, type WorkAnswer } from "../../../shared/analysis-runs.ts";
+import { RUN_LIMIT, RUN_LIMIT_MAX, type AskParams, type Asked, type Assignment, type Failed, type HandInAnswer, type HandInParams, type NextAnswer, type RunStarted, type SourceRef, type StartRunParams, type WorkAnswer } from "../../../shared/analysis-runs.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import { inTransaction, type AnalysisDatabase } from "../database.ts";
 import { IN_LAST_READING } from "./again.ts";
@@ -500,7 +500,9 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
 
   // ── The user's ───────────────────────────────────────────────────────────
 
-  const streamsFor = (source: SourceRef, named: readonly Stream[] | undefined): StreamDef[] => (named === undefined ? streams.filter((def) => def.alone !== true) : named.map(defOf)).filter((def) => sourceDef(def, source) !== undefined);
+  const streamsFor = (source: SourceRef, among: readonly StreamDef[]): StreamDef[] => among.filter((def) => sourceDef(def, source) !== undefined);
+  /** The streams of a usual run, or those that are named. */
+  const defsFor = (named: readonly Stream[] | undefined): StreamDef[] => (named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf));
   const clear = (db: DatabaseSync, source: SourceRef, stream: Stream): boolean => {
     const pieces = execute(db, "UPDATE pieces SET attempts = 0, failed_run = NULL, failure = NULL, failed = 0 WHERE source_kind = ? AND source_id = ? AND stream = ? AND attempts > 0", source.kind, source.id, stream).changes;
     const failed = (progressIn(db, source, stream)?.attempts ?? 0) > 0;
@@ -513,7 +515,7 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     for (const source of sources) {
       const asked: Stream[] = [];
       const left: { stream: Stream; why: string }[] = [];
-      for (const def of streamsFor(source, named)) {
+      for (const def of streamsFor(source, defsFor(named))) {
         const from = sourceDef(def, source);
         const why = (await from?.ask(source.id, def.stream)) ?? null;
         const candidate = why === null ? (await from?.candidates(def.stream))?.find(({ id }) => id === source.id) : undefined;
@@ -533,8 +535,6 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     }
     return { sources: answer };
   };
-
-  const defsFor = (named: readonly Stream[] | undefined): StreamDef[] => (named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf));
 
   /** The streams a run over `named` can take now, and those that cannot run. One that was named is wanted, not only whatever can run. */
   const ready = async (named: readonly Stream[] | undefined): Promise<{ defs: StreamDef[]; left: RunStarted["left"] }> => {
@@ -569,8 +569,17 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     next: (id) => inTurn(() => next(id)),
     handIn,
 
-    async start({ limit = RUN_LIMIT, sources, streams: named, options = {}, session }) {
+    async start({ limit, sources, streams: named, options = {}, session }) {
+      const wanted = defsFor(named);
+      const apart = wanted.find((def) => def.alone === true);
+      if (apart !== undefined && wanted.length > 1) throw new RunError("invalid", `The stream ${apart.stream} runs apart: start a run with only that stream`);
+      for (const def of wanted) {
+        const wrong = def.wrongOptions?.(options) ?? null;
+        if (wrong !== null) throw new RunError("invalid", wrong);
+      }
       const { defs, left } = await ready(named);
+      // One that runs apart covers all there is since its last run.
+      const most = limit ?? (apart === undefined ? RUN_LIMIT : RUN_LIMIT_MAX);
       if (sources !== undefined) {
         const { sources: asked } = await ask({ sources, streams: defs.map(({ stream }) => stream) });
         if (asked.every(({ why }) => why !== null)) throw new RunError("not-now", asked.map(({ source, why }) => `${source.kind} ${source.id}: ${why ?? ""}`).join("\n"));
@@ -581,12 +590,12 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
         const old = session === undefined ? [] : rows(db, "SELECT id FROM runs WHERE session = ? AND ended_at IS NULL", session).map((r) => Number(r.id));
         for (const one of old) endRun(db, one, "ended");
         const at = now().toISOString();
-        const made = execute(db, "INSERT INTO runs (session, streams, options, only_sources, most, started_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)", session ?? null, JSON.stringify(defs.map(({ stream }) => stream)), JSON.stringify(options), sources === undefined ? null : JSON.stringify(sources), limit, at, at);
+        const made = execute(db, "INSERT INTO runs (session, streams, options, only_sources, most, started_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)", session ?? null, JSON.stringify(defs.map(({ stream }) => stream)), JSON.stringify(options), sources === undefined ? null : JSON.stringify(sources), most, at, at);
         return { id: made.id, before: old };
       });
       ended(before);
       const run = database.use((db) => runIn(db, id));
-      return { run: id, streams: run.streams, limit, waiting: pick(run, await waitingFor(run)).length, left };
+      return { run: id, streams: run.streams, limit: most, waiting: pick(run, await waitingFor(run)).length, left, options: run.options };
     },
 
     async work(id) {
@@ -622,7 +631,7 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     retry({ sources, streams: named }) {
       return {
         sources: sources.map((source) => {
-          const again = change((db) => streamsFor(source, named).filter(({ stream }) => clear(db, source, stream)).map(({ stream }) => stream));
+          const again = change((db) => streamsFor(source, named === undefined ? streams : defsFor(named)).filter(({ stream }) => clear(db, source, stream)).map(({ stream }) => stream));
           return { source, asked: again, why: again.length > 0 ? null : "nothing of it failed" };
         }),
       };

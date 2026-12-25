@@ -4,10 +4,13 @@
 import { randomUUID } from "node:crypto";
 import { basename, relative } from "node:path";
 
+import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
+
 import { RUN_LIMIT_MAX } from "../../../shared/analysis-runs.ts";
 import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
 import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
+import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
@@ -20,6 +23,8 @@ import type { AnalysisDatabase } from "../database.ts";
 import { documentsFolder } from "../documents/folder.ts";
 import { documentsSource } from "../documents/source.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
+import { howWeWork } from "../work/how-we-work.ts";
+import { suggestionStore } from "../work/suggestions.ts";
 import { readAgain } from "./again.ts";
 import { knowledgeStream } from "./knowledge.ts";
 import { languageFinds } from "./language-finds.ts";
@@ -62,7 +67,7 @@ export interface AnalysisServiceOptions {
   log: (line: string) => void;
 }
 
-export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, AnalysisReads {
+export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, Omit<AnalysisReads, "runsOf"> {
   start(params: StartRunParams): Promise<RunStarted>;
   list(params: AnalysisListParams): Promise<AnalysisList>;
   retry(params: AskParams): Promise<Asked>;
@@ -72,6 +77,13 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   contradictions(): Promise<Contradictions>;
   settle(params: SettleParams): Promise<Settled>;
   job(write: boolean): Promise<JobAnswer>;
+  suggestions(params: SuggestionsParams): Promise<Suggestions>;
+  suggestion(id: number): Suggestion;
+  accept(params: AcceptParams): Suggestion;
+  refuse(params: RefuseParams): Suggestion;
+  apply(id: number): Suggestion;
+  takeBack(id: number): Suggestion;
+  forAgent(project: string | null): ForAgent;
   languageFinds(params: LanguageFindsParams): Promise<LanguageFinds>;
   documents(): Promise<DocumentsTold>;
   addDocument(params: AddDocumentParams): Promise<AddDocumentResult>;
@@ -134,6 +146,24 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
   const folder = documentsFolder(dataDir);
   const documents = documentsSource({ folder, database, now });
   const prepared = folder.prepare().catch((err: unknown) => log(`analysis: there is no folder for documents: ${err instanceof Error ? err.message : String(err)}`));
+  const nameOf = (project: string): string => (project === WORKSPACE_PROJECT_ID ? "Workspace" : (projectName(project) ?? project));
+  const work = howWeWork({
+    database,
+    analysis,
+    graph,
+    graphFolder,
+    sessions: source,
+    projectOf: (id) => {
+      const session = sessions.known(id);
+      return (session === undefined ? null : projectOf(session)) ?? WORKSPACE_PROJECT_ID;
+    },
+    projectName: nameOf,
+    about: (id) => {
+      const session = sessions.known(id);
+      return { name: session === undefined ? null : titleOf(session), agent: session?.summary.agent ?? null, began: session?.summary.startedAt ?? null };
+    },
+    now,
+  });
   const streams = [
     knowledgeStream({
       graph,
@@ -147,6 +177,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
         return { agent: summary.agent, date: (summary.startedAt ?? summary.lastActiveAt ?? now().toISOString()).slice(0, 10), project: project === null ? null : (projectName(project) ?? project), look: readsOf(session).user ? "all" : "findings" };
       },
     }),
+    work.stream,
     languageStream({
       sources: [source, documents.source],
       said: (piece) => (piece.source.kind === "document" ? documents.said(piece) : analysis.said(piece.source.id, piece.through)),
@@ -184,6 +215,16 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     since,
     now,
   });
+  const suggested = suggestionStore({
+    database,
+    projectName: nameOf,
+    sessionName: (id) => {
+      const session = sessions.known(id);
+      return session === undefined ? null : titleOf(session);
+    },
+    changed: () => runs.changed(),
+    now,
+  });
   const unlisten = schedules.onChange(() => runs.changed());
   const mark = createMarks({ database, graph, graphFolder, now });
 
@@ -203,9 +244,9 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     async start({ tabId, session, ...params }) {
       const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
       const { sessionsPerRun, aim } = settings.read();
-      const limit = params.limit ?? Math.min(RUN_LIMIT_MAX, Math.max(sessionsPerRun, params.sources?.length ?? 0));
-      const options = params.streams?.includes("work") === true ? { [AIM_OPTION]: aim, ...params.options } : params.options;
-      return { ...(await runs.start({ ...params, limit, ...(options === undefined ? {} : { options }), ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
+      // How many sessions a run takes says nothing of projects.
+      const its: StartRunParams = params.streams?.includes("work") === true ? { ...params, options: { [AIM_OPTION]: aim, ...params.options } } : { ...params, limit: params.limit ?? Math.min(RUN_LIMIT_MAX, Math.max(sessionsPerRun, params.sources?.length ?? 0)) };
+      return { ...(await runs.start({ ...its, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
     },
     retry(params) {
       const { sources } = runs.retry(params);
@@ -231,6 +272,15 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       runs.changed();
       return done.value;
     },
+    async suggestions(params) {
+      return { ...suggested.list(params), waiting: await work.waiting(), ...reads.runsOf("work") };
+    },
+    suggestion: suggested.get,
+    accept: suggested.accept,
+    refuse: suggested.refuse,
+    apply: suggested.apply,
+    takeBack: suggested.takeBack,
+    forAgent: suggested.forAgent,
     job: (write) => schedules.definition(write),
     languageFinds: languageFinds({ database, about, documents: () => documents.abouts() }),
     documents: async () => ({ folder: folder.path, shown: relative(workspace, folder.path), documents: await documents.list() }),

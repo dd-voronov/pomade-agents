@@ -10,7 +10,7 @@ const database = analysisDatabase(folder);
 for (let round = 0; ; round += 1) {
   database.use((db) =>
     inTransaction(db, () => {
-      const insert = db.prepare("INSERT INTO suggestions (text, project, optimised_for, proof, made_at) VALUES (?, ?, 'speed', '[]', 'now')");
+      const insert = db.prepare("INSERT INTO suggestions (title, why, strength, text, project, optimised_for, proof, made_at) VALUES ('t', 'w', 'fair', ?, ?, 'speed', '[]', 'now')");
       for (let i = 0; i < Number(rows); i += 1) insert.run("A suggestion, at some length. ".repeat(20), `${process.pid} ${round}`);
     }),
   );

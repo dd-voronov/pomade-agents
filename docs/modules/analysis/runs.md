@@ -15,12 +15,12 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 
 | | |
 |---|---|
-| **Stream** | what is looked for: `facts` (counted by the app, no agent), `knowledge`, `language`, `work`. The app has steps for `knowledge` and `language` |
+| **Stream** | what is looked for: `facts` (counted by the app, no agent), `knowledge`, `language`, `work`. The app has steps for `knowledge`, for `language`, and for `work`, which runs apart ([how we work](how-we-work.md)) |
 | **Source** | what is read: a session, a document, a project over all its sessions |
 | **Piece** | what one agent reads at one go of a source ([pieces](index.md#pieces)) |
-| **Step** | what is done with a piece, one after another: `extract`, `review`, `merge`; `language` |
+| **Step** | what is done with a piece, one after another: `extract`, `review`, `merge`; `language`; `suggest` |
 | **Work** | a step of a piece given to one agent: it has a number |
-| **Run** | one go of an agent at the sources that wait: at most as many as the settings say (10 at first), up to 100 when it says so |
+| **Run** | one go of an agent at the sources that wait: at most as many as the settings say (10 at first), up to 100 when it says so. A stream that runs apart takes 100, whatever the settings say |
 | **Reading** | one go through a source from its beginning, and on as it grows. The user asks for another with `again` |
 
 ## How a run goes
@@ -190,18 +190,19 @@ it. A user who takes the line out of the job's text gets a session known only by
 - **A change** touches `enabled` and the trigger only (`starting/job-file.ts`). A schedule of another form is told in words with `time: null`, and stays until a time is set; the switch leaves it.
 - **Written** through a file beside it that takes its place, only while it still says what was read. Runner has no lock to share, so it is looked at again 200 ms later and the change made once more if Runner's write took it back.
 - **The file is made** by the first switch or time set, or by `analysis job --write`. Without `Apps/pomade-runner` nothing is made. One that cannot be understood is told of and stays.
-- **How many sources a run takes** (`analysisSessions`; `sessionsPerRun` in the answers) counts every session and every document as one, however many streams read it and however long it is; in a run of `work`, every project.
+- **How many sources a run takes** (`analysisSessions`; `sessionsPerRun` in the answers) counts every session and every document as one, however many streams read it and however long it is. A run of `work` does not go by it: it takes up to 100 projects.
   Sessions and documents share the number: with 10, two documents that wait leave room for 8 sessions. What was asked for by hand comes first, then what was begun, then what waits longest.
 - **That number, and what "how we work" optimises for,** are in the app's `settings.yaml` (`analysisSessions`, `workAim`), not in the job: Runner refuses fields it does not know, and the text is the
   user's to edit. The app adds them when a run begins without `--limit` or `--set optimiseFor=…`, so they hold for every run; one that gives them in the job's text goes by that text.
 
 ### Once more
 
-`analysis again --session <id>`, or `--document <name>`, has the next run read it from its beginning (`runs/again.ts`). It is for what was read; what failed is for `retry`. No run does it by itself.
+`analysis again --session <id>`, `--document <name>` or `--project <id>`, has the next run read it from its beginning (`runs/again.ts`). It is for what was read; what failed is for `retry`. No run does it by itself.
 
 - **What came before stays.** Pieces are numbered on, and the table `rereads` says after which number a reading begins. `results` tells the `readings` with their times, skill versions and graphs, and each find its `reading`.
 - **In the graph** the finds of a reading are new sources: what the graph has already is a `repeat`, which raises its recurrence; in another graph they are new.
 - **A document** is read as it is now and whole: no paragraph is marked as read before. What an older version gave stays with the readings before. A renamed one takes its readings along.
+- **A project** is looked at anew with all its sessions, for another aim or a changed skill ([how we work](how-we-work.md#a-run)).
 - **Of a session** each stream that read it to its end reads it again; one that did not is named in `left`. `--stream` takes one only.
 - **The counts in the list**, and the finds, habits and words of `analysis.language`, are those of the last reading that has a piece: a rate would else count the same words twice. `results` has all.
 - **A mark** on a language find is of that find. A new reading that finds the same has it unmarked; a mark on knowledge is the signal's, and holds.
@@ -212,9 +213,9 @@ it. A user who takes the line out of the job's text gets a session known only by
 
 | Part | Says |
 |---|---|
-| `sources` | where its sources come from: `candidates`, `ask`, `text` in pieces. `sessionsSource` is there for sessions |
+| `sources` | where its sources come from: `candidates`, `ask`, `text` in pieces. `sessionsSource` is there for sessions, `projectsSource` for a project with its sessions as lines |
 | `steps` | in order. `material` is what the agent gets; `accept` checks the result, tells every problem and gives `keep`, the rows to write; `write`, when it goes somewhere outside the database |
-| `alone` | only in a run that names the stream, with `--set key=value` for its steps |
+| `alone` | only in a run that names this stream and no other. `--set key=value` is for its steps, and `wrongOptions` says what is missing there |
 | `blocked` | why it cannot run now. A `start` that names no stream goes on with the others, and tells it in `left` |
 | `counts` | what came of each source, for the list |
 

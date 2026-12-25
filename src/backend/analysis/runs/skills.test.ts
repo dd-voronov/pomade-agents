@@ -9,10 +9,11 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { LANGUAGE_TYPES } from "../../../shared/language.ts";
+import { STRENGTHS } from "../../../shared/suggestions.ts";
 import { VERDICTS } from "../graph/hand-in.ts";
 import { ENTITY_TYPES, SIGNAL_TYPES } from "../graph/shape.ts";
 import { EDGES, NODES, edge, putGraph, signal } from "../graph/test-rig.ts";
-import { claude } from "../test-transcripts.ts";
+import { claude, minute } from "../test-transcripts.ts";
 import { FIND_KEYS } from "./language.ts";
 import { ID, OTHER, given, openRig, session, type Rig } from "./test-rig.ts";
 
@@ -104,6 +105,20 @@ it("merge", async () => {
   expect(column("merge", "Verdict")).toEqual(["none", ...VERDICTS.filter((verdict) => verdict !== "new")]);
   await handIn(work, shown("merge"));
   expect((await rig.service.results(session(ID))).knowledge.map(({ verdict }) => verdict)).toEqual(["repeat", "replaces", "new", "new", "new", "new"]);
+});
+
+it("work", async () => {
+  const session = "0c085000-0000-4000-8000-0000000000a1";
+  const { typed, says, uses, result } = claude;
+  await rig.put(session, [typed("Mend the menu."), says("I will run the tests."), typed("Fine, but only the tests you need, please."), says("All of them, to be sure."), uses("t1", "Bash", { command: "npm test" }), { ...result("t1", "ok"), timestamp: minute(17) }]);
+  const rule = signal("sig-000200", "The user wants only the tests that are needed.", { signal_type: "preference" });
+  await putGraph(rig.graphFolder, [...NODES, { id: session, class: "entity", entity_type: "session", name: "Session" }, rule], [...EDGES, edge("sig-000200", "extracted_from", session), edge("sig-000200", "about", "quizlab")]);
+  rig.service.end(run);
+  ({ run } = await rig.service.start({ streams: ["work"], options: { optimiseFor: "speed" } }));
+  const { work, keys } = await next("suggest");
+  for (const word of named("work").filter((one) => !["speed", "effort", "tokens", "null"].includes(one))) expect([...keys, "material", "noNumbers", "refused", "state"], word).toContain(word);
+  expect(column("work", "`strength`")).toEqual([...STRENGTHS]);
+  await handIn(work, shown("work"));
 });
 
 it("language", async () => {

@@ -15,11 +15,11 @@ import {
   type SourceState,
   type StepTold,
   type StreamState,
-  type SuggestionTold,
 } from "../../../shared/analysis-runs.ts";
 import type { TokenTotals } from "../../../shared/sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { suggestionsOf } from "../work/suggestions.ts";
 import { READING, readingsOf } from "./again.ts";
 import { languageFindOf, markOf, parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
 import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
@@ -41,6 +41,8 @@ export interface ReadsOptions {
 export interface AnalysisReads {
   list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes" | "next">>;
   results(source: SourceRef): Promise<AnalysisResults>;
+  /** The last run of a stream, and one of it that goes on. */
+  runsOf(stream: Stream): { lastRun: RunTold | null; running: RunTold | null };
 }
 
 export function sumSpent(all: readonly Spent[]): Spent | null {
@@ -72,7 +74,8 @@ interface Known {
 
 export function createAnalysisReads({ database, runs, about, spentBetween, since, now }: ReadsOptions): AnalysisReads {
   const dueNow = async (): Promise<Map<string, Due>> => {
-    const all = (await Promise.all(runs.streams.map((def) => runs.due(def)))).flat();
+    // What runs apart waits for nobody until it is asked for or begun.
+    const all = (await Promise.all(runs.streams.map(async (def) => (await runs.due(def)).filter(({ progress }) => def.alone !== true || progress?.askedAt != null || progress?.state === "open")))).flat();
     return new Map(all.map((one) => [`${one.stream} ${sourceKey(one.source)}`, one]));
   };
 
@@ -182,6 +185,14 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
       });
     },
 
+    runsOf(stream) {
+      return database.use((db) => {
+        const [last] = rows(db, "SELECT * FROM runs WHERE EXISTS (SELECT 1 FROM json_each(streams) WHERE value = ?) ORDER BY id DESC LIMIT 1", stream);
+        const [live] = rows(db, "SELECT * FROM runs WHERE ended_at IS NULL AND EXISTS (SELECT 1 FROM json_each(streams) WHERE value = ?) ORDER BY id DESC LIMIT 1", stream);
+        return { lastRun: last === undefined ? null : runTold(db, last), running: live === undefined ? null : runTold(db, live) };
+      });
+    },
+
     async results(source) {
       const due = await dueNow();
       return database.use((db): AnalysisResults => {
@@ -224,12 +235,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
           language: rows(db, `SELECT l.*, ${READING} AS reading, m.note, m.marked_at FROM language_finds l JOIN pieces p ON p.id = l.piece LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY reading, l.line, l.id`, source.kind, source.id).map(
             languageFindOf,
           ),
-          suggestions:
-            source.kind !== "session"
-              ? []
-              : rows(db, "SELECT * FROM suggestions s WHERE EXISTS (SELECT 1 FROM json_each(s.proof) WHERE json_extract(value, '$.session') = ?) ORDER BY s.id", source.id).map(
-                  (r): SuggestionTold => ({ id: Number(r.id), text: String(r.text), project: text(r.project), optimisedFor: String(r.optimised_for), state: String(r.state), madeAt: String(r.made_at) }),
-                ),
+          suggestions: source.kind === "session" ? suggestionsOf(db, source.id) : [],
           steps: rows(db, "SELECT w.*, p.stream, p.number FROM work w JOIN pieces p ON p.id = w.piece WHERE p.source_kind = ? AND p.source_id = ? ORDER BY w.id", source.kind, source.id).map(
             (r): StepTold => ({
               work: Number(r.id),

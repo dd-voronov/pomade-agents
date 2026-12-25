@@ -111,8 +111,10 @@ export interface StreamDef {
   stream: Stream;
   sources: readonly SourceDef[];
   steps: readonly [StepDef, ...StepDef[]];
-  /** Only in a run that names it. */
+  /** Only in a run that names it, and no other stream. */
   alone?: boolean;
+  /** What is wrong with the options a run of it is to be started with; `null`: nothing. */
+  wrongOptions?(options: Readonly<Record<string, string>>): string | null;
   /** Why it cannot run now; `null`: it can. */
   blocked?(): Promise<string | null>;
   /** What came of each source of a kind. */

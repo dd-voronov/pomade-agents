@@ -115,6 +115,7 @@ import type { GraphReads } from "../analysis/graph/page.ts";
 import { analysisHandlers } from "./analysis-api.ts";
 import { analysisStartingHandlers, type AnalysisStarting } from "./analysis-starting-api.ts";
 import { graphHandlers } from "./graph-api.ts";
+import { suggestionHandlers } from "./suggestions-api.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -715,5 +716,6 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     ...analysisHandlers(analysisRuns),
     ...analysisStartingHandlers(analysisStarting),
     ...graphHandlers(graphReads),
+    ...suggestionHandlers(analysisRuns),
   };
 }
