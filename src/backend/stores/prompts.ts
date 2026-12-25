@@ -18,12 +18,12 @@ const COMMAND_ARGS_RE = /<command-args>([\s\S]*?)<\/command-args>/;
  *  `<local-command-stdout>`, `<task-notification>`, …), an interrupt marker, an old-style caveat. */
 const INJECTED_START_RE = /^(<[a-zA-Z][\w-]*>|\[Request interrupted|Caveat:)/;
 
-function isPomadeFileContext(text: string): boolean {
+export function isPomadeFileContext(text: string): boolean {
   return POMADE_FILE_CONTEXT_RE.test(text);
 }
 
 /** The text parts of a message's content, joined; tool results and images count as no text. */
-function contentText(content: unknown): string | null {
+export function contentText(content: unknown): string | null {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return null;
   const parts: string[] = [];
@@ -36,7 +36,7 @@ function contentText(content: unknown): string | null {
 }
 
 /** A slash command the user typed, as they typed it: `/name args`. */
-function commandAsTyped(text: string): string | null {
+export function commandAsTyped(text: string): string | null {
   const name = COMMAND_NAME_RE.exec(text)?.[1];
   if (name === undefined) return null;
   const args = COMMAND_ARGS_RE.exec(text)?.[1]?.trim() ?? "";
@@ -129,7 +129,7 @@ export function codexAsks(message: unknown): boolean {
 }
 
 /** Codex's own context in a user `response_item`: `<environment_context>` and the like, `AGENTS.md`. */
-const CODEX_CONTEXT_RE = /^(<[a-zA-Z][\w-]*>|# AGENTS\.md instructions)/;
+export const CODEX_CONTEXT_RE = /^(<[a-zA-Z][\w-]*>|# AGENTS\.md instructions)/;
 
 /**
  * The user's message in the text of a Codex user `response_item` (the model's input), or `null`.
