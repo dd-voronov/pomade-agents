@@ -77,7 +77,8 @@ export function openWordIndex(): WordIndex {
   const matching = (table: string): string => `SELECT rowid AS row, -bm25(${table}, ${WEIGHTS}) AS score FROM ${table} WHERE ${table} MATCH ?`;
   const [byStem, byBeginning] = [db.prepare(matching("stems")), db.prepare(matching("plain"))];
   const byText = db.prepare("SELECT rowid AS row, -bm25(stems, 1.0, 0.0, 0.0) AS score FROM stems WHERE stems MATCH '{text} : (' || ? || ')'");
-  const [markStems, markPlain] = ["stems", "plain"].map((table) => db.prepare(`SELECT highlight(${table}, 0, ?, ?) AS text, highlight(${table}, 1, ?, ?) AS quote FROM ${table} WHERE ${table} MATCH ? AND rowid = ?`));
+  // SQLite 3.51 takes `rowid = ?` beside MATCH as `rowid <= ?`; two bounds it keeps to.
+  const [markStems, markPlain] = ["stems", "plain"].map((table) => db.prepare(`SELECT highlight(${table}, 0, ?, ?) AS text, highlight(${table}, 1, ?, ?) AS quote FROM ${table} WHERE ${table} MATCH ? AND rowid BETWEEN ? AND ?`));
 
   const rowOf = new Map<string, Worded & { row: number }>();
   const idOf = new Map<number, string>();
@@ -153,7 +154,7 @@ export function openWordIndex(): WordIndex {
       const last = words.at(-1);
       const held = rowOf.get(id);
       if (last === undefined || held === undefined) return { text: [], quote: [] };
-      const marked = [markStems?.get(OPEN, CLOSE, OPEN, CLOSE, words.map(quoted).join(" OR "), held.row), markPlain?.get(OPEN, CLOSE, OPEN, CLOSE, `${quoted(last)}*`, held.row)];
+      const marked = [markStems?.get(OPEN, CLOSE, OPEN, CLOSE, words.map(quoted).join(" OR "), held.row, held.row), markPlain?.get(OPEN, CLOSE, OPEN, CLOSE, `${quoted(last)}*`, held.row, held.row)];
       const of = (column: "text" | "quote"): Range[] => joined(marked.flatMap((row) => (row === undefined ? [] : rangesIn(String(row[column]), held[column]))));
       return { text: of("text"), quote: of("quote") };
     },

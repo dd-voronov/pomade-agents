@@ -349,6 +349,10 @@ describe("what the user says", () => {
     await rig.put(OTHER, TALK);
     await wholeRun(rig.service, { ...RESULTS, merge: { verdicts: [{ find: "s1", verdict: "contradicts", target: "sig-000001" }] } });
     expect(await rig.service.contradictions()).toMatchObject({ pairs: [[{ id: "sig-000002", entities: [{ id: "quizlab" }], sessions: [{ id: OTHER }] }, { id: "sig-000001", sessions: [{ id: ID }] }]] });
+    for (const [undo, open] of [[false, 0], [true, 1]] as const) {
+      expect(await rig.service.settle({ both: ["sig-000001", "sig-000002"], undo })).toEqual({ wrote: true });
+      expect((await rig.service.contradictions()).pairs).toHaveLength(open);
+    }
     expect(await rig.service.settle({ holds: "sig-000001", gives: "sig-000002" })).toEqual({ wrote: true });
     expect(await rig.service.settle({ holds: "sig-000001", gives: "sig-000002" })).toEqual({ wrote: false });
     expect(await rig.service.contradictions()).toEqual({ pairs: [] });

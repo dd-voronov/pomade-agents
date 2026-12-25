@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { setImmediate as breathe } from "node:timers/promises";
 
 import type { Mark } from "../../../shared/analysis-runs.ts";
 import type {
@@ -42,7 +43,7 @@ import type {
 import type { AnalysisDatabase } from "../database.ts";
 import { row, rows, text as textIn } from "../runs/rows.ts";
 import { sessionsOfSignal, type GraphLook, type KnowledgeGraph } from "./graph.ts";
-import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, SIGNAL_ID_RE, bothHold, edgeKey, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
+import { EXTRACTED, SESSION_TYPE, SIGNAL_ID_RE, bothHold, edgeKey, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
 import { openWordIndex, wordsOf, type Worded, type WordSearch } from "./word-index.ts";
 
 export const LATELY_LIMIT = 10;
@@ -102,8 +103,10 @@ interface Placed {
 interface Laid {
   graph: Graph;
   signals: ReadonlyMap<string, Placed>;
-  /** Every entity but the sessions. */
-  topics: readonly EntityNode[];
+  /** Every entity but the sessions, with the names it is searched by. */
+  topics: readonly { entity: EntityNode; names: readonly { lower: string; words: readonly string[] }[] }[];
+  /** The signals linked to each entity; to a session, those that come from it. */
+  linked: ReadonlyMap<string, ReadonlySet<string>>;
   /** Projects and apps by each of their names, in lower case. */
   projects: ReadonlyMap<string, EntityNode>;
   /** The signals of each session in the order they came in, and when the last of them did; `null`: of no session. */
@@ -117,22 +120,29 @@ const entityIn = (graph: Graph, id: string): EntityNode | null => {
 const isSession = (graph: Graph, id: string): boolean => entityIn(graph, id)?.entity_type === SESSION_TYPE;
 const signalNamed = ({ id, signal_type, value, status }: SignalNode): SignalNamed => ({ id, type: signal_type, text: value, status });
 const topicNamed = ({ id, name, entity_type }: EntityNode): TopicNamed => ({ id, name, type: entity_type });
+const namesOf = ({ id, name, aka = [] }: EntityNode): { lower: string; words: string[] }[] => [id, name, ...aka].map((one) => ({ lower: one.toLowerCase(), words: wordsOf(one) }));
 const topicsIn = (graph: Graph, ids: readonly string[]): TopicNamed[] => ids.flatMap((id) => {
   const entity = entityIn(graph, id);
   return entity === null ? [] : [topicNamed(entity)];
 });
 
-const laidOut = new WeakMap<Graph, Laid>();
-function lay(graph: Graph): Laid {
-  const held = laidOut.get(graph);
-  if (held !== undefined) return held;
+function layOut(graph: Graph): Laid {
   const signals = new Map<string, Placed>();
   const topics: EntityNode[] = [];
+  const linked = new Map<string, Set<string>>();
+  const link = (entity: string, signal: string): void => {
+    const its = linked.get(entity);
+    if (its === undefined) linked.set(entity, new Set([signal]));
+    else its.add(signal);
+  };
   for (const node of graph.nodes.values()) {
     if (node.class === "signal") {
-      const linked = (rel: string): string[] => linksFrom(graph, node.id).flatMap((link) => (link.rel === rel ? [link.to] : []));
-      const about = [...new Set(linked("about"))];
-      signals.set(node.id, { node, at: signals.size, sessions: [...sessionsOfSignal(graph, node.id)], about, topics: [...new Set([...about, ...linked("involves")])] });
+      const links = linksFrom(graph, node.id);
+      const toOf = (rel: string): string[] => links.flatMap((one) => (one.rel === rel ? [one.to] : []));
+      const about = [...new Set(toOf("about"))];
+      const all = [...new Set([...about, ...toOf("involves")])];
+      signals.set(node.id, { node, at: signals.size, sessions: [...sessionsOfSignal(graph, node.id)], about, topics: all });
+      for (const entity of [...all, ...toOf(EXTRACTED)]) link(entity, node.id);
     } else if (node.entity_type !== SESSION_TYPE) topics.push(node);
   }
 
@@ -157,7 +167,22 @@ function lay(graph: Graph): Laid {
     if (linksFrom(graph, id).some(({ rel }) => rel === EXTRACTED)) continue;
     put(sessions.reduce<string | null>((best, one) => (best === null || lastOf(one) > lastOf(best) ? one : best), null), id, -1);
   }
-  const laid: Laid = { graph, signals, topics, projects, bySession: new Map([...groups].map(([id, group]) => [id, { signals: [...group.signals], last: group.last }])) };
+  return {
+    graph,
+    signals,
+    topics: topics.map((entity) => ({ entity, names: namesOf(entity) })),
+    linked,
+    projects,
+    bySession: new Map([...groups].map(([id, group]) => [id, { signals: [...group.signals], last: group.last }])),
+  };
+}
+
+const laidOut = new WeakMap<Graph, Promise<Laid>>();
+/** The graph laid out, once for each. The backend goes on between reading it and this. */
+function lay(graph: Graph): Promise<Laid> {
+  const held = laidOut.get(graph);
+  if (held !== undefined) return held;
+  const laid = breathe().then(() => layOut(graph));
   laidOut.set(graph, laid);
   return laid;
 }
@@ -281,11 +306,8 @@ function pageOf<T>(all: readonly T[], idOf: (one: T) => string, after: string | 
   return { page: all.slice(from, end), next: end < all.length ? `${end}.${list}` : null, startedOver };
 }
 
-/** The signals linked to an entity; to a session, those that come from it. */
-const linkedTo = ({ graph, signals }: Laid, entity: string): Set<string> => {
-  const rels = isSession(graph, entity) ? [EXTRACTED, ...ENTITY_RELS] : ENTITY_RELS;
-  return new Set(linksTo(graph, entity).flatMap(({ from, rel }) => (rels.includes(rel) && signals.has(from) ? [from] : [])));
-};
+const NONE: ReadonlySet<string> = new Set();
+const linkedTo = ({ linked }: Laid, entity: string): ReadonlySet<string> => linked.get(entity) ?? NONE;
 
 interface TopicFound {
   entity: EntityNode;
@@ -300,15 +322,11 @@ function topicsFor(laid: Laid, typed: string): TopicFound[] {
   if (wanted === "") return [];
   const words = wordsOf(typed);
   const session = isSession(laid.graph, typed) ? entityIn(laid.graph, typed) : null;
-  return (session === null ? laid.topics : [session])
-    .flatMap((entity): TopicFound[] => {
-      const names = [entity.id, entity.name, ...(entity.aka ?? [])];
-      const whole = names.some((name) => name.toLowerCase() === wanted);
-      const begun = (name: string): boolean => {
-        const own = wordsOf(name);
-        return words.length > 0 && words.every((word) => own.some((other) => other.startsWith(word)));
-      };
-      return whole || names.some(begun) ? [{ entity, whole, signals: linkedTo(laid, entity.id).size }] : [];
+  return (session === null ? laid.topics : [{ entity: session, names: namesOf(session) }])
+    .flatMap(({ entity, names }): TopicFound[] => {
+      const whole = names.some(({ lower }) => lower === wanted);
+      const begun = words.length > 0 && names.some((name) => words.every((word) => name.words.some((other) => other.startsWith(word))));
+      return whole || begun ? [{ entity, whole, signals: linkedTo(laid, entity.id).size }] : [];
     })
     .sort((a, b) => Number(b.whole) - Number(a.whole) || b.signals - a.signals);
 }
@@ -324,7 +342,7 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
   const scores = ((): Map<string, number> => {
     if (asked !== undefined) return new Map([[asked.node.id, 0]]);
     const matching = typed === "" ? null : (search.find(typed) ?? new Map<string, number>());
-    const its = topic === null ? new Set<string>() : linkedTo(laid, topic.id);
+    const its = topic === null ? NONE : linkedTo(laid, topic.id);
     if (params.topic !== undefined) return new Map([...its].flatMap((id) => (matching === null || matching.has(id) ? [[id, matching?.get(id) ?? 0] as const] : [])));
     const all = matching ?? new Map([...signals.keys()].map((id) => [id, 0]));
     for (const id of its) all.set(id, Infinity);
@@ -497,7 +515,7 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
   const looked = async (): Promise<{ seen: GraphSeen; laid: Laid; folder: string } | { seen: GraphSeen; laid: null }> => {
     const look = await knowledge.look();
     const seen = seenOf(look, shown);
-    return look.graph === null || look.folder === null ? { seen, laid: null } : { seen, laid: lay(look.graph), folder: look.folder };
+    return look.graph === null || look.folder === null ? { seen, laid: null } : { seen, laid: await lay(look.graph), folder: look.folder };
   };
 
   /** What the database says; when it cannot be used `none`, and why. */
