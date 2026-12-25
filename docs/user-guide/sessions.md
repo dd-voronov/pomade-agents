@@ -87,7 +87,7 @@ means. Your own sessions have no icon.
 | **Crew** (a ship's wheel) | An app that runs agents, such as Crew, runs it |
 | **Job** (a stopwatch) | A run of a Runner job, with nobody in it |
 | **Background** (code brackets) | A script started it |
-| **Test** (a flask) | A try-out, started in a temporary or test folder. The app keeps no copy of it |
+| **Test** (a flask) | A try-out, started in a temporary or test folder. The app makes no copy of it. A copy made before you marked the session as Test stays, and gets no updates |
 
 If the app is wrong, change the kind: click **Kind** in the panel, or right-click a row → **Change kind…**. **Let the
 app decide** takes your choice back. **Undo** in the toast works here too. A change of the kind moves no status.
