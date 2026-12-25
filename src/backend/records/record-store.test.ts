@@ -129,6 +129,15 @@ describe("the record store", () => {
     expect((await readdir(join(dataDir, SESSIONS_FOLDER))).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   });
 
+  it("stops after the last write, also one that the end of another began", async () => {
+    const s = await open();
+    const all = s.create(record("a")).then(() => s.create(record("b"))).then(() => s.create(record("c")));
+    await s.stop();
+    const there = await readdir(join(dataDir, SESSIONS_FOLDER));
+    await all;
+    expect(there.sort()).toEqual(["a.yaml", "b.yaml", "c.yaml"]);
+  });
+
   it("re-reads a record edited, broken, fixed or deleted on disk, and settings written by hand", async () => {
     const s = await open();
     await s.create(record("a"));

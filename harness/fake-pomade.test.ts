@@ -4,6 +4,7 @@
 import { connectSocket } from "pomade-kit/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { DATABASE_FILE } from "../src/backend/analysis/database.ts";
 import { readRunRecord } from "../src/backend/core/run-record.ts";
 import { INDEX_FILE } from "../src/backend/stores/index-file.ts";
 import { APP_INFO_METHOD } from "../src/shared/api.ts";
@@ -64,7 +65,7 @@ describe("the backend against the fake Pomade", { timeout: 20_000 }, () => {
     expect(await readRunRecord(stateDir)).toMatchObject({ pid: backend.pid, version: manifest.version });
   });
 
-  it("stops on SIGTERM with status 0, removes its run record, keeps its parse index, leaves home untouched and adds only its settings, session records, agent profiles and copies of the transcripts to the workspace", async () => {
+  it("stops on SIGTERM with status 0, removes its run record, keeps its parse index, leaves home untouched and adds only its settings, session records, agent profiles, copies of the transcripts and the analysis database to the workspace", async () => {
     backend = spawnBackend(sandbox, { entry: SOURCE_BACKEND, pomade });
     await until(() => pomade.backendCount() === 1, "the backend to connect");
     // The first run adopts every seeded session, writing into Apps/; stopping before or during it
@@ -89,7 +90,10 @@ describe("the backend against the fake Pomade", { timeout: 20_000 }, () => {
     // How many transcripts are copied by now is a matter of time; a copy under way leaves nothing behind.
     const copies = Object.keys(workspace).filter((path) => path.startsWith(`${apps}sessions/`) && path.slice(`${apps}sessions/`.length).includes("/"));
     expect(copies.filter((path) => path.endsWith(".tmp"))).toEqual([]);
-    const added = Object.keys(workspace).filter((path) => path.startsWith(apps) && !copies.includes(path));
+    // So is the analysis database: it is made with the first copy whose facts are counted, after the line that keeps it out of git. No journal stays beside it.
+    const database = [".gitignore", DATABASE_FILE].map((file) => `${apps}${file}`).filter((path) => path in workspace);
+    expect(database).not.toEqual([`${apps}${DATABASE_FILE}`]);
+    const added = Object.keys(workspace).filter((path) => path.startsWith(apps) && !copies.includes(path) && !database.includes(path));
     expect(added.filter((path) => !path.startsWith(`${apps}sessions/`)).sort()).toEqual([...FIXTURE_AGENTS.map((id) => `${apps}agents/${id}/agent.yaml`), `${apps}settings.yaml`].sort());
     expect(added.filter((path) => path.startsWith(`${apps}sessions/`) && path.endsWith(".yaml"))).toHaveLength(Object.keys(SEEDED_TRANSCRIPTS).length);
     expect(added).toHaveLength(1 + FIXTURE_AGENTS.length + Object.keys(SEEDED_TRANSCRIPTS).length);
