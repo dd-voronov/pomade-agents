@@ -140,6 +140,8 @@ import {
   WATCH_CHOICES,
   isWatchChoice,
 } from "../../shared/session-settings.ts";
+import { SETTINGS_LANGUAGE_METHOD, SETTINGS_SET_LANGUAGE_METHOD } from "../../shared/language.ts";
+import type { LanguageProjects } from "../settings/language-projects.ts";
 import { SETTINGS_GRAPH_METHOD, SETTINGS_SET_GRAPH_FOLDER_METHOD } from "../../shared/graph-settings.ts";
 import type { GraphFolderSetting } from "../settings/graph-folder.ts";
 import type { SessionSettingsService } from "../settings/session-settings-view.ts";
@@ -176,6 +178,8 @@ export interface ApiSources {
   sessionSettings: Pick<SessionSettingsService, "read" | "setWatch" | "addFolder" | "removeFolder" | "setArchive">;
   /** The knowledge graph's folder (`graph-folder.ts`). */
   graphFolder: Pick<GraphFolderSetting, "read" | "set">;
+  /** The projects the language stream is switched off for (`language-projects.ts`). */
+  languageProjects: Pick<LanguageProjects, "read" | "set">;
   /** The knowledge graph looked through (`page.ts`). */
   graphReads: Pick<GraphReads, "lately" | "search" | "node">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
@@ -447,7 +451,7 @@ function preparedTextParams(raw: unknown): PreparedTextParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, graphReads, reports, analysis, analysisRuns, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, graphReads, reports, analysis, analysisRuns, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -683,6 +687,12 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     [SETTINGS_SET_GRAPH_FOLDER_METHOD]: (raw) => {
       const params = paramsOf(raw);
       return graphFolder.set(params.folder === null ? null : typedFolder(params, "folder"));
+    },
+    [SETTINGS_LANGUAGE_METHOD]: () => languageProjects.read(),
+    [SETTINGS_SET_LANGUAGE_METHOD]: (raw) => {
+      const { project, on } = paramsOf(raw);
+      if (typeof on !== "boolean") throw new HostError("invalid-params", '"on" must be true or false');
+      return languageProjects.set(idOf(project, "project"), on);
     },
     // Whose report it is comes from the broker, never from a field.
     [PROVIDER_REPORT_AGENT_METHOD]: async (raw, { from }) => {

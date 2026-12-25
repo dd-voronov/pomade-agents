@@ -2,8 +2,10 @@
 // contradictions, over the sessions and copies the app has. A stream or a step more is one more definition here (`streams`).
 
 import { randomUUID } from "node:crypto";
+import { basename, relative } from "node:path";
 
-import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
@@ -11,9 +13,13 @@ import type { PlacedSkills } from "../../skills/placed-skills.ts";
 import type { Analysis } from "../analysis.ts";
 import type { Counting } from "../counting.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { documentsFolder } from "../documents/folder.ts";
+import { documentsSource } from "../documents/source.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
 import { LEAD_SKILL, jobFor } from "./job.ts";
 import { knowledgeStream } from "./knowledge.ts";
+import { languageFinds } from "./language-finds.ts";
+import { languageStream } from "./language.ts";
 import { createMarks } from "./marks.ts";
 import { createAnalysisReads, type AnalysisReads } from "./reads.ts";
 import { rows } from "./rows.ts";
@@ -37,7 +43,11 @@ export interface AnalysisServiceOptions {
   projectName: (id: string) => string | null;
   /** The session of an agent tab. */
   sessionOfTab: (tabId: string) => string | null;
+  /** Why the language stream does not read the sessions of a project (`null`: of none); `null`: it does. */
+  languageOff: (project: string | null) => string | null;
   workspace: string;
+  /** The app's data folder, which holds the documents' folder. */
+  dataDir: string;
   /** The skills agents do the steps by. */
   skills: PlacedSkills;
   now: () => Date;
@@ -52,6 +62,12 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   contradictions(): Promise<Contradictions>;
   settle(params: SettleParams): Promise<Settled>;
   job(write: boolean): Promise<JobAnswer>;
+  languageFinds(params: LanguageFindsParams): Promise<LanguageFinds>;
+  documents(): Promise<DocumentsTold>;
+  addDocument(params: AddDocumentParams): Promise<AddDocumentResult>;
+  setDocument(params: SetDocumentParams): Promise<DocumentTold>;
+  /** A setting changed that says what is read. */
+  settingsChanged(): void;
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
   /** Go on with what the last backend left. */
   resume(): Promise<void>;
@@ -78,7 +94,7 @@ export const titleOf = ({ record, summary }: Session): string | null => record?.
 export const projectOf = ({ record, attribution }: Session): string | null => record?.project ?? attribution.projects[0] ?? null;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
-  const { analysis, database, counting, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, skills, now, log } = options;
+  const { analysis, database, counting, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, languageOff, workspace, dataDir, skills, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let known: string | null = null;
@@ -97,8 +113,17 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     copyNow,
     analysis,
     since,
+    languageOff: (session) => languageOff(projectOf(session)),
     leaders: () => new Set(database.use((db) => rows(db, "SELECT DISTINCT session FROM runs WHERE session IS NOT NULL")).map((r) => String(r.session))),
   });
+  const about = ({ kind, id }: SourceRef): { title: string | null; project: string | null } => {
+    const session = kind === "session" ? sessions.known(id) : undefined;
+    if (session === undefined) return { title: kind === "session" ? null : id, project: kind === "project" ? id : null };
+    return { title: titleOf(session), project: projectOf(session) };
+  };
+  const folder = documentsFolder(dataDir);
+  const documents = documentsSource({ folder, database, now });
+  const prepared = folder.prepare().catch((err: unknown) => log(`analysis: there is no folder for documents: ${err instanceof Error ? err.message : String(err)}`));
   const streams = [
     knowledgeStream({
       graph,
@@ -110,6 +135,18 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
         const { summary } = session;
         const project = projectOf(session);
         return { agent: summary.agent, date: (summary.startedAt ?? summary.lastActiveAt ?? now().toISOString()).slice(0, 10), project: project === null ? null : (projectName(project) ?? project), look: readsOf(session).user ? "all" : "findings" };
+      },
+    }),
+    languageStream({
+      sources: [source, documents.source],
+      said: (piece) => (piece.source.kind === "document" ? documents.said(piece) : analysis.said(piece.source.id, piece.through)),
+      async about({ source: from }) {
+        if (from.kind === "document") {
+          const beside = (await documents.abouts()).get(from.id);
+          return { document: from.id, for: beside?.for ?? null, situation: beside?.situation ?? null };
+        }
+        const { title, project } = about(from);
+        return { session: { id: from.id, name: title, project: project === null ? null : (projectName(project) ?? project) } };
       },
     }),
   ];
@@ -128,11 +165,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
   const reads = createAnalysisReads({
     database,
     runs,
-    about: ({ kind, id }) => {
-      const session = kind === "session" ? sessions.known(id) : undefined;
-      if (session === undefined) return { title: kind === "session" ? null : id, project: kind === "project" ? id : null };
-      return { title: titleOf(session), project: projectOf(session) };
-    },
+    about,
     spentBetween: (id, from, to) => {
       const session = sessions.known(id);
       const spending = session === undefined ? null : spendingOf(session.summary.transcript);
@@ -179,6 +212,21 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       return done.value;
     },
     job: (write) => jobFor(workspace, skills.pathOf(LEAD_SKILL), write),
+    languageFinds: languageFinds({ database, about, documents: () => documents.abouts() }),
+    documents: async () => ({ folder: folder.path, shown: relative(workspace, folder.path), documents: await documents.list() }),
+    async addDocument({ name, text, base64, path, ...more }) {
+      const content = path === undefined ? { bytes: text === undefined ? Buffer.from(base64 ?? "", "base64") : Buffer.from(text, "utf8") } : { path };
+      const added = await documents.add({ name: name ?? basename(path ?? ""), content, ...more });
+      if (added.ok) runs.changed();
+      return added;
+    },
+    async setDocument(params) {
+      const document = await documents.set(params);
+      if (document === null) throw new RunError("unknown", `There is no document ${JSON.stringify(params.name)} in the documents’ folder`);
+      runs.changed();
+      return document;
+    },
+    settingsChanged: () => runs.changed(),
 
     onChange(listener) {
       return runs.onChange(() => {
@@ -186,7 +234,10 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
         listener({ epoch, revision });
       });
     },
-    resume: runs.resume,
+    async resume() {
+      await prepared;
+      await runs.resume();
+    },
     sessionEnded(id) {
       try {
         runs.sessionEnded(id);

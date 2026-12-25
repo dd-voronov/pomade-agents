@@ -54,8 +54,8 @@ export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
-/** Keep the database out of git; an ignore file that is there is added to. */
-function ignore(folder: string): void {
+/** Keep something in the app's data folder out of git: `line` is its pattern. An ignore file that is there is added to. */
+export function keepOutOfGit(folder: string, line: string): void {
   const path = join(folder, ".gitignore");
   let text = "";
   try {
@@ -63,8 +63,8 @@ function ignore(folder: string): void {
   } catch (err) {
     if (codeOf(err) !== "ENOENT") throw err;
   }
-  if (text.split(/\r?\n/).includes(IGNORED)) return;
-  writeFileSync(path, `${text === "" || text.endsWith("\n") ? "" : "\n"}${IGNORED}\n`, { flag: "a" });
+  if (text.split(/\r?\n/).includes(line)) return;
+  writeFileSync(path, `${text === "" || text.endsWith("\n") ? "" : "\n"}${line}\n`, { flag: "a" });
 }
 
 export function analysisDatabase(folder: string): AnalysisDatabase {
@@ -79,7 +79,7 @@ export function analysisDatabase(folder: string): AnalysisDatabase {
   };
 
   const create = (): void => {
-    ignore(folder);
+    keepOutOfGit(folder, IGNORED);
     try {
       closeSync(openSync(path, "wx", 0o600));
     } catch (err) {

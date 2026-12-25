@@ -1,4 +1,4 @@
-// The skills of the knowledge steps against the steps: the JSON each shows is taken as it stands, and each key and word it names is one there is.
+// The skills of the steps against the steps: the JSON each shows is taken as it stands, and each key and word it names is one there is.
 
 import { readFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -8,11 +8,13 @@ import { join } from "node:path";
 import type { JsonValue } from "pomade-kit/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
+import { LANGUAGE_TYPES } from "../../../shared/language.ts";
 import { VERDICTS } from "../graph/hand-in.ts";
 import { ENTITY_TYPES, SIGNAL_TYPES } from "../graph/shape.ts";
 import { EDGES, NODES, edge, putGraph, signal } from "../graph/test-rig.ts";
 import { claude } from "../test-transcripts.ts";
-import { ID, given, openRig, session, type Rig } from "./test-rig.ts";
+import { FIND_KEYS } from "./language.ts";
+import { ID, OTHER, given, openRig, session, type Rig } from "./test-rig.ts";
 
 const skill = (name: string): string => readFileSync(new URL(`../../../../public/skills/analysis-${name}/SKILL.md`, import.meta.url), "utf8");
 /** The result a skill shows. */
@@ -104,9 +106,30 @@ it("merge", async () => {
   expect((await rig.service.results(session(ID))).knowledge.map(({ verdict }) => verdict)).toEqual(["repeat", "replaces", "new", "new", "new", "new"]);
 });
 
+it("language", async () => {
+  const { typed, says } = claude;
+  const letter = "I hope this message finds you well, Sam. The quiz is ready for you.";
+  rig.language.off = null;
+  // Each line the example names holds what it says of it.
+  const talk = Array.from({ length: 52 }, (_, i) => says(`Step ${i + 1}.`));
+  talk[13] = typed("Make the voice slower: it depends from the size, I think, and it depends from the day.");
+  talk[29] = says(letter);
+  talk[30] = typed("Hi Sam, short one: the quiz is ready for you.");
+  talk[51] = typed('<pasted_content id="1">\nDear Mr. Lang, the heating is broken.\n</pasted_content id="1">');
+  await rig.put(OTHER, talk);
+  const { run: its } = await rig.service.start({ streams: ["language"], sources: [session(OTHER)] });
+  const { work } = await given(rig.service, its);
+  const { material, files } = await rig.service.work(work);
+  const keys = keysOf({ material, files });
+  for (const word of named("language").filter((one) => !["document", "for", "situation", "drafts", "chosen"].includes(one))) expect([...keys], word).toContain(word);
+  for (const type of LANGUAGE_TYPES) expect(skill("language")).toContain(`| \`${type}\` |`);
+  for (const key of FIND_KEYS) expect(skill("language")).toContain(`"${key}": `);
+  await handIn(work, shown("language"));
+});
+
 it("run", async () => {
   const [started, given] = [await rig.service.start({}), await rig.service.next(run)];
-  for (const word of ["run", "waiting", "skillNotes", "then", "assignment", "work", "skillPath", "step", "stream"]) {
+  for (const word of ["run", "waiting", "skillNotes", "left", "then", "assignment", "work", "skillPath", "step", "stream"]) {
     expect(skill("run")).toMatch(new RegExp(`\`<?${word}>?\``));
     expect([...keysOf([started, given])]).toContain(word);
   }

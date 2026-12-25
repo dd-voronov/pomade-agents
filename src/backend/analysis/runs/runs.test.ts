@@ -92,7 +92,7 @@ describe("what is due", () => {
     expect(await item()).toBeUndefined();
     const { run } = await rig.service.start({ sources: [session(ID), session(OTHER)] });
     expect(new Set((await doAll(rig.service, run, { extract: { finds: [] } })).map((step) => step.slice(-1)))).toEqual(new Set(["1", "2"]));
-    expect(await rig.service.ask({ sources: [session(ID)] })).toMatchObject({ sources: [{ asked: [], why: "knowledge: it was read to its end, and nothing is new since" }] });
+    expect(await rig.service.ask({ sources: [session(ID)] })).toMatchObject({ sources: [{ asked: [], why: "knowledge: it was read to its end, and nothing is new since; language: it is switched off" }] });
     await expect(rig.service.start({ sources: [session("nobody")] })).rejects.toThrow("the app knows no such session");
   });
 
@@ -264,7 +264,7 @@ describe("work", () => {
 
   it("is not begun while the graph cannot be written", async () => {
     vi.spyOn(rig.graph, "state").mockResolvedValue({ state: "refused", problem: "the folder is gone" });
-    await expect(rig.service.start({})).rejects.toThrow("The knowledge graph cannot be written, so nothing is read for it: the folder is gone");
+    await expect(rig.service.start({ streams: ["knowledge"] })).rejects.toThrow("The knowledge graph cannot be written, so nothing is read for it: the folder is gone");
   });
 
   it("tells what each sub-agent spent on it", async () => {

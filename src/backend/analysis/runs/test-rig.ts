@@ -61,6 +61,8 @@ export interface Rig {
   again(): Rig;
   stop(): Promise<void>;
   graphFolder: string;
+  /** The switch of the language stream, off at first: most tests are of the knowledge stream. */
+  language: { off: string | null };
 }
 
 const START = "2026-11-21T00:00:00.000Z";
@@ -69,6 +71,7 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   const data = join(root, "workspace/Apps/pomade-agents");
   const graphFolder = join(root, "workspace/graph");
   mkdirSync(data, { recursive: true });
+  const language: Rig["language"] = { off: "it is switched off" };
   const logged: string[] = [];
   const log = (line: string): void => void logged.push(line);
   const now = (): Date => clock.now;
@@ -93,13 +96,15 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
     spendingOf: () => null,
     projectName: (id) => id,
     sessionOfTab: (tab) => (tab === "tab-1" ? LEADER : null),
+    languageOff: () => language.off,
     workspace: join(root, "workspace"),
+    dataDir: data,
     skills: { pathOf: (name) => `/skills/${name}/SKILL.md`, notes: ["A note on the skills."] },
     now,
     log,
   });
   return {
-    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder,
+    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder, language,
     countFacts() {
       begin();
       return counting.idle();

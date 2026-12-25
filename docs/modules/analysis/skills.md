@@ -15,6 +15,7 @@ An agent of a [run](runs.md) follows one skill, a page it reads whole. The maste
 | `analysis-extract` | reads one piece whole | what is worth a find, generously; its type, words, quote, entities, and where it holds |
 | `analysis-review` | reads the finds, and the text around each | what stays, in which words; which known piece a find reminds of |
 | `analysis-merge` | reads the finds and up to 12 known pieces like each, no text | new, a repeat, a replacement, a contradiction |
+| `analysis-language` | reads one piece of a conversation, or a document of the user's | whose words each text has; what a native speaker would write another way; the user's own style and its situation |
 
 - **What the app does is not in them:** cutting the text, finding the day of a quote, looking for similar pieces, writing the graph. A skill has the judgement, the command and the JSON.
 - **A sub-agent gets two things:** the work's number and the path of its skill (`skillPath` in the assignment), so it needs no loading of skills. Claude Code and Codex both can follow them.
@@ -23,7 +24,7 @@ An agent of a [run](runs.md) follows one skill, a page it reads whole. The maste
 ## Changing one
 
 1. Change `public/skills/<name>/SKILL.md` and raise its `version`, a whole number, there and in its `hand-in` line. The version is kept with every work (`results`, `steps[].skill`), so finds before and after can be compared.
-2. `npm run test:unit`: `src/command/analysis-skills.test.ts` holds every `analysis-*` skill to the command and its options; `src/backend/analysis/runs/skills.test.ts` hands in the JSON the knowledge skills show, and checks the keys they name.
+2. `npm run test:unit`: `src/command/analysis-skills.test.ts` holds every `analysis-*` skill to the command and its options; `src/backend/analysis/runs/skills.test.ts` hands in the JSON the skills of the steps show, and checks the keys they name.
 3. Start the app: a copy in the workspace that nobody touched is replaced.
 
 **A skill more** is a folder more, `public/skills/analysis-<name>/`, and the `skill` of its step. No list names them.

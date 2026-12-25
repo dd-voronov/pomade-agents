@@ -210,7 +210,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/numbers.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/numbers.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts`, `src/shared/analysis-runs.ts`, `src/shared/language.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -241,6 +241,8 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `settings.setArchive` | `SetArchiveParams` `{ on }` | `SessionSettings` (the app's own frames) |
 | `settings.graph` | — | `GraphSettings` (the app's own frames) |
 | `settings.setGraphFolder` | `SetGraphFolderParams` `{ folder: string \| null }` | `SetGraphFolderResult` (the app's own frames) |
+| `settings.language` | — | `LanguageSettings` ("Language" below) |
+| `settings.setLanguage` | `SetLanguageParams` `{ project, on }` | `LanguageSettings` |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, model?, effort?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -2015,7 +2017,7 @@ type Piece = {
 
 **Analysis database** — `<workspace>/Apps/pomade-agents/analysis.sqlite`, SQLite, 0600, kept out of git by a line in the folder's `.gitignore`. `application_id` `0x506f6d41`,
 `user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`),
-`language_finds`, `suggestions` (`new`, `accepted`, `applied`, `refused`, each with its date; `project` NULL: everywhere), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
+`language_finds`, `language_words` (the user's own words that were read, per piece, day and script), `documents` (each version of a document with its text), `suggestions` (`new`, `accepted`, `applied`, `refused`, each with its date; `project` NULL: everywhere), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
 `pieces`, `runs`, `run_sources`, `work` (a step given to an agent), `finds` (every find of the knowledge stream with what became of it), `marks` (what the user found wrong). Only the backend writes it. A file that is
 damaged, another program's or of a newer version is never written.
 
@@ -2026,12 +2028,12 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 
 | Method | Params → answer |
 |---|---|
-| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, skillNotes }`. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, left, skillNotes }`. `left` (`{ stream, why }[]`): the streams that cannot run now, as when the graph is refused; the others run. It is an error only when a stream was named, or none can. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
 | `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, skillPath, source, piece }` or `null`; `skillPath`: the `SKILL.md` to follow, absolute, `null` when the app has none of that name. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
 | `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
 | `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
 | `analysis.fail` · `analysis.end` | `{ work, reason }` → `{ final }`: not tried again by itself · `{ run }` → `{}` |
-| `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why }[] }`; `why`: nothing is to be done for it |
+| `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why, left? }[] }`; `why`: nothing is to be done for it; `left`: the streams that were not asked while others were, each with its `why` |
 | `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, items, since, skillNotes }`. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
 | `analysis.results` | a source → `{ item, facts, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens |
 | `analysis.mark` | `{ kind: "knowledge" \| "language" \| "signal", id, wrong, note? }` → `{ mark, signal, status }`; `status`: the signal's in the graph now |
@@ -2045,6 +2047,31 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 - **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
   database or the graph cannot be used.
 - **`spent`** (`{ tokens, costUsd }`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
+
+### Language
+
+What the language stream found in how the user writes, the documents it reads, and its switch per project (`src/shared/language.ts`, which has every shape; how it works:
+[runs](modules/analysis/runs.md#the-language-step)).
+
+| Method | Params → answer |
+|---|---|
+| `analysis.language` | `{ types?, language?, habit?, situation?, kind?, source?, project?, from?, to?, wrong?, limit? }` → `{ finds, total, byType, habits, words }` |
+| `analysis.documents` | → `{ folder, shown, documents }`. A document: `{ name, state, reason, for, situation, aboutProblem, words, writtenAt }`; `state`: `waiting`, `analysed`, `not-read` (`reason` says why) |
+| `analysis.addDocument` | `{ name?, text \| base64 \| path, for?, situation?, writtenAt? }` → `{ ok: true, document, already? }` or `{ ok: false, reason }`. `name` with its extension; it may be left out with `path`, which is absolute |
+| `analysis.setDocument` | `{ name, for?, situation? }` → the document; `null` takes an answer away, an absent one stays |
+| `settings.language` · `settings.setLanguage` | → `{ off, switchedOff }` · `{ project, on }` → the same. `switchedOff`: the project ids it is off for, `__workspace__` for sessions without a project; `off`: why it cannot be changed now |
+
+- **A find:** `{ id, type, language, quote, context, line, saidAt, finding, situation, habit, times, draft, mark, source, title, project }`. `type`: `mistake`, `not-natural`, `not-accurate`, `could-be-richer`,
+  `structure`, `style`. `finding`: the better wording, or the pattern for a style. `times`: how often it was there. `draft`: `{ text, change }`, the agent's words that stood there, and whether the user made them
+  `better`, `worse` or `neither`. `analysis.results` has the same of one source.
+- **Which finds:** newest first, 200 or `limit` (at most 5000); `total`, `byType` and `habits` count all that fit, as `{ finds, times }`. `from` and `to` are days in UTC, both counted in, of what was said, not of the
+  analysis. `situation`: each of its words stands in the find's situation or in what is said beside the document. A project is the session's now; a document belongs to none, so to `__workspace__`.
+  A find marked as wrong comes only with `wrong: true`.
+- **A rate:** `words` (`{ all, latin, cyrillic, other }`, by script) counts the user's own words that were read in the same sources and days. It is not narrowed by `types`, `language`, `habit` or `situation`: `times` per 1000 words of
+  `latin` is the rate of an English habit.
+- **`already`:** the folder has the same words under that name; its answers were written, and no file was added.
+- **Errors:** those of the runs; `not-found` for a document that is not there. A `settings` call answers `not-ready` with `off`'s words.
+- `analysis.changed` also says that a document was added, its answers changed, or a project was switched. A file put into the folder by hand is seen at the next read.
 
 ## Command
 
@@ -2066,6 +2093,8 @@ pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] ·
 pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
 pomade-agents analysis ask|retry --session <id>… [--stream <s>]…
 pomade-agents analysis mark --find <n>|--language-find <n>|--signal <id> [--note <text>] [--undo]
+pomade-agents analysis language [--type <type>]… [--from <day>] [--to <day>] [--project <id>] [--situation <words>] [--habit <h>] [--language <l>] [--kind <k>] [--session <id>|--document <name>] [--wrong] [--limit <n>]
+pomade-agents analysis documents · add-document --file <path> · about-document --document <name>  (both: [--for <text>] [--situation <text>])
 pomade-agents analysis contradictions · settle --holds <signal> --gives <signal> · settle --both <signal> --both <signal> [--undo] · job [--write]
 pomade-agents graph lately [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
 pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--limit <n>] [--after <mark>]
@@ -2088,7 +2117,7 @@ pomade-agents --help · pomade-agents <command> --help
 - **`graph`:** each prints the method's answer ("Looking through the knowledge graph" above) as one JSON document.
 - **`analysis`, the runs:** each prints the method's answer ("Analysis runs" above) as one JSON document; only `job` prints the job, or where it was written. `work --out` writes `work.json`
   and the texts into the folder and prints their names. `hand-in` reads the result from the file or standard input. `start` names the agent's session (`CLAUDE_CODE_SESSION_ID`,
-  `CODEX_THREAD_ID`), else its tab. `next` asks again by itself on `again`.
+  `CODEX_THREAD_ID`), else its tab. `next` asks again by itself on `again`. `add-document` that is refused exits 1 with the reason.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on
   stdout, and an exit status per case (`EXIT` in `cli.ts`):
 

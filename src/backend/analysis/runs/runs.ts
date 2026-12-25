@@ -232,11 +232,11 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
   /** Read what is new of a source for a stream and cut it into pieces; the rows to write. */
   const open = async (run: RunRow, { source, stream, def, candidate, progress }: Due): Promise<(db: DatabaseSync) => boolean> => {
     if (progress?.state === "open") return () => true;
-    const from = progress?.readThrough ?? 0;
+    const from = def.whole === true ? 0 : (progress?.readThrough ?? 0);
     const at = now();
     try {
-      const read = await def.text(source.id, stream, from);
       const { version } = candidate;
+      const read = await def.text(source.id, stream, from, { version });
       if (read.pieces.length === 0) {
         return (db) => (setProgress(db, source, stream, { ...NO_FAILURE, state: "read", version, reason: null, read_through: read.through, read_at: at.toISOString(), asked_at: null }, at), false);
       }
@@ -250,8 +250,8 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
         for (const [i, piece] of read.pieces.entries()) {
           execute(
             db,
-            "INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, part, parts, line_from, line_through, tokens, step, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            source.kind, source.id, stream, last + i + 1, from, read.through, read.rules, i + 1, read.pieces.length, piece.from, piece.through, piece.tokens, first, at.toISOString(),
+            "INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, version, part, parts, line_from, line_through, tokens, step, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            source.kind, source.id, stream, last + i + 1, from, read.through, read.rules, version, i + 1, read.pieces.length, piece.from, piece.through, piece.tokens, first, at.toISOString(),
           );
         }
         setProgress(db, source, stream, { ...NO_FAILURE, state: "open", version, reason: null }, at);
@@ -359,12 +359,12 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     async text() {
       const def = sourceDef(defOf(piece.stream), piece.source);
       if (def === undefined) throw new RunError("not-now", `The stream ${piece.stream} reads no ${piece.source.kind} any more`);
-      const { id } = piece.source;
-      const whole = await def.text(id, piece.stream, piece.readFrom, piece.readThrough);
+      const { version, source: { id } } = piece;
+      const whole = await def.text(id, piece.stream, piece.readFrom, { version, through: piece.readThrough });
       const same = whole.rules === piece.rules && whole.pieces.length === piece.parts ? whole.pieces[piece.part - 1] : undefined;
       if (same !== undefined && same.from === piece.from && same.through === piece.through) return same.text;
       // The app cuts texts in another way since: its lines, however they are cut now.
-      return (await def.text(id, piece.stream, piece.from - 1, piece.through)).pieces.map((one) => one.text).join("");
+      return (await def.text(id, piece.stream, piece.from - 1, { version, through: piece.through })).pieces.map((one) => one.text).join("");
     },
   });
 
@@ -495,14 +495,14 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     const answer: Asked["sources"] = [];
     for (const source of sources) {
       const asked: Stream[] = [];
-      const reasons: string[] = [];
+      const left: { stream: Stream; why: string }[] = [];
       for (const def of streamsFor(source, named)) {
         const from = sourceDef(def, source);
         const why = (await from?.ask(source.id, def.stream)) ?? null;
         const candidate = why === null ? (await from?.candidates(def.stream))?.find(({ id }) => id === source.id) : undefined;
         const progress = database.use((db) => progressIn(db, source, def.stream));
-        if (why !== null) reasons.push(`${def.stream}: ${why}`);
-        else if (candidate !== undefined && progress?.state === "read" && progress.version === candidate.version) reasons.push(`${def.stream}: it was read to its end, and nothing is new since`);
+        if (why !== null) left.push({ stream: def.stream, why });
+        else if (candidate !== undefined && progress?.state === "read" && progress.version === candidate.version) left.push({ stream: def.stream, why: "it was read to its end, and nothing is new since" });
         else {
           change((db) => {
             clear(db, source, def.stream);
@@ -511,7 +511,8 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
           asked.push(def.stream);
         }
       }
-      answer.push({ source, asked, why: asked.length > 0 ? null : reasons.length > 0 ? reasons.join("; ") : `no stream reads a ${source.kind}` });
+      const why = left.length > 0 ? left.map((one) => `${one.stream}: ${one.why}`).join("; ") : `no stream reads a ${source.kind}`;
+      answer.push(asked.length === 0 ? { source, asked, why } : { source, asked, why: null, ...(left.length === 0 ? {} : { left }) });
     }
     return { sources: answer };
   };
@@ -525,13 +526,19 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     handIn,
 
     async start({ limit = RUN_LIMIT, sources, streams: named, options = {}, session }) {
-      const defs = named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf);
-      for (const def of defs) {
+      const wanted = named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf);
+      const defs: StreamDef[] = [];
+      const left: RunStarted["left"] = [];
+      for (const def of wanted) {
         const why = (await def.blocked?.()) ?? null;
-        if (why !== null) throw new RunError("not-now", why);
+        if (why === null) defs.push(def);
+        else left.push({ stream: def.stream, why });
       }
+      // A stream that was named is wanted, not only whatever can run.
+      const [first] = left;
+      if (first !== undefined && (named !== undefined || defs.length === 0)) throw new RunError("not-now", first.why);
       if (sources !== undefined) {
-        const { sources: asked } = await ask({ sources, ...(named === undefined ? {} : { streams: named }) });
+        const { sources: asked } = await ask({ sources, streams: defs.map(({ stream }) => stream) });
         if (asked.every(({ why }) => why !== null)) throw new RunError("not-now", asked.map(({ source, why }) => `${source.kind} ${source.id}: ${why ?? ""}`).join("\n"));
       }
       endSilent();
@@ -545,7 +552,7 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
       });
       ended(before);
       const run = database.use((db) => runIn(db, id));
-      return { run: id, streams: run.streams, limit, waiting: pick(run, await waitingFor(run)).length };
+      return { run: id, streams: run.streams, limit, waiting: pick(run, await waitingFor(run)).length, left };
     },
 
     async work(id) {

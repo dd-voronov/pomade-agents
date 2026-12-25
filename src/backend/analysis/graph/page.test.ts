@@ -84,7 +84,7 @@ afterEach(async () => {
 /** The finds of a session as the pipeline leaves them. */
 function keep(session: string, at: string, finds: [signal: string, verdict: string, target?: string][]): void {
   database.use((db) => {
-    const piece = db.prepare("INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, part, parts, line_from, line_through, tokens, made_at, done_at) VALUES ('session', ?, 'knowledge', 1, 0, 9, 1, 1, 1, 1, 9, 10, ?, ?)").run(session, at, at).lastInsertRowid;
+    const piece = db.prepare("INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, version, part, parts, line_from, line_through, tokens, made_at, done_at) VALUES ('session', ?, 'knowledge', 1, 0, 9, 1, 'v1', 1, 1, 1, 9, 10, ?, ?)").run(session, at, at).lastInsertRowid;
     for (const [i, [id, verdict, target]] of finds.entries()) {
       db.prepare("INSERT INTO finds (piece, find, type, text, quote, line, details, verdict, verdict_target, signal, graph, found_at) VALUES (?, ?, 'fact', 'x', 'x', 1, '{}', ?, ?, ?, ?, ?)").run(piece, `s${i}`, verdict, target ?? null, id, folder, at);
     }

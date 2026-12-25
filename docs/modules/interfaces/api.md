@@ -43,6 +43,7 @@ what.
   | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.*` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
+  | `languageProjects` (`LanguageProjects`) | `settings.yaml` | `settings.language`, `setLanguage` |
   | `graphFolder` (`GraphFolderSetting`) | `settings.yaml` and the graph in the folder it names | `settings.graph`, `setGraphFolder` |
   | `skills` (`SkillsCatalogService`) | the disk, read on every call | `skills.catalog`, `settings.setSkillFolders`, `skills.link`, `skills.unlink` |
   | `limits` (`Limits`) | memory: the last reading, never waited for | `limits.*` |
@@ -89,6 +90,7 @@ what.
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
   | `settings.setWatch`, `settings.setArchive` | `watch` one of `all`, `workspace` · `on` a boolean |
   | `settings.setGraphFolder` | `folder` a path that is not blank, or `null` |
+  | `settings.setLanguage` | `project` a non-empty string, `on` a boolean |
   | `settings.addTranscriptFolder`, `removeTranscriptFolder` | `folder`, `path` a string; the folder rules are the service's (refusals of an added one answer `{ ok: false }`) |
   | `roster.options` | `project`, when given, a non-empty string |
   | `provider.reportAgent` | the kit's `ProviderAgent`; an id the roster or another provider has is refused |
@@ -208,6 +210,8 @@ names who calls it today.
 | `settings.setArchive` | turns the archive on or off; the settings after | the Settings page |
 | `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | no caller yet |
 | `settings.setGraphFolder` | names another folder, or the usual one again | no caller yet |
+| `settings.language` | the projects the language stream is switched off for ([Language](../../CONTRACTS.md#language)) | no caller yet |
+| `settings.setLanguage` | switches it off or on for one | no caller yet |
 
 ### Agent providers ([Agent providers](../../CONTRACTS.md#agent-providers))
 
@@ -231,6 +235,8 @@ without is kept and listed nowhere.
 | `analysis.text` | its prepared text, in pieces | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command |
+| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command |
+| `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command |
 
 ### The knowledge graph ([looking through it](../../CONTRACTS.md#looking-through-the-knowledge-graph))
 
@@ -290,6 +296,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `numbers.ts` | `sessions.numbers`, its periods and shapes, guard |
 | `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
 | `analysis-runs.ts` | the methods of the runs, `analysis.changed`, their shapes, `RUN_LIMIT`, `SOURCE_KINDS`, `SOURCE_STATES` |
+| `language.ts` | the language methods, the find types, the documents' and the switch's shapes |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |

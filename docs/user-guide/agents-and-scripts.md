@@ -86,6 +86,12 @@ pomade-agents graph show <id>                               # one entry or topic
 pomade-agents analysis start --help                         # and the commands for the agents
 ```
 
+- **How you write** is kept too: what a native speaker would say another way, and your own style.
+  `pomade-agents analysis language` shows it, with the number of your words that were read; `--type`, `--from`, `--to`, `--project` and `--situation` narrow it.
+- **Texts of your own:** put them into `<workspace>/Apps/pomade-agents/documents/`, or run `pomade-agents analysis add-document --file <path> --for "Nora, a friend" --situation "an invitation"`. Text,
+  Markdown, Word, OpenDocument, RTF and PDF files are read in the next run. For whom a text was, and in what situation, can also stand in a file beside it, `letter.md.about.yaml`:
+  `for: Nora, a friend` and `situation: an invitation`, each on a line. `pomade-agents analysis documents` says what was read, and why something was not. The folder is not in git.
+- **Not for this project:** list its id under `languageOff` in [settings.yaml](settings.md#when-the-page-cannot-change-anything), and how you write there is not studied; `__workspace__` stands for sessions without a project.
 - **What is read by itself:** sessions you set to Done from now on, your own and those of agents that work for you. Not Done–skip, Failed, tests and jobs, nor a session with
   fewer than 20 words of yours. An older one, or one that is not Done, is read when you ask for it.
 - **A mark** also sets the entry in the graph to `disputed`, so agents no longer take it for true.

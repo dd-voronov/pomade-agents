@@ -15,17 +15,17 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 
 | | |
 |---|---|
-| **Stream** | what is looked for: `facts` (counted by the app, no agent), `knowledge`, `language`, `work`. The app has steps for `knowledge` |
+| **Stream** | what is looked for: `facts` (counted by the app, no agent), `knowledge`, `language`, `work`. The app has steps for `knowledge` and `language` |
 | **Source** | what is read: a session, a document, a project over all its sessions |
 | **Piece** | what one agent reads at one go of a source ([pieces](index.md#pieces)) |
-| **Step** | what is done with a piece, one after another: `extract`, `review`, `merge` |
+| **Step** | what is done with a piece, one after another: `extract`, `review`, `merge`; `language` |
 | **Work** | a step of a piece given to one agent: it has a number |
 | **Run** | one go of an agent at the sources that wait: at most 10 of them, up to 100 when it says so |
 
 ## How a run goes
 
 ```
-pomade-agents analysis start                     → {"run": 4, "streams": ["knowledge"], "limit": 10, "waiting": 3, "skillNotes": []}
+pomade-agents analysis start                     → {"run": 4, "streams": ["knowledge", "language"], "limit": 10, "waiting": 3, "left": [], "skillNotes": []}
 pomade-agents analysis next --run 4              → {"assignment": {"work": 17, "step": "extract", "skill": "analysis-extract", "skillPath": "/…/analysis-extract/SKILL.md", …}, "running": 1, "then": "do"}
    a fresh sub-agent, with the path of the skill and the number:
    pomade-agents analysis work --id 17 --out <folder>
@@ -51,7 +51,9 @@ new since the last line read.
 | another agent of a provider | `knowledge`, only findings (`look: "findings"`) |
 | Runner jobs, scripts, tests | none |
 
-- **Skipped by words:** fewer than 20 of the user's own words are not worth an agent. Not asked of sessions the user does not speak in.
+- **Skipped by words:** fewer than 20 of the user's own words are not worth an agent. Not asked of sessions the user does not speak in, nor of documents.
+- **Switched off:** the language stream leaves out the sessions of a project that is switched off for it (`languageOff` in `settings.yaml`); a session without a project counts as the Workspace's.
+  While the file cannot be used, it reads no session.
 - **By hand:** `ask --session <id>` puts one first in the next run, `start --session <id>` begins a run with only that. It need not be Done, nor new, nor have many words.
   One read to its end is not read again until it grows.
 - **A session of the analysis itself** (it led a run, and Runner or a script started it) is never read. Its facts are counted, and tell what the analysis costs.
@@ -107,6 +109,50 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 
 **Every find stays** in the table `finds`: words, quote, line, time, type, the reviewer's decision and reason, the words before the review, the verdict, the signal.
 
+## The language step
+
+One step, `language`: an agent reads both sides of a conversation, or a document, and hands in what a native speaker would have written another way, and the user's own style with its situation.
+The app judges no progress: it keeps the finds, and others read them with [`analysis.language`](../../CONTRACTS.md#language).
+
+`material`: `session` (`id`, `name`, `project`) or `document`, `for`, `situation`; `habits` named before, with their counts, so that one habit keeps one name; `atMost`, 40 finds. Files: `text.txt`;
+`drafts.txt`, with the agents' drafts from before the piece that the user changed in it.
+
+```json
+{"finds": [{"type": "mistake", "language": "en", "quote": "it depends from the size", "line": 14, "finding": "it depends on the size", "habit": "preposition after a verb",
+            "also": ["depends from the day"]},
+           {"type": "style", "language": "en", "quote": "Hi Sam, short one:", "finding": "Says at once how long it will be", "situation": "to a colleague, asking for something small",
+            "draft": "I hope this message finds you well", "change": "better"}],
+ "own": [{"line": 52, "why": "They say that it is their letter"}]}
+```
+
+**Whose words** (`own-words.ts`). A quote must stand in one part of a message, or one paragraph, of the user's in this piece. It is refused, with the reason, when it is
+
+- an agent's or an app's text, or what the user picked from what was offered;
+- in a text the user repeats as an agent said it;
+- what an agent said before, word for word: in a changed draft always, elsewhere from five words on. A cut or a change is shown by `draft`, the agent's words that stood there, which the user's text must no longer have;
+- in a paste that no agent said, unless `own` names its line and says why it is the user's;
+- in what was read before.
+
+**What else is checked:** a known type, a language code, a `finding` that differs from the quote by more than capitals and spaces, a `situation` for `style`, `change` with `draft`, nothing twice. All problems are told at once.
+
+**Words for a rate.** With the finds the app counts the user's own words of the piece, by day and script: typed ones, changed drafts without the sentences that are the agent's, and pastes named in `own`.
+
+### Documents
+
+`<workspace>/Apps/pomade-agents/documents/` (`documents/`), made by the app and not in git. The user puts texts of their own there, by hand or with `analysis.addDocument`. That they are there is the wish to have them read.
+
+| | |
+|---|---|
+| **Read** | `.md`, `.markdown`, `.txt` in UTF-8, whole. `.docx`, `.doc`, `.odt`, `.rtf` through `textutil` and `.pdf` through PDFKit, both of macOS |
+| **Not read, and told why** | another kind; a hidden file; a folder; a link; over 10 MB, or a million characters; empty, damaged or not in UTF-8; a PDF without text (a scan); changed less than 3 seconds ago, as it may still be written |
+| **Beside it** | `<file>.about.yaml` with `for` and `situation`, both optional, by hand or by the app. Other keys and comments stay |
+
+- **A version is its words**, not its bytes: the same text in another format, or with other line breaks, is the same version, and is read once. The database keeps its text, with secrets hidden, so a file that changes while an agent has it does no harm.
+- **A changed file** is read again from its beginning. Paragraphs an earlier version had are marked `[read before]`; a quote from them is refused, and their words are not counted again.
+- **A renamed file** is the same document: what came of it goes over to the new name. A copy beside it is not read.
+- **What was said when:** a document's day is the file's time of change.
+- The switch per project is for sessions; documents are always read.
+
 ## What the user says
 
 - **A mark** (`mark`) says a find is wrong, with a note. A find in the graph becomes `disputed` there, and the mark is the signal's, so it holds for every find that says the same.
@@ -127,7 +173,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 | `sources` | where its sources come from: `candidates`, `ask`, `text` in pieces. `sessionsSource` is there for sessions |
 | `steps` | in order. `material` is what the agent gets; `accept` checks the result, tells every problem and gives `keep`, the rows to write; `write`, when it goes somewhere outside the database |
 | `alone` | only in a run that names the stream, with `--set key=value` for its steps |
-| `blocked` | why it cannot run now |
+| `blocked` | why it cannot run now. A `start` that names no stream goes on with the others, and tells it in `left` |
 | `counts` | what came of each source, for the list |
 
 `streams.test.ts` adds a stream over documents and one over a project this way.

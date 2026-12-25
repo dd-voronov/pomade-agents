@@ -18,16 +18,11 @@ let graph: KnowledgeGraph;
 let setting: GraphFolderSetting;
 
 const file = (): string => join(dataDir, "settings.yaml");
-/** Write the settings by hand until it is seen: macOS may not tell of a write right after the watching began. */
-const byHand = (text: string, seen: () => void | Promise<void>): Promise<void> =>
-  vi.waitFor(
-    async () => {
-      await writeFile(file(), text);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      await seen();
-    },
-    { timeout: 4000, interval: 20 },
-  );
+/** Write the settings by hand, and wait until it is seen. */
+const byHand = async (text: string, seen: () => void | Promise<void>): Promise<void> => {
+  await writeFile(file(), text);
+  await vi.waitFor(seen, { timeout: 4000, interval: 20 });
+};
 const make = (store: RecordStore | null): GraphFolderSetting =>
   createGraphFolder({ store, off: "No workspace.", places: { home: join(root, "home"), workspace }, dataDir, settingsPath: "Apps/pomade-agents/settings.yaml", stateOf: (folder) => graph.stateOf(folder) });
 

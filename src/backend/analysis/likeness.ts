@@ -5,7 +5,7 @@
 
 import type { Likeness } from "../../shared/analysis.ts";
 
-const RUN = 5;
+export const RUN = 5;
 /** A shorter text may share its words with anything. */
 const MIN_WORDS = 12;
 /** The part of its runs a text must share to be told as another's. */
@@ -13,7 +13,7 @@ const LIKE = 0.5;
 
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-function* runsOf(text: string): Generator<string> {
+export function* runsOf(text: string): Generator<string> {
   const words = wordsOf(text);
   for (let i = 0; i + RUN <= words.length; i += 1) yield words.slice(i, i + RUN).join(" ");
 }

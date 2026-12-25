@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -153,6 +154,49 @@ describe("the record store", () => {
     await writeFile(join(dataDir, SETTINGS_FILE), "adoptedAt: nope\n");
     await expect.poll(() => s.settings().ok, SOON).toBe(false);
     expect(changes).toContain(null);
+  });
+
+  it("keeps an edit by hand that comes while a change is being written, and puts the change on top", async () => {
+    const s = await open();
+    await s.create(record("a"));
+    let edits = 0;
+    /** The user saves the file between the app's reading and its writing. */
+    const meanwhile = (path: string, text: string): void => {
+      if (edits++ === 0) writeFileSync(path, text);
+    };
+    await s.update("a", (r) => {
+      meanwhile(fileOf("a"), "id: a\nprovider: codex\nagent: codex\nstatus: done\n");
+      return { ...r, note: "mine" };
+    });
+    expect(s.get("a")?.value).toMatchObject({ status: "done", note: "mine" });
+    expect(await readFile(fileOf("a"), "utf8")).toContain("status: done\n");
+
+    edits = 0;
+    const settings = join(dataDir, SETTINGS_FILE);
+    await writeFile(settings, "watch: all\n");
+    await s.rewriteSettings((text) => {
+      meanwhile(settings, "watch: workspace\n");
+      return `${text ?? ""}archive: true\n`;
+    });
+    expect(await readFile(settings, "utf8")).toBe("watch: workspace\narchive: true\n");
+    expect((await readdir(dataDir)).sort()).toEqual([SESSIONS_FOLDER, SETTINGS_FILE]);
+  });
+
+  it("hears of a file changed by hand from the moment it is open", async () => {
+    // Many at once, as macOS then takes longer to listen.
+    const all = await Promise.all(
+      Array.from({ length: 30 }, async (_, i) => {
+        const its = join(dir, `many-${i}`);
+        const s = await openRecordStore({ dataDir: its, now: () => NOW, log: (line) => lines.push(line) });
+        await writeFile(join(its, SETTINGS_FILE), "watch: workspace\n");
+        return s;
+      }),
+    );
+    try {
+      await expect.poll(() => all.filter((s) => s.settingsText() === null).length, { timeout: 4000, interval: 50 }).toBe(0);
+    } finally {
+      await Promise.all(all.map((s) => s.stop()));
+    }
   });
 
   it("writes the first run's settings once, never over settings that are there", async () => {
