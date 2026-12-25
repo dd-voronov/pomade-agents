@@ -1,12 +1,14 @@
 import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
+import type { PreparedText, SessionFacts } from "../../shared/analysis.ts";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
 import type { GraphSettings } from "../../shared/graph-settings.ts";
 import type { SessionSettings } from "../../shared/session-settings.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
+import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
 import { parse } from "../stores/test-helpers.ts";
 import type { Spending } from "../stores/timeline.ts";
 import { createApi, type ApiSources } from "./api.ts";
@@ -50,7 +52,17 @@ const TABS: Record<string, { sessionId: string | null }> = { bound: { sessionId:
 const LISTED_AGENTS = ["claude", "codex", "locked"];
 const VISIBLE: Record<string, string[]> = { alpha: ["*"], beta: ["codex", "quiet", "ghost"], gamma: [] };
 
-function api(entries: string[] = [], profilesOff: string | null = null) {
+/** Answers for the listed session "a"; what else is asked for has no copy. */
+const ANALYSIS: Analysis = {
+  facts: (id) => (id === "a" ? Promise.resolve({ id } as SessionFacts) : Promise.reject(new AnalysisError("no-copy", "No copy yet."))),
+  text: (params) => {
+    if (params.id !== "a") return Promise.reject(new AnalysisError("no-copy", "No copy yet."));
+    if ((params.from ?? 0) > 10) return Promise.reject(new AnalysisError("bad-from", "Only 10 lines."));
+    return Promise.resolve({ ...params } as unknown as PreparedText);
+  },
+};
+
+function api(entries: string[] = [], profilesOff: string | null = null, analysis: Analysis | null = ANALYSIS) {
   const calls: unknown[][] = [];
   const sessions: ApiSources["sessions"] = {
     answer: (since) => {
@@ -75,6 +87,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
     list: () => LISTED,
     get: (id) => LISTED.find((s) => s.id === id),
+    known: (id) => LISTED.find((s) => s.id === id),
   };
   const reports: ApiSources["reports"] = {
     reportAgent: (app, params) => {
@@ -140,7 +153,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
   }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
     calls.push(["dismiss", id]);
     return Promise.resolve();
-  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -213,6 +226,26 @@ describe("the graph's folder", () => {
     void run("settings.setGraphFolder", { folder: null });
     expect(calls).toEqual([["setGraphFolder", "~/graph"], ["setGraphFolder", null]]);
     for (const params of [{}, { folder: " " }, { folder: 1 }, []]) expect(() => run("settings.setGraphFolder", params), JSON.stringify(params)).toThrow(HostError);
+  });
+});
+
+describe("the analysis of a session", () => {
+  it("passes on which session, which stream and from where", async () => {
+    expect(await call("analysis.facts", { id: "a" })).toEqual({ id: "a" });
+    expect(await call("analysis.text", { id: "a" })).toEqual({ id: "a" });
+    expect(await call("analysis.text", { id: "a", stream: "work", from: 7, more: 1 })).toEqual({ id: "a", stream: "work", from: 7 });
+  });
+
+  it("tells a session without a copy from an id nobody knows, a place past the end, and no workspace", async () => {
+    await expect(call("analysis.facts", { id: "b" })).rejects.toMatchObject({ code: "not-ready", message: "No copy yet." });
+    await expect(call("analysis.text", { id: "ghost" })).rejects.toMatchObject({ code: "not-found" });
+    await expect(call("analysis.text", { id: "a", from: 11 })).rejects.toMatchObject({ code: "invalid-params", message: "Only 10 lines." });
+    const { handlers } = api([], null, null);
+    await expect(handlers["analysis.facts"]?.({ id: "a" }, { from: "pomade-agents" })).rejects.toMatchObject({ code: "not-ready" });
+  });
+
+  it.each([[{}], [{ id: "a", stream: "all" }], [{ id: "a", from: -1 }], [{ id: "a", from: 1.5 }], [{ id: "a", from: "3" }]])("refuses %j", (params) => {
+    expect(() => call("analysis.text", params)).toThrow(expect.objectContaining({ code: "invalid-params" }) as Error);
   });
 });
 

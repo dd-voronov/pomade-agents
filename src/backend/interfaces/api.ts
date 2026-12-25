@@ -20,6 +20,7 @@ import {
 import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
 import { APP_INFO_METHOD, type AppInfo } from "../../shared/api.ts";
+import { ANALYSIS_FACTS_METHOD, ANALYSIS_TEXT_METHOD, STREAMS, isStream, type PreparedTextParams } from "../../shared/analysis.ts";
 import { LIVE_NOW_LIST_METHOD } from "../../shared/live-now.ts";
 import { LIMITS_LIST_METHOD, LIMITS_REFRESH_METHOD } from "../../shared/limits.ts";
 import { PROVIDER_AGENTS_METHOD } from "../../shared/providers.ts";
@@ -105,6 +106,7 @@ import {
 import { SESSION_KINDS, isSessionKind } from "../../shared/session-kinds.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, providerCounts, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
+import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -140,7 +142,7 @@ import type { SkillsCatalogService } from "../roster/skills-catalog.ts";
 
 export interface ApiSources {
   info: AppInfo;
-  sessions: Pick<SessionData, "answer" | "list" | "get" | "changeStatus" | "setKind" | "rename" | "moveToProject">;
+  sessions: Pick<SessionData, "answer" | "list" | "get" | "known" | "changeStatus" | "setKind" | "rename" | "moveToProject">;
   /** When each session spent its tokens (`timeline.ts`). */
   usage: Pick<SessionStore, "spendingOf">;
   live: Pick<LiveState, "entries">;
@@ -169,6 +171,8 @@ export interface ApiSources {
   graphFolder: Pick<GraphFolderSetting, "read" | "set">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
+  /** The prepared text and the facts of a session (`analysis.ts`); `null`: no workspace is open, so there are no copies. */
+  analysis: Analysis | null;
   /** Whether the connected Pomade takes a session an agent provider runs in `sessions.liveIn`'s answer. */
   gitKnowsProviders: () => boolean;
   /** Creating agents (`create-agent.ts`), its progress published as `roster.creating`; absent or
@@ -411,10 +415,25 @@ function typedFolder(params: Params, key: string): string {
   return value;
 }
 
+function preparedTextParams(raw: unknown): PreparedTextParams {
+  const params = paramsOf(raw);
+  const { stream, from } = params;
+  const out: PreparedTextParams = { id: idOf(params.id, "id") };
+  if (stream !== undefined) {
+    if (!isStream(stream)) throw new HostError("invalid-params", `"stream" must be one of ${STREAMS.join(", ")}`);
+    out.stream = stream;
+  }
+  if (from !== undefined) {
+    if (typeof from !== "number" || !Number.isSafeInteger(from) || from < 0) throw new HostError("invalid-params", '"from" must be the number of a line');
+    out.from = from;
+  }
+  return out;
+}
+
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, reports, analysis, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -447,6 +466,17 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
   const creating = (): AgentCreationSource => {
     if (creation === undefined || creation === null) throw new HostError("not-ready", "No agent profiles are kept (no workspace is open), so agents cannot be created");
     return creation;
+  };
+  /** What `work` makes of a session's copy; an id neither the stores nor the copies know is `not-found`. */
+  const analysed = async <T>(id: string, work: (from: Analysis) => Promise<T>): Promise<T> => {
+    if (analysis === null) throw new HostError("not-ready", "No workspace is open, so there are no copies of sessions to analyse");
+    try {
+      return await work(analysis);
+    } catch (err) {
+      if (!(err instanceof AnalysisError)) throw err;
+      if (err.code === "bad-from") throw new HostError("invalid-params", err.message);
+      throw sessions.known(id) === undefined ? new HostError("not-found", `No session ${JSON.stringify(id)}`) : new HostError("not-ready", err.message);
+    }
   };
   return {
     [APP_INFO_METHOD]: () => ({ ...info }),
@@ -640,5 +670,13 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     },
     [PROVIDER_REPORT_SESSIONS_METHOD]: async (raw, { from }) => json({ refused: await reports.reportSessions(from, raw) }),
     [PROVIDER_AGENTS_METHOD]: () => reports.agents(),
+    [ANALYSIS_FACTS_METHOD]: (raw) => {
+      const id = idOf(paramsOf(raw).id, "id");
+      return analysed(id, (from) => from.facts(id));
+    },
+    [ANALYSIS_TEXT_METHOD]: (raw) => {
+      const params = preparedTextParams(raw);
+      return analysed(params.id, (from) => from.text(params));
+    },
   };
 }

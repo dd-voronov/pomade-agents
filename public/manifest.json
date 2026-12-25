@@ -118,7 +118,9 @@
     "settings.setGraphFolder",
     "provider.reportAgent",
     "provider.reportSessions",
-    "provider.agents"
+    "provider.agents",
+    "analysis.facts",
+    "analysis.text"
   ],
   "commands": [
     {

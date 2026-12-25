@@ -7,7 +7,7 @@ kind: reference
 
 # The command, the format skill and the build check
 
-The app's surface for agents and scripts: a command that prints one session, a skill that teaches an
+The app's surface for agents and scripts: a command that prints one session and what is made of it for study, a skill that teaches an
 agent to read the session files and the command, and the check that makes the build folder
 installable. The user-facing description is [For agents and
 scripts](../../user-guide/agents-and-scripts.md).
@@ -33,12 +33,15 @@ Contract (arguments, output, exit statuses): [CONTRACTS "Command"](../../CONTRAC
   Without it, `sessionText` prints the name and `label  value` lines in UTC, one line per message,
   no colour: status, `work session` (`yes — it counts`, or `no — left out of every count and sum`
   from `Session.work`), live, agent, project, and the rest ([CONTRACTS "Command"](../../CONTRACTS.md#command), Text).
+- **`analysis facts` and `analysis text`** print `analysis.facts` and `analysis.text` for the session `--session` names; there is no default
+  target. The text form is in `analysis-text.ts`; `--piece` picks one piece out of the answer. A call may take up to 60 s, the broker's
+  longest, since it reads a whole session. No copy yet is exit 1 with the reason.
 - **Exit statuses** (`EXIT` in `cli.ts`; one line on stderr, nothing on stdout): 0 printed, 1 failed
   (Pomade refused the command, no app identity because it was not started through Pomade's shim, an
   answer that fails its guard), 2 usage, 3 Pomade not running (the line names the records folder), 4
   the backend not answering (`app-absent`, `app-not-responding`; 5 s per call), 5 no `--session` and no
   `POMADE_TAB_ID`, 6 the tab has no session, 7 unknown session.
-- **No write path.** There is no sub-command that sets a status; an unknown command is usage.
+- **No write path.** No sub-command changes a session, and none sets a status; an unknown command is usage.
 
 ## The format skill
 

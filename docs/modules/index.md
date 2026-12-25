@@ -17,7 +17,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
 | `stores` | reading the agents' session stores — Claude Code (built-in + folder agents) and Codex transcripts: parsing, watching, parse index, messages, tokens, context %, cost, price table; the app's own copies of the transcripts and putting them back; the archive of old originals | `src/backend/stores/`, `src/backend/copies/`, `src/backend/archive/` |
 | `sessions` | session records (names, statuses, notes, attribution, overrides), the moves of a status the app makes, kinds of sessions, crashes, the Sessions tab, the Live now panel, names = tab names, live state, what other apps report of the sessions they run | `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/records/` |
 | `roster` | `agent.yaml`, roster import, the Roster tab and cards, the agent detail page, modes and launch specs, creating agents and their aliases | `src/ui/roster/`, `src/backend/roster/` |
-| `analysis` | the knowledge graph ([its shape and its writer](../KNOWLEDGE-GRAPH.md)) | `src/backend/analysis/graph/` |
+| `analysis` | what is made of a session for study: its prepared text and its facts, from the app's copy; the analysis database; the knowledge graph ([its shape and its writer](../KNOWLEDGE-GRAPH.md)) | `src/backend/analysis/` |
 | `interfaces` | the published API through Pomade's broker, events A/B/C, the `pomade-agents` command, the session-data format skill | `src/backend/interfaces/`, `src/command/`, `src/shared/`, `public/skills/` |
 
 ## Pages
@@ -48,6 +48,8 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
   model and effort, skill links) and creating an agent
   ([creating-agents](roster/creating-agents.md): the New agent page, the name check, Create's
   steps, the alias, Needs login and the setup prompt).
+- [analysis](analysis/index.md) — the prepared text (entries, authors, pieces, streams, secrets), the technical facts
+  and the analysis database.
 - [interfaces](interfaces/index.md) — the published API ([api](interfaces/api.md): every method
   by family and who reads it, the three lists that must agree, validation, `sessions.ofTab`, what
   Pomade itself reads, the shared types), the events ([events](interfaces/events.md): published

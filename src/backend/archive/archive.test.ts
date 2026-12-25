@@ -63,7 +63,8 @@ describe("the archive", () => {
     expect(rig.archive.state()).toEqual({ on: true, afterDays: 3, oldEnough: 0, archived: 1, freedBytes: bytes, left: [], waiting: null });
     await sameFiles(Object.fromEntries(Object.entries(before).filter(([path]) => !own.includes(path))));
     expect((await readdir(projectOf(root))).sort()).toEqual([OTHER, `${OTHER}.jsonl`, "memory"]);
-    expect(rig.logged.filter((text) => text.startsWith("archive:"))).toEqual([`archive: ${ID} archived: 4 files, ${bytes} bytes removed from its agent's folder`]);
+    // Logged once it is written down, a moment after the numbers have it.
+    await vi.waitFor(() => expect(rig?.logged.filter((text) => text.startsWith("archive:"))).toEqual([`archive: ${ID} archived: 4 files, ${bytes} bytes removed from its agent's folder`]), SOON);
 
     // It is still there for the app, and Resume puts back what was there.
     await vi.waitFor(() => expect(rig?.store.answer().summaries.find(({ id }) => id === ID)).toMatchObject({ fromCopy: true, firstMessage: { text: "Review the night's PRs" } }), SOON);
@@ -79,7 +80,7 @@ describe("the archive", () => {
     rig.says.set(ID, { kind: "yours" });
     rig.turn(true);
     await archived(rig);
-    expect(rig.logged.join("\n")).toContain(`${CODEX} archived: 2 files`);
+    await vi.waitFor(() => expect(rig?.logged.join("\n")).toContain(`${CODEX} archived: 2 files`), SOON);
     expect(await readdir(join(rollout(root, HELPER), ".."))).toEqual([]);
     expect(await isThere(transcriptOf(root))).toBe(true);
   });

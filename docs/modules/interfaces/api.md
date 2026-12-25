@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 54 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves 58 methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -37,8 +37,10 @@ what.
   | `projects` (`ProjectReads`) | Pomade, through this connection (`project.list`, `project.getAgents`) | `roster.projectsFor`, `agentsFor`, `connections`, `options` |
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
+  | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.*` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
+  | `graphFolder` (`GraphFolderSetting`) | `settings.yaml` and the graph in the folder it names | `settings.graph`, `setGraphFolder` |
   | `skills` (`SkillsCatalogService`) | the disk, read on every call | `skills.catalog`, `settings.setSkillFolders`, `skills.link`, `skills.unlink` |
   | `limits` (`Limits`) | memory: the last reading, never waited for | `limits.*` |
   | `models` (`Models`) | memory and `settings.yaml` | `models.choose`, `roster.options`, `settings.modelChoice`, `setAccount`, `setLevelModel` |
@@ -82,6 +84,7 @@ what.
   | `sessions.usageByDay` | `ids` a non-empty list of session ids, each taken once, unknown ones left out of the answer; `timeZone` an IANA name |
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
   | `settings.setWatch`, `settings.setArchive` | `watch` one of `all`, `workspace` · `on` a boolean |
+  | `settings.setGraphFolder` | `folder` a path that is not blank, or `null` |
   | `settings.addTranscriptFolder`, `removeTranscriptFolder` | `folder`, `path` a string; the folder rules are the service's (refusals of an added one answer `{ ok: false }`) |
   | `roster.options` | `project`, when given, a non-empty string |
   | `provider.reportAgent` | the kit's `ProviderAgent`; an id the roster or another provider has is refused |
@@ -198,6 +201,8 @@ names who calls it today.
 | `settings.addTranscriptFolder` | adds a folder to read, or says why not | the Settings page |
 | `settings.removeTranscriptFolder` | takes an added folder off the list, its files left as they are; the settings after | the Settings page |
 | `settings.setArchive` | turns the archive on or off; the settings after | the Settings page |
+| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | no caller yet |
+| `settings.setGraphFolder` | names another folder, or the usual one again | no caller yet |
 
 ### Agent providers ([Agent providers](../../CONTRACTS.md#agent-providers))
 
@@ -212,6 +217,13 @@ The app calls no provider. `sessions/reports.ts` keeps what is told in the data 
 Pomade is `providers.json` in the state folder (`sessions/provider-starts.ts`). A reported agent is in
 no roster read. A reported session with a transcript says so in `Session.reported` in every read; one
 without is kept and listed nowhere.
+
+### Analysis
+
+| Method | What it answers | Reads |
+|---|---|---|
+| `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../CONTRACTS.md#analysis)) | the command |
+| `analysis.text` | its prepared text, in pieces | the command |
 
 ## Session of a tab
 
@@ -253,8 +265,10 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `sessions.ts` | session method names, `sessions.changed`, `Session` (with `work` and `reported`), `SessionSummary`, `SessionRecord`, `Attribution`, params and answers, `SESSION_RECORD_KEYS`, `SESSION_NAME_MAX`, `SESSION_NOTE_MAX`, `contextPercent`, guards |
 | `session-kinds.ts` | `SessionKind`, `MOVE_REASONS` (why the app moved a status, and where each reason leads), the shapes of a move, `keepsCopy`, guards |
 | `session-settings.ts` | the session settings' method names, `sessionSettings.changed`, their shapes, `ARCHIVE_AFTER_DAYS`, `LEFT_REASONS`, guards |
+| `graph-settings.ts` | the graph folder's method names, its state and the answers' shapes, the usual folder |
 | `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `providerCounts`, `agentsWithSessions`, guards |
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
+| `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |
