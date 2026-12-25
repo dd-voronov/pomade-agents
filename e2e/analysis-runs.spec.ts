@@ -9,6 +9,7 @@ import { spawnBackend } from "../harness/backend-process.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type HandInAnswer, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
@@ -113,7 +114,7 @@ test("a session goes from Done to the graph and the database through the command
   expect(await next()).toEqual({ assignment: null, running: 0, then: "end" });
   await as(SECOND_AGENT, ["end", "--run", String(second.run)]);
 
-  const nodes = (await readFile(join(sandbox.workspace, "Knowledge/02-Graphs/Main/nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+  const nodes = (await readFile(join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
   expect(nodes.filter((node) => node.class === "signal")).toEqual([expect.objectContaining({ value: FIND.text, quote: FIND.quote, said: "2026-11-12T10:00Z", sources: ["0c080000-s01:s1"], recurrence: 1 })]);
   const results = await as<AnalysisResults>(SECOND_AGENT, ["results", "--session", TALK]);
   expect(results).toMatchObject({

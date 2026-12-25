@@ -58,6 +58,7 @@ describe("pomade-agents analysis, the runs", () => {
     [["documents"], "analysis.documents", {}],
     [["about-document", "--document", "a.md", "--for", "Nora"], "analysis.setDocument", { name: "a.md", for: "Nora" }],
     [["settle", "--holds", "sig-000001", "--gives", "sig-000002"], "analysis.settle", { holds: "sig-000001", gives: "sig-000002" }],
+    [["settle", "--both", "sig-000001", "--both", "sig-000002", "--undo"], "analysis.settle", { both: ["sig-000001", "sig-000002"], undo: true }],
   ])("%j asks %s", async (args, method, params) => {
     expect(await run(args, [{ a: 1 }])).toMatchObject({ code: 0, err: "", out: '{\n  "a": 1\n}\n', calls: [[method, params]] });
   });
@@ -119,6 +120,8 @@ describe("pomade-agents analysis, the runs", () => {
     [["list", "--state", "done"], "--state is one of running, failed, waiting, analysed, skipped"],
     [["results"], "analysis results needs one of --session, --document and --project"],
     [["mark", "--find", "1", "--signal", "x"], "analysis mark needs one of --find, --language-find and --signal"],
+    [["settle", "--both", "sig-000001"], "analysis settle needs --both twice, without --holds and --gives"],
+    [["settle", "--holds", "a", "--gives", "b", "--undo"], "--undo goes with --both"],
     [["ask"], "analysis ask needs --session <id>, --document <name> or --project <id>"],
     [["language", "--type", "typo"], "--type is one of mistake, not-natural, not-accurate, could-be-richer, structure, style"],
     [["language", "--from", "monday"], "--from needs a day, YYYY-MM-DD"],

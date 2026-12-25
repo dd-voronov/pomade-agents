@@ -19,6 +19,8 @@ it.each<[string, unknown, unknown[]]>([
   ["analysis.list", { states: ["failed"], limit: 5000 }, ["list", { states: ["failed"], limit: 5000 }]],
   ["analysis.mark", { kind: "signal", id: "sig-000001", wrong: true, note: "no" }, ["mark", { kind: "signal", id: "sig-000001", wrong: true, note: "no" }]],
   ["analysis.mark", { kind: "knowledge", id: 3, wrong: false }, ["mark", { kind: "knowledge", id: 3, wrong: false }]],
+  ["analysis.settle", { holds: "sig-000001", gives: "sig-000002" }, ["settle", { holds: "sig-000001", gives: "sig-000002" }]],
+  ["analysis.settle", { both: ["sig-000001", "sig-000002"], undo: true }, ["settle", { both: ["sig-000001", "sig-000002"], undo: true }]],
   ["analysis.job", undefined, ["job", false]],
   ["analysis.language", undefined, ["languageFinds", {}]],
   ["analysis.language", { types: ["style"], from: "2026-11-01", to: "2026-11-30", project: "alpha", kind: "document", situation: "manager", source: { kind: "document", id: "a.md" }, wrong: true, limit: 5, more: 1 }, ["languageFinds", { types: ["style"], kind: "document", situation: "manager", project: "alpha", from: "2026-11-01", to: "2026-11-30", source: { kind: "document", id: "a.md" }, wrong: true, limit: 5 }]],
@@ -52,6 +54,8 @@ it.each<[string, unknown]>([
   ["analysis.addDocument", { name: "a.md", base64: "not base64!" }],
   ["analysis.addDocument", { path: "a.md" }],
   ["analysis.setDocument", { name: "a.md" }],
+  ["analysis.settle", { both: ["sig-000001"] }],
+  ["analysis.settle", { both: ["sig-000001", "sig-000002"], holds: "sig-000001" }],
 ])("%s refuses %j", async (method, params) => {
   await expect(call(method, params)).rejects.toMatchObject({ code: "invalid-params" });
 });

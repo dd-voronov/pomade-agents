@@ -157,7 +157,7 @@ The app judges no progress: it keeps the finds, and others read them with [`anal
 
 - **A mark** (`mark`) says a find is wrong, with a note. A find in the graph becomes `disputed` there, and the mark is the signal's, so it holds for every find that says the same.
   A find not merged yet is disputed once it is. A signal without a find here is marked by its id. `--undo` puts all back.
-- **Contradictions** are pairs of signals linked by `contradicts` of which both are `active`. `settle` adds a `supersedes`, and the other becomes `superseded`.
+- **Contradictions** are pairs of signals linked by `contradicts` of which both are `active` and which the user did not say both to hold. `settle` adds a `supersedes`, and the other becomes `superseded`.
 
 ## The Runner job
 

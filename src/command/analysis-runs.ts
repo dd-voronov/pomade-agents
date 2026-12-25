@@ -73,6 +73,8 @@ What came of it:
   contradictions      the pairs in the knowledge graph that contradict each other
   settle --holds <signal> --gives <signal>
                       which of two holds; the other one is replaced by it
+  settle --both <signal> --both <signal> [--undo]
+                      both hold, and the pair is no longer listed; --undo lists it again
   job [--write]       the Runner job that analyses what is due; --write puts it into Runner's
                       folder of jobs, switched off
 
@@ -275,7 +277,13 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     return printed(ANALYSIS_CONTRADICTIONS_METHOD, {});
   },
   settle(args) {
-    const options = parse("settle", args, ["--holds", "--gives"]);
+    const options = parse("settle", args, ["--holds", "--gives"], ["--both"], ["--undo"]);
+    const both = options.all("--both");
+    if (both.length > 0) {
+      if (both.length !== 2 || options.one("--holds") !== undefined || options.one("--gives") !== undefined) throw usageFailure("analysis settle needs --both twice, without --holds and --gives", HELP);
+      return printed(ANALYSIS_SETTLE_METHOD, { both, ...(options.has("--undo") ? { undo: true } : {}) });
+    }
+    if (options.has("--undo")) throw usageFailure("--undo goes with --both", HELP);
     return printed(ANALYSIS_SETTLE_METHOD, { holds: needed(options.one("--holds"), "settle", "--holds <signal>"), gives: needed(options.one("--gives"), "settle", "--gives <signal>") });
   },
   language(args) {

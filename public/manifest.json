@@ -34,7 +34,8 @@
       "sessionSettings.changed",
       "provider.changed",
       "provider.ready",
-      "analysis.changed"
+      "analysis.changed",
+      "graph.changed"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -57,7 +58,8 @@
       "pomade-agents:models.changed",
       "pomade-agents:sessionSettings.changed",
       "pomade-agents:provider.changed",
-      "pomade-agents:analysis.changed"
+      "pomade-agents:analysis.changed",
+      "pomade-agents:graph.changed"
     ]
   },
   "backend": {
@@ -143,7 +145,10 @@
     "analysis.language",
     "analysis.documents",
     "analysis.addDocument",
-    "analysis.setDocument"
+    "analysis.setDocument",
+    "graph.lately",
+    "graph.search",
+    "graph.node"
   ],
   "commands": [
     {

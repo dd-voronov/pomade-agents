@@ -864,6 +864,8 @@ describe("the session data", () => {
     source.indexed();
     await start(source);
     await expect.poll(() => status("s"), SOON).toBe("active");
+    // The app writes twice: the status, then the session's folder and transcript.
+    await expect.poll(() => readFile(fileOf("s"), "utf8"), SOON).toContain("cwd:");
     await writeFile(fileOf("s"), (await readFile(fileOf("s"), "utf8")).replace("status: active", "status: done"));
     await expect.poll(() => status("s"), SOON).toBe("done");
     await expect.poll(() => readFile(fileOf("s"), "utf8"), SOON).not.toContain("moved");
