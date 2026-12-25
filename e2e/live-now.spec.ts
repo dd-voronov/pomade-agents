@@ -11,6 +11,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT, type AgentRunStarted } from "../src/shared/runner-events.ts";
 import { SESSIONS_RENAME_METHOD } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
+import { hoursAgo } from "./roster-fixtures.ts";
 import { claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const NAMED = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -168,10 +169,10 @@ test.describe("an unattended run", () => {
     expect(pomade.fake.badges).toEqual({ agents: { count: 1, urgent: true } });
 
     // It stops for the user: red, since the wait began, counted; and it goes on.
-    pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: { prompt: "permission", since: minutesAgo(170) } } as JsonValue);
+    pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: { prompt: "permission", since: minutesAgo(150) } } as JsonValue);
     await expect(row.getByTestId("live-row-state")).toHaveText("Needs you");
     await expect(row.getByTestId("live-mark")).toHaveAttribute("data-state", "needs-you");
-    await expect(row.getByTestId("live-row-since")).toHaveText("2h");
+    await expect(row.getByTestId("live-row-since")).toHaveText(hoursAgo(2.5));
     await expect(panel.getByTestId("live-now-count")).toHaveText("2 need you");
     await expect.poll(() => pomade.fake.badges).toEqual({ agents: { count: 2, urgent: true } });
     pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: null } as JsonValue);
