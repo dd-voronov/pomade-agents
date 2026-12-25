@@ -40,7 +40,7 @@ Only what the user wrote counts. `AGENT`, `APP`, `SESSION` and `SYSTEM` entries 
 
 A quote, an error message, a log or somebody else's letter inside the user's own message is not theirs either.
 
-**A change to a draft** is worth a find: it shows taste. One find for each change. Give `draft`, the agent's words that stood there, and `change`: are the user's words `better`, `worse` or `neither`? What the user does with drafts each time is their style ("cuts the polite
+**A change to a draft** is worth a find: it shows taste. One find for each change that tells something, not for each swapped word. Give `draft`, the agent's words that stood there, and `change`: are the user's words `better`, `worse` or `neither`? What the user does with drafts each time is their style ("cuts the polite
 opening"); a change that brought in an error is that error's type.
 
 ## 3. What to find
@@ -62,7 +62,7 @@ The first five are for English. `style` is for every language.
   the same way twice is a mistake. In a document, or a text meant for others, all of it counts.
 - **Sure or not at all.** If a careful native speaker could have written it, it is no mistake. Names, commands, technical words and jokes are none.
 - **Style needs a pattern**: two places or more. In a short text one place is enough if nobody else would have put it so. Take what tells this user from others, not what anybody does. A few good ones are enough.
-- **One find for each error.** Two in one sentence are two finds, each with a quote no longer than it needs.
+- **One find for each error.** Two in one sentence are two finds, each with a quote so short that the other is not in it, if that can still be understood.
 - **At most `atMost` finds, the most telling first**: habits, then style, then what would strike a native speaker, then slips. Most pieces have far fewer. **None is a good answer.**
 
 ## 4. How to write them

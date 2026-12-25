@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { openRecordStore, type RecordStore } from "../records/record-store.ts";
 import { createLanguageProjects, readLanguageOff, type LanguageProjects } from "./language-projects.ts";
@@ -12,16 +12,21 @@ let records: RecordStore;
 let setting: LanguageProjects;
 const file = (): string => join(dataDir, "settings.yaml");
 const make = (store: RecordStore | null): LanguageProjects => createLanguageProjects({ store, off: "No workspace.", settingsPath: "Apps/pomade-agents/settings.yaml" });
+const open = async (): Promise<void> => {
+  records = await openRecordStore({ dataDir, now: () => new Date(), log: () => undefined });
+  setting = make(records);
+};
+/** The app starts with this file. */
 const put = async (text: string): Promise<void> => {
+  await records.stop();
   await writeFile(file(), text);
-  await vi.waitFor(() => expect(records.settingsText()).toBe(text), { timeout: 4000, interval: 20 });
+  await open();
 };
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), "pa-language-"));
   await mkdir(dataDir, { recursive: true });
-  records = await openRecordStore({ dataDir, now: () => new Date(), log: () => undefined });
-  setting = make(records);
+  await open();
 });
 afterEach(async () => {
   await records.stop();

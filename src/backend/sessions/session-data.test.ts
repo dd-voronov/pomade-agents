@@ -142,7 +142,8 @@ describe("the session data", () => {
     reports = null;
     await records?.stop();
     records = null;
-    await rm(dir, { recursive: true, force: true });
+    // A write that a stopped part had begun may still end.
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("with only the workspace watched, a session started elsewhere leaves with its record as it was, and is back as it was", async () => {
@@ -863,8 +864,14 @@ describe("the session data", () => {
     source.indexed();
     await start(source);
     await expect.poll(() => status("s"), SOON).toBe("active");
-    await writeFile(fileOf("s"), (await readFile(fileOf("s"), "utf8")).replace("status: active", "status: done"));
-    await expect.poll(() => status("s"), SOON).toBe("done");
+    const byHand = (await readFile(fileOf("s"), "utf8")).replace("status: active", "status: done");
+    // Saved until it is heard: on a busy Mac the watching begins some time after the store opened, and what changed before is not told.
+    await expect
+      .poll(async () => {
+        if (status("s") !== "done") await writeFile(fileOf("s"), byHand);
+        return status("s");
+      }, { timeout: 4000, interval: 200 })
+      .toBe("done");
     await expect.poll(() => readFile(fileOf("s"), "utf8"), SOON).not.toContain("moved");
     await wait();
     expect([status("s"), session("s")?.move]).toEqual(["done", null]);

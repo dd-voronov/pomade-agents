@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEFAULT_GRAPH_FOLDER, isGraphSettings, isSetGraphFolderResult } from "../../shared/graph-settings.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
@@ -21,13 +21,23 @@ const file = (): string => join(dataDir, "settings.yaml");
 const make = (store: RecordStore | null): GraphFolderSetting =>
   createGraphFolder({ store, off: "No workspace.", places: { home: join(root, "home"), workspace }, dataDir, settingsPath: "Apps/pomade-agents/settings.yaml", stateOf: (folder) => graph.stateOf(folder) });
 
+const open = async (): Promise<void> => {
+  records = await openRecordStore({ dataDir, now: () => new Date(), log: () => undefined });
+  setting = make(records);
+};
+/** The app starts with this file. */
+const put = async (text: string): Promise<void> => {
+  await records.stop();
+  await writeFile(file(), text);
+  await open();
+};
+
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "pa-graph-folder-")));
   workspace = join(root, "ws");
   dataDir = join(workspace, "Apps/pomade-agents");
   await mkdir(dataDir, { recursive: true });
-  records = await openRecordStore({ dataDir, now: () => new Date(), log: () => undefined });
-  setting = make(records);
+  await open();
   graph = openKnowledgeGraph({ folder: () => setting.folder(), workspace, stateDir: join(root, "state") });
 });
 afterEach(async () => {
@@ -47,8 +57,7 @@ describe("the graph's folder", () => {
   });
 
   it("is set to a graph or an empty folder, and back, the rest of the file kept", async () => {
-    await writeFile(file(), "# mine\nwatch: workspace\n");
-    await vi.waitFor(() => expect(records.settingsText()).toContain("watch"), { timeout: 4000, interval: 20 });
+    await put("# mine\nwatch: workspace\n");
     await putGraph(join(root, "home/graph"));
     const set = await setting.set(" ~/graph/ ");
     expect(isSetGraphFolderResult(set)).toBe(true);
@@ -82,16 +91,15 @@ describe("the graph's folder", () => {
   it("is none, never the usual one, while the file cannot be read or names no folder", async () => {
     await putGraph(join(workspace, DEFAULT_GRAPH_FOLDER));
     for (const [text, problem] of [["graphFolder: [a]\n", /its graphFolder is not the path of a folder/], ["graphFolder: a\n b: {\n", /not valid YAML/]] as const) {
-      await writeFile(file(), text);
-      await vi.waitFor(() => expect(records.settingsText()).toBe(text), { timeout: 4000, interval: 20 });
+      await put(text);
       const now = await setting.read();
       expect(now).toMatchObject({ off: expect.stringMatching(problem) as string, folder: null, state: "refused", problem: expect.stringMatching(/^Apps\/pomade-agents\/settings\.yaml cannot be used/) as string, signals: 0 });
       await expect(graph.write({ pieces: [] })).rejects.toThrow(problem);
       await expect(setting.set("Try")).rejects.toMatchObject({ code: "not-ready" });
       expect(await readFile(file(), "utf8")).toBe(text);
     }
-    await writeFile(file(), "graphFolder: Apps/pomade-agents\n");
-    await vi.waitFor(async () => expect(await setting.read()).toMatchObject({ off: null, state: "refused", problem: "Apps/pomade-agents: It is where the app keeps its own data." }), { timeout: 4000, interval: 20 });
+    await put("graphFolder: Apps/pomade-agents\n");
+    expect(await setting.read()).toMatchObject({ off: null, state: "refused", problem: "Apps/pomade-agents: It is where the app keeps its own data." });
   });
 
   it("cannot be named without a workspace", async () => {

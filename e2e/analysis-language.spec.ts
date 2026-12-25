@@ -60,25 +60,32 @@ test("a session and a document go to the finds through the command, only with wo
 
   const { run, waiting } = await told<RunStarted>("start", "--stream", "language");
   expect(waiting).toBe(2);
-  const seen: string[] = [];
-  for (let next = await told<NextAnswer>("next", "--run", String(run)); next.assignment !== null; next = await told<NextAnswer>("next", "--run", String(run))) {
-    const { work, source, step, skill } = next.assignment;
-    expect([step, skill]).toEqual(["language", "analysis-language"]);
-    seen.push(source.kind);
-    const { material, files } = await told<WorkAnswer>("work", "--id", String(work));
-    const isSession = source.kind === "session";
-    expect(files["text.txt"]).toContain(isSession ? `L1 10:00 USER: ${SAID}` : "L3 I write you because");
-    expect(material).toMatchObject(isSession ? { session: { project: "alpha" } } : { document: "letter.md", for: "Nora, a friend", situation: "an invitation to a quiz" });
-    if (isSession) {
-      const wrong = await command(["hand-in", "--work", String(work)], JSON.stringify({ finds: [AGREE, { ...AGREE, quote: "The app reads each question aloud now" }] }));
-      expect(wrong).toMatchObject({ code: 8, stdout: "" });
-      expect(wrong.stderr).toContain("finds[1] quotes an agent");
-    }
+  /** The next work, with what it gives. The session was Done before the document came, so it is first. */
+  const given = async (kind: string): Promise<{ work: string } & WorkAnswer> => {
+    const { assignment } = await told<NextAnswer>("next", "--run", String(run));
+    expect(assignment).toMatchObject({ source: { kind }, step: "language", skill: "analysis-language" });
+    const work = String(assignment?.work);
+    return { work, ...(await told<WorkAnswer>("work", "--id", work)) };
+  };
+  const handIn = async (work: string, find: unknown): Promise<void> => {
     const result = join(sandbox.root, "tmp", `result-${work}.json`);
-    await writeFile(result, JSON.stringify({ finds: [isSession ? AGREE : DEPEND] }));
-    expect(await told<HandInAnswer>("hand-in", "--work", String(work), "--file", result, "--skill", "1")).toEqual({ ok: true, told: { finds: 1 } });
-  }
-  expect(seen.sort()).toEqual(["document", "session"]);
+    await writeFile(result, JSON.stringify({ finds: [find] }));
+    expect(await told<HandInAnswer>("hand-in", "--work", work, "--file", result, "--skill", "1")).toEqual({ ok: true, told: { finds: 1 } });
+  };
+
+  const talk = await given("session");
+  expect(talk.material).toMatchObject({ session: { project: "alpha" } });
+  expect(talk.files["text.txt"]).toContain(`L1 10:00 USER: ${SAID}`);
+  const wrong = await command(["hand-in", "--work", talk.work], JSON.stringify({ finds: [AGREE, { ...AGREE, quote: "The app reads each question aloud now" }] }));
+  expect(wrong).toMatchObject({ code: 8, stdout: "" });
+  expect(wrong.stderr).toContain("finds[1] quotes an agent");
+  await handIn(talk.work, AGREE);
+
+  const letter = await given("document");
+  expect(letter.material).toMatchObject({ document: "letter.md", for: "Nora, a friend", situation: "an invitation to a quiz" });
+  expect(letter.files["text.txt"]).toContain("L3 I write you because");
+  await handIn(letter.work, DEPEND);
+  expect((await told<NextAnswer>("next", "--run", String(run))).then).toBe("end");
   await told("end", "--run", String(run));
 
   const all = await told<LanguageFinds>("language");
