@@ -40,7 +40,8 @@ pomade-agents analysis next --run <run>
 | `again` | ask again at once |
 | `end` | go to step 3 |
 
-- **Waiting** is for the message or result with which a sub-agent ends, by whatever your tools have for it. If there is nothing of the kind, sleep a minute and look again. Do not end your own work while one is out.
+- **Waiting** is for the message or result with which a sub-agent ends, by whatever your tools have for it. If there is nothing of the kind, or
+  you are not sure that it wakes you after your turn, stay in your turn: sleep half a minute and look again. Do not end the run or your own work while one is out.
 - **At most 4 sub-agents at a time,** or the number the user gave. With that many at work, wait for one to end before you ask again.
 - **Each work gets a new sub-agent** with an empty context: not a fork or a copy of you, and not one that did a work before. Its model is yours, unless the user named one.
 - Its whole task, with the two values from the `assignment`:
