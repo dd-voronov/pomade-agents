@@ -129,6 +129,15 @@ describe("the record store", () => {
     expect((await readdir(join(dataDir, SESSIONS_FOLDER))).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   });
 
+  it("stops after the last write, also one that the end of another began", async () => {
+    const s = await open();
+    const all = s.create(record("a")).then(() => s.create(record("b"))).then(() => s.create(record("c")));
+    await s.stop();
+    const there = await readdir(join(dataDir, SESSIONS_FOLDER));
+    await all;
+    expect(there.sort()).toEqual(["a.yaml", "b.yaml", "c.yaml"]);
+  });
+
   it("re-reads a record edited, broken, fixed or deleted on disk, and settings written by hand", async () => {
     const s = await open();
     await s.create(record("a"));
@@ -144,6 +153,23 @@ describe("the record store", () => {
     await writeFile(join(dataDir, SETTINGS_FILE), "adoptedAt: nope\n");
     await expect.poll(() => s.settings().ok, SOON).toBe(false);
     expect(changes).toContain(null);
+  });
+
+  it("hears of a file changed by hand from the moment it is open", async () => {
+    // Many at once, as macOS then takes longer to listen.
+    const all = await Promise.all(
+      Array.from({ length: 30 }, async (_, i) => {
+        const its = join(dir, `many-${i}`);
+        const s = await openRecordStore({ dataDir: its, now: () => NOW, log: (line) => lines.push(line) });
+        await writeFile(join(its, SETTINGS_FILE), "watch: workspace\n");
+        return s;
+      }),
+    );
+    try {
+      await expect.poll(() => all.filter((s) => s.settingsText() === null).length, { timeout: 4000, interval: 50 }).toBe(0);
+    } finally {
+      await Promise.all(all.map((s) => s.stop()));
+    }
   });
 
   it("writes the first run's settings once, never over settings that are there", async () => {

@@ -44,13 +44,15 @@ export interface AnalysisRunsOptions {
   streams: readonly StreamDef[];
   /** What the sub-agents of a session spent on works, by the works' ids. */
   spentOnWork: (session: string, works: readonly number[]) => Promise<ReadonlyMap<number, Spent>>;
+  /** The `SKILL.md` of a step's skill; `null`: there is none. */
+  skillPath: (skill: string) => string | null;
   now: () => Date;
   log: (line: string) => void;
 }
 
 export interface AnalysisRuns {
   readonly streams: readonly StreamDef[];
-  start(params: Omit<StartRunParams, "tabId">): Promise<RunStarted>;
+  start(params: Omit<StartRunParams, "tabId">): Promise<Omit<RunStarted, "skillNotes">>;
   next(run: number): Promise<NextAnswer>;
   work(work: number): Promise<WorkAnswer>;
   handIn(params: HandInParams): Promise<HandInAnswer>;
@@ -84,7 +86,7 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 /** The version of a source is settled for a stream: nothing of it is left to read. */
 const isSettled = (progress: ProgressRow | null, version: string): boolean => progress !== null && progress.version === version && (progress.state === "read" || progress.state === "skipped");
 
-export function createAnalysisRuns({ database, streams, spentOnWork, now, log }: AnalysisRunsOptions): AnalysisRuns {
+export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, now, log }: AnalysisRunsOptions): AnalysisRuns {
   const listeners = new Set<() => void>();
   let notifyTimer: NodeJS.Timeout | null = null;
   let stopped = false;
@@ -279,14 +281,18 @@ export function createAnalysisRuns({ database, streams, spentOnWork, now, log }:
 
   // ── Giving out ───────────────────────────────────────────────────────────
 
-  const assignmentOf = (work: number, piece: PieceRow, step: string): Assignment => ({
-    work,
-    stream: piece.stream,
-    step,
-    skill: stepOf(piece.stream, step).skill,
-    source: piece.source,
-    piece: { number: piece.number, part: piece.part, parts: piece.parts, from: piece.from, through: piece.through, tokens: piece.tokens },
-  });
+  const assignmentOf = (work: number, piece: PieceRow, step: string): Assignment => {
+    const { skill } = stepOf(piece.stream, step);
+    return {
+      work,
+      stream: piece.stream,
+      step,
+      skill,
+      skillPath: skillPath(skill),
+      source: piece.source,
+      piece: { number: piece.number, part: piece.part, parts: piece.parts, from: piece.from, through: piece.through, tokens: piece.tokens },
+    };
+  };
 
   /** Give a piece of the run's sources to its agent. `ready`: the sources that may be read now. `wait`: one is only held up by another run. */
   const give = (db: DatabaseSync, run: RunRow, ready: ReadonlySet<string>): Assignment | "wait" | null => {
@@ -520,13 +526,19 @@ export function createAnalysisRuns({ database, streams, spentOnWork, now, log }:
     handIn,
 
     async start({ limit = RUN_LIMIT, sources, streams: named, options = {}, session }) {
-      const defs = named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf);
-      for (const def of defs) {
+      const wanted = named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf);
+      const defs: StreamDef[] = [];
+      const left: RunStarted["left"] = [];
+      for (const def of wanted) {
         const why = (await def.blocked?.()) ?? null;
-        if (why !== null) throw new RunError("not-now", why);
+        if (why === null) defs.push(def);
+        else left.push({ stream: def.stream, why });
       }
+      // A stream that was named is wanted, not only whatever can run.
+      const [first] = left;
+      if (first !== undefined && (named !== undefined || defs.length === 0)) throw new RunError("not-now", first.why);
       if (sources !== undefined) {
-        const { sources: asked } = await ask({ sources, ...(named === undefined ? {} : { streams: named }) });
+        const { sources: asked } = await ask({ sources, streams: defs.map(({ stream }) => stream) });
         if (asked.every(({ why }) => why !== null)) throw new RunError("not-now", asked.map(({ source, why }) => `${source.kind} ${source.id}: ${why ?? ""}`).join("\n"));
       }
       endSilent();
@@ -540,7 +552,7 @@ export function createAnalysisRuns({ database, streams, spentOnWork, now, log }:
       });
       ended(before);
       const run = database.use((db) => runIn(db, id));
-      return { run: id, streams: run.streams, limit, waiting: pick(run, await waitingFor(run)).length };
+      return { run: id, streams: run.streams, limit, waiting: pick(run, await waitingFor(run)).length, left };
     },
 
     async work(id) {

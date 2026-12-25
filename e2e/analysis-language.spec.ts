@@ -64,6 +64,9 @@ test("a session and a document go to the finds through the command, only with wo
   const given = async (kind: string): Promise<{ work: string } & WorkAnswer> => {
     const { assignment } = await told<NextAnswer>("next", "--run", String(run));
     expect(assignment).toMatchObject({ source: { kind }, step: "language", skill: "analysis-language" });
+    // The skill is in the workspace, as the build has it.
+    expect(assignment?.skillPath).toBe(join(sandbox.workspace, "Knowledge/_skills/apps/pomade-agents/analysis-language/SKILL.md"));
+    expect(await readFile(assignment?.skillPath ?? "", "utf8")).toBe(await readFile(new URL("../public/skills/analysis-language/SKILL.md", import.meta.url), "utf8"));
     const work = String(assignment?.work);
     return { work, ...(await told<WorkAnswer>("work", "--id", work)) };
   };

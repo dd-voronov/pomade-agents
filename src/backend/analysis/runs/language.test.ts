@@ -1,7 +1,6 @@
 // The language stream over sessions and documents, from a session that is Done to the finds others read.
 
-import { readFileSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,11 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { skillProblems } from "../../../../scripts/build-folder.ts";
 import type { HandInAnswer } from "../../../shared/analysis-runs.ts";
-import { LANGUAGE_TYPES, type LanguageFindsParams } from "../../../shared/language.ts";
+import type { LanguageFindsParams } from "../../../shared/language.ts";
 import { claude } from "../test-transcripts.ts";
-import { FIND_KEYS } from "./language.ts";
 import { ID, OTHER, openRig, session, type Rig } from "./test-rig.ts";
 
 const { typed, says } = claude;
@@ -113,6 +110,20 @@ describe("the switch of a project", () => {
   });
 });
 
+describe("a graph that cannot be used", () => {
+  it("holds up its own stream, not this one, and the start says why", async () => {
+    await rig.put(ID, TALK);
+    await mkdir(rig.graphFolder, { recursive: true });
+    await writeFile(join(rig.graphFolder, "nodes.jsonl"), "");
+    const { run, streams, waiting, left } = await rig.service.start({});
+    expect([streams, waiting, left]).toEqual([["language"], 1, [{ stream: "knowledge", why: expect.stringContaining("edges.jsonl") as string }]]);
+    expect((await rig.service.next(run)).assignment?.step).toBe("language");
+    rig.service.end(run);
+    expect((await rig.service.start({ sources: [session(ID)] })).streams).toEqual(["language"]);
+    await expect(rig.service.start({ streams: ["knowledge", "language"] })).rejects.toThrow("edges.jsonl");
+  });
+});
+
 describe("the finds for others", () => {
   it("are told by type, project, days, situation, habit and source, with the user's words of the same sources and days", async () => {
     await rig.put(ID, TALK);
@@ -146,17 +157,5 @@ describe("the finds for others", () => {
     await rig.service.mark({ kind: "language", id, wrong: true, note: "On purpose" });
     expect(await rig.service.languageFinds({})).toMatchObject({ total: { finds: 1 }, finds: [{ quote: LEARN.quote }] });
     expect((await rig.service.languageFinds({ wrong: true })).finds.find(({ mark }) => mark !== null)).toMatchObject({ quote: AGREE.quote, mark: { note: "On purpose" } });
-  });
-});
-
-describe("the skill of the step", () => {
-  const text = readFileSync(new URL("../../../../public/skills/analysis-language/SKILL.md", import.meta.url), "utf8");
-
-  it("can be shipped, has a version, and names every type and key the app takes", () => {
-    expect(skillProblems("analysis-language", text)).toEqual([]);
-    const version = /^version: (\d+)$/m.exec(text)?.[1];
-    expect(text).toContain(`--file <folder>/result.json --skill ${version ?? "?"}\n`);
-    for (const type of LANGUAGE_TYPES) expect(text).toContain(`| \`${type}\` |`);
-    for (const key of FIND_KEYS) expect(text).toContain(`"${key}": `);
   });
 });

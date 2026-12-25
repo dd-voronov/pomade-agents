@@ -101,7 +101,20 @@ async function session(): Promise<void> {
   await put(transcript(), jsonl(SESSION));
   const own = { ...says("Looked.").message as Rec, id: "msg_sub", usage: { input_tokens: 1000, output_tokens: 500 } };
   // It repeats a message of its session's, which counts once.
-  await put(join(project, ID, "subagents/agent-a1.jsonl"), jsonl([{ ...(SESSION[2] as Rec), isSidechain: true }, { type: "assistant", isSidechain: true, message: own }]));
+  const side = (n: number, record: Rec): Rec => ({ ...record, isSidechain: true, timestamp: minute(n) });
+  await put(
+    join(project, ID, "subagents/agent-a1.jsonl"),
+    jsonl([
+      side(3, SESSION[2] as Rec),
+      side(3, user("Look")),
+      side(4, { type: "assistant", message: own }),
+      // Asked again after a pause.
+      side(13, user("Look again")),
+      side(13, { type: "assistant", message: { ...own, content: [{ type: "tool_use", id: "s1", name: "Bash", input: { command: "npx vitest run" } }] } }),
+      side(24, result("s1", "failed", { error: true })),
+      side(25, { type: "assistant", message: own }),
+    ]),
+  );
   await copy();
 }
 
@@ -116,7 +129,18 @@ describe("the facts of a session", () => {
       startedAt: minute(1),
       endedAt: minute(52),
       // Two turns of the user's and one of the finished test run; a minute of the first was the dialog's.
-      time: { spanMs: 51 * 60_000, workedMs: (9 + 0 + 2) * 60_000, waitedForUserMs: 29 * 60_000, waitedForEventsMs: 9 * 60_000, dialogMs: 60_000 },
+      time: {
+        spanMs: 51 * 60_000,
+        workedMs: (9 + 0 + 2) * 60_000,
+        // The sub-agent's first minute was within the session's turn, its later twelve were not.
+        subAgentsMs: 12 * 60_000,
+        waitedForUserMs: 29 * 60_000,
+        waitedForEventsMs: 9 * 60_000,
+        dialogMs: 60_000,
+        // The session's, a minute and ten, and the sub-agent's, 13 to 24, in part at once.
+        testsMs: (1 + 14) * 60_000,
+        toolsMs: 0,
+      },
       compactions: [{ line: 16, at: minute(51), byHand: false, tokensBefore: 150_000, tokensAfter: 9000 }],
       clears: 0,
       refusals: 0,
@@ -126,6 +150,13 @@ describe("the facts of a session", () => {
       user: { messages: 2, words: 5 + 2 + 1, pastedWords: 3, answers: 1, comments: 0 },
     });
     expect(facts.turns.map(({ line, by, tools }) => [line, by, tools])).toEqual([[2, "user", 4], [14, "event", 0], [15, "user", 0]]);
+    // Quarters of an hour from 9:00, 9:15, 9:45: a minute is a line's.
+    const tool = (name: string, calls: number, failed: number, minutes: number) => ({ name, calls, failed, ms: minutes * 60_000 });
+    expect(facts.activity).toEqual([
+      { at: minute(0), workedMs: 9 * 60_000, subAgentsMs: 2 * 60_000, messages: 1, words: 5 + 2, tools: [tool("Agent", 1, 0, 1), tool("Bash", 3, 2, 1 + 10 + 11), tool("AskUserQuestion", 1, 0, 1)] },
+      { at: minute(15), workedMs: 0, subAgentsMs: 10 * 60_000, messages: 0, words: 0, tools: [] },
+      { at: minute(45), workedMs: 2 * 60_000, subAgentsMs: 0, messages: 1, words: 1, tools: [] },
+    ]);
     expect(facts.testRuns).toEqual([
       { line: 6, at: minute(6), what: "npm test", ms: 60_000, failed: true, background: false },
       { line: 10, at: minute(10), what: "npm run e2e", ms: 10 * 60_000, failed: false, background: true },

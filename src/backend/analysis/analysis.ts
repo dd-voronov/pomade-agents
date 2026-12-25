@@ -21,6 +21,12 @@ import { spentOf, wholeUsage } from "../stores/timeline.ts";
 /** Which rules make the text. Raise it when the same transcript gives another text. */
 export const TEXT_RULES = 1;
 
+/** What facts are counted from, as one mark: the copy's files and how the session was started. Another mark means counting again. */
+export const sourceOf = ({ files }: Pick<TranscriptCopy, "files">, startedBy: StartedBy): string =>
+  createHash("sha256")
+    .update(JSON.stringify([files.map(({ path, sha256 }) => [path, sha256]), startedBy]))
+    .digest("hex");
+
 /** A session that cannot be analysed, or not as asked; the message says why, for the user. */
 export class AnalysisError extends Error {
   readonly code: "no-copy" | "bad-from";
@@ -110,9 +116,7 @@ export function createAnalysis({ copies, database, startedBy, now, log }: Analys
 
   const facts = oneAtATime((id) =>
     reading(id, async (copy) => {
-      const source = createHash("sha256")
-        .update(JSON.stringify([copy.files.map(({ path, sha256 }) => [path, sha256]), startedBy(id)]))
-        .digest("hex");
+      const source = sourceOf(copy, startedBy(id));
       const known = kept(() => store.get(id, source));
       if (known !== null) return known;
       const session = await read(copy);

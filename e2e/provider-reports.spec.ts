@@ -95,8 +95,8 @@ test("three reported sessions keep role, project and link over a restart, stay c
   expect(counts).toMatchObject({ week: { sessions: 3 }, projects: [{ project: "beta", sessions: 2 }, { project: "__workspace__", sessions: 1 }] });
 
   const dataDir = join(sandbox.workspace, "Apps", manifest.id);
-  // The copies of the transcripts are made meanwhile, whatever is reported.
-  const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !/^sessions\/[^/]+\//.test(path)));
+  // The copies of the transcripts are made meanwhile, and their facts counted into the analysis database, whatever is reported.
+  const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !/^(sessions\/[^/]+\/|\.gitignore$|analysis\.sqlite)/.test(path)));
   const files = await kept();
   const { revision } = await sessions(pomade);
   await PROVIDER.reportAgent(pomade.fake);

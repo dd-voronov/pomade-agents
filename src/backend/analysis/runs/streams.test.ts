@@ -18,7 +18,7 @@ let runs: AnalysisRuns;
 beforeEach(async () => {
   folder = await realpath(await mkdtemp(join(tmpdir(), "pa-streams-")));
   database = analysisDatabase(folder);
-  runs = createAnalysisRuns({ database, streams: [language, work], spentOnWork: () => Promise.resolve(new Map()), now: () => new Date("2026-11-21T00:00:00.000Z"), log: () => undefined });
+  runs = createAnalysisRuns({ database, streams: [language, work], spentOnWork: () => Promise.resolve(new Map()), skillPath: () => null, now: () => new Date("2026-11-21T00:00:00.000Z"), log: () => undefined });
 });
 afterEach(async () => {
   runs.stop();

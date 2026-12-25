@@ -37,7 +37,7 @@ const open = async (): Promise<void> => {
   await folder.prepare();
   database = analysisDatabase(root);
   documents = documentsSource({ folder, database, now: () => new Date("2026-11-21T00:00:00.000Z") });
-  runs = createAnalysisRuns({ database, streams: [languageStream({ sources: [documents.source], said: (piece) => documents.said(piece), about: () => Promise.resolve({}) })], spentOnWork: () => Promise.resolve(new Map()), now: () => new Date("2026-11-21T00:00:00.000Z"), log: () => undefined });
+  runs = createAnalysisRuns({ database, streams: [languageStream({ sources: [documents.source], said: (piece) => documents.said(piece), about: () => Promise.resolve({}) })], spentOnWork: () => Promise.resolve(new Map()), skillPath: () => null, now: () => new Date("2026-11-21T00:00:00.000Z"), log: () => undefined });
 };
 /** One run over what waits; the texts that were given, and what each hand-in answered. */
 const read = async (finds: unknown[] = []): Promise<{ texts: string[]; answers: unknown[] }> => {

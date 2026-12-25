@@ -106,7 +106,10 @@ import {
 import { SESSION_KINDS, isSessionKind } from "../../shared/session-kinds.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, providerCounts, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
+import { NUMBERS_PERIODS, SESSIONS_NUMBERS_METHOD, isNumbersPeriod, type NumbersAnswer } from "../../shared/numbers.ts";
 import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
+import type { Counting } from "../analysis/counting.ts";
+import { numbersOf } from "../analysis/numbers.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
 import { analysisHandlers } from "./analysis-api.ts";
 import type { RealPath } from "../core/real-paths.ts";
@@ -179,6 +182,9 @@ export interface ApiSources {
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
   /** The prepared text and the facts of a session (`analysis.ts`); `null`: no workspace is open, so there are no copies. */
   analysis: Analysis | null;
+  /** The facts of many sessions, counted in the background (`counting.ts`); `null` as `analysis`. */
+  counting: Pick<Counting, "of" | "failed"> | null;
+  now: () => Date;
   /** The runs of the analysis and what came of them; `null` as `analysis`. */
   analysisRuns: AnalysisService | null;
   /** Whether the connected Pomade takes a session an agent provider runs in `sessions.liveIn`'s answer. */
@@ -441,7 +447,7 @@ function preparedTextParams(raw: unknown): PreparedTextParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, reports, analysis, analysisRuns, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, reports, analysis, analysisRuns, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -577,6 +583,13 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
           return spending === null ? [] : [{ id, ...usageByDay(spending, calendar) }];
         }),
       };
+    },
+    [SESSIONS_NUMBERS_METHOD]: (raw): NumbersAnswer => {
+      const params = paramsOf(raw);
+      const { period } = params;
+      if (!isNumbersPeriod(period)) throw new HostError("invalid-params", `"period" must be one of ${NUMBERS_PERIODS.join(", ")}`);
+      const scope = params.project === undefined ? { period } : { period, project: nameOf(params, "project", 'a project id, or "__workspace__"') };
+      return numbersOf({ sessions: sessions.answer(), spendingOf: (transcript) => usage.spendingOf(transcript), counting, now: now() }, scope, calendarOf(params.timeZone));
     },
     [SKILLS_CATALOG_METHOD]: () => skills.read(),
     [SETTINGS_SET_SKILL_FOLDERS_METHOD]: (raw) => {

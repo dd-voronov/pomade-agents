@@ -51,7 +51,8 @@ Contract (arguments, output, exit statuses): [CONTRACTS "Command"](../../CONTRAC
 folder; the UI build copies `public/` into `dist/`, so it ships at `skills/pomade-agents-sessions/` in
 the build folder, and Pomade reports the installed folder in `host.info`'s `skills`. Pomade links it
 nowhere: giving it to an agent is the user's step ([user
-guide](../../user-guide/agents-and-scripts.md#give-the-skill-to-an-agent)).
+guide](../../user-guide/agents-and-scripts.md#give-the-skill-to-an-agent)). The skills `analysis-*` beside it are not in
+the manifest: the app puts those into the workspace itself ([skills of the analysis](../analysis/skills.md)).
 
 It teaches an agent with no other doc to read the record files (where, every key, the status values,
 reading rules), to apply the work-session rule (every session counts unless its status is

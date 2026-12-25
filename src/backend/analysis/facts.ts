@@ -6,13 +6,16 @@ import { beyondTurns } from "../stores/recorded.ts";
 import type { SessionState } from "../stores/session-state.ts";
 import { spentOf, sumOf, wholeUsage } from "../stores/timeline.ts";
 import { mergeUsage } from "../stores/usage.ts";
-import { entriesOf } from "./prepared.ts";
+import { activityOf, eachOnce, heldMs, testsMs } from "./activity.ts";
+import { POLLING } from "./codex-reader.ts";
 import { tokensOf, type ToolCall } from "./reading.ts";
 import type { SessionRead } from "./session-reader.ts";
+import { joined, spanBetween, without } from "./spans.ts";
+import type { SubAgentWork, ToolRun } from "./sub-agent-work.ts";
 import { cut, isTestRun, oneLine } from "./tools.ts";
 
 /** Which rules count. Raise it when the same transcript gives other facts: those kept are then counted again. */
-export const FACTS_RULES = 1;
+export const FACTS_RULES = 2;
 
 const COMMAND_SHOWN = 200;
 const DIALOGS = new Set(["AskUserQuestion", "request_user_input"]);
@@ -29,7 +32,10 @@ export interface SubAgentRead {
   /** Its transcript, by its path in the copy. */
   path: string;
   state: SessionState;
+  work: SubAgentWork;
 }
+
+const runOf = ({ id, name, at, result, use }: ToolCall): ToolRun => ({ id, name, at, end: result?.at ?? null, failed: result?.failed === true, command: use.command });
 
 export type FactsSource = Pick<SessionFacts, "id" | "provider"> & { sha256: string; copiedAt: string };
 
@@ -74,16 +80,19 @@ export function factsOf(source: FactsSource, { reading, state, turns, lines }: S
   for (const sub of subAgents) mergeUsage(usage, wholeUsage(sub.state.timeline));
   const beyond = sumOf(beyondTurns(state, source.id, subAgents.map((sub) => sub.state)));
 
+  const wrote: { at: string | null; messages: number; words: number }[] = [];
   const user = { messages: 0, words: 0, pastedWords: 0, answers: 0, comments: 0 };
   const seen = { clears: 0, refusals: 0, interruptions: 0, failures: 0 };
-  for (const { kind, author, via, parts = [], unsure, read } of entriesOf(reading, 0, lines)) {
+  for (const event of reading.events) {
     // Said in the session this one is a fork of.
-    if (read === true) continue;
+    if (event.kind === "call" || event.line <= reading.copiedThrough) continue;
+    const { at, kind, author, via, parts = [], unsure } = event;
     if (kind === "clear") seen.clears += 1;
     else if (kind === "refusal") seen.refusals += 1;
     else if (kind === "interruption") seen.interruptions += 1;
     else if (kind === "failure") seen.failures += 1;
     if (author !== "user" || unsure !== undefined || (kind !== "message" && kind !== "refusal")) continue;
+    const before = { ...user };
     if (via === "dialog") user.answers += 1;
     else if (via === "comment") user.comments += 1;
     else if (via === "prompt" || via === "mid-turn" || via === "suggestion") user.messages += 1;
@@ -91,7 +100,19 @@ export function factsOf(source: FactsSource, { reading, state, turns, lines }: S
       if (as === "typed") user.words += wordsIn(text);
       else if (as === "pasted") user.pastedWords += wordsIn(text);
     }
+    wrote.push({ at, messages: user.messages - before.messages, words: user.words - before.words });
   }
+
+  const asked = joined(calls.filter((call) => DIALOGS.has(call.name)).flatMap(({ at, result }) => spanBetween(at, result?.at ?? null)));
+  const runs = eachOnce([...calls.map(runOf), ...subAgents.flatMap((sub) => sub.work.runs)]);
+  const { activity, workedMs, subAgentsMs } = activityOf({
+    own: without(joined(turns.flatMap(({ at, end }) => spanBetween(at, end))), asked),
+    subAgents: subAgents.flatMap((sub) => sub.work.spans),
+    runs,
+    wrote,
+  });
+  /** Tools the agent stood still for, but for those told apart: dialogs, sub-agents and tests. */
+  const heldBy = calls.filter(({ name, use, background }) => !background && !DIALOGS.has(name) && use.group !== "agent" && !POLLING.has(name) && (use.command === undefined || !isTestRun(use.command)));
 
   return {
     id: source.id,
@@ -102,14 +123,18 @@ export function factsOf(source: FactsSource, { reading, state, turns, lines }: S
     endedAt: state.lastActiveAt,
     time: {
       spanMs: between(state.startedAt, state.lastActiveAt),
-      workedMs: turnFacts.reduce((sum, turn) => sum + turn.workedMs, 0),
+      workedMs,
+      subAgentsMs,
       waitedForUserMs: waited("user"),
       waitedForEventsMs: waited("event"),
       dialogMs,
+      testsMs: testsMs(runs),
+      toolsMs: heldMs(heldBy.map(runOf)),
     },
     ...spentOf(usage, beyond),
     models: Object.entries(usage).map(([model, byTier]) => ({ model, ...spentOf({ [model]: byTier }) })),
     turns: turnFacts,
+    activity,
     tools: [...tools.values()].sort((a, b) => b.calls - a.calls || (a.name < b.name ? -1 : 1)),
     testRuns,
     subAgents: subAgents.map(({ id, state: sub }): SubAgentFacts => {

@@ -42,6 +42,8 @@ export interface KnowledgeOptions {
 const DECISIONS = ["keep", "drop", "same"] as const;
 const CHANGES = ["type", "text", "confidence", "about", "involves", "projects", "vaultRef", "resembles"] as const;
 const MANY_ENTITIES = 400;
+/** Known pieces told beside each find under review: enough to be reminded of one, and the merge sees them all. */
+const REMINDERS = 5;
 
 const json = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 const said = (value: unknown): string => (value === undefined ? "none" : JSON.stringify(value).slice(0, 100));
@@ -147,10 +149,13 @@ export function knowledgeStream({ graph, graphFolder, sources, sessionFor }: Kno
     async material(context) {
       const { finds, entities } = context.database.use((db) => ({ finds: findsOf(db, context.piece.id), entities: entitiesOf(db, context.piece.id) }));
       const like = await graph.similar([pieceFor(context, 1, finds.map(({ find }) => find), entities)]);
+      const similar = finds.map((_, i) => (like.ok ? (like.value.finds[i]?.similar ?? []) : []).slice(0, REMINDERS));
+      const told = new Set(similar.flat().map(({ id }) => id));
       return {
         material: material(context, {
           look: sessionFor(context.piece.source.id).look,
-          finds: json(finds.map(({ find, line }) => ({ ...find, line }))),
+          finds: json(finds.map(({ find, line }, i) => ({ ...find, line, similar: similar[i] }))),
+          signals: json(like.ok ? Object.fromEntries(Object.entries(like.value.signals).filter(([id]) => told.has(id))) : {}),
           entities: json(entities),
           unknownEntities: json(like.ok ? like.value.unknownEntities : []),
         }),

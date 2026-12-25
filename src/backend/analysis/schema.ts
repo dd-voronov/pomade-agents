@@ -108,6 +108,7 @@ export const MIGRATIONS: readonly string[] = [
     source_kind TEXT NOT NULL CHECK (source_kind IN ('session', 'document', 'project')),
     source_id TEXT NOT NULL,
     stream TEXT NOT NULL CHECK (stream IN ('facts', 'knowledge', 'language', 'work')),
+    -- With facts, which the app counts itself, version is what they were counted from, or tried to be, and attempts holds a try that goes on too.
     -- The last line read: where the next text goes on from (PreparedTextParams.from).
     read_through INTEGER NOT NULL DEFAULT 0,
     -- The source as it was looked at last: another version may hold something new. NULL: never looked at.

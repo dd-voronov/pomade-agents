@@ -80,7 +80,7 @@ describe("the analysis database", () => {
     ["of another app", () => direct("CREATE TABLE notes (text TEXT)"), /not a database of this app/],
     ["that is no database", () => writeFile(path, "Dear diary, ".repeat(100)), /is damaged/],
     ["damaged inside", async () => {
-      analysisDatabase(folder).use((db) => { for (let i = 0; i < 200; i += 1) db.exec(`INSERT INTO suggestions (text, optimised_for, proof, made_at) VALUES ('${"x".repeat(500)}', 'speed', '[]', 'now')`); });
+      analysisDatabase(folder).use((db) => { db.exec("BEGIN"); for (let i = 0; i < 200; i += 1) db.exec(`INSERT INTO suggestions (text, optimised_for, proof, made_at) VALUES ('${"x".repeat(500)}', 'speed', '[]', 'now')`); db.exec("COMMIT"); });
       const bytes = await readFile(path);
       await writeFile(path, bytes.fill(0xff, bytes.length / 2));
     }, /is damaged/],

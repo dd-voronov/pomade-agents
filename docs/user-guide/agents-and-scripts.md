@@ -66,6 +66,9 @@ The command prints one line on stderr when it cannot answer, and exits with:
 Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
 [knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself.
 
+To start one, tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with a helper for each step, and tells you what
+came of it. Name a session, or a number of them, if you do not want all.
+
 ```
 pomade-agents analysis list                                 # what waits, runs, is analysed, failed or was skipped, and why
 pomade-agents analysis ask --session <id>                   # analyse this one in the next run
@@ -86,6 +89,9 @@ pomade-agents analysis start --help                         # and the commands f
 - **What is read by itself:** sessions you set to Done from now on, your own and those of agents that work for you. Not Done–skip, Failed, tests and jobs, nor a session with
   fewer than 20 words of yours. An older one, or one that is not Done, is read when you ask for it.
 - **A mark** also sets the entry in the graph to `disputed`, so agents no longer take it for true.
+- **What the agents go by** are the skills `analysis-…`, which the app puts into `Knowledge/_skills/apps/pomade-agents/` when it starts and keeps up to date. You may change them: the app leaves a
+  changed one as it is, and agents follow yours. When the app has a newer one, `analysis list` says so under `skillNotes`, and so does the agent that leads a run. To take the newer one, move your
+  folder away and start the app again. Without a `Knowledge` folder nothing is put anywhere, and the agents read the skills in the app: `pomade-agents analysis job` names the path.
 - **As a job:** `pomade-agents analysis job --write` puts a job into Pomade Runner, twice a day, switched off. Look it through there and switch it on. Without `--write` it only prints it.
 
 ## The record files

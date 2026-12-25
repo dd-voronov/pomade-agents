@@ -4,18 +4,19 @@
 import { randomUUID } from "node:crypto";
 import { basename, relative } from "node:path";
 
-import type { AnalysisChanged, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
+import type { PlacedSkills } from "../../skills/placed-skills.ts";
 import type { Analysis } from "../analysis.ts";
+import type { Counting } from "../counting.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import { documentsFolder } from "../documents/folder.ts";
 import { documentsSource } from "../documents/source.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
-import { startFactsStream } from "./facts-stream.ts";
-import { jobFor } from "./job.ts";
+import { LEAD_SKILL, jobFor } from "./job.ts";
 import { knowledgeStream } from "./knowledge.ts";
 import { languageFinds } from "./language-finds.ts";
 import { languageStream } from "./language.ts";
@@ -29,6 +30,8 @@ import { analysesSince } from "./since.ts";
 export interface AnalysisServiceOptions {
   analysis: Analysis;
   database: AnalysisDatabase;
+  /** Counts the facts of the sessions, the one stream without an agent. */
+  counting: Pick<Counting, "retry" | "onChange">;
   graph: KnowledgeGraph;
   /** The graph's folder now; `null`: there is none. */
   graphFolder: () => string | null;
@@ -45,12 +48,15 @@ export interface AnalysisServiceOptions {
   workspace: string;
   /** The app's data folder, which holds the documents' folder. */
   dataDir: string;
+  /** The skills agents do the steps by. */
+  skills: PlacedSkills;
   now: () => Date;
   log: (line: string) => void;
 }
 
 export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask">, AnalysisReads {
-  start(params: StartRunParams): ReturnType<AnalysisRuns["start"]>;
+  start(params: StartRunParams): Promise<RunStarted>;
+  list(params: AnalysisListParams): Promise<AnalysisList>;
   retry(params: AskParams): Promise<Asked>;
   mark(params: MarkParams): Promise<Marked>;
   contradictions(): Promise<Contradictions>;
@@ -63,10 +69,8 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   /** A setting changed that says what is read. */
   settingsChanged(): void;
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
-  /** Go on with what the last backend left, and count the facts it missed. */
+  /** Go on with what the last backend left. */
   resume(): Promise<void>;
-  /** A session became Done, and its copy is written. */
-  sessionDone(id: string): void;
   /** The agent of a session ended. */
   sessionEnded(id: string): void;
   stop(): void;
@@ -86,7 +90,7 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 const TITLE_MAX = 200;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
-  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, languageOff, workspace, dataDir, now, log } = options;
+  const { analysis, database, counting, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, languageOff, workspace, dataDir, skills, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let known: string | null = null;
@@ -150,10 +154,11 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       await copyNow(session);
       return analysis.spentOnWork(session, works);
     },
+    skillPath: skills.pathOf,
     now,
     log,
   });
-  const facts = startFactsStream({ database, analysis, sessions: () => sessions.list(), since, changed: () => runs.changed(), now, log });
+  const unsubscribe = counting.onChange(() => runs.changed());
   const reads = createAnalysisReads({
     database,
     runs,
@@ -175,17 +180,19 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     fail: runs.fail,
     end: runs.end,
     ask: runs.ask,
-    list: reads.list,
     results: reads.results,
 
-    start({ tabId, session, ...params }) {
-      const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
-      return runs.start({ ...params, ...(leader === null ? {} : { session: leader }) });
+    async list(params) {
+      return { ...(await reads.list(params)), skillNotes: [...skills.notes] };
     },
-    async retry(params) {
+    async start({ tabId, session, ...params }) {
+      const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
+      return { ...(await runs.start({ ...params, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
+    },
+    retry(params) {
       const { sources } = runs.retry(params);
-      for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && (await facts.retry(one.source.id))) one.why = null;
-      return { sources };
+      for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && counting.retry(one.source.id)) one.why = null;
+      return Promise.resolve({ sources });
     },
     async mark(params) {
       const marked = await mark(params);
@@ -201,7 +208,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       runs.changed();
       return done.value;
     },
-    job: (write) => jobFor(workspace, write),
+    job: (write) => jobFor(workspace, skills.pathOf(LEAD_SKILL), write),
     languageFinds: languageFinds({ database, about, documents: () => documents.abouts() }),
     documents: async () => ({ folder: folder.path, shown: relative(workspace, folder.path), documents: await documents.list() }),
     async addDocument({ name, text, base64, path, ...more }) {
@@ -227,10 +234,6 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     async resume() {
       await prepared;
       await runs.resume();
-      await facts.catchUp();
-    },
-    sessionDone(id) {
-      void facts.count(id);
     },
     sessionEnded(id) {
       try {
@@ -240,7 +243,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       }
     },
     stop() {
-      facts.stop();
+      unsubscribe();
       runs.stop();
     },
   };

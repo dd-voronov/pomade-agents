@@ -23,8 +23,9 @@
 //   more `RECHECK_MS` later, until a read finds it as it was.
 
 import { watch, type FSWatcher } from "node:fs";
-import { link, mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, rmdir, unlink, utimes, writeFile } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 import type { AgentProfile } from "../../shared/roster.ts";
 import type { SessionRecord } from "../../shared/sessions.ts";
@@ -64,6 +65,12 @@ const NO_SETTINGS: AppSettings = { adoptedAt: null, finishedSince: null };
 const SETTLE_MS = 40;
 /** How long after the watch fails it is set up again. */
 const REWATCH_MS = 2000;
+/** `watch` answers before macOS listens, and tells nothing of what changes until then. So the folder is touched this often until that is told; */
+const TOUCH_MS = 20;
+/** the first reading waits so long for it, */
+const LISTEN_MS = 500;
+/** and after so long it is given up. */
+const DEAF_MS = 30_000;
 /** How long after a file changed it is read once more (FSEvents may swallow the next change). */
 const RECHECK_MS = 500;
 /** Files read at once at the start. */
@@ -577,10 +584,17 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
     settle();
   };
 
-  const startWatching = async (): Promise<void> => {
+  /** Listen first, then read: a change by hand between the two would be missed. */
+  const watchAndRead = async (): Promise<void> => {
     await mkdir(sessionsDir, { recursive: true });
     if (stopped) return;
-    const next = watch(dataDir, { recursive: true }, (_event, filename) => onEvent(filename));
+    watcher?.close();
+    let hears = false;
+    const next = watch(dataDir, { recursive: true }, (_event, filename) => {
+      // What is told before the reading is in the reading.
+      if (hears) onEvent(filename);
+      hears = true;
+    });
     next.on("error", (err) => {
       log(`records: watching ${dataDir} failed (${err.message}); watching again in ${REWATCH_MS} ms`);
       next.close();
@@ -588,28 +602,39 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
       scheduleRewatch();
     });
     watcher = next;
+    const isHeard = async (forMs: number): Promise<boolean> => {
+      for (const until = performance.now() + forMs; !hears && !stopped && watcher === next && performance.now() < until; await wait(TOUCH_MS)) await utimes(sessionsDir, new Date(), new Date()).catch(() => undefined);
+      return hears;
+    };
+    const heard = await isHeard(LISTEN_MS);
+    await reloadAll();
+    if (!heard)
+      void isHeard(DEAF_MS)
+        .then(async (late) => {
+          if (late) await reloadAll();
+          else if (!stopped && watcher === next) log(`records: ${dataDir} tells of no change; what is changed there by hand is seen at the next start`);
+        })
+        .catch((err: unknown) => log(`records: could not read ${dataDir}: ${message(err)}`));
   };
 
   const scheduleRewatch = (): void => {
     if (stopped) return;
     rewatchTimer ??= setTimeout(() => {
       rewatchTimer = null;
-      startWatching()
-        .then(reloadAll)
-        .catch((err: unknown) => {
-          log(`records: cannot watch ${dataDir}: ${message(err)}`);
-          scheduleRewatch();
-        });
+      watchAndRead().catch((err: unknown) => {
+        log(`records: cannot watch ${dataDir}: ${message(err)}`);
+        scheduleRewatch();
+      });
     }, REWATCH_MS);
   };
 
   try {
-    await startWatching();
+    await watchAndRead();
   } catch (err) {
     log(`records: cannot watch ${dataDir}: ${message(err)}; trying again in ${REWATCH_MS} ms`);
     scheduleRewatch();
+    await reloadAll();
   }
-  await reloadAll();
 
   // ── Writing ──────────────────────────────────────────────────────────────
 
@@ -649,7 +674,11 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
       for (const timer of [rewatchTimer, settleTimer, ...rechecks.values()]) if (timer) clearTimeout(timer);
       watcher?.close();
       watcher = null;
-      await Promise.all(chains.values());
+      // The end of one write may begin the next.
+      while (chains.size > 0) {
+        await Promise.all(chains.values());
+        await new Promise((resolve) => setImmediate(resolve));
+      }
     },
 
     settingsText: () => settingsText,

@@ -52,7 +52,7 @@ export type StartRunParams = {
   session?: string;
   tabId?: string;
 };
-export type RunStarted = { run: number; streams: Stream[]; limit: number; /** Sources that wait for it. */ waiting: number };
+export type RunStarted = { run: number; streams: Stream[]; limit: number; /** Sources that wait for it. */ waiting: number; /** The streams that cannot run now, when none was named. */ left: { stream: Stream; why: string }[]; /** As in `AnalysisList`. */ skillNotes: string[] };
 
 export type RunParams = { run: number };
 
@@ -76,6 +76,8 @@ export type Assignment = {
   step: string;
   /** The skill that says how to do it. */
   skill: string;
+  /** Its `SKILL.md`, absolute, for an agent that does not load skills by their names; `null`: the app has none of that name. */
+  skillPath: string | null;
   source: SourceRef;
   piece: PieceTold;
 };
@@ -183,6 +185,8 @@ export type AnalysisList = {
   items: ListItem[];
   /** Since when sessions that become Done are analysed, ISO 8601. */
   since: string;
+  /** What the user should know of the app's skills in the workspace, a sentence each: one they changed stays while the app has a newer one. */
+  skillNotes: string[];
 };
 
 export type Mark = { note: string | null; markedAt: string };
