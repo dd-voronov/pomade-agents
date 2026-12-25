@@ -71,7 +71,7 @@ A module is a real area of the app with a home in the code; the module map is
 
 | Folder | Holds | Module |
 |---|---|---|
-| `public/` | `manifest.json` — the single source of the app's id, version and API list —, the strip icon, the format skill (`skills/pomade-agents-sessions/`) | `core`, `interfaces` |
+| `public/` | `manifest.json` — the single source of the app's id, version and API list —, the strip icon, the format skill (`skills/pomade-agents-sessions/`), the skills of the analysis (`skills/analysis-*/`) | `core`, `interfaces`, `analysis` |
 | `src/shared/` | what the UI and the backend share: the API's method names and shapes | `interfaces` |
 | `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces | `core` |
 | `src/ui/sessions/` | the Live now panel and the Sessions view | `sessions` |
@@ -1050,6 +1050,8 @@ pomade-agents analysis list|results|ask|retry|mark|contradictions|settle|job …
 - **There is no status command.** The user sets the status in the UI.
 - **The format skill**, `pomade-agents-sessions`, ships from this repo in the app's build. It
   teaches agents and scripts to read the session records (§4) and to use this command.
+- **The skills of the analysis**, `analysis-*`, tell the agents of a run what to do. The app puts them into the workspace, `Knowledge/_skills/apps/pomade-agents/`, and never over
+  one the user changed ([skills](modules/analysis/skills.md)).
 - **Every failure** is one line on stderr with its own exit status (CONTRACTS "Command"); with
   Pomade closed, the line says where the record files are.
 
@@ -1081,7 +1083,7 @@ Pomade").
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
 | The prepared text and the facts of a session, the analysis database | this app's backend |
-| The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, and a Runner job may start them |
+| The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, and a Runner job may start them. The skills they follow are the app's, copied into the workspace's Knowledge |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
 | Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |
 | The knowledge graph: writing it, and finding what is like a new piece of it | this app's backend; other tools may write it under the same lock |

@@ -9,7 +9,7 @@ kind: reference
 
 Agents read sessions, and the app keeps what they find. The app says what is to be read, gives each step of it to one agent, checks what comes back and
 writes it down. The agents reach it only through `pomade-agents analysis …`. Shapes, methods and exit statuses: [CONTRACTS "Analysis runs"](../../CONTRACTS.md#analysis-runs).
-Code: `src/backend/analysis/runs/`, `src/shared/analysis-runs.ts`, `src/command/analysis-runs.ts`.
+What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs/`, `src/shared/analysis-runs.ts`, `src/command/analysis-runs.ts`.
 
 ## Words
 
@@ -25,9 +25,9 @@ Code: `src/backend/analysis/runs/`, `src/shared/analysis-runs.ts`, `src/command/
 ## How a run goes
 
 ```
-pomade-agents analysis start                     → {"run": 4, "streams": ["knowledge"], "limit": 10, "waiting": 3}
-pomade-agents analysis next --run 4              → {"assignment": {"work": 17, "step": "extract", "skill": "analysis-extract", …}, "running": 1, "then": "do"}
-   a fresh sub-agent, with the skill and the number:
+pomade-agents analysis start                     → {"run": 4, "streams": ["knowledge"], "limit": 10, "waiting": 3, "skillNotes": []}
+pomade-agents analysis next --run 4              → {"assignment": {"work": 17, "step": "extract", "skill": "analysis-extract", "skillPath": "/…/analysis-extract/SKILL.md", …}, "running": 1, "then": "do"}
+   a fresh sub-agent, with the path of the skill and the number:
    pomade-agents analysis work --id 17 --out <folder>
    pomade-agents analysis hand-in --work 17 --file <result.json> --skill <version>
 pomade-agents analysis next --run 4              … until "then" is "end"
@@ -85,7 +85,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 - A find has the keys of the graph's [hand-in](../../KNOWLEDGE-GRAPH.md#what-is-handed-in) but `said`, which the app finds by the quote. The quote is required, word for word from one entry, with
   `…` where something is left out. `line` helps when the same words stand twice. `finds: []` ends the piece.
 
-**review** — `material`: `session`, `look`, `finds` (with their `line`), `entities`, `unknownEntities` (with the nearest there are). File: `text.txt`.
+**review** — `material`: `session`, `look`, `finds` (with their `line`, and `similar`: the 5 known pieces most like each), `signals` (what those say), `entities`, `unknownEntities` (with the nearest there are). File: `text.txt`.
 
 ```json
 {"decisions": [{"find": "s1", "decision": "keep", "changed": {"text": "Quiz questions are read aloud before the answers."}},
@@ -94,7 +94,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
  "entities": []}
 ```
 
-- One decision for each find. `drop` needs a `reason`; `same` needs `into`, a find that is kept. `changed` takes any key of the find but its quote. With nothing kept the piece ends.
+- One decision for each find. `drop` needs a `reason`; `same` needs `into`, a find that is kept. `changed` takes any key of the find but its quote; `resembles` names a known piece the find reminds of, and the merge must answer it. With nothing kept the piece ends.
 
 **merge** — `material`: `session`, `finds` (each with `similar`, `exact`, `disputed`, `among`, `mustAnswer`), `signals` (those named there, whole), `entities`, `unknownEntities`.
 
@@ -114,7 +114,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 
 ## The Runner job
 
-`pomade-agents analysis job` prints a job for Runner: daily at 13:00 and 20:00, agent `claude`, `enabled: false`. `--write` puts it into
+`pomade-agents analysis job` prints a job for Runner: daily at 13:00 and 20:00, agent `claude`, `enabled: false`; it names the leading skill by its path. `--write` puts it into
 `<workspace>/Apps/pomade-runner/jobs/session-analysis.md`, where Runner reads it; never over a file that is there. The user switches it on in Runner.
 
 ## Adding a step or a stream

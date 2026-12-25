@@ -3,15 +3,16 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { AnalysisChanged, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, SettleParams, Settled, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, StartRunParams } from "../../../shared/analysis-runs.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
+import type { PlacedSkills } from "../../skills/placed-skills.ts";
 import type { Analysis } from "../analysis.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
 import { startFactsStream } from "./facts-stream.ts";
-import { jobFor } from "./job.ts";
+import { LEAD_SKILL, jobFor } from "./job.ts";
 import { knowledgeStream } from "./knowledge.ts";
 import { createMarks } from "./marks.ts";
 import { createAnalysisReads, type AnalysisReads } from "./reads.ts";
@@ -35,12 +36,15 @@ export interface AnalysisServiceOptions {
   /** The session of an agent tab. */
   sessionOfTab: (tabId: string) => string | null;
   workspace: string;
+  /** The skills agents do the steps by. */
+  skills: PlacedSkills;
   now: () => Date;
   log: (line: string) => void;
 }
 
 export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask">, AnalysisReads {
-  start(params: StartRunParams): ReturnType<AnalysisRuns["start"]>;
+  start(params: StartRunParams): Promise<RunStarted>;
+  list(params: AnalysisListParams): Promise<AnalysisList>;
   retry(params: AskParams): Promise<Asked>;
   mark(params: MarkParams): Promise<Marked>;
   contradictions(): Promise<Contradictions>;
@@ -70,7 +74,7 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 const TITLE_MAX = 200;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
-  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, now, log } = options;
+  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, skills, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let known: string | null = null;
@@ -113,6 +117,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       await copyNow(session);
       return analysis.spentOnWork(session, works);
     },
+    skillPath: skills.pathOf,
     now,
     log,
   });
@@ -142,12 +147,14 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     fail: runs.fail,
     end: runs.end,
     ask: runs.ask,
-    list: reads.list,
     results: reads.results,
 
-    start({ tabId, session, ...params }) {
+    async list(params) {
+      return { ...(await reads.list(params)), skillNotes: [...skills.notes] };
+    },
+    async start({ tabId, session, ...params }) {
       const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
-      return runs.start({ ...params, ...(leader === null ? {} : { session: leader }) });
+      return { ...(await runs.start({ ...params, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
     },
     async retry(params) {
       const { sources } = runs.retry(params);
@@ -168,7 +175,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       runs.changed();
       return done.value;
     },
-    job: (write) => jobFor(workspace, write),
+    job: (write) => jobFor(workspace, skills.pathOf(LEAD_SKILL), write),
 
     onChange(listener) {
       return runs.onChange(() => {

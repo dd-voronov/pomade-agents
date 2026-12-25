@@ -82,6 +82,7 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
     projectName: (id) => id,
     sessionOfTab: (tab) => (tab === "tab-1" ? LEADER : null),
     workspace: join(root, "workspace"),
+    skills: { pathOf: (name) => `/skills/${name}/SKILL.md`, notes: ["A note on the skills."] },
     now,
     log,
   });

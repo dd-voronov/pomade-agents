@@ -70,6 +70,7 @@ import { builtinRoots, folderAgentRoots } from "../stores/roots.ts";
 import { SESSION_SETTINGS_CHANGED_EVENT } from "../../shared/session-settings.ts";
 import { startSkillsCatalog } from "../roster/skills-catalog.ts";
 import { SKILLS_CHANGED_EVENT } from "../../shared/skills.ts";
+import { placeSkills } from "../skills/placed-skills.ts";
 
 export interface BackendOptions {
   appId: string;
@@ -77,6 +78,8 @@ export interface BackendOptions {
   /** The environment Pomade started the process with. */
   env: Env;
   pid: number;
+  /** The skills of the installed app. */
+  skillsFolder: string;
   now: () => Date;
   log: (line: string) => void;
 }
@@ -267,6 +270,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     stateOf: (folder) => graph.stateOf(folder),
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
+  const agentSkills = await placeSkills({ source: options.skillsFolder, workspace: locations.workspace, log });
   const analysisRuns =
     analysis === null || database === null || copies === null || copying === null || locations.workspace === null
       ? null
@@ -285,6 +289,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           projectName: (id) => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null,
           sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
           workspace: locations.workspace,
+          skills: agentSkills,
           now: options.now,
           log,
         });
