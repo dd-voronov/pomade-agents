@@ -2,7 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,8 +26,7 @@ beforeEach(async () => {
   rig = openRig(root);
 });
 afterEach(async () => {
-  rig.service.stop();
-  rig.graph.stop();
+  await rig.stop();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -358,15 +357,38 @@ describe("what the user says", () => {
 });
 
 describe("the facts", () => {
-  it("are counted once a session is Done, of a job's too, and what the app missed is made up for", async () => {
+  it("are counted of a job's session too, which is no item of the list, and again when it grows", async () => {
     await rig.put(ID, TALK, { kind: "job" });
-    await rig.put(OTHER, TALK, { doneAt: "2026-11-20T00:00:00.000Z" });
-    await rig.service.resume();
+    await rig.countFacts();
     expect((await rig.service.results(session(ID))).facts?.user.words).toBeGreaterThan(20);
-    expect(all("SELECT source_id, stream, state FROM progress")).toEqual([{ source_id: ID, stream: "facts", state: "read" }]);
+    expect(all("SELECT source_id, stream, state, read_through FROM progress")).toEqual([{ source_id: ID, stream: "facts", state: "read", read_through: TALK.length }]);
     expect((await rig.service.list({})).items).toEqual([]);
-    rig.service.sessionDone(OTHER);
-    await vi.waitFor(() => expect(all("SELECT * FROM session_facts")).toHaveLength(2));
+    const heard: unknown[] = [];
+    rig.service.onChange((changed) => heard.push(changed));
+    await rig.put(ID, [...TALK, typed("One more")], { kind: "job" });
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(all("SELECT read_through FROM progress")).toEqual([{ read_through: TALK.length + 1 }]);
+  });
+
+  it("that cannot be counted are failed in the list after three starts of the app, with the reason, until the user tries again", async () => {
+    await rig.put(ID, TALK, { kind: "job" });
+    const archive = join(rig.data, "sessions/claude", `${ID}.tar.gz`);
+    const whole = await readFile(archive);
+    await writeFile(archive, "not an archive");
+    for (const items of [0, 0, 1, 1]) {
+      await rig.countFacts();
+      expect((await rig.service.list({})).items).toHaveLength(items);
+      await rig.stop();
+      rig = rig.again();
+    }
+    await rig.countFacts();
+    expect(await item()).toMatchObject({ state: "failed", streams: [{ stream: "facts", state: "failed", attempts: 3, reason: expect.any(String) as string }] });
+    expect(await rig.service.retry({ sources: [session(OTHER)] })).toMatchObject({ sources: [{ why: "nothing of it failed" }] });
+    await writeFile(archive, whole);
+    expect(await rig.service.retry({ sources: [session(ID)] })).toMatchObject({ sources: [{ why: null }] });
+    await rig.countFacts();
+    expect(await item()).toBeUndefined();
+    expect((await rig.service.results(session(ID))).facts?.user.messages).toBe(2);
   });
 });
 

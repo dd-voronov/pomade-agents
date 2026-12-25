@@ -67,7 +67,12 @@ describe("the numbers of a period", () => {
     expect(answer.total).toEqual({ tokens: { input: 0, output: 2e6, cacheRead: 0, cacheWrite: 0 }, costUsd: 40, unpricedTokens: 0, workMs: 25 * MIN, subAgentsMs: 5 * MIN, messages: 2, words: 30, sessions: 1, uncounted: 0 });
     // Friday is after this Wednesday's part of the week.
     expect(answer.before).toMatchObject({ from: "2026-11-09T00:00:00.000Z", to: "2026-11-11T12:15:00.000Z", total: { costUsd: 20, workMs: 10 * MIN, messages: 1, words: 50, sessions: 1 } });
-    expect(answer.weeks).toMatchObject([{ monday: "2026-11-16", parts: [{ key: "__workspace__", costUsd: 40, workMs: 25 * MIN }] }]);
+    // All seven days, those to come too.
+    expect(answer.bars.unit).toBe("day");
+    expect(answer.bars.each.map(({ start, parts }) => [start, ...parts.map(({ costUsd, workMs }) => [costUsd, workMs])])).toEqual([["2026-11-16", [0, 25 * MIN]], ["2026-11-17"], ["2026-11-18", [40, 0]], ["2026-11-19"], ["2026-11-20"], ["2026-11-21"], ["2026-11-22"]]);
+    // By week, the empty ones between two as well.
+    const { bars } = ask({ a: { turns: [[LONG_AGO, out(OPUS, 1)], ["2026-08-24T09:00:00Z", out(OPUS, 2)]] } }, { period: "all" });
+    expect([bars.unit, bars.each.map(({ start, parts }) => [start, parts.length])]).toEqual(["week", [["2026-08-03", 1], ["2026-08-10", 0], ["2026-08-17", 0], ["2026-08-24", 1]]]);
   });
 
   it("are by the caller's days", () => {
@@ -84,14 +89,15 @@ describe("the numbers of a period", () => {
       old: { turns: [[LONG_AGO, out(OPUS, 0.5)]] },
     } satisfies Record<string, Given>;
     const all = ask(given);
+    const weekly = ask(given, { period: "30-days" });
     expect(all.total).toMatchObject({ costUsd: 130, sessions: 4 });
     // A shared folder's session once, in its first project: the rows add up.
     expect(all.projects.map(({ project, costUsd, sessions }) => [project, costUsd, sessions])).toEqual([["alpha", 80, 2], ["beta", 40, 1], ["__workspace__", 10, 1]]);
-    expect(all.weeks[0]?.parts.map(({ key: project, costUsd }) => [project, costUsd])).toEqual([["alpha", 80], ["beta", 40], ["__workspace__", 10]]);
+    expect(weekly.bars.each.at(-1)?.parts.map(({ key: project, costUsd }) => [project, costUsd])).toEqual([["alpha", 80], ["beta", 40], ["__workspace__", 10]]);
     expect(all.agents.map(({ agent, costUsd }) => [agent, costUsd])).toEqual([["claude", 70], ["coder", 60]]);
     const alpha = ask(given, { project: "alpha" });
     expect(alpha).toMatchObject({ split: "kind", projects: [], total: { costUsd: 120, sessions: 3 } });
-    expect(alpha.weeks[0]?.parts.map(({ key: kind, costUsd }) => [kind, costUsd])).toEqual([["job", 60], ["yours", 60]]);
+    expect(ask(given, { project: "alpha", period: "30-days" }).bars.each[0]?.parts.map(({ key: kind, costUsd }) => [kind, costUsd])).toEqual([["job", 60], ["yours", 60]]);
     expect(ask(given, { project: "__workspace__", period: "all" }).total).toMatchObject({ costUsd: 20, sessions: 2 });
   });
 
@@ -111,7 +117,7 @@ describe("the numbers of a period", () => {
     const given = { a: { turns: [[null, out(OPUS, 1)], [LONG_AGO, out(OPUS, 2)]], counted: { activity: [{ at: null, messages: 1, words: 4 }] } } } satisfies Record<string, Given>;
     expect(ask(given)).toMatchObject({ total: { costUsd: 0, sessions: 0 }, undated: { costUsd: 20, words: 4, sessions: 1 } });
     const all = ask(given, { period: "all" });
-    expect(all).toMatchObject({ period: { from: null }, before: null, total: { costUsd: 60, words: 4, sessions: 1 }, undated: { costUsd: 20 }, weeks: [{ monday: "2026-08-03", parts: [{ costUsd: 40 }] }] });
+    expect(all).toMatchObject({ period: { from: null }, before: null, total: { costUsd: 60, words: 4, sessions: 1 }, undated: { costUsd: 20 }, bars: { unit: "week", each: [{ start: "2026-08-03", parts: [{ costUsd: 40 }] }] } });
   });
 
   it("say which sessions have only their cost, and why", () => {

@@ -14,9 +14,11 @@ import { testSession, testSummary } from "../../../shared/test-sessions.ts";
 import { openCopyStore, type CopyStore } from "../../copies/copy-store.ts";
 import { originalsOf } from "../../copies/originals.ts";
 import { createAnalysis } from "../analysis.ts";
+import { startCounting } from "../counting.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../graph/graph.ts";
-import { claude, jsonl, type Rec } from "../test-transcripts.ts";
+import type { StartedBy } from "../authorship.ts";
+import { NOBODY, claude, jsonl, type Rec } from "../test-transcripts.ts";
 import { createAnalysisService, type AnalysisService } from "./service.ts";
 
 export const ID = "0c080000-0000-4000-8000-000000000001";
@@ -53,8 +55,11 @@ export interface Rig {
   clock: { now: Date };
   /** Put a session's transcript into its copy, and the session as it is. */
   put(id: string, records: readonly Rec[], session?: Partial<Session> & { status?: SessionRecord["status"]; doneAt?: string; subAgents?: Record<string, readonly Rec[]> }): Promise<void>;
+  /** Count the facts of all there is a copy of, and from then on of each copy that is written; until then none is counted. */
+  countFacts(): Promise<void>;
   /** Another backend over the same files. */
   again(): Rig;
+  stop(): Promise<void>;
   graphFolder: string;
 }
 
@@ -70,9 +75,16 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   const copies = openCopyStore({ folder: join(data, "sessions"), now, log });
   const database = analysisDatabase(data);
   const graph = openKnowledgeGraph({ folder: () => ({ ok: true, path: graphFolder }), workspace: join(root, "workspace"), stateDir: join(root, "state"), waitMs: 300 });
+  const startedBy = (): StartedBy => NOBODY;
+  const analysis = createAnalysis({ copies, database, startedBy, now, log });
+  let begin = (): void => undefined;
+  const ready = new Promise<void>((resolve) => (begin = resolve));
+  const end = new AbortController();
+  const counting = startCounting({ analysis, copies, database, startedBy, onSessions: () => () => undefined, lastActive: () => null, ready, signal: end.signal, now, log });
   const service = createAnalysisService({
-    analysis: createAnalysis({ copies, database, startedBy: () => ({ runnerJob: null, app: null }), now, log }),
+    analysis,
     database,
+    counting,
     graph,
     graphFolder: () => graphFolder,
     sessions: { list: () => [...sessions.values()], known: (id) => sessions.get(id) },
@@ -87,6 +99,16 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   });
   return {
     root, data, service, database, graph, copies, logged, sessions, clock, graphFolder,
+    countFacts() {
+      begin();
+      return counting.idle();
+    },
+    async stop() {
+      service.stop();
+      graph.stop();
+      end.abort();
+      await counting.ended;
+    },
     async put(id, records, { status = "done", doneAt, subAgents = {}, ...patch } = {}) {
       const project = join(root, "home/.claude/projects/-work-quizlab");
       const transcript = join(project, `${id}.jsonl`);

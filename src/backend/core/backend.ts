@@ -178,7 +178,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
     copying?.copyNow(id).then(
-      () => analysisRuns?.sessionDone(id),
+      () => counting?.soon(id),
       (err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`),
     );
   });
@@ -211,6 +211,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           lastActive: (id) => sessions.known(id)?.summary.lastActiveAt ?? null,
           ready: store.filled,
           signal: analysing.signal,
+          now: options.now,
           log,
         });
   const liveNow = startLiveNow({ live, crashes, sessions, roster, reports });
@@ -277,11 +278,12 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
   const analysisRuns =
-    analysis === null || database === null || copies === null || copying === null || locations.workspace === null
+    analysis === null || counting === null || database === null || copies === null || copying === null || locations.workspace === null
       ? null
       : createAnalysisService({
           analysis,
           database,
+          counting,
           graph,
           graphFolder: () => {
             const named = graphFolder.folder();

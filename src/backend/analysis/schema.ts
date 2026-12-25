@@ -28,14 +28,6 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX session_facts_by_time ON session_facts (started_at);
 
-  -- Sessions whose facts were begun to be counted and did not come to an end: what from, by which rules, how often in a row.
-  CREATE TABLE facts_tries (
-    session TEXT PRIMARY KEY,
-    source TEXT NOT NULL,
-    rules INTEGER NOT NULL,
-    tries INTEGER NOT NULL
-  ) STRICT, WITHOUT ROWID;
-
   -- What the language stream found, in a session or in a document of the user's.
   CREATE TABLE language_finds (
     id INTEGER PRIMARY KEY,
@@ -86,6 +78,7 @@ export const MIGRATIONS: readonly string[] = [
     source_kind TEXT NOT NULL CHECK (source_kind IN ('session', 'document', 'project')),
     source_id TEXT NOT NULL,
     stream TEXT NOT NULL CHECK (stream IN ('facts', 'knowledge', 'language', 'work')),
+    -- With facts, which the app counts itself, version is what they were counted from, or tried to be, and attempts holds a try that goes on too.
     -- The last line read: where the next text goes on from (PreparedTextParams.from).
     read_through INTEGER NOT NULL DEFAULT 0,
     -- The source as it was looked at last: another version may hold something new. NULL: never looked at.

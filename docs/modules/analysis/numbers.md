@@ -38,10 +38,12 @@ Rules in `standingOut` (`numbers.ts`), over the whole session:
 `counting.ts` counts the facts of every session with a copy.
 
 - It begins when the stores are read. What the database has of unchanged copies is taken at once; the others are counted, the last active first. A new copy,
-  and another start of the session (a Runner job, a provider), count it again; until then its old numbers stand.
+  and another start of the session (a Runner job, a provider), count it again; until then its old numbers stand. A session that became Done goes first.
 - One session at a time, then a pause as long as that took, at most 10 s.
-- **A copy that cannot be counted** is tried once in each run of the backend, three times in all, then not before it changes. The try is noted in `facts_tries`
-  before it begins, so one that ends the backend itself is given up too. A copy whose list of files cannot be read either has nothing to note the try by: it is looked at once in each run.
+- **How it stands** is in `progress`, stream `facts`, as for the streams with agents: `read` with the last line, or the tries and why the last one failed. So [the runs](runs.md) list and retry it.
+- **A copy that cannot be counted** is tried once in each run of the backend, three times in all; then it is `failed` until the copy changes or the user tries again (`analysis.retry`). A try is noted
+  before it begins, so a session that ends the backend itself is given up too.
+- Each session counted is told by `analysis.changed`.
 - **A stop** ends it at the next bytes of the copy; that is no try, and the session is counted after the next start.
 - Without the database everything is counted anew after each start.
 

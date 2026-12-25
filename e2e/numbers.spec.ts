@@ -62,7 +62,10 @@ test("counts what was spent, worked and written in the period, from copies the b
     split: "kind",
     expensive: [{ id: LONG, whole: { costUsd: expect.closeTo(6, 2) as unknown }, standsOut: [] }],
   });
-  expect(month.weeks.flatMap(({ parts }) => parts.map(({ key }) => key))).toEqual(["yours"]);
+  // Two days ago may be on both sides of a Monday.
+  const parts = month.bars.each.flatMap((bar) => bar.parts);
+  expect([month.bars.unit, new Set(parts.map(({ key }) => key)), parts.reduce((sum, { workMs }) => sum + workMs, 0)]).toEqual(["week", new Set(["yours"]), 25 * MIN]);
+  expect((await ask({ period: "this-week" })).bars).toMatchObject({ unit: "day", each: { length: 7 } });
 
   const all = await ask({ period: "all" });
   expect(all.total.unpricedTokens).toBe(1010);

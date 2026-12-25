@@ -55,7 +55,8 @@ new since the last line read.
 - **By hand:** `ask --session <id>` puts one first in the next run, `start --session <id>` begins a run with only that. It need not be Done, nor new, nor have many words.
   One read to its end is not read again until it grows.
 - **A session of the analysis itself** (it led a run, and Runner or a script started it) is never read. Its facts are counted, and tell what the analysis costs.
-- **Facts** are counted when a session becomes Done, and for those missed at the backend's next start.
+- **Facts** are counted by the app of every session it has a copy of, Done or not, a job's too, and first of one that became Done ([counting](numbers.md#counting-in-the-background)).
+  Only a failure shows in the list: after three starts of the app without success. `retry` puts it first in the line and does not wait for it.
 
 ## Nothing twice, nothing lost
 

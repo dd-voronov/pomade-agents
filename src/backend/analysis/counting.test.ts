@@ -11,9 +11,10 @@ import type { CopyFacts } from "../copies/copy-file.ts";
 import type { TranscriptCopy } from "../copies/copy-store.ts";
 import { sourceOf } from "./analysis.ts";
 import { DATABASE_FILE, analysisDatabase } from "./database.ts";
-import { TRIES, endingWith, startCounting, type Counting } from "./counting.ts";
+import { endingWith, startCounting, type Counting } from "./counting.ts";
 import { factsStore } from "./facts-store.ts";
 import { FACTS_RULES } from "./facts.ts";
+import { TRIES } from "./runs/runs.ts";
 import { NOBODY } from "./test-transcripts.ts";
 
 let folder: string;
@@ -56,7 +57,7 @@ function start(): Counting {
       facts: async (id) => {
         counted.push(id);
         await count(id);
-        const facts = { id, provider: "claude-code", rules: FACTS_RULES, transcript: {}, startedAt: null, endedAt: `2026-11-20T09:00:0${counted.length}.000Z`, time: { workedMs: 5, waitedForUserMs: 0 }, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, turns: [], activity: [{ at: null, words: 3 }], compactions: [{}, {}], subAgents: [{}], user: { words: 3 } } as unknown as SessionFacts;
+        const facts = { id, provider: "claude-code", rules: FACTS_RULES, transcript: { lines: 1 }, startedAt: null, endedAt: `2026-11-20T09:00:0${counted.length}.000Z`, time: { workedMs: 5, waitedForUserMs: 0 }, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, turns: [], activity: [{ at: null, words: 3 }], compactions: [{}, {}], subAgents: [{}], user: { words: 3 } } as unknown as SessionFacts;
         factsStore(database).set(facts, sourceOf(copyOf(id), startedBy(id)), new Date());
         return facts;
       },
@@ -78,6 +79,7 @@ function start(): Counting {
     lastActive: (id) => `2026-11-1${"abc".indexOf(id)}T09:00:00.000Z`,
     ready: Promise.resolve(),
     signal: ending.signal,
+    now: () => new Date(),
     log: (line) => logged.push(line),
   });
   running.push(counting);
@@ -144,6 +146,42 @@ describe("the counting of facts in the background", () => {
     expect([counted, counting.failed("b"), counting.of("b")?.subAgents]).toEqual([["b"], false, 1]);
   });
 
+  it("counts first what became Done, without a pause, and not again what is counted", async () => {
+    let go = (): void => undefined;
+    count = (id) => (id === "c" ? new Promise((resolve) => (go = resolve)) : Promise.resolve());
+    const counting = start();
+    await expect.poll(() => counted).toEqual(["c"]);
+    counting.soon("a");
+    go();
+    await counting.idle();
+    expect(counted).toEqual(["c", "a", "b"]);
+    counting.soon("a");
+    await counting.idle();
+    expect(counted).toHaveLength(3);
+  });
+
+  it("tries again when the user says so, and tells of each session it is through with", async () => {
+    count = (id) => (id === "b" ? Promise.reject(new Error("at fault")) : Promise.resolve());
+    const counting = start();
+    let told = 0;
+    counting.onChange(() => (told += 1));
+    await counting.idle();
+    expect(told).toBe(3);
+    expect(counting.retry("a")).toBe(false);
+    count = () => Promise.resolve();
+    expect(counting.retry("b")).toBe(true);
+    await counting.idle();
+    expect([counted, counting.failed("b"), counting.retry("b"), told]).toEqual([["c", "b", "a", "b"], false, false, 4]);
+  });
+
+  it("gives up a session that ended the backend itself so many times", async () => {
+    factsStore(analysisDatabase(folder)).setTries("b", sourceOf(copyOf("b"), startedBy("b")), TRIES, new Date());
+    const counting = start();
+    await counting.idle();
+    expect([counted, counting.failed("b")]).toEqual([["c", "a"], true]);
+    expect(factsStore(analysisDatabase(folder)).tries("b", sourceOf(copyOf("b"), startedBy("b")))).toEqual({ count: TRIES, failure: "the app ended while it counted them", failed: true });
+  });
+
   it("stops in the middle of a session, which is no try", async () => {
     count = () => new Promise((_, stop) => ending.signal.addEventListener("abort", () => stop(new Error("stopped"))));
     for (let run = 0; run <= TRIES; run += 1) {
@@ -169,6 +207,7 @@ describe("the counting of facts in the background", () => {
       lastActive: () => null,
       ready: Promise.resolve(),
       signal: ending.signal,
+      now: () => new Date(),
       log: (line) => logged.push(line),
     });
     running.push(counting);

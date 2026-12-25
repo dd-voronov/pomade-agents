@@ -124,7 +124,8 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
     if (streams.length === 0) return null;
     const waits = runs.streams.flatMap(({ stream }) => known.due.get(`${stream} ${sourceKey(source)}`) ?? []);
     const state = SOURCE_STATES.find((one) => streams.some((stream) => stream.state === one)) ?? "waiting";
-    const changedAt = progress.map(({ updatedAt }) => updatedAt).sort().at(-1) ?? null;
+    // Facts are counted again with every copy, which changes nothing of what was found.
+    const changedAt = progress.filter(({ stream, failed }) => stream !== "facts" || failed).map(({ updatedAt }) => updatedAt).sort().at(-1) ?? null;
     return {
       source,
       ...about(source),

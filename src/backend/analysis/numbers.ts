@@ -11,7 +11,7 @@ import { QUARTER_MS, UNDATED, keyAt, type Calendar, type Spending } from "../sto
 import { costOf, totalsOf, type Usage } from "../stores/usage.ts";
 import type { Counting } from "./counting.ts";
 import type { Counted } from "./facts-store.ts";
-import { isIn, periodAt, weeksIn, type QuarterSpan } from "./periods.ts";
+import { barStarts, barsIn, isIn, periodAt, unitOf, type QuarterSpan } from "./periods.ts";
 
 const EXPENSIVE = 10;
 
@@ -123,12 +123,12 @@ export interface NumbersSource {
 
 export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource, { period: name, project }: { period: NumbersPeriod; project?: string }, dateOf: Calendar): NumbersAnswer {
   const { period, before } = periodAt(name, now.getTime(), dateOf);
-  const mondayAt = weeksIn(dateOf);
+  const barAt = barsIn(unitOf(name), dateOf);
   const split = project === undefined ? "project" : "kind";
   const total = newSum();
   const totalBefore = newSum();
   const undated = newSum();
-  const weeks = new Map<string, Map<string, Sum>>();
+  const bars = new Map<string, Map<string, Sum>>();
   const projects = new Map<string, Sum>();
   const agents = new Map<string, Sum>();
   const models = new Map<string | null, Cost & { costUsd: number }>();
@@ -150,9 +150,9 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
     const sumsAt = (quarter: number | null): Sum[] => {
       if (quarter === null) return name === "all" ? [undated, ...inPeriod] : [undated];
       if (isIn(period, quarter)) {
-        const monday = mondayAt(quarter);
-        let parts = weeks.get(monday);
-        if (parts === undefined) weeks.set(monday, (parts = new Map<string, Sum>()));
+        const start = barAt(quarter);
+        let parts = bars.get(start);
+        if (parts === undefined) bars.set(start, (parts = new Map<string, Sum>()));
         return [...inPeriod, sumAt(parts, split === "project" ? first : kind)];
       }
       return before !== null && isIn(before, quarter) ? [totalBefore] : [];
@@ -204,6 +204,8 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
   const timeOf = (quarter: number): string => new Date(quarter * QUARTER_MS).toISOString();
   const spanOf = ({ from, to }: QuarterSpan): NumbersSpan => ({ from: from === -Infinity ? null : timeOf(from), to: to === Infinity ? now.toISOString() : timeOf(to) });
   const active = (sums: Map<string, Sum>): [string, Numbers][] => ranked(sums).filter(([, { sessions: any }]) => any > 0);
+  // Tools alone make a bar without anything in it.
+  const filled = [...bars].flatMap(([start, parts]) => ([...parts.values()].some(({ last }) => last !== null) ? [start] : []));
   return {
     epoch: sessions.epoch,
     revision: sessions.revision,
@@ -213,7 +215,10 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
     before: before === null ? null : { ...spanOf(before), total: told(totalBefore.numbers) },
     undated: undated.last === null ? null : told(undated.numbers),
     split,
-    weeks: [...weeks].sort(([a], [b]) => (a < b ? -1 : 1)).map(([monday, parts]) => ({ monday, parts: active(parts).map(([key, numbers]) => ({ key, ...numbers })) })).filter(({ parts }) => parts.length > 0),
+    bars: {
+      unit: unitOf(name),
+      each: barStarts(name, now.getTime(), dateOf, filled).map((start) => ({ start, parts: active(bars.get(start) ?? new Map<string, Sum>()).map(([key, numbers]) => ({ key, ...numbers })) })),
+    },
     projects: active(projects).map(([id, numbers]) => ({ project: id, ...numbers })),
     expensive: each
       .filter(({ sum }) => sum.numbers.costUsd > 0)

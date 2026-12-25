@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NumbersPeriod } from "../../shared/numbers.ts";
 import { QUARTER_MS, calendarIn, quarterOf } from "../stores/timeline.ts";
-import { periodAt, weeksIn, type QuarterSpan } from "./periods.ts";
+import { barStarts, barsIn, periodAt, type QuarterSpan } from "./periods.ts";
 
 const MADRID = calendarIn("Europe/Madrid");
 const iso = (span: QuarterSpan | null): string[] | null => (span === null ? null : [span.from, span.to].map((quarter) => new Date(quarter * QUARTER_MS).toISOString().slice(0, 16)));
@@ -42,9 +42,19 @@ describe("the periods", () => {
     expect(at("last-week", WEDNESDAY, calendarIn("Pacific/Kiritimati"))[0]).toEqual(["2026-11-08T10:00", "2026-11-15T10:00"]);
   });
 
-  it("have weeks by their Mondays, whatever order the quarters come in", () => {
-    const mondayAt = weeksIn(MADRID);
-    const monday = (time: string): string => mondayAt(quarterOf(Date.parse(time)));
-    expect(["2026-11-15T22:59:00Z", "2026-11-15T23:00:00Z", "2026-11-15T22:45:00Z", "2027-01-01T12:00:00Z", "2026-11-22T22:45:00Z"].map(monday)).toEqual(["2026-11-09", "2026-11-16", "2026-11-09", "2026-12-28", "2026-11-16"]);
+  it("have bars by their days or Mondays, whatever order the quarters come in", () => {
+    const [dayAt, weekAt] = [barsIn("day", MADRID), barsIn("week", MADRID)];
+    const quarters = ["2026-11-15T22:59:00Z", "2026-11-15T23:00:00Z", "2026-11-15T22:45:00Z", "2027-01-01T12:00:00Z", "2026-11-22T22:45:00Z"].map((time) => quarterOf(Date.parse(time)));
+    expect(quarters.map(weekAt)).toEqual(["2026-11-09", "2026-11-16", "2026-11-09", "2026-12-28", "2026-11-16"]);
+    expect(quarters.map(dayAt)).toEqual(["2026-11-15", "2026-11-16", "2026-11-15", "2027-01-01", "2026-11-22"]);
+  });
+
+  it("have a bar for each day of a week, and for each week between two", () => {
+    const now = Date.parse(WEDNESDAY);
+    expect(barStarts("this-week", now, MADRID, ["2026-11-17"])).toEqual(["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"]);
+    // The week the clocks went back in.
+    expect(barStarts("last-week", Date.parse("2026-10-28T12:00:00.000Z"), MADRID, [])).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
+    expect(barStarts("30-days", now, MADRID, ["2026-11-16", "2026-10-26"])).toEqual(["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16"]);
+    expect(barStarts("all", now, MADRID, [])).toEqual([]);
   });
 });

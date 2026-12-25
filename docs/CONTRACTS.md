@@ -1715,7 +1715,7 @@ type NumbersAnswer = {
   before: { from: string; to: string; total: Numbers } | null;  // null for `all`
   undated: Numbers | null;                                      // no time is known for it: in `total` of `all` only
   split: "project" | "kind";                                    // "kind" when `project` was asked for
-  weeks: { monday: string; parts: (Numbers & { key: string })[] }[]; // key: a project's id or a SessionKind
+  bars: { unit: "day" | "week"; each: { start: string; parts: (Numbers & { key: string })[] }[] }; // start: YYYY-MM-DD; key: a project's id or a SessionKind
   projects: (Numbers & { project: string })[];                  // [] when `project` was asked for
   expensive: (Numbers & { id: string; whole: Spent; standsOut: StandsOut[] })[]; // at most ten
   models: (Cost & { model: string | null })[];                  // null: money beyond turns
@@ -1736,12 +1736,14 @@ type StandsOut =
   period in which something happened in it.
 - **`before`** has the same length: this week so far beside last week up to the same day and time, 30 days up to now beside the 30 days before
   up to the same time. Between the two lies the rest of that last day or week.
-- **They add up:** `projects`, `agents` and the weeks' parts sum to `total` in all but `undated`. A session in a folder several projects share is in the first project's
+- **They add up:** `projects`, `agents` and the bars' parts sum to `total` in all but `undated`. A session in a folder several projects share is in the first project's
   row only; asked for by `project`, each of these projects has it.
-- **Lists** begin with the most expensive; `tools` with the longest. A week without anything is left out.
+- **Lists** begin with the most expensive; `tools` with the longest.
+- **`bars`** go by day for `this-week` and `last-week`: always seven, empty ones and those to come too. For `30-days` and `all` they go by week, `start` its Monday, from the first in which
+  something happened to the last, empty ones between them too; the first of `30-days` has only its days within the period.
 - **`standsOut`** is of the whole session (`whole`), the most telling first. The rules are in [analysis "Numbers"](modules/analysis/numbers.md#what-stands-out).
-- **`uncounted`:** work, words and tools come from the facts ("Analysis" below), which are counted in the background from the copies. `waiting` — not counted yet, ask
-  again; `failed` — the copy cannot be read; `withoutCopy` — of the kind Test, or no copies are kept; `behind` — counted, but the session went on since its copy, which is made hourly.
+- **`uncounted`:** work, words and tools come from the facts ("Analysis" below), which are counted in the background from the copies. `waiting` — not counted yet:
+  `analysis.changed` is published as they are counted; `failed` — the copy cannot be read; `withoutCopy` — of the kind Test, or no copies are kept; `behind` — counted, but the session went on since its copy, which is made hourly.
 - **Errors:** `invalid-params` — an unknown `period`, no such `timeZone`, an empty `project`. A project without sessions, or that does not exist, has zeros.
 
 ### Skills
