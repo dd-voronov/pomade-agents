@@ -1,7 +1,7 @@
 // The full-screen stand-in for Claude Code (`claude-screen.mjs`) as an agent of a real Pomade on a sandbox: what
 // Pomade starts for an agent, and the orders that make it do by itself what cannot be typed.
 
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,6 +44,26 @@ export async function orderAgent(sandbox: Sandbox, id: string, order: string): P
   const path = join(ordersOf(sandbox), id);
   await writeFile(`${path}.tmp`, order);
   await rename(`${path}.tmp`, path);
+}
+
+/** What a command of an agent's came to. */
+export interface Told {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Have the agent of session `id` run `command` in its terminal. */
+export async function agentRuns(sandbox: Sandbox, id: string, command: string, timeoutMs = 30_000): Promise<Told> {
+  const told = join(ordersOf(sandbox), `${id}.told`);
+  await rm(told, { force: true });
+  await orderAgent(sandbox, id, `sh ${command}`);
+  for (const until = Date.now() + timeoutMs; Date.now() < until; ) {
+    const text = await readFile(told, "utf8").catch(() => null);
+    if (text !== null) return JSON.parse(text) as Told;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`the agent of ${id} did not run within ${timeoutMs} ms: ${command}`);
 }
 
 /** The projects Pomade's sidebar has when it starts on the sandbox. */

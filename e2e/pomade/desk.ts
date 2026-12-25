@@ -14,8 +14,10 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import { BUILD_DIR, FIXTURE_PROJECTS, readManifest } from "../../harness/app.ts";
 import { requireBuiltPomade } from "../../harness/real-pomade.ts";
+import { shortUserData } from "../../harness/runner.ts";
 import { createSandbox, type Sandbox } from "../../harness/sandbox.ts";
-import { orderAgent, useStandInClaude, writeProjects } from "../../harness/stand-in-claude.ts";
+import { agentRuns, orderAgent, useStandInClaude, writeProjects, type Told } from "../../harness/stand-in-claude.ts";
+import type { Assignment, NextAnswer } from "../../src/shared/analysis-runs.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, isSessionsGetResult, type Session } from "../../src/shared/sessions.ts";
 import { launchPomade, platformClient } from "./pomade.ts";
 
@@ -42,26 +44,39 @@ export interface DeskOptions {
   seed?: (sandbox: Sandbox) => Promise<void>;
   /** Pomade's test hooks. */
   env?: Record<string, string>;
+  /** Claude Code itself is there too, as the same stand-in: the agent the app starts by itself. */
+  claude?: boolean;
+  /** Pomade's commands are on the `PATH` of its terminals. */
+  commands?: boolean;
+  /** Build folders of other apps in this Pomade. */
+  apps?: readonly string[];
 }
 
 export class Desk {
   readonly sandbox: Sandbox;
   readonly #env: Record<string, string>;
+  readonly #apps: readonly string[];
+  /** Pomade's own folder, when its commands are on. */
+  readonly pomadeHome: string | undefined;
   #app: ElectronApplication | null = null;
   #page: Page | null = null;
   #host: HostClient | null = null;
 
-  private constructor(sandbox: Sandbox, env: Record<string, string>) {
+  private constructor(sandbox: Sandbox, { env = {}, commands = false, apps = [] }: DeskOptions) {
     this.sandbox = sandbox;
     this.#env = env;
+    this.#apps = apps;
+    this.pomadeHome = commands ? join(sandbox.root, "pomade-home") : undefined;
   }
 
   /** A sandbox with the stand-in agent, and Pomade started on it. */
-  static async open({ seed, env = {} }: DeskOptions = {}): Promise<Desk> {
+  static async open(options: DeskOptions = {}): Promise<Desk> {
+    const { seed, claude = false } = options;
     requireBuiltPomade();
     const sandbox = await createSandbox(manifest.id);
-    const desk = new Desk(sandbox, env);
-    await useStandInClaude(sandbox, [{ id: AGENT, store: desk.store }], ["claude", "codex"]);
+    const desk = new Desk(sandbox, options);
+    const builtIn = { id: "claude", store: join(sandbox.home, ".claude") };
+    await useStandInClaude(sandbox, [{ id: AGENT, store: desk.store }, ...(claude ? [builtIn] : [])], claude ? ["codex"] : ["claude", "codex"]);
     await writeProjects(sandbox, FIXTURE_PROJECTS);
     await seed?.(sandbox);
     try {
@@ -95,7 +110,7 @@ export class Desk {
 
   /** Start Pomade; resolves with Live now open and every session read, each with its record. */
   async start(): Promise<void> {
-    const { app, page } = await launchPomade(this.sandbox, [BUILD_DIR], undefined, this.#env);
+    const { app, page } = await launchPomade(this.sandbox, [BUILD_DIR, ...this.#apps], this.pomadeHome, { ...(this.#apps.length > 0 ? shortUserData(this.sandbox) : {}), ...this.#env });
     this.#app = app;
     this.#page = page;
     await expect(page.getByTestId("app-shell")).toBeVisible();
@@ -152,9 +167,22 @@ export class Desk {
     return found as Session;
   }
 
+  /** The session in tab `tabId`, once it has its first message and a record. */
+  async startedWithin(tabId: string): Promise<Session> {
+    let found: Session | undefined;
+    await expect
+      .poll(async () => {
+        const answer = await this.call(SESSIONS_LIST_METHOD, {});
+        found = isSessionsAnswer(answer) ? answer.sessions.find((s) => s.tab?.tabId === tabId && s.summary.firstMessage !== null && s.record !== null) : undefined;
+        return found !== undefined;
+      }, { message: `a session in the tab ${tabId}`, timeout: 15_000 })
+      .toBe(true);
+    return found as Session;
+  }
+
   // ── What the person does ───────────────────────────────────────────────
 
-  async goTo(project: Project): Promise<void> {
+  async goTo(project: Project | "__workspace__"): Promise<void> {
     const row = this.page.getByTestId(`project-${project}`);
     await row.click();
     await expect(row).toHaveAttribute("data-active", "true");
@@ -278,6 +306,27 @@ export class Desk {
   /** What the agent of the session does by itself. */
   order(id: string, order: Order): Promise<void> {
     return orderAgent(this.sandbox, id, order);
+  }
+
+  /** A command the agent of the session runs in its terminal. */
+  runs(id: string, command: string): Promise<Told> {
+    return agentRuns(this.sandbox, id, command);
+  }
+
+  /** The same of `pomade-agents <args>`, which must succeed: what it answers. */
+  async told<T>(id: string, args: string): Promise<T> {
+    const run = await this.runs(id, `pomade-agents ${args}`);
+    expect(run, args).toMatchObject({ code: 0, stderr: "" });
+    return JSON.parse(run.stdout) as T;
+  }
+
+  /** Have the agent of the session go through all works of a run of the analysis: `does` hands each in or gives it up. */
+  async eachWork(id: string, run: number, does: (assignment: Assignment) => Promise<void>): Promise<void> {
+    for (;;) {
+      const { assignment, then } = await this.told<NextAnswer>(id, `analysis next --run ${run}`);
+      if (assignment === null) return expect(then).toBe("end");
+      await does(assignment);
+    }
   }
 
   // ── What the person sees ───────────────────────────────────────────────

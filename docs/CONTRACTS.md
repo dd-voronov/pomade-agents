@@ -2061,7 +2061,7 @@ A run now, by Runner's schedule, and once more over what was read (`src/shared/a
 
 - **`time`:** `{ every: "day", at: "HH:MM" }`, for `work` also `{ every: "week", day: "mon"…"sun", at }`; `null` when the job has another schedule or trigger, which `words` tells.
 - **The job files:** `Apps/pomade-runner/jobs/session-analysis.md` and `how-we-work.md`, in Runner's format. The app writes `enabled` and the trigger (`schedule`, taking away `hook` and `after`), and keeps every other byte.
-- **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`. A session that begins so is of kind `job` and is never analysed.
+- **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`, as it is or as one paste. A session that begins so is of kind `job` and is never analysed.
 
 ### Language
 
@@ -2578,7 +2578,9 @@ type AgentRunFinished = AgentRunStarted & {
   and `outsideSandbox(root, env)`, the reason not to launch with it, or `null`.
 - The full-screen stand-in for Claude Code (`harness/claude-screen.mjs`; its header lists what it takes):
   `useStandInClaude(sandbox, agents, hidden, { paceMs? })` puts it behind the named agents and hides others, `orderAgent(sandbox, id, order)`
-  has one act by itself, `writeProjects(sandbox, projects)` writes Pomade's project list (`harness/stand-in-claude.ts`).
+  has one act by itself, `agentRuns(sandbox, id, command)` has it run a shell command in its terminal (`{ code, stdout, stderr }`), `writeProjects(sandbox, projects)` writes Pomade's project list (`harness/stand-in-claude.ts`).
+- The real Runner beside it (`harness/runner.ts`): `RUNNER_DIST`, its build folder; `startRunner(sandbox, pomadeHome)` → `{ output(), command(...args), stop() }`, its scheduler on the
+  sandbox and the `pomade-runner` command; `commandsOnPath(sandbox, pomadeHome)` for the login shells its runs start in; `shortUserData(sandbox)`, the names under which its socket's path fits.
 - The Pomade smoke (`e2e/pomade/`, `npm run e2e:pomade`): `e2e/pomade/pomade.ts` launches a built
   Pomade on a sandbox (`launchPomade(sandbox, devApps?, pomadeHome?)` — with `pomadeHome` its
   commands are on: shims in `<pomadeHome>/bin`, first on its terminals' `PATH`; `pomadeApps`), connects Pomade's own client

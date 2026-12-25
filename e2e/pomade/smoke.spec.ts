@@ -155,7 +155,7 @@ test.describe("dev-linked into Pomade", () => {
     }
   });
 
-  test("quitting Pomade stops the backend; the stores were never written, and Apps/<app id>/ holds only the app's settings, session records, copies of the transcripts and agent profiles", async () => {
+  test("quitting Pomade stops the backend; the stores were never written, and Apps/<app id>/ holds only the app's settings, session records, copies of the transcripts, agent profiles and the analysis' database", async () => {
     await app?.close();
     app = null;
     await expect.poll(() => alive(backendPid), { timeout: 10_000 }).toBe(false);
@@ -167,7 +167,7 @@ test.describe("dev-linked into Pomade", () => {
     const own = Object.keys(await sandbox.snapshot(join(sandbox.workspace, "Apps", manifest.id)));
     expect(own.filter((path) => path.startsWith("sessions/") && path.endsWith(".yaml"))).toHaveLength(Object.keys(SEEDED_TRANSCRIPTS).length);
     expect(own.filter((path) => !path.startsWith("sessions/")).sort()).toEqual(
-      [...FIXTURE_AGENTS.map((id) => `agents/${id}/agent.yaml`), "settings.yaml"].sort(),
+      [...FIXTURE_AGENTS.map((id) => `agents/${id}/agent.yaml`), ".gitignore", "analysis.sqlite", "settings.yaml"].sort(),
     );
   });
 });

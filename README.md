@@ -23,7 +23,7 @@ Node 22.18 or newer.
 | `npm run lint` · `npm run typecheck` | ESLint (type-aware) · `tsc` over the UI, Node and e2e programs |
 | `npm run test:unit` | vitest |
 | `npm run e2e` | Playwright against the fake Pomade, with the built backend |
-| `npm run e2e:pomade` | the specs inside a real Pomade. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>` |
+| `npm run e2e:pomade` | the specs inside a real Pomade. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>`. With `RUNNER_DIST=<path>`, a built Runner's `dist/`, also those with the real Runner app |
 
 `node scripts/take-in-harvester.ts <Harvester store> <sessions folder> <session id>...` takes the named sessions from a
 Harvester store into the app's copies in `<workspace>/Apps/pomade-agents/sessions`, each into its agent's folder, and prints what each copy holds. It only reads that store.
