@@ -52,6 +52,15 @@ describe("pomade-agents analysis, the runs", () => {
     [["mark", "--signal", "sig-000001", "--undo"], "analysis.mark", { kind: "signal", id: "sig-000001", wrong: false }],
     [["contradictions"], "analysis.contradictions", {}],
     [["settle", "--holds", "sig-000001", "--gives", "sig-000002"], "analysis.settle", { holds: "sig-000001", gives: "sig-000002" }],
+    [["suggestions"], "analysis.suggestions", {}],
+    [["suggestions", "--state", "new", "--state=accepted", "--project", "quizlab", "--session", "s1", "--limit", "5"], "analysis.suggestions", { states: ["new", "accepted"], project: "quizlab", session: "s1", limit: 5 }],
+    [["suggestions", "--everywhere"], "analysis.suggestions", { project: null }],
+    [["suggestion", "--id", "3"], "analysis.suggestion", { id: 3 }],
+    [["accept", "--id", "3", "--text", "Ask first."], "analysis.accept", { id: 3, text: "Ask first." }],
+    [["refuse", "--id", "3", "--in-docs"], "analysis.refuse", { id: 3, inDocs: true }],
+    [["refuse", "--id", "3", "--reason", "- no"], "analysis.refuse", { id: 3, reason: "- no" }],
+    [["apply", "--id", "3"], "analysis.apply", { id: 3 }],
+    [["take-back", "--id", "3"], "analysis.takeBack", { id: 3 }],
   ])("%j asks %s", async (args, method, params) => {
     expect(await run(args, [{ a: 1 }])).toMatchObject({ code: 0, err: "", out: '{\n  "a": 1\n}\n', calls: [[method, params]] });
   });
@@ -96,6 +105,11 @@ describe("pomade-agents analysis, the runs", () => {
     expect(r.err).toContain(err);
   });
 
+  it("prints the accepted suggestions as they are, for an agent", async () => {
+    expect(await run(["to-apply", "--everywhere"], [{ project: null, ids: [1], text: "# Accepted\n" }])).toMatchObject({ code: 0, out: "# Accepted\n", calls: [["analysis.forAgent", { project: null }]] });
+    expect((await run(["to-apply", "--project", "quizlab"], [{ project: "quizlab", ids: [], text: "" }])).out).toBe("No accepted suggestion waits to be applied in quizlab.\n");
+  });
+
   it.each([
     [["next"], "analysis next needs --run <n>"],
     [["next", "--run", "0"], "--run needs a number from 1"],
@@ -108,6 +122,11 @@ describe("pomade-agents analysis, the runs", () => {
     [["results"], "analysis results needs one of --session, --document and --project"],
     [["mark", "--find", "1", "--signal", "x"], "analysis mark needs one of --find, --language-find and --signal"],
     [["ask"], "analysis ask needs --session <id>, --document <name> or --project <id>"],
+    [["suggestions", "--state", "open"], "--state is one of new, accepted, applied, refused"],
+    [["suggestions", "--project", "a", "--everywhere"], "analysis suggestions takes one of --project and --everywhere"],
+    [["accept"], "analysis accept needs --id <n>"],
+    [["refuse", "--id", "3"], "analysis refuse needs --reason <text> or --in-docs"],
+    [["to-apply"], "analysis to-apply needs --project <id> or --everywhere"],
     [["end", "now"], 'analysis end takes no argument (got "now")'],
     [["end", "--now"], "unknown option --now"],
   ])("refuses %j as usage, before it connects", async (args, problem) => {

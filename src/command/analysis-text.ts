@@ -13,6 +13,45 @@ function pieceLine({ number, from, through, tokens, read }: Piece, total: number
   return `### piece ${number} of ${total} · lines ${from}–${through} · about ${COUNT.format(tokens)} tokens${read ? " · read before" : ""}`;
 }
 
+export interface Lines {
+  from: number;
+  through: number;
+}
+
+const ENTRY_RE = /^L(\d+)\b/;
+const DAY_RE = /^== .* ==$/;
+
+/** The entries that begin on these lines, whole and under their day; pieces with none are left out. */
+export function linesOf(pieces: readonly Piece[], { from, through }: Lines): Piece[] {
+  return pieces.flatMap((piece) => {
+    const kept: string[] = [];
+    let day: string | null = null;
+    let inside = false;
+    let [first, last] = [0, 0];
+    for (const line of piece.text.split("\n")) {
+      if (DAY_RE.test(line)) {
+        day = line;
+        inside = false;
+        continue;
+      }
+      const [, number] = ENTRY_RE.exec(line) ?? [];
+      if (number !== undefined) {
+        const at = Number(number);
+        inside = at >= from && at <= through;
+        if (inside) {
+          first ||= at;
+          last = at;
+          if (day !== null) kept.push(day);
+          day = null;
+        }
+      }
+      if (inside) kept.push(line);
+    }
+    const part = Math.round((piece.tokens * kept.join("\n").length) / Math.max(1, piece.text.length));
+    return kept.length === 0 ? [] : [{ ...piece, from: first, through: last, tokens: part, text: `${kept.join("\n").trimEnd()}\n` }];
+  });
+}
+
 /** `total`: how many pieces the session has, when only some are printed. */
 export function preparedText({ id, provider, stream, through, copiedAt, pieces }: PreparedText, total: number): string {
   const head = `# session ${id} · ${provider} · ${stream} · up to line ${through} · copied ${utcStamp(copiedAt)}`;
