@@ -108,7 +108,9 @@ import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, provider
 import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
 import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
+import type { GraphReads } from "../analysis/graph/page.ts";
 import { analysisHandlers } from "./analysis-api.ts";
+import { graphHandlers } from "./graph-api.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -171,6 +173,8 @@ export interface ApiSources {
   sessionSettings: Pick<SessionSettingsService, "read" | "setWatch" | "addFolder" | "removeFolder" | "setArchive">;
   /** The knowledge graph's folder (`graph-folder.ts`). */
   graphFolder: Pick<GraphFolderSetting, "read" | "set">;
+  /** The knowledge graph looked through (`page.ts`). */
+  graphReads: Pick<GraphReads, "lately" | "search" | "node">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
   /** The prepared text and the facts of a session (`analysis.ts`); `null`: no workspace is open, so there are no copies. */
@@ -437,7 +441,7 @@ function preparedTextParams(raw: unknown): PreparedTextParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, reports, analysis, analysisRuns, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, graphReads, reports, analysis, analysisRuns, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -683,5 +687,6 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
       return analysed(params.id, (from) => from.text(params));
     },
     ...analysisHandlers(analysisRuns),
+    ...graphHandlers(graphReads),
   };
 }

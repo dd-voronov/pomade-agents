@@ -39,7 +39,7 @@ const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedA
 const REFUSED: ModelChoice = { chosen: false, code: "not-signed-in", resetsAt: null, reason: "Nobody." };
 const MODEL_SETTINGS: ModelSettings = { off: null, levels: STARTING_MAP, automatic: {}, now: { low: REFUSED, medium: REFUSED, high: REFUSED, premium: REFUSED }, limits: LIMITS };
 const SESSION_SETTINGS: SessionSettings = { off: null, indexing: false, watch: "all", sessions: { all: 2, workspace: 1 }, folders: [], archive: { on: false, afterDays: 3, oldEnough: 0, archived: 0, freedBytes: 0, left: [], waiting: null } };
-const GRAPH_SETTINGS: GraphSettings = { off: null, folder: { path: "/ws/Knowledge/02-Graphs/Main", shown: "Knowledge/02-Graphs/Main" }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 };
+const GRAPH_SETTINGS: GraphSettings = { off: null, folder: { path: "/ws/Knowledge/02-Graphs/Test", shown: "Knowledge/02-Graphs/Test" }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -209,7 +209,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
       calls.push(["setGraphFolder", folder]);
       return Promise.resolve({ ok: true, settings: GRAPH_SETTINGS });
     },
-  } }), calls };
+  }, graphReads: { lately: () => Promise.reject(new Error("not called")), search: () => Promise.reject(new Error("not called")), node: () => Promise.reject(new Error("not called")) } }), calls };
 }
 
 const call = (method: string, params: unknown): unknown => {

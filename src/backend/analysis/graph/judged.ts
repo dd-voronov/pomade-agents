@@ -3,7 +3,7 @@
 
 import type { Change } from "./folder.ts";
 import type { Checked } from "./hand-in.ts";
-import { edgeKey, lineFor, linksFrom, linksTo, type Graph, type GraphEdge, type SignalNode } from "./shape.ts";
+import { bothHold, edgeKey, isObject, lineFor, linksFrom, linksTo, withBothHold, type Graph, type GraphEdge, type SignalNode } from "./shape.ts";
 
 const CONTRADICTS = "contradicts";
 const SUPERSEDES = "supersedes";
@@ -13,12 +13,14 @@ const signalOf = (graph: Graph, id: string): SignalNode | null => {
   return node?.class === "signal" ? node : null;
 };
 
-/** The pairs that contradict each other while both hold, neither replaced nor disputed, each once; in the file's order. */
+const pairOf = (a: string, b: string): string => [a, b].sort().join(" ");
+
+/** The pairs that contradict each other while both are active, but for those of which the user said that both hold; each once, in the file's order. */
 export function openContradictions(graph: Graph): [SignalNode, SignalNode][] {
-  const seen = new Set<string>();
+  const seen = new Set(graph.edges.flatMap((edge) => (edge.rel === CONTRADICTS && bothHold(edge) ? [pairOf(edge.from, edge.to)] : [])));
   return graph.edges.flatMap(({ from, to, rel }): [SignalNode, SignalNode][] => {
     if (rel !== CONTRADICTS || from === to) return [];
-    const key = [from, to].sort().join(" ");
+    const key = pairOf(from, to);
     const [a, b] = [signalOf(graph, from), signalOf(graph, to)];
     if (seen.has(key) || a === null || b === null || a.status !== "active" || b.status !== "active") return [];
     seen.add(key);
@@ -51,6 +53,25 @@ export function planSettling(graph: Graph, holds: string, gives: string): Checke
   const edges = linksFrom(graph, holds).some((link) => edgeKey(link) === edgeKey(edge)) ? [] : [edge];
   // Who says that it holds takes back that it is wrong.
   return { ok: true, value: changeOf(graph, [...(winner.status === "disputed" ? [{ ...winner, status: "active" as const }] : []), { ...loser, status: "superseded" }], edges) };
+}
+
+/** Two that contradict each other both hold, or (`both`: false) the question is open again. Both stay as they are; the links between them say so, and
+ *  stay in the graph: nobody adds them anew. */
+export function planBothHold(graph: Graph, [a, b]: readonly [string, string], both: boolean): Checked<Change | null> {
+  const missing = [a, b].filter((id) => signalOf(graph, id) === null);
+  if (missing.length > 0) return { ok: false, problems: missing.map((id) => `the graph has no signal ${id}`) };
+  const changedEdges = new Map<number, string>();
+  let found = false;
+  for (const [at, line] of graph.edgeLines.entries()) {
+    if (!line.includes(a) || !line.includes(b)) continue;
+    const edge: unknown = JSON.parse(line);
+    if (!isObject(edge) || edge.rel !== CONTRADICTS || a === b || pairOf(String(edge.from), String(edge.to)) !== pairOf(a, b)) continue;
+    found = true;
+    const link = edge as unknown as GraphEdge;
+    if (bothHold(link) !== both) changedEdges.set(at, lineFor(withBothHold(link, both)));
+  }
+  if (!found) return { ok: false, problems: [`${a} and ${b} do not contradict each other`] };
+  return { ok: true, value: changedEdges.size === 0 ? null : { before: graph, changed: new Map(), addedNodes: [], changedEdges, addedEdges: [], nodes: [] } };
 }
 
 /** Mark a signal as disputed, or take that back. One that was replaced stays so: it is out of use already. */

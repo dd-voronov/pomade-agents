@@ -25,6 +25,7 @@ import {
   isRecordOfStrings,
   type AskParams,
   type MarkParams,
+  type SettleParams,
   type SourceRef,
   type SourceState,
   type StartRunParams,
@@ -97,6 +98,16 @@ function markParams(raw: unknown): MarkParams {
   return { kind, id: kind === "signal" ? textOf({ id }, "id") : wholeOf(params, "id"), wrong: params.wrong, ...(params.note === undefined ? {} : { note: textOf(params, "note", NOTE_MAX) }) };
 }
 
+function settleParams(raw: unknown): SettleParams {
+  const params = paramsOf(raw);
+  if (params.both === undefined) return { holds: textOf(params, "holds"), gives: textOf(params, "gives") };
+  if (params.holds !== undefined || params.gives !== undefined) throw wrong('"both" goes without "holds" and "gives"');
+  const [a, b, ...more] = Array.isArray(params.both) ? (params.both as unknown[]) : [];
+  if (typeof a !== "string" || typeof b !== "string" || more.length > 0) throw wrong('"both" must be the ids of two signals');
+  if (params.undo !== undefined && typeof params.undo !== "boolean") throw wrong('"undo" must be true or false');
+  return { both: [a, b], ...(params.undo === undefined ? {} : { undo: params.undo }) };
+}
+
 /** `service`: `null` when no workspace is open. */
 export function analysisHandlers(service: AnalysisService | null): Record<string, ApiHandler> {
   const answer =
@@ -137,7 +148,7 @@ export function analysisHandlers(service: AnalysisService | null): Record<string
     [ANALYSIS_RESULTS_METHOD]: answer((from, raw) => from.results(sourceOf(raw))),
     [ANALYSIS_MARK_METHOD]: answer((from, raw) => from.mark(markParams(raw))),
     [ANALYSIS_CONTRADICTIONS_METHOD]: answer((from) => from.contradictions()),
-    [ANALYSIS_SETTLE_METHOD]: answer((from, raw) => from.settle({ holds: textOf(paramsOf(raw), "holds"), gives: textOf(paramsOf(raw), "gives") })),
+    [ANALYSIS_SETTLE_METHOD]: answer((from, raw) => from.settle(settleParams(raw))),
     [ANALYSIS_JOB_METHOD]: answer((from, raw) => from.job(paramsOf(raw ?? {}).write === true)),
   };
 }

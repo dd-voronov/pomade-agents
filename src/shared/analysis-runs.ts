@@ -269,7 +269,8 @@ export type SignalTold = {
   sessions: { id: string; name: string; date: string | null }[];
 };
 export type Contradictions = { pairs: [SignalTold, SignalTold][] };
-export type SettleParams = { holds: string; gives: string };
+/** Of a pair that contradicts each other `holds` replaces `gives`, or `both` hold and stay as they are: it is not listed any more, until `undo`. */
+export type SettleParams = { holds: string; gives: string } | { both: [string, string]; undo?: boolean };
 export type Settled = { /** False: it was so already. */ wrote: boolean };
 
 export type JobParams = { /** Put it into Runner's folder of jobs. */ write?: boolean };

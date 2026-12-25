@@ -68,6 +68,10 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 });
 
 const TITLE_MAX = 200;
+/** What to call a session: its name, else its first message. */
+export const titleOf = ({ record, summary }: Session): string | null => record?.name ?? summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null;
+/** The project it belongs to; `null`: none. */
+export const projectOf = ({ record, attribution }: Session): string | null => record?.project ?? attribution.projects[0] ?? null;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
   const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, now, log } = options;
@@ -81,7 +85,6 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
   } catch (err) {
     log(`analysis: since when to analyse by itself is not kept yet: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const projectOf = ({ record, attribution }: Session): string | null => record?.project ?? attribution.projects[0] ?? null;
 
   const source = sessionsSource({
     sessions: () => sessions.list(),
@@ -123,7 +126,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     about: ({ kind, id }) => {
       const session = kind === "session" ? sessions.known(id) : undefined;
       if (session === undefined) return { title: kind === "session" ? null : id, project: kind === "project" ? id : null };
-      return { title: session.record?.name ?? session.summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null, project: projectOf(session) };
+      return { title: titleOf(session), project: projectOf(session) };
     },
     spentBetween: (id, from, to) => {
       const session = sessions.known(id);
@@ -162,8 +165,8 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     async contradictions() {
       return { pairs: (await graph.contradictions()).map(([a, b]) => [told(a), told(b)]) };
     },
-    async settle({ holds, gives }) {
-      const done = await graph.settle(holds, gives);
+    async settle(params) {
+      const done = "both" in params ? await graph.bothHold(params.both, params.undo !== true) : await graph.settle(params.holds, params.gives);
       if (!done.ok) throw new RunError("invalid", done.problems.join("; "));
       runs.changed();
       return done.value;
