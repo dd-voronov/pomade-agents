@@ -6,8 +6,9 @@ export const SETTINGS_GRAPH_METHOD = "settings.graph";
 /** Names another folder, or goes back to the usual one; answers `SetGraphFolderResult`. */
 export const SETTINGS_SET_GRAPH_FOLDER_METHOD = "settings.setGraphFolder";
 
-/** The graph's folder in the workspace while the settings name none. */
-export const DEFAULT_GRAPH_FOLDER = "Knowledge/02-Graphs/Main";
+/** The graph's folder in the workspace while the settings name none: one for trying out, so that nothing is written into a graph the user has beside it
+ *  before they name that one. */
+export const DEFAULT_GRAPH_FOLDER = "Knowledge/02-Graphs/Test";
 
 export type GraphSettings = {
   /** Why the folder cannot be changed now; `null` while it can. */

@@ -1,0 +1,327 @@
+// The graph looked through: what each read tells of a made-up graph that lacks things, of one that is new or refused, and of one that changes
+// between two pages.
+
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { GraphFound, GraphSearchParams } from "../../../shared/graph-page.ts";
+import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
+import { openKnowledgeGraph, type KnowledgeGraph } from "./graph.ts";
+import { LATELY_SIGNALS, PageMarkError, createGraphReads, type GraphReads, type SessionKnown } from "./page.ts";
+import { edge, putGraph, signal } from "./test-rig.ts";
+import { watchGraph } from "./watch.ts";
+
+const [OLD, NAMED, KNOWN, BARE] = ["11111111-0000-4000-8000-000000000001", "22222222-0000-4000-8000-000000000002", "33333333-0000-4000-8000-000000000003", "bare-session"];
+const entity = (id: string, entity_type: string, name: string, more: object = {}): object => ({ id, class: "entity", entity_type, name, ...more });
+const from = (id: string, session: string, ...about: string[]): object[] => [edge(id, "extracted_from", session), ...about.map((topic) => edge(id, "about", topic))];
+
+const NODES: object[] = [
+  entity("nora", "persona", "Nora"),
+  entity("quizlab", "app", "QuizLab", { aka: ["Quiz Laboratory"], note: "a quiz app" }),
+  entity("sqlite", "tool", "SQLite"),
+  entity(BARE, "session", "A talk"),
+  entity(OLD, "session", "Session 11111111 (quizlab, 2026-08-20)"),
+  entity(NAMED, "session", "Session 22222222 (Workspace, 2026-09-01)", { date: "2026-09-02", agent: "codex" }),
+  entity(KNOWN, "session", "Session 33333333"),
+  signal("sig-000001", "Nora wants every quiz question to be read aloud by the app."),
+  signal("sig-000002", "QuizLab keeps its questions in one SQLite file beside the settings.", { said: "2026-09-02T10:00Z", quote: "one file for all questions", projects: ["quizlab", "gone-project"] }),
+  signal("sig-000003", "Questions are kept in many small files.", { status: "superseded" }),
+  signal("sig-000004", "The lamp in the hall turns green.", { signal_type: "decision", projects: [] }),
+  signal("sig-000005", "A quiz question is never read aloud by the app.", { status: "disputed" }),
+  signal("sig-000006", "Reading aloud every question of the quiz costs time.", { signal_type: "decision" }),
+  signal("sig-000007", "Two talks said the same of the café lamp."),
+];
+const EDGES: object[] = [
+  ...from("sig-000001", OLD, "quizlab", "nora"),
+  ...from("sig-000003", OLD, "quizlab"),
+  ...from("sig-000002", NAMED, "quizlab", "sqlite"),
+  ...from("sig-000004", BARE, "nora"),
+  ...from("sig-000005", KNOWN, "quizlab"),
+  ...from("sig-000006", KNOWN, "quizlab"),
+  edge("sig-000001", "extracted_from", KNOWN),
+  edge("sig-000002", "supersedes", "sig-000003"),
+  edge("sig-000005", "contradicts", "sig-000001"),
+  edge("sig-000006", "contradicts", "sig-000001"),
+  // Put together of two others: its sessions are theirs.
+  edge("sig-000007", "about", "nora"),
+  edge("sig-000007", "supersedes", "sig-000003"),
+  // The same link twice, once by a signal that is gone.
+  edge("nora", "uses", "quizlab", "sig-000099"),
+  edge("nora", "uses", "quizlab", "sig-000001"),
+  edge("quizlab", "built_with", "sqlite", "sig-000098"),
+];
+
+let root: string;
+let folder: string;
+let graph: KnowledgeGraph;
+let database: AnalysisDatabase;
+let reads: GraphReads;
+const known: Record<string, SessionKnown> = {
+  [KNOWN]: { name: "Reading aloud", agent: "claude", startedAt: "2026-10-05T23:30:00.000Z", project: { id: "p-1", name: "letters" }, listed: true },
+  [OLD]: { name: null, agent: "claude", startedAt: null, project: null, listed: false },
+};
+const ids = (rows: { id: string }[]): string[] => rows.map(({ id }) => id);
+const search = (params: GraphSearchParams): Promise<GraphFound> => reads.search(params);
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "pa-graph-page-")));
+  folder = join(root, "graph");
+  await mkdir(join(root, "data"));
+  database = analysisDatabase(join(root, "data"));
+  graph = openKnowledgeGraph({ folder: () => ({ ok: true, path: folder }), workspace: root, stateDir: join(root, "state"), waitMs: 300 });
+  reads = createGraphReads({ graph, shown: (path) => path.replace(`${root}/`, ""), database, sessionKnown: (id) => known[id] ?? null });
+  await putGraph(folder, NODES, EDGES);
+});
+afterEach(async () => {
+  reads.stop();
+  graph.stop();
+  await rm(root, { recursive: true, force: true });
+});
+
+/** The finds of a session as the pipeline leaves them. */
+function keep(session: string, at: string, finds: [signal: string, verdict: string, target?: string][]): void {
+  database.use((db) => {
+    const piece = db.prepare("INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, part, parts, line_from, line_through, tokens, made_at, done_at) VALUES ('session', ?, 'knowledge', 1, 0, 9, 1, 1, 1, 1, 9, 10, ?, ?)").run(session, at, at).lastInsertRowid;
+    for (const [i, [id, verdict, target]] of finds.entries()) {
+      db.prepare("INSERT INTO finds (piece, find, type, text, quote, line, details, verdict, verdict_target, signal, graph, found_at) VALUES (?, ?, 'fact', 'x', 'x', 1, '{}', ?, ?, ?, ?, ?)").run(piece, `s${i}`, verdict, target ?? null, id, folder, at);
+    }
+  });
+}
+
+describe("added lately", () => {
+  it("goes by session, newest first, with the days sessions have and none where there is none", async () => {
+    const answer = await reads.lately({});
+    expect(answer).toMatchObject({ folder: { path: folder, shown: "graph" }, state: "ready", problem: null, signals: 7, entities: 7, total: 4, next: null, startedOver: false, databaseProblem: null });
+    expect(answer.sessions.map(({ session, addedAt, signals }) => [session?.name, session?.date, session?.agent, session?.inApp, addedAt, ids(signals)])).toEqual([
+      ["Reading aloud", "2026-10-05", "claude", true, null, ["sig-000005", "sig-000006", "sig-000001"]],
+      ["Session 22222222 (Workspace, 2026-09-01)", "2026-09-02", "codex", false, null, ["sig-000002"]],
+      ["Session 11111111 (quizlab, 2026-08-20)", "2026-08-20", "claude", false, null, ["sig-000001", "sig-000003", "sig-000007"]],
+      ["A talk", null, null, false, null, ["sig-000004"]],
+    ]);
+    expect(answer.sessions.flatMap(({ signals }) => signals.map(({ outcome }) => outcome))).toEqual(Array(8).fill(null));
+  });
+
+  it("says what became of each find the database knows, and orders by when it was added", async () => {
+    keep(OLD, "2026-12-01T03:00:00.000Z", [["sig-000001", "repeat"], ["sig-000001", "new"], ["sig-000003", "contradicts", "11111111-s01:s9"]]);
+    keep(NAMED, "2026-12-02T03:00:00.000Z", [["sig-000002", "replaces", "sig-000003"]]);
+    const { sessions } = await reads.lately({});
+    expect(sessions.map(({ session, addedAt }) => [session?.id, addedAt])).toEqual([[NAMED, "2026-12-02T03:00:00.000Z"], [OLD, "2026-12-01T03:00:00.000Z"], [KNOWN, null], [BARE, null]]);
+    expect(sessions.slice(0, 2).map(({ signals }) => signals.map(({ outcome }) => outcome))).toEqual([[{ verdict: "replaces", target: "sig-000003" }], [{ verdict: "new", target: null }, { verdict: "contradicts", target: null }, null]]);
+  });
+
+  it("goes on page by page, and starts over when the list became another one", async () => {
+    const first = await reads.lately({ limit: 3 });
+    const last = await reads.lately({ limit: 3, after: first.next ?? "" });
+    expect([first.sessions.length, last.sessions.map(({ session }) => session?.id), last.next, last.startedOver]).toEqual([3, [BARE], null, false]);
+    await writeFile(join(folder, "nodes.jsonl"), `${await readFile(join(folder, "nodes.jsonl"), "utf8")}${JSON.stringify(entity("s-new", "session", "New", { date: "2026-12-24" }))}\n${JSON.stringify(signal("sig-000008", "Something new."))}\n`);
+    await writeFile(join(folder, "edges.jsonl"), `${await readFile(join(folder, "edges.jsonl"), "utf8")}${from("sig-000008", "s-new", "nora").map((one) => `${JSON.stringify(one)}\n`).join("")}`);
+    expect(await reads.lately({ limit: 3, after: first.next ?? "" })).toMatchObject({ startedOver: true, total: 5, sessions: [{ session: { id: "s-new" } }, {}, {}] });
+    await expect(reads.lately({ after: "3" })).rejects.toThrow(PageMarkError);
+  });
+
+  it("bounds the signals of one session and counts the rest", async () => {
+    const many = Array.from({ length: LATELY_SIGNALS + 5 }, (_, i) => `sig-${String(i + 1).padStart(6, "0")}`);
+    await putGraph(folder, [entity("nora", "persona", "Nora"), entity(BARE, "session", "A talk"), ...many.map((id) => signal(id, `Text ${id}`))], many.flatMap((id) => from(id, BARE, "nora")));
+    const { sessions } = await reads.lately({});
+    expect([sessions[0]?.signals.length, sessions[0]?.more]).toEqual([LATELY_SIGNALS, 5]);
+    expect((await search({ topic: BARE })).total).toBe(LATELY_SIGNALS + 5);
+  });
+
+  it("does without the database when it cannot be used, and says so", async () => {
+    await writeFile(join(root, "data/analysis.sqlite"), "no database at all, but long enough to be looked at".repeat(40));
+    const answer = await reads.lately({});
+    expect([answer.sessions.length, answer.databaseProblem]).toEqual([4, expect.stringContaining("is damaged")]);
+    expect(await reads.node({ id: "sig-000001" })).toMatchObject({ node: { id: "sig-000001", mark: null }, databaseProblem: expect.stringContaining("is damaged") });
+  });
+});
+
+describe("a row", () => {
+  it("says where its date and its projects are from, or that there are none", async () => {
+    const rows = Object.fromEntries((await search({ replaced: true, disputed: true })).items.map((one) => [one.id, one]));
+    const quizlab = { id: "quizlab", name: "QuizLab", inGraph: true };
+    expect(Object.entries(rows).sort().map(([id, { date, dateFrom, projects, projectsFrom, sessionCount, quote }]) => [id, date, dateFrom, projects, projectsFrom, sessionCount, quote])).toEqual([
+      ["sig-000001", "2026-08-20", "session", [quizlab], "session", 2, null],
+      ["sig-000002", "2026-09-02T10:00Z", "said", [quizlab, { id: "gone-project", name: "gone-project", inGraph: false }], "signal", 1, "one file for all questions"],
+      ["sig-000003", "2026-08-20", "session", [quizlab], "session", 1, null],
+      ["sig-000004", null, null, [], "signal", 1, null],
+      ["sig-000005", "2026-10-05", "session", [{ id: "p-1", name: "letters", inGraph: false }], "session", 1, null],
+      ["sig-000006", "2026-10-05", "session", [{ id: "p-1", name: "letters", inGraph: false }], "session", 1, null],
+      ["sig-000007", "2026-08-20", "session", [quizlab], "session", 1, null],
+    ]);
+    expect(rows["sig-000001"]?.topics).toEqual([{ id: "quizlab", name: "QuizLab", type: "app" }, { id: "nora", name: "Nora", type: "persona" }]);
+  });
+
+  it("takes the project from what it is about when its session has none", async () => {
+    await putGraph(folder, [entity("quizlab", "app", "QuizLab"), entity(BARE, "session", "A talk"), signal("sig-000001", "One.")], from("sig-000001", BARE, "quizlab"));
+    expect((await search({})).items[0]).toMatchObject({ projects: [{ id: "quizlab" }], projectsFrom: "about" });
+  });
+});
+
+describe("search", () => {
+  it("finds words by their stems and the last one as it is typed, and tells where", async () => {
+    const found = await search({ text: "read questions" });
+    expect(ids(found.items).sort()).toEqual(["sig-000001", "sig-000006"]);
+    const [text, { matches }] = [found.items[0]?.text ?? "", found.items[0] ?? { matches: { text: [] } }];
+    expect(matches.text.map(([a, b]) => text.slice(a, b).toLowerCase()).sort()).toEqual(["question", text.startsWith("Reading") ? "reading" : "read"]);
+    for (const typed of ["setti", "settin", "SETTINGS"]) expect(ids((await search({ text: typed })).items), typed).toEqual(["sig-000002"]);
+    const begun = (await search({ text: "sett" })).items[0];
+    expect(begun?.matches).toEqual({ text: [[58, 66]], quote: [] });
+    expect((await search({ text: "all questions" })).items[0]?.matches.quote).toEqual([[13, 16], [17, 26]]);
+    expect(ids((await search({ text: "cafe" })).items)).toEqual(["sig-000007"]);
+    expect((await search({ text: "read zebra" })).items).toEqual([]);
+  });
+
+  it.each(['"', "read AND", "NEAR(read aloud)", "text:read", "a* ^b", "-", "(", "'; DROP TABLE stems; --", "\u0301", "\u0000", "😀", "sig-000999"])("takes %j as text, never as a query", async (text) => {
+    expect(await search({ text })).toMatchObject({ state: "ready", startedOver: false });
+  });
+
+  it("gives all about a topic by its id, its name and another name, and offers topics for a name begun", async () => {
+    for (const text of ["quizlab", "QuizLab", "quiz laboratory"]) {
+      const found = await search({ text });
+      expect(found.topic, text).toEqual({ id: "quizlab", name: "QuizLab", type: "app" });
+      expect(ids(found.items).slice(0, 3), text).toEqual(["sig-000006", "sig-000002", "sig-000001"]);
+      expect(found.leftOut, text).toMatchObject({ replaced: 1, disputed: 1 });
+    }
+    expect(await search({ text: "quizl" })).toMatchObject({ topic: null, topics: [{ id: "quizlab", signals: 5 }] });
+    expect(ids((await search({ topic: "quizlab", text: "file" })).items)).toEqual(["sig-000002"]);
+    expect(ids((await search({ topic: NAMED })).items)).toEqual(["sig-000002"]);
+    expect(await search({ text: NAMED })).toMatchObject({ topic: { id: NAMED, type: "session" }, items: [{ id: "sig-000002" }] });
+    expect(await search({ topic: "gone" })).toMatchObject({ topic: null, items: [], total: 0 });
+  });
+
+  it("finds a signal by its id whatever became of it", async () => {
+    expect(await search({ text: " SIG-000003 ", types: ["decision"] })).toMatchObject({ total: 1, topic: null, items: [{ id: "sig-000003", status: "superseded" }] });
+  });
+
+  it("filters, leaves out what does not hold until asked for, and counts what it left out", async () => {
+    expect(await search({})).toMatchObject({ total: 5, leftOut: { replaced: 1, disputed: 1, undated: 0 } });
+    expect(ids((await search({ disputed: true, text: "never" })).items)).toEqual(["sig-000005"]);
+    expect(ids((await search({ replaced: true, text: "small files" })).items)).toEqual(["sig-000003"]);
+    expect(ids((await search({ types: ["decision"] })).items)).toEqual(["sig-000006", "sig-000004"]);
+    expect(ids((await search({ project: "quizlab" })).items)).toEqual(["sig-000002", "sig-000007", "sig-000001"]);
+    expect(await search({ from: "2026-09-02", to: "2026-10-05" })).toMatchObject({ items: [{ id: "sig-000006" }, { id: "sig-000002" }], leftOut: { replaced: 0, disputed: 1, undated: 1 } });
+    expect((await search({})).choices).toEqual({
+      types: [{ type: "fact", signals: 3 }, { type: "decision", signals: 2 }],
+      projects: [{ id: "quizlab", name: "QuizLab", inGraph: true, signals: 3 }, { id: "gone-project", name: "gone-project", inGraph: false, signals: 1 }, { id: "p-1", name: "letters", inGraph: false, signals: 1 }],
+    });
+  });
+
+  it("goes on page by page, over a change that leaves the list as it is, and starts over after another", async () => {
+    const first = await search({ limit: 2 });
+    await graph.dispute("sig-000005", false);
+    await graph.dispute("sig-000005", true);
+    const second = await search({ limit: 2, after: first.next ?? "" });
+    const third = await search({ limit: 2, after: second.next ?? "" });
+    expect([first, second, third].map(({ startedOver, next }) => [startedOver, next === null])).toEqual([[false, false], [false, false], [false, true]]);
+    expect(new Set([first, second, third].flatMap(({ items }) => ids(items))).size).toBe(5);
+    await graph.dispute("sig-000006", true);
+    const again = await search({ limit: 2, after: first.next ?? "" });
+    expect([again.startedOver, again.total, ids(again.items)]).toEqual([true, 4, ["sig-000002", "sig-000007"]]);
+  });
+
+  it("finds what was changed since, and nothing of what is gone", async () => {
+    expect((await search({ text: "lamp" })).total).toBe(2);
+    await putGraph(folder, NODES.map((node) => ((node as { id: string }).id === "sig-000004" ? signal("sig-000004", "The door turns red.") : node)), EDGES);
+    expect(ids((await search({ text: "lamp" })).items)).toEqual(["sig-000007"]);
+    expect(ids((await search({ text: "door" })).items)).toEqual(["sig-000004"]);
+  });
+});
+
+describe("a node", () => {
+  it("is a signal with all of it, what it replaced, its sessions and its note", async () => {
+    await graph.dispute("sig-000002", true);
+    database.use((db) => db.prepare("INSERT INTO marks (kind, id, graph, note, marked_at) VALUES ('signal', 'sig-000002', ?, 'Not any more', '2026-12-20T10:00:00.000Z')").run(folder));
+    expect((await reads.node({ id: "sig-000002" })).node).toMatchObject({
+      kind: "signal", status: "disputed", confidence: "high", recurrence: 1, sources: ["11111111:s2"], note: null, document: null,
+      sessions: [{ id: NAMED, inApp: false }], replaces: [{ id: "sig-000003" }], replacedBy: [], mark: { note: "Not any more", markedAt: "2026-12-20T10:00:00.000Z" },
+    });
+    expect((await reads.node({ id: "sig-000003" })).node).toMatchObject({ replacedBy: [{ id: "sig-000002" }, { id: "sig-000007" }], mark: null });
+  });
+
+  it("has a signal's neighbours in three groups, and every link among them once", async () => {
+    const { neighbours } = await reads.node({ id: "sig-000001" });
+    expect(neighbours).toMatchObject({
+      linked: { items: [{ id: "sig-000005", status: "disputed", relations: ["contradicts"], bothHold: false }, { id: "sig-000006", relations: ["contradicts"] }], more: 0 },
+      topics: { items: [{ id: "quizlab", rels: ["about"] }, { id: "nora", rels: ["about"] }], more: 0 },
+      latest: { items: [], more: 0 },
+    });
+    // Of those that share a topic, neither replaced nor linked already.
+    expect(ids(neighbours?.alike.items ?? []).sort()).toEqual(["sig-000002", "sig-000004", "sig-000007"]);
+    expect(neighbours?.alike.items.find(({ id }) => id === "sig-000002")?.shared).toEqual([{ id: "quizlab", name: "QuizLab", type: "app" }]);
+    expect(neighbours?.links.filter(({ rel }) => rel === "uses")).toEqual([{ from: "nora", to: "quizlab", rel: "uses", evidence: { id: "sig-000001", there: true } }]);
+    expect(neighbours?.links).toContainEqual({ from: "sig-000005", to: "sig-000001", rel: "contradicts", evidence: null });
+    expect((await reads.node({ id: "sig-000001", limit: 1 })).neighbours).toMatchObject({ linked: { more: 1 }, topics: { more: 1 }, alike: { items: [{}], more: 2 } });
+  });
+
+  it("says of a contradiction that both hold", async () => {
+    await graph.bothHold(["sig-000001", "sig-000006"], true);
+    expect((await reads.node({ id: "sig-000001" })).neighbours?.linked.items.map(({ id, bothHold }) => [id, bothHold])).toEqual([["sig-000005", false], ["sig-000006", true]]);
+  });
+
+  it("puts the most alike first", async () => {
+    const topics = [entity("nora", "persona", "Nora"), entity("quizlab", "app", "QuizLab"), entity(BARE, "session", "A talk")];
+    const texts = ["The quiz reads every question aloud to Nora.", "The release goes out on Fridays.", "Every question of the quiz is read aloud twice.", "Every question of the quiz is read aloud."];
+    const all = texts.map((text, i) => signal(`sig-00000${i + 1}`, text));
+    await putGraph(folder, [...topics, ...all], [...from("sig-000001", BARE, "quizlab"), ...from("sig-000002", BARE, "quizlab"), ...from("sig-000003", BARE, "quizlab"), ...from("sig-000004", BARE, "nora")]);
+    const alike = (await reads.node({ id: "sig-000001" })).neighbours?.alike;
+    expect(ids(alike?.items ?? [])).toEqual(["sig-000003", "sig-000002"]);
+    expect(alike?.items[0]?.likeness).toBeGreaterThan(alike?.items[1]?.likeness ?? 1);
+  });
+
+  it("is a topic with its count, its latest signals and other topics; or a session; or none", async () => {
+    expect(await reads.node({ id: "quizlab", limit: 1 })).toMatchObject({
+      node: { kind: "entity", type: "app", aka: ["Quiz Laboratory"], note: "a quiz app", signals: { active: 3, replaced: 1, disputed: 1 }, session: null },
+      neighbours: { linked: { items: [] }, alike: { items: [] }, topics: { items: [{ id: "nora", rels: ["uses"] }], more: 1 }, latest: { items: [{ id: "sig-000006", date: "2026-10-05", dateFrom: "session" }], more: 2 } },
+    });
+    expect((await reads.node({ id: "sqlite" })).neighbours?.links).toContainEqual({ from: "quizlab", to: "sqlite", rel: "built_with", evidence: { id: "sig-000098", there: false } });
+    expect(await reads.node({ id: KNOWN })).toMatchObject({ node: { kind: "entity", type: "session", session: { name: "Reading aloud", inApp: true }, signals: { active: 2, disputed: 1 } } });
+    expect(await reads.node({ id: "sig-000099" })).toMatchObject({ state: "ready", node: null, neighbours: null });
+  });
+});
+
+it("answers of a new graph and of a refused one with their state and nothing else", async () => {
+  for (const [put, state] of [[(): Promise<void> => rm(folder, { recursive: true }), { state: "new", problem: null }], [async (): Promise<void> => { await mkdir(folder); await writeFile(join(folder, "letter.txt"), "x"); }, { state: "refused", problem: expect.stringContaining("no graph in it") }]] as const) {
+    await put();
+    const seen = { ...state, folder: { path: folder, shown: "graph" }, signals: 0, entities: 0, links: 0 };
+    expect(await reads.lately({})).toMatchObject({ ...seen, sessions: [], total: 0 });
+    expect(await reads.search({ text: "read" })).toMatchObject({ ...seen, items: [], total: 0 });
+    expect(await reads.node({ id: "nora" })).toMatchObject({ ...seen, node: null });
+  }
+});
+
+it("reads a graph once for all who ask at the same time", async () => {
+  const [a, b] = await Promise.all([graph.look(), graph.look()]);
+  expect(a.graph).toBe(b.graph);
+});
+
+describe("the change notice", () => {
+  it("comes when anybody changes the files, makes or replaces the folder, or another one is named, and else not", async () => {
+    let path: string | null = folder;
+    const changed = vi.fn();
+    const watched = watchGraph({ folder: () => path, changed });
+    const told = async (times: number): Promise<void> => {
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(times), { timeout: 8000, interval: 20 });
+    };
+    try {
+      await graph.dispute("sig-000001", true);
+      await told(1);
+      await writeFile(join(folder, "views.html"), "x");
+      path = join(root, "other");
+      watched.look();
+      await told(2);
+      // Not there yet when it was named.
+      await putGraph(path, NODES, EDGES);
+      await told(3);
+      await rm(path, { recursive: true });
+      await told(4);
+      path = null;
+      watched.look();
+      await told(5);
+    } finally {
+      watched.stop();
+    }
+  });
+});

@@ -117,6 +117,8 @@ export interface Change {
   /** Node lines changed, by line, and those added. */
   changed: ReadonlyMap<number, string>;
   addedNodes: readonly string[];
+  /** Edge lines changed, by line; a write with these is not gone on with after a kill: it is as if it had not begun. */
+  changedEdges?: ReadonlyMap<number, string>;
   addedEdges: readonly string[];
   /** Every node behind `changed` and `addedNodes`, as it becomes. */
   nodes: readonly GraphNode[];
@@ -125,9 +127,9 @@ export interface Change {
 const joined = (lines: readonly string[]): string => (lines.length === 0 ? "" : `${lines.join("\n")}\n`);
 
 /** The two files' texts after a change: each line it does not touch as it was. */
-export const textsAfter = ({ before, changed, addedNodes, addedEdges }: Change): { nodes: string; edges: string } => ({
+export const textsAfter = ({ before, changed, addedNodes, changedEdges, addedEdges }: Change): { nodes: string; edges: string } => ({
   nodes: joined([...before.nodeLines.map((line, at) => changed.get(at) ?? line), ...addedNodes]),
-  edges: joined([...before.edgeLines, ...addedEdges]),
+  edges: joined([...before.edgeLines.map((line, at) => changedEdges?.get(at) ?? line), ...addedEdges]),
 });
 
 async function put(path: string, text: string, mode = 0o644): Promise<void> {

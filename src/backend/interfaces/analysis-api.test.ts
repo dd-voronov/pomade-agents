@@ -19,6 +19,8 @@ it.each<[string, unknown, unknown[]]>([
   ["analysis.list", { states: ["failed"], limit: 5000 }, ["list", { states: ["failed"], limit: 5000 }]],
   ["analysis.mark", { kind: "signal", id: "sig-000001", wrong: true, note: "no" }, ["mark", { kind: "signal", id: "sig-000001", wrong: true, note: "no" }]],
   ["analysis.mark", { kind: "knowledge", id: 3, wrong: false }, ["mark", { kind: "knowledge", id: 3, wrong: false }]],
+  ["analysis.settle", { holds: "sig-000001", gives: "sig-000002" }, ["settle", { holds: "sig-000001", gives: "sig-000002" }]],
+  ["analysis.settle", { both: ["sig-000001", "sig-000002"], undo: true }, ["settle", { both: ["sig-000001", "sig-000002"], undo: true }]],
   ["analysis.job", undefined, ["job", false]],
 ])("%s takes %j", async (method, params, expected) => {
   expect(await call(method, params)).toEqual(expected);
@@ -38,6 +40,8 @@ it.each<[string, unknown]>([
   ["analysis.mark", { kind: "knowledge", id: "3", wrong: true }],
   ["analysis.mark", { kind: "signal", id: "sig-000001" }],
   ["analysis.settle", { holds: "sig-000001" }],
+  ["analysis.settle", { both: ["sig-000001"] }],
+  ["analysis.settle", { both: ["sig-000001", "sig-000002"], holds: "sig-000001" }],
 ])("%s refuses %j", async (method, params) => {
   await expect(call(method, params)).rejects.toMatchObject({ code: "invalid-params" });
 });

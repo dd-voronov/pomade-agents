@@ -4,6 +4,7 @@
 // (HOST-API §2 "Backends") and read the accounts' limits. Pomade starts it with the app and stops it with SIGTERM; a requested
 // stop publishes the status changes still inside their window first.
 
+import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 
@@ -19,7 +20,8 @@ import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
-import { createAnalysisService } from "../analysis/runs/service.ts";
+import { GRAPH_CHANGED_EVENT } from "../../shared/graph-page.ts";
+import { createAnalysisService, projectOf, titleOf } from "../analysis/runs/service.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
 import type { StartedBy } from "../analysis/authorship.ts";
 import { endingWith, startCounting } from "../analysis/counting.ts";
@@ -64,8 +66,11 @@ import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
 import { createGraphFolder } from "../settings/graph-folder.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
+import { createGraphReads } from "../analysis/graph/page.ts";
+import { watchGraph } from "../analysis/graph/watch.ts";
 import { startArchive } from "../archive/archive.ts";
 import { openLedger } from "../archive/ledger.ts";
+import { shownFolder } from "../settings/session-keys.ts";
 import { startSessionSettings } from "../settings/session-settings.ts";
 import { startSessionSettingsView } from "../settings/session-settings-view.ts";
 import { builtinRoots, folderAgentRoots } from "../stores/roots.ts";
@@ -281,6 +286,36 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
   const agentSkills = await placeSkills({ source: options.skillsFolder, workspace: locations.workspace, log });
+  const graphFolderNow = (): string | null => {
+    const named = graphFolder.folder();
+    return named.ok ? named.path : null;
+  };
+  /** A project's name as its folder says it; `null`: Pomade does not list it. */
+  const projectName = (id: string): string | null => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null;
+  const graphReads = createGraphReads({
+    graph,
+    shown: (path) => shownFolder(path, { home, workspace: locations.workspace }),
+    database,
+    sessionKnown: (id) => {
+      const session = sessions.known(id);
+      if (session === undefined) return null;
+      const project = projectOf(session);
+      return { name: titleOf(session), agent: session.summary.agent, startedAt: session.summary.startedAt, project: project === null ? null : { id: project, name: projectName(project) ?? project }, listed: sessions.get(id) !== undefined };
+    },
+  });
+  const graphEpoch = randomUUID();
+  let graphRevision = 0;
+  const graphWatch = watchGraph({
+    folder: graphFolderNow,
+    changed: () => {
+      graphRevision += 1;
+      host?.events.publish(GRAPH_CHANGED_EVENT, { epoch: graphEpoch, revision: graphRevision }).catch((err: unknown) => log(`could not publish ${GRAPH_CHANGED_EVENT}: ${message(err)}`));
+    },
+  });
+  // The settings, and not one of the records.
+  const unfollowSettings = records?.onChange((id) => {
+    if (id === null) graphWatch.look();
+  });
   const analysisRuns =
     analysis === null || counting === null || database === null || copies === null || copying === null || locations.workspace === null
       ? null
@@ -289,15 +324,12 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           database,
           counting,
           graph,
-          graphFolder: () => {
-            const named = graphFolder.folder();
-            return named.ok ? named.path : null;
-          },
+          graphFolder: graphFolderNow,
           sessions: { list: () => sessions.list(), known: (id) => sessions.known(id) },
           copies,
           copyNow: (id) => copying.copyNow(id),
           spendingOf: (transcript) => store.spendingOf(transcript),
-          projectName: (id) => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null,
+          projectName,
           sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
           workspace: locations.workspace,
           skills: agentSkills,
@@ -356,7 +388,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, graphReads, reports, analysis, analysisRuns, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -510,6 +542,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       reports.stop();
       roster.stop();
       sessionSettings.stop();
+      unfollowSettings?.();
+      graphWatch.stop();
+      graphReads.stop();
       graph.stop();
       await records?.stop();
       await copying?.stop();
