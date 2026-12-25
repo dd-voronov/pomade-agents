@@ -87,7 +87,7 @@ export async function openRig(root: string, { on = true, disk, connected = true,
   const now = (): Date => new Date(clock.at);
   const held: Rig["held"] = { is: false };
   await mkdir(join(root, "ws"), { recursive: true });
-  const copies = openCopyStore({ folder: join(root, "transcripts"), now, log });
+  const copies = openCopyStore({ folder: join(root, "sessions"), now, log });
   const store = await startSessionStore({
     home: join(root, "home"),
     workspace: join(root, "ws"),

@@ -8,13 +8,15 @@
 // - **Checked before it counts.** An archive is written under a temporary name, brought to the disk, unpacked and compared
 //   with the hashes of what was read, then renamed into place. Whatever fails before that leaves the
 //   copy before it as it was.
-// - **Private.** Transcripts hold live secrets: folders are 0700, files 0600, and the store's `.gitignore`
+// - **Private.** Transcripts hold live secrets: a folder of copies is 0700, its files 0600, and its `.gitignore`
 //   keeps all of it out of git.
+//
+// `store` is everywhere the folder a copy is in, an agent's (`agent-folders.ts`).
 
 import { createHash, randomBytes, type Hash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { chmod, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile, type FileHandle } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { createWriteStream, type Stats } from "node:fs";
+import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile, type FileHandle } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
@@ -78,6 +80,9 @@ export interface FileSource {
 /** The archive cannot be read as a copy. */
 export class DamagedCopyError extends Error {}
 
+/** Another process wrote or moved the session's copy since it was looked at. */
+export class CopyChangedError extends Error {}
+
 export const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Whether a missing file or folder is what went wrong. */
@@ -85,6 +90,9 @@ export const isMissing = (err: unknown): boolean => ["ENOENT", "ENOTDIR"].includ
 
 export const archivePath = (store: string, id: string): string => join(store, id + ARCHIVE);
 const factsPath = (store: string, id: string): string => join(store, id + FACTS);
+
+/** An archive as it is: another one, in the same place or not, differs; the same one in another place does not. */
+export const markOf = ({ ino, size, mtimeMs }: Pick<Stats, "ino" | "size" | "mtimeMs">): string => `${ino} ${size} ${mtimeMs}`;
 
 /** A path that stays inside the folder it is relative to. */
 export function isInnerPath(path: string): boolean {
@@ -257,6 +265,8 @@ async function factsFromArchive(id: string, bytes: AsyncIterable<Buffer>, archiv
 
 export interface OpenCopy {
   facts: CopyFacts;
+  /** The archive that is open (`markOf`). */
+  mark: string;
   /** The files, each with its content, to be read before the next one. A file that is not what was copied throws
    *  `DamagedCopyError` at its end. */
   files(): AsyncGenerator<{ file: CopiedFile; content: AsyncGenerator<Buffer> }>;
@@ -293,7 +303,7 @@ export async function withCopy<T>(store: string, id: string, use: (copy: OpenCop
     throw err;
   }
   try {
-    const { size, mtimeMs } = await handle.stat();
+    const { ino, size, mtimeMs } = await handle.stat();
     let facts = await factsBeside(store, id, { size, mtimeMs });
     if (facts === null) {
       facts = await factsFromArchive(id, gunzippedFrom(handle), { size, mtimeMs });
@@ -301,6 +311,7 @@ export async function withCopy<T>(store: string, id: string, use: (copy: OpenCop
     }
     return await use({
       facts,
+      mark: markOf({ ino, size, mtimeMs }),
       async *files() {
         for await (const { index, content } of unpack(id, gunzippedFrom(handle))) {
           const file = facts.files[index];
@@ -335,12 +346,27 @@ export async function copiedIds(store: string): Promise<string[]> {
 
 // ── Writing ────────────────────────────────────────────────────────────────
 
-/** The store's folder, private and out of git. */
+/** A folder of copies, private and out of git. The one it is in is made as any. */
 export async function prepareStore(store: string): Promise<void> {
-  await mkdir(store, { recursive: true, mode: 0o700 });
-  await chmod(store, 0o700);
+  await mkdir(dirname(store), { recursive: true });
+  await mkdir(store, { mode: 0o700 }).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  });
+  const info = await lstat(store);
+  if (!info.isDirectory()) throw new Error(`${store} is not a folder, so no copies can be kept there`);
+  if ((info.mode & 0o777) !== 0o700) await chmod(store, 0o700);
   const ignore = join(store, ".gitignore");
   if ((await readFile(ignore, "utf8").catch(() => null)) !== "*\n") await writeFile(ignore, "*\n", { mode: 0o600 });
+}
+
+/** Bring a file or folder that was written to the disk. */
+export async function flush(path: string): Promise<void> {
+  const handle = await open(path, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }
 
 async function writeFacts(store: string, facts: CopyFacts): Promise<void> {
@@ -354,18 +380,117 @@ async function writeFacts(store: string, facts: CopyFacts): Promise<void> {
   }
 }
 
-/** Move a copy that cannot be read out of the way of the next one. It is kept: it may still hold something. */
-export async function setAside(store: string, id: string, now: Date): Promise<string> {
-  const aside = `${archivePath(store, id)}.damaged-${now.toISOString().replace(/[:.]/g, "-")}`;
+const asidePath = (store: string, id: string, why: string, now: Date): string => `${archivePath(store, id)}.${why}-${now.toISOString().replace(/[:.]/g, "-")}-${randomBytes(3).toString("hex")}`;
+const dropFacts = (store: string, id: string): Promise<void> => unlink(factsPath(store, id)).catch(() => undefined);
+
+/** Move a copy out of the way of the session's one copy, and keep it. `damaged`: it cannot be read, but may still hold something; `other`:
+ *  it holds something the session's copy does not. */
+export async function setAside(store: string, id: string, why: "damaged" | "other", now: Date): Promise<string> {
+  const aside = asidePath(store, id, why, now);
   await rename(archivePath(store, id), aside);
+  await dropFacts(store, id);
   return aside;
+}
+
+const AWAY_RE = /^\.pomade-agents-away\.(\d+)\.[0-9a-f]+\.(.+)$/;
+/** Taking an archive away is a matter of milliseconds: whoever began it this long ago has ended, though its process id is in use again. */
+const AWAY_MS = 60_000;
+
+/** Link the archive `away` to be the copy of `id` in `store`; false: another one is there. */
+async function linkedBack(away: string, store: string, id: string): Promise<boolean> {
+  const path = archivePath(store, id);
+  try {
+    await link(away, path);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    return markOf(await stat(path)) === markOf(await stat(away));
+  }
+}
+
+/** Put an archive that was taken out of its place in `store` back. When there is another one by now it goes to the folder `spare`, for the two
+ *  to be made one like any; when that has one too, beside it. */
+async function giveBack(store: string, id: string, away: string, spare: string, now: Date): Promise<void> {
+  if (!(await linkedBack(away, store, id))) {
+    await prepareStore(spare);
+    if (!(await linkedBack(away, spare, id))) return rename(away, asidePath(store, id, "other", now));
+  }
+  await unlink(away);
+}
+
+/** Remove from `store` the archive `mark` names, of which `keeper` has all. Both are looked at once it is out of its place: when it is
+ *  another by then, or `keeper` is not as it was, it goes back (`giveBack`). So of two processes that each take away what the other relies on, at
+ *  least one sees it. */
+export async function takeAway(store: string, id: string, mark: string, keeper: { folder: string; mark: string }, spare: string, now: Date): Promise<void> {
+  const away = join(store, `.pomade-agents-away.${process.pid}.${randomBytes(6).toString("hex")}.${id}`);
+  await rename(archivePath(store, id), away);
+  let sure = false;
+  try {
+    sure = markOf(await stat(archivePath(keeper.folder, id))) === keeper.mark && markOf(await stat(away)) === mark;
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+  } finally {
+    if (!sure) await giveBack(store, id, away, spare, now);
+  }
+  if (!sure) return;
+  await unlink(away);
+  await dropFacts(store, id);
+}
+
+/** Put back in `store` what a process that ended was taking away, of the session `only` or of any; whether anything was, or is, on its way. */
+export async function recall(store: string, spare: string, now: Date, only?: string): Promise<boolean> {
+  let any = false;
+  for (const name of await readdir(store).catch(() => [])) {
+    const [, pid, id] = AWAY_RE.exec(name) ?? [];
+    if (id === undefined || (only !== undefined && id !== only)) continue;
+    any = true;
+    const away = join(store, name);
+    const since = await stat(away).then((info) => info.ctimeMs, () => null);
+    if (since !== null && (!isRunning(Number(pid)) || since < Date.now() - AWAY_MS)) await giveBack(store, id, away, spare, now);
+  }
+  return any;
+}
+
+/** Tidy `store` after processes that ended: their temporary files and the facts no archive is beside go, and an
+ *  archive one of them was taking away is put back. */
+export async function sweepStore(store: string, spare: string, now: Date): Promise<void> {
+  await sweepTemporary(store);
+  await recall(store, spare, now);
+  const names = new Set(await readdir(store).catch(() => []));
+  for (const name of names) {
+    const id = name.endsWith(FACTS) ? name.slice(0, -FACTS.length) : "";
+    if (isRecordId(id) && !names.has(id + ARCHIVE)) await dropFacts(store, id);
+  }
+}
+
+/** Put the archive in `from` into `to` as well, on the disk and with its facts; false: there is one already. */
+export async function linkCopy(from: string, to: string, id: string): Promise<boolean> {
+  await prepareStore(to);
+  const tmp = join(to, temporaryName());
+  try {
+    await link(factsPath(from, id), tmp);
+    await rename(tmp, factsPath(to, id));
+  } catch {
+    // Missing facts are made again from the archive.
+  } finally {
+    await unlink(tmp).catch(() => undefined);
+  }
+  try {
+    await link(archivePath(from, id), archivePath(to, id));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  }
+  await flush(to);
+  return true;
 }
 
 /**
  * Write the copy of a session and put it in the place of the one before it. `files`, the session's transcript first, are taken in
- * the order they are asked for: each file's content is read once, before the next one's.
+ * the order they are asked for: each file's content is read once, before the next one's. `replaces`: there is a copy before it.
+ * `asBefore` is asked right before the new copy takes its place: false, and it does not (`CopyChangedError`).
  */
-export async function writeCopy(store: string, of: CopyOf, files: readonly Omit<FileSource, "content">[], contents: AsyncIterable<AsyncIterable<Buffer>>, now: Date, signal: AbortSignal): Promise<CopyFacts> {
+export async function writeCopy(store: string, of: CopyOf, files: readonly Omit<FileSource, "content">[], contents: AsyncIterable<AsyncIterable<Buffer>>, now: Date, signal: AbortSignal, replaces: boolean, asBefore: () => Promise<boolean>): Promise<CopyFacts> {
   await prepareStore(store);
   const { id } = of;
   const copiedAt = now.toISOString();
@@ -400,7 +525,14 @@ export async function writeCopy(store: string, of: CopyOf, files: readonly Omit<
     const facts: CopyFacts = { ...about, files: about.files.map((file, i) => ({ ...file, sha256: read[i] ?? "" })), archive: { size, mtimeMs } };
     if (JSON.stringify(written.files) !== JSON.stringify(facts.files)) throw new Error(`the copy of ${id} did not come out as it was read`);
     signal.throwIfAborted();
-    await rename(tmp, archivePath(store, id));
+    if (!(await asBefore())) throw new CopyChangedError(`another process has to do with the copy of ${id}`);
+    if (replaces) await rename(tmp, archivePath(store, id));
+    else {
+      await link(tmp, archivePath(store, id)).catch((err: unknown) => {
+        throw (err as NodeJS.ErrnoException).code === "EEXIST" ? new CopyChangedError(`another process has to do with the copy of ${id}`) : err;
+      });
+      await unlink(tmp);
+    }
     await writeFacts(store, facts);
     return facts;
   } catch (err) {

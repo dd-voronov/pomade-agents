@@ -17,6 +17,8 @@ const TRANSCRIPT = ".jsonl";
 
 export interface Originals {
   of: CopyOf;
+  /** The session's agent, by its roster id: whose folder of copies the copy belongs in; `null`: not known. */
+  agent: string | null;
   /** The session's transcript first, the others by path. */
   files: FileSource[];
 }
@@ -64,7 +66,7 @@ export function placeOf(id: string, provider: SessionSummary["provider"], transc
 }
 
 /** What there is to copy of a session now; `null`: its transcript is gone. */
-export async function originalsOf(session: Pick<SessionSummary, "id" | "provider" | "transcript">, subAgents: readonly string[], root: InFolder | null = null): Promise<Originals | null> {
+export async function originalsOf(session: Pick<SessionSummary, "id" | "provider" | "agent" | "transcript">, subAgents: readonly string[], root: InFolder | null = null): Promise<Originals | null> {
   const of = placeOf(session.id, session.provider, session.transcript, root);
   const others = session.provider === "codex" ? [...subAgents] : await filesUnder(session.transcript.slice(0, -TRANSCRIPT.length));
   const files: FileSource[] = [];
@@ -80,5 +82,5 @@ export async function originalsOf(session: Pick<SessionSummary, "id" | "provider
     const { size, mtimeMs } = info;
     files.push({ path: relative(of.folder, path).split(sep).join("/"), size, mtimeMs, content: () => firstBytes(path, size) });
   }
-  return { of, files };
+  return { of, agent: session.agent, files };
 }

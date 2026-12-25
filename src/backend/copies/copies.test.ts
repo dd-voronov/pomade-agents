@@ -26,6 +26,8 @@ const go = new AbortController().signal;
 let root: string;
 let claude: string;
 let project: string;
+/** The folder the agents' folders are in, and the built-in Claude Code's in it. */
+let sessions: string;
 let folder: string;
 let copies: CopyStore;
 let logged: string[];
@@ -36,10 +38,11 @@ beforeEach(async () => {
   root = await mkdtemp(join(await realpath(tmpdir()), "pa-copies-"));
   claude = join(root, "home/.claude/projects");
   project = join(claude, "-work-quizlab");
-  folder = join(root, "transcripts");
+  sessions = join(root, "sessions");
+  folder = join(sessions, "claude");
   await mkdir(project, { recursive: true });
   logged = [];
-  copies = openCopyStore({ folder, now: () => new Date(), log: (line) => logged.push(line) });
+  copies = openCopyStore({ folder: sessions, now: () => new Date(), log: (line) => logged.push(line) });
   const child = promisify(execFile)(process.execPath, ["-e", ""]);
   ended = child.child.pid ?? 0;
   await child;
@@ -70,7 +73,7 @@ async function session(id = ID): Promise<string> {
 }
 
 const write = async (transcript: string, id = ID, provider: SessionProvider = "claude-code", subAgents: string[] = []) => {
-  const originals = await originalsOf({ id, provider, transcript }, subAgents);
+  const originals = await originalsOf({ id, provider, agent: provider === "codex" ? "codex" : "claude", transcript }, subAgents);
   if (originals === null) throw new Error("no original");
   return copies.write(originals, "latest", go);
 };
@@ -94,7 +97,7 @@ describe("a session's copy", () => {
     const originals = await snapshotFolder(claude);
     expect(await contents()).toEqual(originals);
     const copy = await copies.get(ID);
-    expect(copy).toMatchObject({ id: ID, provider: "claude-code", source, sourceThere: true, archive: { size: (await stat(archivePath(folder, ID))).size } });
+    expect(copy).toMatchObject({ id: ID, provider: "claude-code", source, sourceThere: true, agentFolder: "claude", archive: { size: (await stat(archivePath(folder, ID))).size } });
     expect(copy?.files.map(({ path, sha256 }) => [path, sha256]).sort()).toEqual(Object.entries(originals).sort());
     expect(copy?.files[0]).toMatchObject({ path: `-work-quizlab/${ID}.jsonl`, size: (await stat(source)).size, mtimeMs: (await stat(source)).mtimeMs });
     expect(Date.parse(copy?.copiedAt ?? "")).toBeGreaterThan(Date.now() - 60_000);
@@ -115,7 +118,7 @@ describe("a session's copy", () => {
   });
 
   it("is private and out of git", async () => {
-    await mkdir(folder, { mode: 0o755 });
+    await mkdir(folder, { recursive: true, mode: 0o755 });
     await write(await session());
     expect(await mode(folder)).toBe("700");
     for (const name of await inFolder()) expect(await mode(join(folder, name))).toBe("600");
@@ -136,7 +139,7 @@ describe("a session's copy", () => {
 
   it("copies up to what was there when it began, while the transcript goes on", async () => {
     const source = await session();
-    const originals = await originalsOf({ id: ID, provider: "claude-code", transcript: source }, []);
+    const originals = await originalsOf({ id: ID, provider: "claude-code", agent: "claude", transcript: source }, []);
     const { size } = await stat(source);
     await appendFile(source, line("Written meanwhile"));
     if (originals === null) throw new Error("no original");
@@ -167,7 +170,7 @@ describe("a session's copy", () => {
     const source = await session();
     await write(source);
     await rm(source);
-    expect(await originalsOf({ id: ID, provider: "claude-code", transcript: source }, [])).toBeNull();
+    expect(await originalsOf({ id: ID, provider: "claude-code", agent: "claude", transcript: source }, [])).toBeNull();
     expect(await copies.get(ID)).toMatchObject({ source, sourceThere: false });
   });
 
@@ -188,12 +191,12 @@ describe("a session's copy", () => {
   });
 
   it("holds the rollouts of a Codex session's sub-agents", async () => {
-    const sessions = join(root, "home/.codex/sessions");
-    const source = await put(join(sessions, `2026/11/12/rollout-2026-11-12T11-00-00-${CODEX}.jsonl`), line("Sort the cards"));
-    const helper = await put(join(sessions, "2026/11/13/rollout-2026-11-13T00-01-00-019a7c3e-5b2d-7f10-8c4e-00000000006a.jsonl"), line("Look"));
+    const rollouts = join(root, "home/.codex/sessions");
+    const source = await put(join(rollouts, `2026/11/12/rollout-2026-11-12T11-00-00-${CODEX}.jsonl`), line("Sort the cards"));
+    const helper = await put(join(rollouts, "2026/11/13/rollout-2026-11-13T00-01-00-019a7c3e-5b2d-7f10-8c4e-00000000006a.jsonl"), line("Look"));
     await write(source, CODEX, "codex", [helper]);
-    expect(await contents(CODEX)).toEqual(await snapshotFolder(sessions));
-    await rm(join(sessions, "2026"), { recursive: true });
+    expect(await contents(CODEX)).toEqual(await snapshotFolder(rollouts));
+    await rm(join(rollouts, "2026"), { recursive: true });
     expect((await copies.putBack(CODEX)).written.sort()).toEqual([source, helper]);
   });
 });
@@ -204,7 +207,7 @@ describe("a write that fails", () => {
     await write(source);
     const before = await snapshotFolder(folder);
     await appendFile(source, line("One more"));
-    const originals = await originalsOf({ id: ID, provider: "claude-code", transcript: source }, []);
+    const originals = await originalsOf({ id: ID, provider: "claude-code", agent: "claude", transcript: source }, []);
     if (originals === null) throw new Error("no original");
     // It shrinks between the look at it and the read.
     await truncate(source, 10);
@@ -212,7 +215,7 @@ describe("a write that fails", () => {
     const ending = new AbortController();
     ending.abort();
     await writeFile(source, line("Longer than ever before").repeat(9));
-    const again = await originalsOf({ id: ID, provider: "claude-code", transcript: source }, []);
+    const again = await originalsOf({ id: ID, provider: "claude-code", agent: "claude", transcript: source }, []);
     if (again === null) throw new Error("no original");
     await expect(copies.write(again, "latest", ending.signal)).rejects.toThrow();
     expect(await snapshotFolder(folder)).toEqual(before);
@@ -222,7 +225,7 @@ describe("a write that fails", () => {
     const source = await session();
     await write(source);
     const before = await snapshotFolder(folder);
-    const originals = await originalsOf({ id: ID, provider: "claude-code", transcript: source }, []);
+    const originals = await originalsOf({ id: ID, provider: "claude-code", agent: "claude", transcript: source }, []);
     const [first, ...others] = originals?.files ?? [];
     if (originals === null || first === undefined) throw new Error("no original");
     const size = 20_000_000;
@@ -232,7 +235,7 @@ describe("a write that fails", () => {
       setImmediate(() => bytes.fill(0));
       yield await Promise.resolve(bytes);
     };
-    await expect(copies.write({ of: originals.of, files: [{ ...first, size, content }, ...others] }, "latest", go)).rejects.toThrow("did not come out as it was read");
+    await expect(copies.write({ ...originals, files: [{ ...first, size, content }, ...others] }, "latest", go)).rejects.toThrow("did not come out as it was read");
     expect(await snapshotFolder(folder)).toEqual(before);
   });
 

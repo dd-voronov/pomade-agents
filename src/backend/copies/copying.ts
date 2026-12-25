@@ -1,5 +1,6 @@
 // Keeps the copies of the transcripts current (`copy-store.ts`): a round goes through the sessions once the stores are read, and then
-// every hour, and copies each one that changed, whole; `copyNow` copies one at once.
+// every hour, and copies each one that changed, whole; `copyNow` copies one at once. Either way the copy a session has goes to the folder of
+// its agent, copied anew or not.
 //
 // A round is background work: one session at a time, with a pause after each copy as long as the copy took, so the
 // first one, which copies everything, leaves the backend free for its answers. The hour is told by the
@@ -13,9 +14,6 @@ import type { SessionStore } from "../stores/session-store.ts";
 import { message } from "./copy-file.ts";
 import type { CopyStore, WriteOutcome } from "./copy-store.ts";
 import { originalsOf } from "./originals.ts";
-
-/** The copies' folder in the app's data folder. */
-export const COPIES_FOLDER = "transcripts";
 
 const EVERY_MS = 60 * 60_000;
 const LOOK_MS = 60_000;
@@ -54,9 +52,11 @@ export function startCopying({ sessions, copies, wanted, now, log, everyMs = EVE
   const copy = (session: SessionSummary): Promise<CopyOutcome> => {
     const work = (async (): Promise<CopyOutcome> => {
       signal.throwIfAborted();
-      if (!wanted(session)) return "not-wanted";
-      const originals = await originalsOf(session, sessions.subAgentsOf(session.transcript), sessions.rootOf(session.transcript));
-      return originals === null ? "no-original" : copies.write(originals, "latest", signal);
+      const due = wanted(session);
+      const originals = due ? await originalsOf(session, sessions.subAgentsOf(session.transcript), sessions.rootOf(session.transcript)) : null;
+      if (originals !== null) return copies.write(originals, "latest", signal);
+      await copies.place(session.id, session.agent, signal);
+      return due ? "no-original" : "not-wanted";
     })();
     running.add(work);
     return work.finally(() => running.delete(work));

@@ -3,18 +3,26 @@
 //
 // A session's sub-agents have rows of their own, found by their place in the session's folder. The store holds
 // nothing else of a session's folder, and does not say whose sub-agent a Codex rollout is.
+//
+// A session's agent is the one the app's own record of it names; without a record, the one whose sessions folder the transcript was
+// in, told by the agents' own layouts; only for a transcript from elsewhere the one the manifest names, where `claude-default` is `claude`.
 
 import { readFile } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 
 import type { SessionProvider } from "../../shared/sessions.ts";
-import { gunzipped, isInnerPath, message, type FileSource } from "./copy-file.ts";
+import { parseRecord } from "../records/record-file.ts";
+import { AGENTS_FOLDER, BUILTIN_CLAUDE, BUILTIN_CODEX } from "../stores/roots.ts";
+import { gunzipped, isInnerPath, isMissing, message, type FileSource } from "./copy-file.ts";
 import type { CopyStore } from "./copy-store.ts";
 import { placeOf } from "./originals.ts";
 
 export const MANIFEST = "manifest.csv";
-const COLUMNS = ["provider", "session_id", "kind", "path", "size", "mtime", "stored_raw"] as const;
+const COLUMNS = ["provider", "agent", "session_id", "kind", "path", "size", "mtime", "stored_raw"] as const;
 const PROVIDERS: Readonly<Record<string, SessionProvider>> = { claude: "claude-code", codex: "codex" };
+
+/** What the Harvester calls the built-in Claude Code agent. */
+const HARVESTER_CLAUDE = "claude-default";
 
 type Row = Record<(typeof COLUMNS)[number], string>;
 
@@ -73,6 +81,25 @@ async function sourceOf(store: string, row: Row, path: string): Promise<FileSour
   return { path, size, mtimeMs: Number(row.mtime) * 1000 || 0, content: () => gunzipped(stored) };
 }
 
+/** The agent the sessions folder `folder` is of, by its place; `null`: it is where no agent keeps its sessions. */
+function agentAt(folder: string, provider: SessionProvider): string | null {
+  const configDir = dirname(folder);
+  if (provider === "codex") return basename(folder) === "sessions" && basename(configDir) === ".codex" ? BUILTIN_CODEX : null;
+  if (basename(folder) !== "projects") return null;
+  if (basename(configDir) === ".claude") return BUILTIN_CLAUDE;
+  return basename(dirname(configDir)) === AGENTS_FOLDER ? basename(configDir) : null;
+}
+
+/** The agent the app's record of session `id`, beside the agents' folders in `sessions`, names; `null`: there is no usable record. */
+async function recordedAgent(sessions: string, id: string): Promise<string | null> {
+  const text = await readFile(join(sessions, `${id}.yaml`), "utf8").catch((err: unknown) => {
+    if (isMissing(err)) return null;
+    throw err;
+  });
+  const record = text === null ? null : parseRecord(id, text);
+  return record?.ok === true ? record.value.agent : null;
+}
+
 /** Take the sessions `ids` from the Harvester's store in the folder `from` into `copies`. A copy that is there keeps all it holds. */
 export async function takeIn(copies: CopyStore, from: string, ids: readonly string[], signal: AbortSignal): Promise<TakenIn[]> {
   let rows: Row[];
@@ -103,7 +130,9 @@ export async function takeIn(copies: CopyStore, from: string, ids: readonly stri
           left.push({ path, problem: message(err) });
         }
       }
-      const outcome = await copies.write({ of, files }, "missing", signal);
+      const named = own.agent === HARVESTER_CLAUDE ? BUILTIN_CLAUDE : own.agent;
+      const agent = (await recordedAgent(copies.folder, id)) ?? agentAt(of.folder, provider) ?? (named === "" ? null : named);
+      const outcome = await copies.write({ of, agent, files }, "missing", signal);
       return { id, outcome: outcome === "copied" ? "taken" : "nothing-new", left };
     } catch (err) {
       signal.throwIfAborted();

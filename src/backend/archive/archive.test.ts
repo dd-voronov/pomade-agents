@@ -313,7 +313,7 @@ describe("the removal of one session", () => {
     }],
     ["its transcript went away meanwhile", "changed", () => rm(transcriptOf(root))],
     ["a bit of its copy flipped on the disk", "copy-unreadable", async () => {
-      const path = archivePath(join(root, "transcripts"), ID);
+      const path = archivePath(join(root, "sessions", "claude"), ID);
       const bytes = await readFile(path);
       const middle = Math.floor(bytes.length / 2);
       bytes[middle] = (bytes[middle] ?? 0) ^ 0xff;

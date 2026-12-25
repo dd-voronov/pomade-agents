@@ -26,7 +26,7 @@ import { readRecorded } from "../limits/codex-usage.ts";
 import { startCodexModels } from "../limits/codex-models.ts";
 import { configDirOf, startLimits } from "../limits/limits.ts";
 import { startModels } from "../limits/models.ts";
-import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
+import { SESSIONS_FOLDER, SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
 import { folderClaims } from "../roster/claims.ts";
@@ -47,7 +47,7 @@ import { startStatusMoves } from "../sessions/status-moves.ts";
 import { startTabTitles } from "../sessions/tab-titles.ts";
 import { startSessionStore } from "../stores/session-store.ts";
 import { keepsCopy } from "../../shared/session-kinds.ts";
-import { COPIES_FOLDER, startCopying } from "../copies/copying.ts";
+import { startCopying } from "../copies/copying.ts";
 import { openCopyStore } from "../copies/copy-store.ts";
 import { createBringBack } from "../copies/bring-back.ts";
 import { resolveHome, resolveLocations, type Env } from "./locations.ts";
@@ -130,7 +130,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   // Pomade asks for the roster the moment the backend serves: it answers whole from the start.
   await roster.refresh();
-  const copies = locations.dataDir === null ? null : openCopyStore({ folder: join(locations.dataDir, COPIES_FOLDER), now: options.now, log });
+  const copies = locations.dataDir === null ? null : openCopyStore({ folder: join(locations.dataDir, SESSIONS_FOLDER), now: options.now, log });
   const unfollow = await copies?.follow();
   const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
   const agentRoots = async () => [...(home === null ? [] : builtinRoots(home)), ...(locations.workspace === null ? [] : await folderAgentRoots(locations.workspace, roster.claimedFolders()))];

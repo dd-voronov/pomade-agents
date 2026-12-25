@@ -47,7 +47,7 @@ beforeEach(async () => {
   home = join(root, "home");
   workspace = join(root, "ws");
   dataDir = join(workspace, "Apps/pomade-agents");
-  copies = join(dataDir, "transcripts");
+  copies = join(dataDir, "sessions");
   await put(join(home, ".claude/projects/-w", CLAUDE));
   await mkdir(dataDir, { recursive: true });
 });

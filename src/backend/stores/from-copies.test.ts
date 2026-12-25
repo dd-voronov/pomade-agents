@@ -127,7 +127,7 @@ describe("sessions whose originals are gone", () => {
     logged = [];
     unpacked = [];
     added = [];
-    copies = openCopyStore({ folder: join(dir, "transcripts"), now: () => new Date(), log: (text) => logged.push(text) });
+    copies = openCopyStore({ folder: join(dir, "sessions"), now: () => new Date(), log: (text) => logged.push(text) });
     await mkdir(projects(), { recursive: true });
     await session();
   });
@@ -188,7 +188,7 @@ describe("sessions whose originals are gone", () => {
     await put(fileOf(OTHER), prompt("Plan the old quiz", DAY_1) + turn("o1", 2, DAY_1), DAY_1);
     const unfollow = await copies.follow(20);
     const s = await start();
-    const elsewhere = openCopyStore({ folder: join(dir, "transcripts"), now: () => new Date(), log: () => undefined });
+    const elsewhere = openCopyStore({ folder: join(dir, "sessions"), now: () => new Date(), log: () => undefined });
     const summary = summaryOf(s, OTHER);
     const originals = summary === undefined ? null : await originalsOf(summary, []);
     if (originals === null) throw new Error("not found");
@@ -312,14 +312,14 @@ describe("sessions whose originals are gone", () => {
     const transcript = join(agent, "projects", "-work-quizlab", `${OTHER}.jsonl`);
     await put(join(agent, "CLAUDE.md"), "# quiz-coach\n");
     await put(transcript, prompt("Plan the week", DAY_1) + turn("w1", 2, DAY_1));
-    const originals = await originalsOf({ id: OTHER, provider: "claude-code", transcript }, []);
+    const originals = await originalsOf({ id: OTHER, provider: "claude-code", agent: "quiz-coach", transcript }, []);
     if (originals === null) throw new Error("no original");
     const files = originals.files.map((file) => ({ ...file, content: () => (async function* () { yield await Promise.resolve(content); })() }));
     const content = await readFile(transcript);
     await rm(agent, { recursive: true });
     let s = await start();
     expect(summaryOf(s, OTHER)).toBeUndefined();
-    await copies.write({ of: originals.of, files }, "missing", go);
+    await copies.write({ ...originals, files }, "missing", go);
     await vi.waitFor(() => expect(summaryOf(s, OTHER)).toMatchObject({ agent: "quiz-coach", fromCopy: true, costUsd: 2, lastMessage: { text: "Plan the week" } }), SOON);
 
     // Its folder is an agent's again, then is not: the session stays, once.
@@ -338,8 +338,8 @@ describe("sessions whose originals are gone", () => {
     await vi.waitFor(() => expect(summaryOf(s, OTHER)).toBeDefined(), SOON);
     for (const id of [ID, OTHER]) await copy(s, id);
     await forget();
-    const archive = await readFile(archivePath(copies.folder, ID));
-    await writeFile(archivePath(copies.folder, ID), archive.fill(0, Math.floor(archive.length / 2)));
+    const archive = await readFile(archivePath(join(copies.folder, "claude"), ID));
+    await writeFile(archivePath(join(copies.folder, "claude"), ID), archive.fill(0, Math.floor(archive.length / 2)));
     s = await restart({ cold: true });
     expect(summaryOf(s)).toBeUndefined();
     expect(summaryOf(s, OTHER)).toMatchObject({ fromCopy: true });
