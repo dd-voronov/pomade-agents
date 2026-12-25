@@ -49,40 +49,176 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX language_finds_by_source ON language_finds (source_kind, source_id);
   CREATE INDEX language_finds_by_type ON language_finds (type, said_at);
 
-  -- Suggestions for the documents that say how to work. Nothing is applied by itself.
+  -- Suggestions for how to work. Nothing is applied by itself: the user says what became of each.
   CREATE TABLE suggestions (
     id INTEGER PRIMARY KEY,
     text TEXT NOT NULL,
-    -- The project it is for; NULL: the whole workspace. And the document.
+    -- The project it is for; NULL: everywhere.
     project TEXT,
-    document TEXT,
     optimised_for TEXT NOT NULL CHECK (optimised_for IN ('speed', 'effort', 'tokens')),
-    -- Sessions, quotes, numbers.
+    -- A list of objects, each with the session it is from: quotes, numbers.
     proof TEXT NOT NULL CHECK (json_valid(proof)),
-    state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'refused')),
+    state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'applied', 'refused')),
     made_at TEXT NOT NULL,
-    decided_at TEXT
+    accepted_at TEXT,
+    applied_at TEXT,
+    refused_at TEXT,
+    refusal_reason TEXT
   ) STRICT;
   CREATE INDEX suggestions_by_state ON suggestions (state, made_at);
 
-  -- How far each stream has read each session or document.
+  -- What the app keeps for itself: since when it analyses by itself (since).
+  CREATE TABLE meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT, WITHOUT ROWID;
+
+  -- How far each stream has read each source: a session, a document of the user's, or a project over all its sessions.
   CREATE TABLE progress (
-    source_kind TEXT NOT NULL CHECK (source_kind IN ('session', 'document')),
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('session', 'document', 'project')),
     source_id TEXT NOT NULL,
     stream TEXT NOT NULL CHECK (stream IN ('facts', 'knowledge', 'language', 'work')),
     -- The last line read: where the next text goes on from (PreparedTextParams.from).
     read_through INTEGER NOT NULL DEFAULT 0,
-    -- Which version of a document was read.
+    -- The source as it was looked at last: another version may hold something new. NULL: never looked at.
     version TEXT,
-    state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'done', 'failed')),
-    -- Runs in a row that did not come to an end, and what the last of them said.
+    -- unopened: never opened, or that failed; open: it has pieces that are not done; read: nothing is left of that version;
+    -- skipped: that version was not worth it (reason).
+    state TEXT NOT NULL DEFAULT 'unopened' CHECK (state IN ('unopened', 'open', 'read', 'skipped')),
+    reason TEXT,
+    read_at TEXT,
+    -- Asked for by hand and not read since.
+    asked_at TEXT,
+    -- How often in a row it could not be opened, in which run last, and why. failed: not tried again by itself.
     attempts INTEGER NOT NULL DEFAULT 0,
+    failed_run INTEGER,
     failure TEXT,
-    failed_at TEXT,
+    failed INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (source_kind, source_id, stream)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX progress_by_state ON progress (stream, state);
+
+  -- What an agent is given of a source at one go. Their numbers count over all the times the source was read.
+  CREATE TABLE pieces (
+    id INTEGER PRIMARY KEY,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    stream TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    -- The text it was cut from: the lines after read_from up to read_through, by the rules of then, as its part-th piece.
+    read_from INTEGER NOT NULL,
+    read_through INTEGER NOT NULL,
+    rules INTEGER NOT NULL,
+    part INTEGER NOT NULL,
+    parts INTEGER NOT NULL,
+    line_from INTEGER NOT NULL,
+    line_through INTEGER NOT NULL,
+    tokens INTEGER NOT NULL,
+    -- The step it waits for; NULL: all are done.
+    step TEXT,
+    -- Which run over this piece the graph knows its finds by.
+    graph_run INTEGER,
+    -- As in progress, of the step it waits for. One that was stopped counts too, but failed_run is only of one given up.
+    attempts INTEGER NOT NULL DEFAULT 0,
+    failed_run INTEGER,
+    failure TEXT,
+    failed INTEGER NOT NULL DEFAULT 0,
+    made_at TEXT NOT NULL,
+    done_at TEXT,
+    UNIQUE (source_kind, source_id, stream, number)
+  ) STRICT;
+
+  -- One go of an agent at the sources that wait.
+  CREATE TABLE runs (
+    id INTEGER PRIMARY KEY,
+    -- The session of the agent that leads it; NULL: not known.
+    session TEXT,
+    streams TEXT NOT NULL CHECK (json_valid(streams)),
+    options TEXT NOT NULL CHECK (json_valid(options)),
+    -- Only these sources; NULL: whatever is due.
+    only_sources TEXT CHECK (json_valid(only_sources)),
+    most INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    heard_at TEXT NOT NULL,
+    ended_at TEXT,
+    ended_how TEXT CHECK (ended_how IN ('ended', 'closed', 'silent'))
+  ) STRICT;
+  CREATE INDEX runs_by_session ON runs (session);
+
+  -- The sources a run took: no other run takes them while it goes on.
+  CREATE TABLE run_sources (
+    run INTEGER NOT NULL REFERENCES runs (id),
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    taken_at TEXT NOT NULL,
+    PRIMARY KEY (run, source_kind, source_id)
+  ) STRICT, WITHOUT ROWID;
+
+  -- A step of a piece, given to an agent.
+  CREATE TABLE work (
+    id INTEGER PRIMARY KEY,
+    piece INTEGER NOT NULL REFERENCES pieces (id),
+    step TEXT NOT NULL,
+    run INTEGER NOT NULL REFERENCES runs (id),
+    -- given: an agent has it; writing: its result is taken and goes into a place outside this file; failed: the agent gave it up;
+    -- stopped: the agent was gone.
+    state TEXT NOT NULL CHECK (state IN ('given', 'writing', 'done', 'failed', 'stopped')),
+    given_at TEXT NOT NULL,
+    ended_at TEXT,
+    failure TEXT,
+    -- What later steps need of its result; while writing, what is to be written.
+    result TEXT CHECK (json_valid(result)),
+    -- The version of the skill it was done by, as the agent says, and what its agent spent, once that is known.
+    skill TEXT,
+    spent TEXT CHECK (json_valid(spent))
+  ) STRICT;
+  -- Nobody gets what another has, and nothing is done twice.
+  CREATE UNIQUE INDEX work_held_once ON work (piece) WHERE state IN ('given', 'writing');
+  CREATE UNIQUE INDEX work_done_once ON work (piece, step) WHERE state = 'done';
+  CREATE INDEX work_by_run ON work (run);
+
+  -- Every find of the knowledge stream, dropped and repeated ones too: the graph keeps no words of a repeat.
+  CREATE TABLE finds (
+    id INTEGER PRIMARY KEY,
+    piece INTEGER NOT NULL REFERENCES pieces (id),
+    -- Its name in the piece: s1.
+    find TEXT NOT NULL,
+    type TEXT NOT NULL,
+    text TEXT NOT NULL,
+    quote TEXT NOT NULL,
+    -- Its line in the transcript, and when that was said.
+    line INTEGER NOT NULL,
+    said_at TEXT,
+    -- The find as it goes on to the graph.
+    details TEXT NOT NULL CHECK (json_valid(details)),
+    -- As it was found, when the review changed it.
+    first_details TEXT CHECK (json_valid(first_details)),
+    decision TEXT CHECK (decision IN ('keep', 'drop', 'same')),
+    decision_reason TEXT,
+    -- With same: the find of the piece that says it.
+    same_as TEXT,
+    verdict TEXT CHECK (verdict IN ('new', 'repeat', 'replaces', 'contradicts')),
+    verdict_target TEXT,
+    verdict_reason TEXT,
+    -- The signal that holds it, and the graph's folder.
+    signal TEXT,
+    graph TEXT,
+    found_at TEXT NOT NULL,
+    UNIQUE (piece, find)
+  ) STRICT;
+  CREATE INDEX finds_by_type ON finds (type, said_at);
+  CREATE INDEX finds_by_signal ON finds (signal);
+
+  -- What the user marked as wrong: a find of a stream by its id, or a signal of a graph, which may be older than this file.
+  CREATE TABLE marks (
+    kind TEXT NOT NULL CHECK (kind IN ('knowledge', 'language', 'signal')),
+    id TEXT NOT NULL,
+    -- With signal: the graph's folder.
+    graph TEXT NOT NULL DEFAULT '',
+    note TEXT,
+    marked_at TEXT NOT NULL,
+    PRIMARY KEY (kind, id, graph)
+  ) STRICT, WITHOUT ROWID;
   `,
 ];
 
