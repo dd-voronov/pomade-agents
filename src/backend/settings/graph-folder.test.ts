@@ -38,6 +38,8 @@ afterEach(async () => {
 
 describe("the graph's folder", () => {
   it("is the usual one while none is named, and a graph there is counted", async () => {
+    // Not the folder of a graph the user may have already.
+    expect(DEFAULT_GRAPH_FOLDER).toBe("Knowledge/02-Graphs/Test");
     const usual = join(workspace, DEFAULT_GRAPH_FOLDER);
     expect(await setting.read()).toEqual({ off: null, folder: { path: usual, shown: DEFAULT_GRAPH_FOLDER }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 });
     await putGraph(usual);

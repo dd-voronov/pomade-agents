@@ -66,6 +66,8 @@ The command prints one line on stderr when it cannot answer, and exits with:
 Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
 [knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself.
 
+The graph is in `Knowledge/02-Graphs/Test` until `graphFolder` in `<workspace>/Apps/pomade-agents/settings.yaml` names another folder: a graph you have elsewhere is not written into before that.
+
 ```
 pomade-agents analysis list                                 # what waits, runs, is analysed, failed or was skipped, and why
 pomade-agents analysis ask --session <id>                   # analyse this one in the next run
@@ -74,6 +76,10 @@ pomade-agents analysis retry --session <id>                 # try again what fai
 pomade-agents analysis mark --find <n> --note "Not so"      # this find is wrong; --undo takes it back
 pomade-agents analysis contradictions                       # pairs that cannot both be true
 pomade-agents analysis settle --holds <id> --gives <id>     # which of the two holds
+pomade-agents analysis settle --both <id> --both <id>       # both do; --undo takes it back
+pomade-agents graph lately                                  # what was added to the graph last
+pomade-agents graph search read aloud                       # what is known of something: words, or a topic's name
+pomade-agents graph show <id>                               # one entry or topic, with its neighbours
 pomade-agents analysis start --help                         # and the commands for the agents
 ```
 
