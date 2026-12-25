@@ -10,6 +10,9 @@ import { SEEDED_TRANSCRIPTS, fixtureSnapshots } from "../harness/sandbox.ts";
 import { expect, test } from "./fixtures.ts";
 
 /** A seeded transcript's session id: Claude's file name, Codex's trailing uuid. */
+/** The agent whose store a seeded transcript is in. */
+const agentOf = (path: string): string => /^workspace\/Agents\/([^/]+)\//.exec(path)?.[1] ?? (path.startsWith("home/.codex/") ? "codex" : "claude");
+
 function sessionIdOf(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1, -".jsonl".length);
   return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.exec(name)?.[0] ?? name;
@@ -81,8 +84,7 @@ test("the backend stops cleanly on SIGTERM and writes only its state folder (run
   const dataFiles = [
     ...Object.keys(SEEDED_TRANSCRIPTS).map((path) => `workspace/Apps/${manifest.id}/sessions/${sessionIdOf(path)}.yaml`),
     ...FIXTURE_AGENTS.map((id) => `workspace/Apps/${manifest.id}/agents/${id}/agent.yaml`),
-    `workspace/Apps/${manifest.id}/transcripts/.gitignore`,
-    ...Object.keys(SEEDED_TRANSCRIPTS).flatMap((path) => [".json", ".tar.gz"].map((kind) => `workspace/Apps/${manifest.id}/transcripts/${sessionIdOf(path)}${kind}`)),
+    ...Object.keys(SEEDED_TRANSCRIPTS).flatMap((path) => [".gitignore", `${sessionIdOf(path)}.json`, `${sessionIdOf(path)}.tar.gz`].map((file) => `workspace/Apps/${manifest.id}/sessions/${agentOf(path)}/${file}`)),
   ];
   await expect.poll(() => readRunRecord(stateDir)).not.toBeNull();
   await expect.poll(() => sandbox.snapshot(stateDir).then((files) => Object.keys(files).sort())).toEqual(["backend.json", INDEX_FILE]);

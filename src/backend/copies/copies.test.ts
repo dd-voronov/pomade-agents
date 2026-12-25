@@ -500,6 +500,22 @@ describe("rounds", () => {
     read();
   });
 
+  it("takes a copy to the folder of the session's agent, though nothing is left to copy or no copy is due", async () => {
+    let agent = "claude-libra";
+    for (const id of [ID, OTHER]) await write(await session(id), id);
+    await rm(transcriptOf(ID));
+    const summaries = (): SessionSummary[] => [ID, OTHER].map((id) => ({ ...summaryOf("claude-code", "", id), agent, transcript: transcriptOf(id) }));
+    const made = start(() => [], {
+      sessions: { answer: () => ({ epoch: "e", revision: 1, full: true, summaries: summaries(), removed: [], indexing: false }), subAgentsOf: () => [], rootOf: () => null, filled: Promise.resolve() },
+      wanted: ({ id }) => id !== OTHER,
+    });
+    const folders = async (): Promise<string[]> => (await copies.list()).map((copy) => copy.agentFolder);
+    await vi.waitFor(async () => expect(await folders()).toEqual(["claude-libra", "claude-libra"]));
+    agent = "quiz coach";
+    expect([await made.copyNow(ID), await made.copyNow(OTHER)]).toEqual(["no-original", "not-wanted"]);
+    expect(await folders()).toEqual(["_other", "_other"]);
+  });
+
   it("goes on past a session that cannot be copied, and says so once", async () => {
     await session();
     await session(OTHER);
@@ -527,11 +543,11 @@ describe("taking in from the Harvester", () => {
   let store: string;
   let rows: string[][];
 
-  const harvested = async (id: string, path: string, text: string, more: { kind?: string; segments?: string[]; provider?: string } = {}): Promise<string> => {
+  const harvested = async (id: string, path: string, text: string, more: { kind?: string; segments?: string[]; provider?: string; agent?: string } = {}): Promise<string> => {
     const raw = `claude-default/-work-quizlab/${id}.jsonl.gz`;
     await put(join(store, raw), gzipSync(text));
     for (const segment of more.segments ?? [""])
-      rows.push([more.provider ?? "claude", "claude-default", "-work-quizlab", id, segment, more.kind ?? "main", path, String(Buffer.byteLength(text)), "1778000000.250000", '2:jwt,"x"', raw]);
+      rows.push([more.provider ?? "claude", more.agent ?? "claude-default", "-work-quizlab", id, segment, more.kind ?? "main", path, String(Buffer.byteLength(text)), "1778000000.250000", '2:jwt,"x"', raw]);
     return join(store, raw);
   };
   const manifest = async (): Promise<void> => {
@@ -569,6 +585,34 @@ describe("taking in from the Harvester", () => {
     expect(await readFile(join(project, ID, "subagents/agent-a1.jsonl"), "utf8")).toBe(line("Look"));
     expect(await snapshotFolder(store)).toEqual(before);
     expect((await takeIn(copies, store, [ID], go))[0]?.outcome).toBe("nothing-new");
+  });
+
+  it("puts each copy into the folder of the session's agent: its record's, else that of the transcript's place, else the manifest's", async () => {
+    const id = (n: number): string => `0c078000-0000-4000-8000-00000000000${n}`;
+    const at = (n: number, projects: string): string => join(root, projects, "-work-quizlab", `${id(n)}.jsonl`);
+    const record = (n: number, agent: string): Promise<string> => put(join(sessions, `${id(n)}.yaml`), `id: ${id(n)}\nprovider: claude-code\nagent: ${agent}\nstatus: done\n`);
+    const cases: [string, string, string, string?][] = [
+      ["home/.claude/projects", "claude-default", "claude"],
+      ["ws/Agents/claude-libra/projects", "claude-libra", "claude-libra"],
+      // The profile of the agent `librarian` names that folder.
+      ["ws/Agents/claude-libra/projects", "claude-libra", "librarian", "librarian"],
+      // The manifest says something else than the place.
+      ["home/.claude/projects", "somebody", "claude"],
+      ["backup/2025", "claude-default", "claude"],
+      ["backup/2025", "claude-pm", "claude-pm"],
+      ["backup/2025", "", "_other"],
+      ["backup/2025", "../../evil", "_other"],
+    ];
+    for (const [n, [projects, agent, , recorded]] of cases.entries()) {
+      await harvested(id(n), at(n, projects), line("From August"), { agent });
+      if (recorded !== undefined) await record(n, recorded);
+    }
+    const rollout = join(root, `home/.codex/sessions/2026/08/12/rollout-2026-08-12T11-00-00-${CODEX}.jsonl`);
+    await harvested(CODEX, rollout, line("Sort"), { provider: "codex", agent: "codex" });
+    await manifest();
+    const ids = [...cases.map((_, n) => id(n)), CODEX];
+    expect((await takeIn(copies, store, ids, go)).map(({ outcome }) => outcome)).toEqual(ids.map(() => "taken"));
+    expect(await Promise.all(ids.map(async (one) => (await copies.get(one))?.agentFolder))).toEqual([...cases.map(([, , folder]) => folder), "codex"]);
   });
 
   it("adds to a copy only what it lacks, and leaves it in its place", async () => {

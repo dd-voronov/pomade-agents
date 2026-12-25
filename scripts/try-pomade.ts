@@ -102,7 +102,7 @@ async function setTheStage(sandbox: Sandbox, host: HostClient): Promise<void> {
   if (!places.every((place) => place?.startsWith(sandbox.root + sep))) throw new Error(`the app works outside the sandbox: ${JSON.stringify(info)}`);
 
   await call(SESSIONS_SET_STATUS_METHOD, { ids: [FROM_COPY], status: "done" });
-  await until("a copy of the session that is read from its copy", () => access(join(sandbox.workspace, "Apps", manifest.id, "transcripts", `${FROM_COPY}.tar.gz`)).then(() => true, () => false));
+  await until("a copy of the session that is read from its copy", () => access(join(sandbox.workspace, "Apps", manifest.id, "sessions", "claude", `${FROM_COPY}.tar.gz`)).then(() => true, () => false));
   await rm(transcriptOf(sandbox, FROM_COPY));
 
   // Each opens in front of the one before, whose turn ends unseen.

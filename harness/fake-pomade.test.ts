@@ -87,7 +87,7 @@ describe("the backend against the fake Pomade", { timeout: 20_000 }, () => {
     const apps = `Apps/${manifest.id}/`;
     expect(Object.fromEntries(Object.entries(workspace).filter(([path]) => !path.startsWith(apps)))).toEqual(fixtures.workspace);
     // How many transcripts are copied by now is a matter of time; a copy under way leaves nothing behind.
-    const copies = Object.keys(workspace).filter((path) => path.startsWith(`${apps}transcripts/`));
+    const copies = Object.keys(workspace).filter((path) => path.startsWith(`${apps}sessions/`) && path.slice(`${apps}sessions/`.length).includes("/"));
     expect(copies.filter((path) => path.endsWith(".tmp"))).toEqual([]);
     const added = Object.keys(workspace).filter((path) => path.startsWith(apps) && !copies.includes(path));
     expect(added.filter((path) => !path.startsWith(`${apps}sessions/`)).sort()).toEqual([...FIXTURE_AGENTS.map((id) => `${apps}agents/${id}/agent.yaml`), `${apps}settings.yaml`].sort());

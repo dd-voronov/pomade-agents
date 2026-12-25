@@ -96,7 +96,7 @@ test("three reported sessions keep role, project and link over a restart, stay c
 
   const dataDir = join(sandbox.workspace, "Apps", manifest.id);
   // The copies of the transcripts are made meanwhile, whatever is reported.
-  const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !path.startsWith("transcripts/")));
+  const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !/^sessions\/[^/]+\//.test(path)));
   const files = await kept();
   const { revision } = await sessions(pomade);
   await PROVIDER.reportAgent(pomade.fake);

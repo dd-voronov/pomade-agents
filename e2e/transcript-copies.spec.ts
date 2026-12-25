@@ -1,11 +1,11 @@
 // The app's own copies of the transcripts (T-069), made by the built backend: every session of every store
-// soon after the start, each with its sub-agents, private and out of git; again when the session
+// soon after the start, each with its sub-agents in its agent's folder beside the records, private and out of git; again when the session
 // changed, and at once when it is set Done, kind Test aside; whole after a backend killed in the middle of one; and put back, once the originals are gone,
 // byte for byte. The originals never change.
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -27,9 +27,11 @@ const HELPER = "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6e";
 const LARGE = "0c069000-0000-4000-8000-0000000000e2";
 const AT = "2026-11-12T10:00:00.000Z";
 
-const folderOf = (sandbox: Sandbox): string => join(sandbox.workspace, "Apps", "pomade-agents", "transcripts");
+const folderOf = (sandbox: Sandbox): string => join(sandbox.workspace, "Apps", "pomade-agents", "sessions");
+/** The folders with copies: the agents' of the three seeded sessions. */
+const AGENTS = ["claude", "claude-libra", "codex"];
 const storeOf = (sandbox: Sandbox): CopyStore => openCopyStore({ folder: folderOf(sandbox), now: () => new Date(), log: () => {} });
-const temporary = async (sandbox: Sandbox): Promise<string[]> => (await readdir(folderOf(sandbox)).catch(() => [])).filter((name) => name.endsWith(".tmp"));
+const temporary = async (sandbox: Sandbox): Promise<string[]> => (await readdir(folderOf(sandbox), { recursive: true }).catch(() => [])).filter((name) => name.startsWith("claude/") && name.endsWith(".tmp"));
 
 /** The size of a session's transcript in its copy; `null`: no copy. */
 const copiedSize = async (sandbox: Sandbox, id: string): Promise<number | null> => (await storeOf(sandbox).get(id))?.files[0]?.size ?? null;
@@ -66,21 +68,26 @@ test.describe("copies of the transcripts", () => {
     const copies = storeOf(sandbox);
     await expect.poll(async () => (await copies.list()).map(({ id }) => id), { message: backend.output(), timeout: 15_000 }).toEqual([CODEX, BUILTIN, FOLDER_AGENT]);
     const list = await copies.list();
-    expect(list.map(({ provider, sourceThere, files }) => [provider, sourceThere, files.length])).toEqual([
-      ["codex", true, 2],
-      ["claude-code", true, 4],
-      ["claude-code", true, 1],
+    expect(list.map(({ provider, agentFolder, sourceThere, files }) => [provider, agentFolder, sourceThere, files.length])).toEqual([
+      ["codex", "codex", true, 2],
+      ["claude-code", "claude", true, 4],
+      ["claude-code", "claude-libra", true, 1],
     ]);
     expect(list[0]?.files[1]?.path).toBe(`2026/11/13/rollout-2026-11-13T00-01-00-${HELPER}.jsonl`);
     await expect.poll(() => listed(pomade)).toEqual([CODEX, BUILTIN, FOLDER_AGENT]);
 
-    expect((await stat(folderOf(sandbox))).mode & 0o777).toBe(0o700);
-    for (const name of await readdir(folderOf(sandbox))) expect((await stat(join(folderOf(sandbox), name))).mode & 0o777, name).toBe(0o600);
+    const modeOf = async (...path: string[]): Promise<number> => (await stat(join(folderOf(sandbox), ...path))).mode & 0o777;
+    expect((await readdir(folderOf(sandbox))).sort()).toEqual([...AGENTS, ...[CODEX, BUILTIN, FOLDER_AGENT].map((id) => `${id}.yaml`)].sort());
+    expect(await modeOf()).toBe((await stat(join(folderOf(sandbox), "..", "agents"))).mode & 0o777);
+    for (const agent of AGENTS) {
+      expect(await modeOf(agent), agent).toBe(0o700);
+      for (const name of await readdir(join(folderOf(sandbox), agent))) expect(await modeOf(agent, name), name).toBe(0o600);
+    }
     const git = promisify(execFile);
     await git("git", ["init", "-q", sandbox.workspaceReal]);
     const { stdout } = await git("git", ["-C", sandbox.workspaceReal, "status", "--porcelain", "-uall", "Apps/pomade-agents"]);
     expect(stdout).toContain("settings.yaml");
-    expect(stdout).not.toContain("transcripts");
+    expect(stdout.split("\n").filter((path) => path.includes("/sessions/")).sort()).toEqual([CODEX, BUILTIN, FOLDER_AGENT].map((id) => `?? Apps/pomade-agents/sessions/${id}.yaml`).sort());
 
     const source = await claudeSession(sandbox, LARGE, prompt("Build the quiz import", AT));
     await backend.stop();
@@ -112,16 +119,17 @@ test.describe("copies of the transcripts", () => {
     // The folder cannot be written: the status stands.
     await call(SESSIONS_SET_KIND_METHOD, { ids: [BY_HAND], kind: null });
     await call(SESSIONS_SET_STATUS_METHOD, { ids: [BY_HAND], status: "active" });
-    const aside = `${folderOf(sandbox)}-aside`;
-    await rename(folderOf(sandbox), aside);
-    await writeFile(folderOf(sandbox), "");
+    const folder = join(folderOf(sandbox), "claude");
+    const aside = join(sandbox.root, "aside");
+    await rename(folder, aside);
+    await writeFile(folder, "");
     try {
       expect(await setDone(BY_HAND)).toBe(true);
       await expect.poll(() => backend.output()).toContain(`${BY_HAND} is Done but could not be copied`);
       expect(await call(SESSIONS_GET_METHOD, { id: BY_HAND })).toMatchObject({ session: { record: { status: "done" } } });
     } finally {
-      await rm(folderOf(sandbox));
-      await rename(aside, folderOf(sandbox));
+      await rm(folder);
+      await rename(aside, folder);
     }
   });
 
@@ -151,6 +159,30 @@ test.describe("copies of the transcripts", () => {
       expect(await temporary(sandbox)).toEqual([]);
     } finally {
       await next.stop();
+    }
+  });
+
+  test("a session whose agent changes takes its copy along, its original gone or not", async ({ sandbox, pomade, backend }) => {
+    const copies = storeOf(sandbox);
+    const folders = async (): Promise<string[]> => (await copies.list()).map(({ agentFolder }) => agentFolder);
+    await expect.poll(folders, { message: backend.output(), timeout: 15_000 }).toEqual(["codex", "claude", "claude-libra"]);
+    const before = await sandbox.snapshot(join(folderOf(sandbox), "claude-libra"));
+    await backend.stop();
+    // The agent goes by another id, and its folder is as it was; `librarian` comes to be the one whose profile names it.
+    const agents = join(folderOf(sandbox), "..", "agents");
+    await mkdir(join(agents, "librarian"));
+    const profile = await readFile(join(agents, "claude-libra", "agent.yaml"), "utf8");
+    await rm(join(agents, "claude-libra"), { recursive: true });
+    await writeFile(join(agents, "librarian", "agent.yaml"), profile.replace(/^id: .*$/m, "id: librarian"));
+    await rm(join(sandbox.workspace, "Agents/claude-libra/projects"), { recursive: true });
+    const again = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade });
+    try {
+      await expect.poll(folders, { message: again.output(), timeout: 15_000 }).toEqual(["codex", "claude", "librarian"]);
+      expect(await sandbox.snapshot(join(folderOf(sandbox), "librarian"))).toEqual(before);
+      expect(await readdir(join(folderOf(sandbox), "claude-libra"))).toEqual([".gitignore"]);
+      await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: FOLDER_AGENT }).catch(() => null)).toMatchObject({ session: { summary: { agent: "librarian", fromCopy: true }, record: { agent: "librarian" } } });
+    } finally {
+      await again.stop();
     }
   });
 

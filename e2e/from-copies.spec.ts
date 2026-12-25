@@ -43,7 +43,7 @@ const sessionOf = async (pomade: FakePomade, id = GONE): Promise<Session | null>
 
 /** The session is copied; then its files are deleted, as Claude Code deletes old ones. */
 async function lose(sandbox: Sandbox, pomade: FakePomade, output: () => string): Promise<void> {
-  const copies = openCopyStore({ folder: join(sandbox.workspace, "Apps", "pomade-agents", "transcripts"), now: () => new Date(), log: () => {} });
+  const copies = openCopyStore({ folder: join(sandbox.workspace, "Apps", "pomade-agents", "sessions"), now: () => new Date(), log: () => {} });
   await expect.poll(async () => (await copies.list()).map(({ id }) => id), { message: output(), timeout: 15_000 }).toEqual(expect.arrayContaining([GONE, KEPT]));
   await rm(transcript(sandbox));
   await rm(join(store(sandbox), GONE), { recursive: true });

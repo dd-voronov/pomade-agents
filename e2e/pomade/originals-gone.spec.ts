@@ -29,7 +29,7 @@ test.describe("a deleted original in Pomade", () => {
     const { id, tabId } = await desk.beginAndRest("Import the quiz");
     // Done copies it at once.
     await desk.setStatus(id, "done");
-    await expect.poll(() => isThere(join(desk.sandbox.workspace, "Apps/pomade-agents/transcripts", `${id}.tar.gz`))).toBe(true);
+    await expect.poll(() => isThere(join(desk.sandbox.workspace, "Apps/pomade-agents/sessions", AGENT, `${id}.tar.gz`))).toBe(true);
     await desk.closeTab(tabId);
     await expect.poll(async () => (await desk.session(id))?.live).toBe("closed");
     const costBefore = (await desk.session(id))?.summary.costUsd;
