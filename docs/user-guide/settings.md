@@ -135,4 +135,5 @@ While the app still reads the sessions for the first time, a line says that the 
 answering” means that the app's background part is not running; the page asks again every second.
 
 You can edit `settings.yaml` by hand at any time: the page and the Skills tabs follow the file (`watch`,
-`transcriptFolders`, `archive`, `levels`, `accounts` and `skillFolders`).
+`transcriptFolders`, `archive`, `levels`, `accounts` and `skillFolders`). `languageOff`, the list of projects whose sessions are not studied for
+[how you write](agents-and-scripts.md#let-agents-study-your-sessions), has no place on the page yet.

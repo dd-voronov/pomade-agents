@@ -36,8 +36,9 @@ Contract (arguments, output, exit statuses): [CONTRACTS "Command"](../../CONTRAC
 - **`analysis facts` and `analysis text`** print `analysis.facts` and `analysis.text` for the session `--session` names; there is no default
   target. The text form is in `analysis-text.ts`; `--piece` picks one piece out of the answer, `--lines` the entries that begin on some lines. A call may take up to 60 s, the broker's
   longest, since it reads a whole session. No copy yet is exit 1 with the reason.
-- **The other `analysis` commands** (`analysis-runs.ts`) are the runs': one method each, its answer printed as JSON. Results come from a file or standard input and texts go into
-  a folder, so an agent carries neither in a command line ([runs](../analysis/runs.md)). Those for the suggestions are in `analysis-suggestions.ts`; the options of all in `analysis-options.ts`.
+- **The other `analysis` commands** (`analysis-runs.ts`, `analysis-starting.ts`, `analysis-suggestions.ts`; their options: `analysis-options.ts`) are the runs': one method each, its answer printed as JSON. Results come from a file or standard input and texts go into
+  a folder, so an agent carries neither in a command line ([runs](../analysis/runs.md)).
+- **`graph lately`, `search` and `show`** (`graph.ts`) print the answers of `graph.lately`, `graph.search` and `graph.node` as JSON.
 - **Exit statuses** (`EXIT` in `calls.ts`; one line on stderr, nothing on stdout): 0 printed, 1 failed
   (Pomade refused the command, no app identity because it was not started through Pomade's shim, an
   answer that fails its guard), 2 usage, 3 Pomade not running (the line names the records folder), 4

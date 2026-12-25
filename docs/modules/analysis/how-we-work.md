@@ -14,17 +14,18 @@ the runs: [runs](runs.md). Its skill: `analysis-work` ([skills](skills.md)). Cod
 ## A run
 
 ```
-pomade-agents analysis start --stream work --set optimiseFor=speed [--project <id>]…
+pomade-agents analysis start --stream work [--set optimiseFor=<aim>] [--project <id>]…
 ```
 
 then `next`, `work`, `hand-in`, `end`, as in every run; `analysis-run` tells a leading agent how.
 
 - **Only when it is named, and alone:** no usual run includes it, and it takes no other stream along.
-- **`optimiseFor`** is required: `speed` (the time until the work is done), `effort` (what the user writes, reads and decides) or `tokens` (what the agents use up). The agent looks for all
+- **`optimiseFor`** is what is asked for, else the setting `workAim`; the answer of `start` has it under `options`. `speed` (the time until the work is done), `effort` (what the user writes, reads and decides) or `tokens` (what the agents use up). The agent looks for all
   three; the choice decides where they conflict, and is kept with each suggestion.
 - **What it covers:** the sessions that became Done since the project was last looked at, with the same rules of what is read as [the other streams](runs.md#what-is-due): after the app
   began to analyse, the user's own, none of the analysis. A session of no project counts for `__workspace__`, the Workspace.
 - **All projects or those named,** at most 100 in one run. One step, `suggest`, for up to 20 sessions of one project; more make a further piece.
+- **Started** by an agent, by `analysis run --for work`, or by [Runner's schedule](runs.md#by-runners-schedule).
 - **One agent at a time, over all projects,** so each sees what the one before suggested.
 
 **Nothing twice, nothing lost.** The stream is one of the run engine's: its source is a project, and each session is a line of it, in the table `looked_sessions`. So "read up to line n" means "looked at up to that
@@ -33,6 +34,8 @@ session", and tries, late hand-ins, killed runs and the one transaction a result
 - A session gets a line once, and another when it becomes Done again with something new in it.
 - **A project where nothing stands out** and nothing was said about working is skipped without an agent. Its sessions keep waiting, and are looked at with the next ones. Named with `--project`, it is read all the same.
 - What was said in a session whose knowledge was read only after it was looked at comes with the next look.
+- **Once more** (`analysis again --project <id>`, or `run --for work --project <id> --again`): the next run looks at all sessions the project ever had here, each once, in pieces of 20. It is for another aim or a changed skill.
+  The suggestions there are stay, and the agent gets them, so only what was not suggested before is added. Each session keeps its line.
 - After three goes that failed a project is held back until `retry --project <id>`; `analysis.suggestions` says so in `waiting[].failed`.
 
 ## What the agent gets

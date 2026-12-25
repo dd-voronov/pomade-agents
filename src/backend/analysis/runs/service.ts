@@ -2,23 +2,33 @@
 // contradictions, over the sessions and copies the app has. A stream or a step more is one more definition here (`streams`).
 
 import { randomUUID } from "node:crypto";
+import { basename, relative } from "node:path";
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
-import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, StartRunParams } from "../../../shared/analysis-runs.ts";
+import { RUN_LIMIT_MAX } from "../../../shared/analysis-runs.ts";
+import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
+import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
+import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
 import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
+import type { AnalysisSettings } from "../../settings/analysis-keys.ts";
 import type { PlacedSkills } from "../../skills/placed-skills.ts";
+import type { Schedules } from "../starting/schedules.ts";
 import type { Analysis } from "../analysis.ts";
+import type { Counting } from "../counting.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { documentsFolder } from "../documents/folder.ts";
+import { documentsSource } from "../documents/source.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
 import { howWeWork } from "../work/how-we-work.ts";
 import { suggestionStore } from "../work/suggestions.ts";
-import { startFactsStream } from "./facts-stream.ts";
-import { LEAD_SKILL, jobFor } from "./job.ts";
+import { readAgain } from "./again.ts";
 import { knowledgeStream } from "./knowledge.ts";
+import { languageFinds } from "./language-finds.ts";
+import { languageStream } from "./language.ts";
 import { createMarks } from "./marks.ts";
 import { createAnalysisReads, type AnalysisReads } from "./reads.ts";
 import { rows } from "./rows.ts";
@@ -29,6 +39,8 @@ import { analysesSince } from "./since.ts";
 export interface AnalysisServiceOptions {
   analysis: Analysis;
   database: AnalysisDatabase;
+  /** Counts the facts of the sessions, the one stream without an agent. */
+  counting: Pick<Counting, "retry" | "onChange">;
   graph: KnowledgeGraph;
   /** The graph's folder now; `null`: there is none. */
   graphFolder: () => string | null;
@@ -40,17 +52,27 @@ export interface AnalysisServiceOptions {
   projectName: (id: string) => string | null;
   /** The session of an agent tab. */
   sessionOfTab: (tabId: string) => string | null;
+  /** What a run takes unless it is started with something else. */
+  settings: Pick<AnalysisSettings, "read">;
+  /** The Runner jobs that start runs. */
+  schedules: Pick<Schedules, "next" | "definition" | "onChange">;
+  /** Why the language stream does not read the sessions of a project (`null`: of none); `null`: it does. */
+  languageOff: (project: string | null) => string | null;
   workspace: string;
+  /** The app's data folder, which holds the documents' folder. */
+  dataDir: string;
   /** The skills agents do the steps by. */
   skills: PlacedSkills;
   now: () => Date;
   log: (line: string) => void;
 }
 
-export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask">, Pick<AnalysisReads, "results"> {
+export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, Omit<AnalysisReads, "runsOf"> {
   start(params: StartRunParams): Promise<RunStarted>;
   list(params: AnalysisListParams): Promise<AnalysisList>;
   retry(params: AskParams): Promise<Asked>;
+  /** Read once more from its beginning what was read. */
+  again(params: AskParams): Promise<Asked>;
   mark(params: MarkParams): Promise<Marked>;
   contradictions(): Promise<Contradictions>;
   settle(params: SettleParams): Promise<Settled>;
@@ -62,11 +84,15 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   apply(id: number): Suggestion;
   takeBack(id: number): Suggestion;
   forAgent(project: string | null): ForAgent;
+  languageFinds(params: LanguageFindsParams): Promise<LanguageFinds>;
+  documents(): Promise<DocumentsTold>;
+  addDocument(params: AddDocumentParams): Promise<AddDocumentResult>;
+  setDocument(params: SetDocumentParams): Promise<DocumentTold>;
+  /** A setting changed that says what is read. */
+  settingsChanged(): void;
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
-  /** Go on with what the last backend left, and count the facts it missed. */
+  /** Go on with what the last backend left. */
   resume(): Promise<void>;
-  /** A session became Done, and its copy is written. */
-  sessionDone(id: string): void;
   /** The agent of a session ended. */
   sessionEnded(id: string): void;
   stop(): void;
@@ -84,9 +110,13 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 });
 
 const TITLE_MAX = 200;
+/** What to call a session: its name, else its first message. */
+export const titleOf = ({ record, summary }: Session): string | null => record?.name ?? summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null;
+/** The project it belongs to; `null`: none. */
+export const projectOf = ({ record, attribution }: Session): string | null => record?.project ?? attribution.projects[0] ?? null;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
-  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, skills, now, log } = options;
+  const { analysis, database, counting, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, settings, schedules, languageOff, workspace, dataDir, skills, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let known: string | null = null;
@@ -97,7 +127,6 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
   } catch (err) {
     log(`analysis: since when to analyse by itself is not kept yet: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const projectOf = ({ record, attribution }: Session): string | null => record?.project ?? attribution.projects[0] ?? null;
 
   const source = sessionsSource({
     sessions: () => sessions.list(),
@@ -106,9 +135,17 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     copyNow,
     analysis,
     since,
+    languageOff: (session) => languageOff(projectOf(session)),
     leaders: () => new Set(database.use((db) => rows(db, "SELECT DISTINCT session FROM runs WHERE session IS NOT NULL")).map((r) => String(r.session))),
   });
-  const title = (session: Session): string | null => session.record?.name ?? session.summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null;
+  const about = ({ kind, id }: SourceRef): { title: string | null; project: string | null } => {
+    const session = kind === "session" ? sessions.known(id) : undefined;
+    if (session === undefined) return { title: kind === "session" ? null : id, project: kind === "project" ? id : null };
+    return { title: titleOf(session), project: projectOf(session) };
+  };
+  const folder = documentsFolder(dataDir);
+  const documents = documentsSource({ folder, database, now });
+  const prepared = folder.prepare().catch((err: unknown) => log(`analysis: there is no folder for documents: ${err instanceof Error ? err.message : String(err)}`));
   const nameOf = (project: string): string => (project === WORKSPACE_PROJECT_ID ? "Workspace" : (projectName(project) ?? project));
   const work = howWeWork({
     database,
@@ -123,7 +160,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     projectName: nameOf,
     about: (id) => {
       const session = sessions.known(id);
-      return { name: session === undefined ? null : title(session), agent: session?.summary.agent ?? null, began: session?.summary.startedAt ?? null };
+      return { name: session === undefined ? null : titleOf(session), agent: session?.summary.agent ?? null, began: session?.summary.startedAt ?? null };
     },
     now,
   });
@@ -141,6 +178,18 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       },
     }),
     work.stream,
+    languageStream({
+      sources: [source, documents.source],
+      said: (piece) => (piece.source.kind === "document" ? documents.said(piece) : analysis.said(piece.source.id, piece.through)),
+      async about({ source: from }) {
+        if (from.kind === "document") {
+          const beside = (await documents.abouts()).get(from.id);
+          return { document: from.id, for: beside?.for ?? null, situation: beside?.situation ?? null };
+        }
+        const { title, project } = about(from);
+        return { session: { id: from.id, name: title, project: project === null ? null : (projectName(project) ?? project) } };
+      },
+    }),
   ];
   const runs = createAnalysisRuns({
     database,
@@ -153,15 +202,11 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     now,
     log,
   });
-  const facts = startFactsStream({ database, analysis, sessions: () => sessions.list(), since, changed: () => runs.changed(), now, log });
+  const unsubscribe = counting.onChange(() => runs.changed());
   const reads = createAnalysisReads({
     database,
     runs,
-    about: ({ kind, id }) => {
-      const session = kind === "session" ? sessions.known(id) : undefined;
-      if (session === undefined) return { title: kind === "session" ? null : id, project: kind === "project" ? id : null };
-      return { title: title(session), project: projectOf(session) };
-    },
+    about,
     spentBetween: (id, from, to) => {
       const session = sessions.known(id);
       const spending = session === undefined ? null : spendingOf(session.summary.transcript);
@@ -175,11 +220,12 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     projectName: nameOf,
     sessionName: (id) => {
       const session = sessions.known(id);
-      return session === undefined ? null : title(session);
+      return session === undefined ? null : titleOf(session);
     },
     changed: () => runs.changed(),
     now,
   });
+  const unlisten = schedules.onChange(() => runs.changed());
   const mark = createMarks({ database, graph, graphFolder, now });
 
   return {
@@ -189,19 +235,28 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     fail: runs.fail,
     end: runs.end,
     ask: runs.ask,
+    outlook: runs.outlook,
     results: reads.results,
 
     async list(params) {
-      return { ...(await reads.list(params)), skillNotes: [...skills.notes] };
+      return { ...(await reads.list(params)), next: await schedules.next(), skillNotes: [...skills.notes] };
     },
     async start({ tabId, session, ...params }) {
       const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
-      return { ...(await runs.start({ ...params, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
+      const { sessionsPerRun, aim } = settings.read();
+      // How many sessions a run takes says nothing of projects.
+      const its: StartRunParams = params.streams?.includes("work") === true ? { ...params, options: { [AIM_OPTION]: aim, ...params.options } } : { ...params, limit: params.limit ?? Math.min(RUN_LIMIT_MAX, Math.max(sessionsPerRun, params.sources?.length ?? 0)) };
+      return { ...(await runs.start({ ...its, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
     },
-    async retry(params) {
+    retry(params) {
       const { sources } = runs.retry(params);
-      for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && (await facts.retry(one.source.id))) one.why = null;
-      return { sources };
+      for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && counting.retry(one.source.id)) one.why = null;
+      return Promise.resolve({ sources });
+    },
+    async again(params) {
+      const asked = await readAgain({ database, streams, now }, params);
+      runs.changed();
+      return asked;
     },
     async mark(params) {
       const marked = await mark(params);
@@ -211,8 +266,8 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     async contradictions() {
       return { pairs: (await graph.contradictions()).map(([a, b]) => [told(a), told(b)]) };
     },
-    async settle({ holds, gives }) {
-      const done = await graph.settle(holds, gives);
+    async settle(params) {
+      const done = "both" in params ? await graph.bothHold(params.both, params.undo !== true) : await graph.settle(params.holds, params.gives);
       if (!done.ok) throw new RunError("invalid", done.problems.join("; "));
       runs.changed();
       return done.value;
@@ -226,7 +281,22 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     apply: suggested.apply,
     takeBack: suggested.takeBack,
     forAgent: suggested.forAgent,
-    job: (write) => jobFor(workspace, skills.pathOf(LEAD_SKILL), write),
+    job: (write) => schedules.definition(write),
+    languageFinds: languageFinds({ database, about, documents: () => documents.abouts() }),
+    documents: async () => ({ folder: folder.path, shown: relative(workspace, folder.path), documents: await documents.list() }),
+    async addDocument({ name, text, base64, path, ...more }) {
+      const content = path === undefined ? { bytes: text === undefined ? Buffer.from(base64 ?? "", "base64") : Buffer.from(text, "utf8") } : { path };
+      const added = await documents.add({ name: name ?? basename(path ?? ""), content, ...more });
+      if (added.ok) runs.changed();
+      return added;
+    },
+    async setDocument(params) {
+      const document = await documents.set(params);
+      if (document === null) throw new RunError("unknown", `There is no document ${JSON.stringify(params.name)} in the documents’ folder`);
+      runs.changed();
+      return document;
+    },
+    settingsChanged: () => runs.changed(),
 
     onChange(listener) {
       return runs.onChange(() => {
@@ -235,11 +305,8 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       });
     },
     async resume() {
+      await prepared;
       await runs.resume();
-      await facts.catchUp();
-    },
-    sessionDone(id) {
-      void facts.count(id);
     },
     sessionEnded(id) {
       try {
@@ -249,7 +316,8 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       }
     },
     stop() {
-      facts.stop();
+      unlisten();
+      unsubscribe();
       runs.stop();
     },
   };

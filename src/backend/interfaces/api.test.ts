@@ -2,6 +2,7 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
 import type { PreparedText, SessionFacts } from "../../shared/analysis.ts";
+import { isNumbersAnswer } from "../../shared/numbers.ts";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
@@ -39,7 +40,7 @@ const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedA
 const REFUSED: ModelChoice = { chosen: false, code: "not-signed-in", resetsAt: null, reason: "Nobody." };
 const MODEL_SETTINGS: ModelSettings = { off: null, levels: STARTING_MAP, automatic: {}, now: { low: REFUSED, medium: REFUSED, high: REFUSED, premium: REFUSED }, limits: LIMITS };
 const SESSION_SETTINGS: SessionSettings = { off: null, indexing: false, watch: "all", sessions: { all: 2, workspace: 1 }, folders: [], archive: { on: false, afterDays: 3, oldEnough: 0, archived: 0, freedBytes: 0, left: [], waiting: null } };
-const GRAPH_SETTINGS: GraphSettings = { off: null, folder: { path: "/ws/Knowledge/02-Graphs/Main", shown: "Knowledge/02-Graphs/Main" }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 };
+const GRAPH_SETTINGS: GraphSettings = { off: null, folder: { path: "/ws/Knowledge/02-Graphs/Test", shown: "Knowledge/02-Graphs/Test" }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -61,6 +62,7 @@ const ANALYSIS: Analysis = {
     return Promise.resolve({ ...params } as unknown as PreparedText);
   },
   unread: () => Promise.reject(new Error("not called")),
+  said: () => Promise.reject(new Error("not called")),
   spentOnWork: () => Promise.reject(new Error("not called")),
 };
 
@@ -155,7 +157,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
   }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
     calls.push(["dismiss", id]);
     return Promise.resolve();
-  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, analysisStarting: null, counting: null, now: () => new Date("2026-11-18T12:00:00.000Z"), gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -203,13 +205,19 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
       calls.push(["setArchive", on]);
       return Promise.resolve(SESSION_SETTINGS);
     },
+  }, languageProjects: {
+    read: () => ({ off: null, switchedOff: [] }),
+    set: (project, on) => {
+      calls.push(["setLanguage", project, on]);
+      return Promise.resolve({ off: null, switchedOff: [project] });
+    },
   }, graphFolder: {
     read: () => Promise.resolve(GRAPH_SETTINGS),
     set: (folder) => {
       calls.push(["setGraphFolder", folder]);
       return Promise.resolve({ ok: true, settings: GRAPH_SETTINGS });
     },
-  } }), calls };
+  }, graphReads: { lately: () => Promise.reject(new Error("not called")), search: () => Promise.reject(new Error("not called")), node: () => Promise.reject(new Error("not called")) } }), calls };
 }
 
 const call = (method: string, params: unknown): unknown => {
@@ -228,6 +236,17 @@ describe("the graph's folder", () => {
     void run("settings.setGraphFolder", { folder: null });
     expect(calls).toEqual([["setGraphFolder", "~/graph"], ["setGraphFolder", null]]);
     for (const params of [{}, { folder: " " }, { folder: 1 }, []]) expect(() => run("settings.setGraphFolder", params), JSON.stringify(params)).toThrow(HostError);
+  });
+});
+
+describe("the language switch", () => {
+  it("is read, and set for one project", () => {
+    const { handlers, calls } = api();
+    const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, { from: "pomade-agents" });
+    expect(run("settings.language", {})).toEqual({ off: null, switchedOff: [] });
+    void run("settings.setLanguage", { project: "alpha", on: false });
+    expect(calls).toEqual([["setLanguage", "alpha", false]]);
+    for (const params of [{}, { project: "alpha" }, { project: "", on: true }, { project: "alpha", on: "no" }]) expect(() => run("settings.setLanguage", params), JSON.stringify(params)).toThrow(HostError);
   });
 });
 
@@ -485,6 +504,20 @@ describe("the API's params", () => {
     "refuses sessions.usageByDay with %j as invalid-params",
     async (params) => {
       await expect(Promise.resolve().then(() => call("sessions.usageByDay", params))).rejects.toMatchObject({ code: "invalid-params" });
+    },
+  );
+
+  it("answers the numbers of a period, by project or of one", async () => {
+    const week = await call("sessions.numbers", { period: "this-week", timeZone: "UTC" });
+    expect(isNumbersAnswer(week)).toBe(true);
+    expect(week).toMatchObject({ epoch: "e", revision: 0, total: { costUsd: 1, sessions: 1, uncounted: 1 }, projects: [{ project: "__workspace__", costUsd: 1 }], uncounted: { withoutCopy: 1 } });
+    expect(await call("sessions.numbers", { period: "all", timeZone: "UTC", project: "alpha" })).toMatchObject({ total: { sessions: 0 }, projects: [], split: "kind" });
+  });
+
+  it.each([null, {}, { period: "today", timeZone: "UTC" }, { period: "all" }, { period: "all", timeZone: "Mars/Olympus" }, { period: "all", timeZone: "UTC", project: "" }, { period: "all", timeZone: "UTC", project: null }])(
+    "refuses sessions.numbers with %j as invalid-params",
+    async (params) => {
+      await expect(Promise.resolve().then(() => call("sessions.numbers", params))).rejects.toMatchObject({ code: "invalid-params" });
     },
   );
 

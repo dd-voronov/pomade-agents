@@ -392,6 +392,36 @@ describe("what the user says of signals", () => {
     expect(await pairs()).toEqual([]);
   });
 
+  it("lists a pair no more of which both hold, over later writes, until that is taken back", async () => {
+    await putGraph(folder, NODES, contradicting);
+    const before = await textsIn(folder);
+    const pairs = async (): Promise<string[]> => (await graph.contradictions()).map(([a, b]) => `${a.id} ${b.id}`);
+    expect(await graph.bothHold(["sig-000001", "sig-000003"], true)).toEqual({ ok: true, value: { wrote: true } });
+    expect(await graph.bothHold(["sig-000003", "sig-000001"], true)).toEqual({ ok: true, value: { wrote: false } });
+    expect(await pairs()).toEqual(["sig-000002 sig-000005"]);
+    const after = await textsIn(folder);
+    expect(after.nodes).toBe(before.nodes);
+    expect(linesOf(after.edges).filter((line, i) => line !== linesOf(before.edges)[i])).toEqual(
+      [edge("sig-000003", "contradicts", "sig-000001"), edge("sig-000001", "contradicts", "sig-000003")].map((link) => lineFor({ ...link, settled: "both_hold" })),
+    );
+
+    // A merge that repeats one of the two leaves it settled, for a reader that knows nothing of it too.
+    await written({ pieces: [piece([find("s1", READ_ALOUD)])], verdicts: [{ find: nameOf("s1"), verdict: "repeat", target: "sig-000001" }] });
+    const other = open();
+    expect((await other.contradictions()).map(([a, b]) => [a.id, b.id])).toEqual([["sig-000002", "sig-000005"]]);
+    other.stop();
+    expect([await statusOf("sig-000001"), await statusOf("sig-000003")]).toEqual(["active", "active"]);
+
+    expect(await graph.bothHold(["sig-000001", "sig-000003"], false)).toEqual({ ok: true, value: { wrote: true } });
+    expect((await textsIn(folder)).edges.startsWith(before.edges)).toBe(true);
+    expect(await pairs()).toHaveLength(2);
+    expect(await graph.bothHold(["sig-000001", "sig-000002"], true)).toMatchObject({ ok: false, problems: ["sig-000001 and sig-000002 do not contradict each other"] });
+    expect(await graph.bothHold(["sig-000001", "sig-000099"], true)).toMatchObject({ ok: false, problems: ["the graph has no signal sig-000099"] });
+    // Who says later that one of them holds after all may.
+    await graph.bothHold(["sig-000001", "sig-000003"], true);
+    expect(await graph.settle("sig-000001", "sig-000003")).toEqual({ ok: true, value: { wrote: true } });
+  });
+
   it("keeps a disputed signal out of what is similar, but tells of it where it would come in again", async () => {
     await putGraph(folder);
     const before = await textsIn(folder);

@@ -86,11 +86,12 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `core` |
 | `src/backend/copies/` | the app's own copies of the transcripts: made, put back, taken in from a Harvester store (§4) | `stores` |
 | `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
-| `src/backend/analysis/` | the prepared text and the facts of a session, and the analysis database (§4) | `analysis` |
+| `src/backend/analysis/` | the prepared text and the facts of a session, the numbers over many, and the analysis database (§4) | `analysis` |
 | `src/backend/analysis/runs/` | the work of the analysis: given to agents, checked, kept; what is due; the reads for the UI ([runs](modules/analysis/runs.md)) | `analysis` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
+| `src/backend/analysis/documents/` | the folder of the user's own texts, how each kind is read, and the source they are for the runs ([documents](modules/analysis/runs.md#documents)) | `analysis` |
 | `src/backend/analysis/work/` | the stream that looks at how the work goes: the numbers of a project's sessions, the suggestions and what the user made of them ([how we work](modules/analysis/how-we-work.md)) | `analysis` |
-| `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals ([the knowledge graph](KNOWLEDGE-GRAPH.md)) | `analysis` |
+| `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals, looking through it ([the knowledge graph](KNOWLEDGE-GRAPH.md)) | `analysis` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
@@ -272,7 +273,7 @@ hand, which moves no status: the new kind's rules hold from the next event on.
 |---|---|
 | **Test** | started in a temporary folder or a test workspace (a folder named `pomade-test…`), the open workspace aside; its transcript is not copied |
 | **Crew** | is an agent provider's (§2.10) |
-| **Job** | was started by a Runner job's run, whose prompt is the only message in it; with one of the user's own it is Yours |
+| **Job** | begins with the app's own message that starts an analysis of sessions, whoever writes in it later; or was started by a Runner job's run, whose prompt is the only message in it; with one of the user's own that one is Yours |
 | **Background** | was run only by a script (`claude -p`), with nobody watching |
 | **Yours** | is any other |
 
@@ -722,7 +723,7 @@ Sessions | Roster bar, kept in `settings.yaml` (§4).
 - **Transcript folders:** the agents' own, always read, and those the user adds by a path, inside the workspace or not. One is refused with
   the reason: no folder, not readable, no transcripts in it, read already (or inside or around one that is), or the app's own copies.
 - **Archive old sessions:** off from the start (§4). It is on only while `settings.yaml` can be read and says so.
-- **Knowledge graph:** the folder it is in, `Knowledge/02-Graphs/Main` from the start. Another is taken when it holds a graph that matches
+- **Knowledge graph:** the folder it is in, `Knowledge/02-Graphs/Test` from the start, so that no run writes into a graph beside it before the user names that one. Another is taken when it holds a graph that matches
   [its shape](KNOWLEDGE-GRAPH.md) or is empty; else it is refused with the reason and left as it is. It is named in `settings.yaml` or through the API; the page has no control for it.
 
 ### 3.9 Limits
@@ -818,13 +819,14 @@ data (`app-state/pomade-agents/`).
 |---|---|---|
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
-| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10) | yes |
+| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10; how many sessions and documents a run of the analysis takes, and what "how we work" optimises for; `languageOff`: the projects whose sessions the language stream leaves out) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
 | copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/sessions/<agent>/<session-id>.tar.gz`, `.json`; `<agent>`: the roster id, `_other` when it is unknown or cannot name a folder | yes |
-| the analysis database: the facts of sessions, how far each stream has read, the runs and their works, every find, the user's marks, the suggestions with each step the user took, and room for language finds ([analysis](modules/analysis/index.md)); never in git | `<workspace>/Apps/pomade-agents/analysis.sqlite` | yes |
+| the analysis database: the facts of sessions, how far each stream has read, the runs and their works, every find, the user's marks, the texts of the documents, the suggestions with each step the user took ([analysis](modules/analysis/index.md)); never in git | `<workspace>/Apps/pomade-agents/analysis.sqlite` | yes |
+| the user's own texts for the language stream, each with an optional `<file>.about.yaml`; never in git | `<workspace>/Apps/pomade-agents/documents/` | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
-| the knowledge graph (`graphFolder` in the settings) | `<workspace>/Knowledge/02-Graphs/Main/`, or the folder named | yes |
+| the knowledge graph (`graphFolder` in the settings) | `<workspace>/Knowledge/02-Graphs/Test/`, or the folder named | yes |
 | the index for its search, made from it | `<userData>/app-state/pomade-agents/graph-index.sqlite` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
@@ -905,6 +907,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom, timeZone? })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session, and per agent provider the part it reported, with its days active and its split by role (§2.9, §2.10) | the Roster's frames |
 | `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
+| `sessions.numbers({ period, timeZone, project? })` | cost, tokens, work time, the user's messages and words, and active sessions of a period beside the one before; by week, project or kind, agent, model and tool; the ten most expensive sessions. Over every session, not only work sessions | no caller yet |
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab and per crashed session, a provider's sessions on a task or in a project left out: its project, session, agent, live state and since when, the session's name and first message, or its group, page and how many of the sessions it started work; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
@@ -940,6 +943,9 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `analysis.facts({ id })`, `analysis.text({ id, stream?, from? })` | a session's numbers, and its conversation prepared for reading, from the app's copy | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | give the work of the analysis to agents and take in their results ([runs](modules/analysis/runs.md)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what is waiting, running, analysed, failed or skipped, and all that came of one; what the user asks for, marks as wrong and settles; the Runner job. `analysis.changed` says when they change | the command |
+| `analysis.run`, `again`, `schedule`, `setSchedule` | open an agent tab that leads a run now, have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their time ([starting a run](modules/analysis/runs.md#starting-a-run)) | the command |
+| `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the command, but for the switch |
+| `graph.lately`, `search`, `node` | the knowledge graph looked through: added lately by session, by words and topics, one node with its neighbours; `graph.changed` says when it changed, by whomever | the command |
 | `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for the user's agreement docs, what the user makes of them, and the accepted ones as one text for an agent ([how we work](modules/analysis/how-we-work.md)); no document is changed | the command |
 
 **The sessions contract.** `sessions.forRepo` and `sessions.liveIn` are a contract shared with
@@ -985,10 +991,10 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 | **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session) or the app (§2.4; the exceptions are below), 5 s after the change | yes |
 | `provider.ready` | the backend has begun to serve its API: agent providers report now (§2.10). Payload `{}` | yes |
 
-The app's own frames hear ten more, published unqualified by the backend: change notices
+The app's own frames hear eleven more, published unqualified by the backend: change notices
 `sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `limits.changed`,
-`models.changed`, `sessionSettings.changed`, `provider.changed` and `analysis.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
-`liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents`, `analysis.list`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
+`models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed` and `graph.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
+`liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents`, `analysis.list`, `graph.lately`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
 Create (§3.6) as they start and end.
 
 **Payload of A, B and C:**
@@ -1025,7 +1031,7 @@ Session Analyzer script on that transcript.
   `project.removed` (the backend, which reads the project list again, and the frames, for project
   names) and `project.updated` (the frames only: a project's offered agents, group or name)
 - its own notices `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed` and `roster.creating`, by the frames
+  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed` and `roster.creating`, by the frames
 - the platform's `app.backend`: an agent provider's backend stopped, so the sessions it ran itself end
 - Runner's run started / waiting / finished of agent runs (`pomade-runner:run.started`,
   `pomade-runner:run.waiting`, `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,
@@ -1042,8 +1048,11 @@ pomade-agents set-note [--session <id>] "<note>"
 pomade-agents show     [--session <id>] [--json]
 pomade-agents analysis facts|text --session <id> [--json]
 pomade-agents analysis start|next|work|hand-in|fail|end …
-pomade-agents analysis list|results|ask|retry|mark|contradictions|settle|job …
+pomade-agents analysis run|schedule …
+pomade-agents analysis list|results|ask|again|retry|mark|contradictions|settle|job …
+pomade-agents analysis language|documents|add-document|about-document …
 pomade-agents analysis suggestions|suggestion|accept|refuse|apply|take-back|to-apply …
+pomade-agents graph lately|search|show …
 ```
 
 - **Without `--session`,** the command acts on the session bound to the terminal tab it runs in.
@@ -1085,11 +1094,11 @@ Pomade").
 |---|---|
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
-| The prepared text and the facts of a session, the analysis database | this app's backend |
-| The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, and a Runner job may start them. The skills they follow are the app's, copied into the workspace's Knowledge |
+| The prepared text and the facts of a session, the numbers over many, the analysis database | this app's backend |
+| The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, started from the app or by a Runner job; when a job runs is Runner's. The skills they follow are the app's, copied into the workspace's Knowledge |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
 | Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |
-| The knowledge graph: writing it, and finding what is like a new piece of it | this app's backend; other tools may write it under the same lock |
+| The knowledge graph: writing it, looking through it, and finding what is like a new piece of it | this app's backend; other tools may write it under the same lock |
 | `~/.zshrc` aliases, agent folders, provider config edits | this app's backend |
 | Launching agents, agent tabs, live pty state, session-id capture (`session-watcher`) | platform |
 | Project ↔ agent connection (stored as a project setting) | platform; this app edits it and answers others |

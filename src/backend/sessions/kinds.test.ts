@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { startingMessage } from "../../shared/analysis-starting.ts";
 import { findKind, isTestPlace, type KindFacts } from "./kinds.ts";
 
-const facts = (patch: Partial<KindFacts> & { prompts?: number; unattended?: boolean } = {}): KindFacts => ({
-  summary: { prompts: patch.prompts ?? 1, unattended: patch.unattended ?? false },
+const facts = (patch: Partial<KindFacts> & { prompts?: number; unattended?: boolean; first?: string } = {}): KindFacts => ({
+  summary: { prompts: patch.prompts ?? 1, unattended: patch.unattended ?? false, firstMessage: patch.first === undefined ? null : { text: patch.first, at: null } },
   testPlace: patch.testPlace ?? false,
   startedByApp: patch.startedByApp ?? false,
   startedByRunner: patch.startedByRunner ?? false,
@@ -19,6 +20,9 @@ describe("the kind the app finds", () => {
     ["a Runner job's the user wrote into", { startedByRunner: true, prompts: 2 }, "yours"],
     ["a script's", { unattended: true, prompts: 3 }, "background"],
     ["a provider's that runs by a script", { startedByApp: true, unattended: true }, "crew"],
+    ["one that leads an analysis", { first: startingMessage("Analyse") }, "job"],
+    ["one that leads an analysis and has an answer of the user's", { first: startingMessage("Analyse"), prompts: 4, startedByRunner: true }, "job"],
+    ["one of the user's that speaks of such a message", { first: `Why is there "${startingMessage("Analyse")}"?` }, "yours"],
     ["any in a test place", { testPlace: true, startedByApp: true, startedByRunner: true, unattended: true }, "test"],
   ])("%s", (_name, patch, kind) => {
     expect(findKind(facts(patch))).toBe(kind);

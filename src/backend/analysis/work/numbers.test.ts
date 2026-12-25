@@ -12,7 +12,7 @@ const turn = (line: number, costUsd: number | null, min: number): SessionFacts["
 const test = (line: number, min: number, more: object = {}): SessionFacts["testRuns"][number] => ({ line, at: null, what: "npm test", ms: min * MIN, failed: false, background: false, ...more });
 const facts = (more: Partial<SessionFacts> = {}): SessionFacts => ({
   id: "a", provider: "claude-code", rules: 1, transcript: { sha256: "a", lines: 90, copiedAt: "" }, startedAt: null, endedAt: null,
-  time: { spanMs: 0, workedMs: 10 * MIN, waitedForUserMs: 0, waitedForEventsMs: 0, dialogMs: 0 }, tokens, costUsd: 0.5, models: [], turns: [turn(1, 0.1, 5)], tools: [], testRuns: [], subAgents: [], compactions: [], clears: 0, refusals: 0, interruptions: 0, failures: 0, loaded: [],
+  time: { spanMs: 0, workedMs: 10 * MIN, subAgentsMs: 0, testsMs: 0, toolsMs: 0, waitedForUserMs: 0, waitedForEventsMs: 0, dialogMs: 0 }, tokens, costUsd: 0.5, models: [], turns: [turn(1, 0.1, 5)], activity: [], tools: [], testRuns: [], subAgents: [], compactions: [], clears: 0, refusals: 0, interruptions: 0, failures: 0, loaded: [],
   user: { messages: 1, words: 50, pastedWords: 0, answers: 0, comments: 0 }, ...more,
 });
 const kinds = (more: Partial<SessionFacts>, usual: Parameters<typeof standsOut>[1] = null): [string, number | undefined][] => standsOut(facts(more), usual).map(({ what, line }) => [what, line]);

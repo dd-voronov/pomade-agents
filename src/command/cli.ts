@@ -10,6 +10,7 @@ import { SESSIONS_GET_METHOD, SESSIONS_OF_TAB_METHOD, isSessionsGetResult, isSes
 import { ANALYSIS_FACTS_METHOD, ANALYSIS_TEXT_METHOD, STREAMS, isPreparedText, isSessionFacts, isStream, type PreparedTextParams, type Stream } from "../shared/analysis.ts";
 import { runsCommand, RUNS_COMMANDS } from "./analysis-runs.ts";
 import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, RECORDS_FOLDER, call, connected, unexpected, unknownSession, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
+import { graphCommand } from "./graph.ts";
 import { factsText, linesOf, preparedText, type Lines } from "./analysis-text.ts";
 import { sessionText } from "./session-text.ts";
 
@@ -41,6 +42,7 @@ Commands:
   analysis start|next|work|hand-in|…
                                    analyse sessions: get pieces of work, hand in what was
                                    found, see what came of it ("analysis start --help")
+  graph lately|search|show         look through the knowledge graph
 
 Run "${COMMAND} <command> --help" for a command's options. The session records themselves are
 files in <workspace>/${RECORDS_FOLDER}/; the pomade-agents-sessions skill describes them.
@@ -220,7 +222,7 @@ async function analysis(args: readonly string[], deps: CommandDeps): Promise<num
 }
 
 /** Each sub-command: its arguments after the name → its exit status. */
-const SUB_COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Promise<number>>> = { show, analysis };
+const SUB_COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Promise<number>>> = { show, analysis, graph: graphCommand };
 
 export async function runCli(argv: readonly string[], deps: CommandDeps): Promise<number> {
   const [name, ...args] = argv;

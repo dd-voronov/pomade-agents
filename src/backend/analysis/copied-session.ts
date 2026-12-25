@@ -9,6 +9,7 @@ import { addedRoot, rootAt, sessionFileAt, type SessionFile } from "../stores/ro
 import { parseCopied } from "../stores/transcript-file.ts";
 import type { SubAgentRead } from "./facts.ts";
 import type { Authorship } from "./reading.ts";
+import { watchWork, watched } from "./sub-agent-work.ts";
 import { readSession, type SessionRead } from "./session-reader.ts";
 
 export type AnalysisCopies = Pick<CopyStore, "get" | "read">;
@@ -68,10 +69,11 @@ export async function readSubAgents(copies: AnalysisCopies, copy: TranscriptCopy
       async ({ path, mtimeMs }, content) => {
         const file = fileAt(path);
         if (file === null) return;
-        const { state } = await parseCopied(copy.provider, content, mtimeMs, { subAgent: file.sessionFolder !== null, elsewhere: (reading, key) => families.countedElsewhere(file, reading, key) });
+        const watch = watchWork(copy.provider);
+        const { state } = await parseCopied(copy.provider, watched(content, watch), mtimeMs, { subAgent: file.sessionFolder !== null, elsewhere: (reading, key) => families.countedElsewhere(file, reading, key) });
         const others = families.set(file, state);
         for (const other of others ?? [file.path]) again.add(other.slice(copy.folder.length + 1));
-        read.set(path, { id: state.id ?? file.fileId.replace(/^agent-/, ""), path, state });
+        read.set(path, { id: state.id ?? file.fileId.replace(/^agent-/, ""), path, state, work: watch.done() });
       },
       wanted,
     );

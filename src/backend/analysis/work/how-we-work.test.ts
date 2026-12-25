@@ -71,8 +71,8 @@ async function suggested(...suggestions: unknown[]): Promise<Suggestion[]> {
 describe("a run", () => {
   it("is apart from the others: only when it is named, alone, and with something to optimise for", async () => {
     await rig.put(ID, SLOW);
-    expect((await rig.service.start({})).streams).toEqual(["knowledge"]);
-    await expect(rig.service.start({ streams: ["work"] })).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("optimiseFor is one of speed, effort, tokens") as string });
+    expect((await rig.service.start({})).streams).not.toContain("work");
+    expect(await rig.service.start({ streams: ["work"] })).toMatchObject({ options: { optimiseFor: "speed" } });
     await expect(start({ options: { optimiseFor: "fun" } })).rejects.toThrow("optimiseFor is one of");
     await expect(start({ streams: ["knowledge", "work"] })).rejects.toThrow("The stream work runs apart");
     expect(await start()).toMatchObject({ streams: ["work"], waiting: 1, limit: 100 });
@@ -143,6 +143,30 @@ describe("a run", () => {
     later();
     await rig.put(THIRD, TALK);
     expect((await begin({ sources: [PROJECT] })).material.sessions).toMatchObject([{ id: THIRD }]);
+  });
+
+  it("once more looks at all sessions of a project, each once, and adds only what was not suggested before", async () => {
+    await suggested(SUGGESTION);
+    later();
+    await rig.put(ID, [...SLOW, typed("One more thing.")]);
+    const second = await begin();
+    await handIn(second.work);
+    rig.service.end(second.run);
+    await rig.put(OTHER, SLOW);
+    // What was not looked at yet is no reason to wait.
+    expect(await rig.service.again({ sources: [PROJECT] })).toMatchObject({ sources: [{ asked: ["work"], why: null }] });
+    expect(await waiting()).toEqual([{ project: "quizlab", sessions: 2 }]);
+    const third = await begin({ options: { optimiseFor: "tokens" } });
+    expect(third.material).toMatchObject({ optimiseFor: "tokens", earlier: [{ id: 1 }], sessions: [{ id: ID }, { id: OTHER }] });
+    expect(third.material.sessions).toHaveLength(2);
+    expect(problems(await handIn(third.work, SUGGESTION))).toContain("[0] is suggestion 1");
+    await handIn(third.work, { ...SUGGESTION, title: "Say what you wait for", text: "Tell the user in one line what a long command is for." });
+    rig.service.end(third.run);
+    expect(await waiting()).toEqual([]);
+    const { item, readings } = await rig.service.results(PROJECT);
+    expect(item).toMatchObject({ streams: [{ counts: { sessions: 2, suggestions: 2 } }] });
+    expect(readings).toMatchObject([{ number: 1 }, { number: 2 }]);
+    expect(await rig.service.again({ sources: [session(ID)], streams: ["work"] })).toMatchObject({ sources: [{ asked: [], why: "no stream reads a session" }] });
   });
 
   it("that is gone is gone on with by the next one, by what that one optimises for", async () => {

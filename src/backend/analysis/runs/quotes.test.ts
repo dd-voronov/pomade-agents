@@ -27,6 +27,8 @@ it.each<[string, number | undefined, unknown]>([
   ["always … Read", undefined, null],
   ["by ear … npm test", undefined, null],
   ["nobody said it", undefined, null],
+  ["ead the questions", undefined, null],
+  ["the end of a lon", undefined, null],
   ["…", undefined, null],
 ])("%s, near %s", (quote, near, expected) => {
   expect(place(quote, near)).toEqual(expected);

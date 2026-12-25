@@ -9,9 +9,7 @@ import {
   type AnalysisListParams,
   type AnalysisResults,
   type KnowledgeFind,
-  type LanguageFind,
   type ListItem,
-  type Mark,
   type RunTold,
   type SourceRef,
   type SourceState,
@@ -22,7 +20,8 @@ import type { TokenTotals } from "../../../shared/sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import { suggestionsOf } from "../work/suggestions.ts";
-import { parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
+import { READING, readingsOf } from "./again.ts";
+import { languageFindOf, markOf, parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
 import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
 import type { Counts, PieceRow } from "./streams.ts";
 
@@ -40,7 +39,7 @@ export interface ReadsOptions {
 }
 
 export interface AnalysisReads {
-  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes">>;
+  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes" | "next">>;
   results(source: SourceRef): Promise<AnalysisResults>;
   /** The last run of a stream, and one of it that goes on. */
   runsOf(stream: Stream): { lastRun: RunTold | null; running: RunTold | null };
@@ -113,7 +112,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
     if (failed !== undefined) return { ...base, state: "failed", ...at(failed), ...tried(failed) };
     if (progress?.failed === true) return { ...base, state: "failed", ...tried(progress) };
     const [left] = pieces;
-    if (left !== undefined) return { ...base, state: "waiting", ...at(left), ...tried(left), ...(due === undefined ? { reason: "it is not Done any more: the rest is read when it is again" } : {}) };
+    if (left !== undefined) return { ...base, state: "waiting", ...at(left), ...tried(left), ...(due === undefined ? { reason: source.kind === "document" ? "its file is gone: the rest is read when it is back" : "it is not Done any more, or its project is switched off for this stream: the rest is read when that changes" } : {}) };
     if (due !== undefined) return { ...base, state: "waiting", ...tried(progress) };
     if (progress?.state === "skipped") return { ...base, state: "skipped", ...(progress.reason === null ? {} : { reason: progress.reason }) };
     return progress?.readAt == null ? null : { ...base, state: "analysed" };
@@ -127,7 +126,8 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
     if (streams.length === 0) return null;
     const waits = runs.streams.flatMap(({ stream }) => known.due.get(`${stream} ${sourceKey(source)}`) ?? []);
     const state = SOURCE_STATES.find((one) => streams.some((stream) => stream.state === one)) ?? "waiting";
-    const changedAt = progress.map(({ updatedAt }) => updatedAt).sort().at(-1) ?? null;
+    // Facts are counted again with every copy, which changes nothing of what was found.
+    const changedAt = progress.filter(({ stream, failed }) => stream !== "facts" || failed).map(({ updatedAt }) => updatedAt).sort().at(-1) ?? null;
     return {
       source,
       ...about(source),
@@ -159,7 +159,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
   return {
     async list({ states, limit = LIST_MAX }) {
       const due = await dueNow();
-      return database.use((db): Omit<AnalysisList, "skillNotes"> => {
+      return database.use((db): Omit<AnalysisList, "skillNotes" | "next"> => {
         const known = look(db, due, null);
         const sources = new Map<string, SourceRef>();
         const progress = bySource(known.progress);
@@ -200,13 +200,13 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
         const item = itemOf(known, source, known.progress, known.pieces);
         const facts = source.kind !== "session" ? null : parsed<SessionFacts>(row(db, "SELECT details FROM session_facts WHERE session = ?", source.id)?.details);
         if (item === null && facts === null) throw new RunError("unknown", `Nothing is known of the ${source.kind} ${source.id} in the analysis`);
-        const markOf = (note: unknown, markedAt: unknown): Mark | null => (markedAt === null ? null : { note: text(note), markedAt: String(markedAt) });
         return {
           item: item ?? { source, ...about(source), state: "analysed", asked: false, at: null, streams: [], spent: null },
           facts,
+          readings: readingsOf(db, source),
           knowledge: rows(
             db,
-            `SELECT f.*, p.number, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
+            `SELECT f.*, p.number, ${READING} AS reading, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
              LEFT JOIN marks m ON (m.kind = 'knowledge' AND m.id = CAST(f.id AS TEXT)) OR (m.kind = 'signal' AND m.id = f.signal AND m.graph = f.graph)
              WHERE p.source_kind = ? AND p.source_id = ? ORDER BY p.number, f.id`,
             source.kind,
@@ -215,6 +215,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
             (r): KnowledgeFind => ({
               id: Number(r.id),
               piece: Number(r.number),
+              reading: Number(r.reading),
               find: String(r.find),
               type: String(r.type),
               text: String(r.text),
@@ -231,8 +232,8 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
               mark: markOf(r.note, r.marked_at),
             }),
           ),
-          language: rows(db, "SELECT l.*, m.note, m.marked_at FROM language_finds l LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY l.line, l.id", source.kind, source.id).map(
-            (r): LanguageFind => ({ id: Number(r.id), type: String(r.type), language: String(r.language), line: r.line === null ? null : Number(r.line), saidAt: text(r.said_at), quote: String(r.quote), finding: String(r.finding), situation: text(r.situation), mark: markOf(r.note, r.marked_at) }),
+          language: rows(db, `SELECT l.*, ${READING} AS reading, m.note, m.marked_at FROM language_finds l JOIN pieces p ON p.id = l.piece LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY reading, l.line, l.id`, source.kind, source.id).map(
+            languageFindOf,
           ),
           suggestions: source.kind === "session" ? suggestionsOf(db, source.id) : [],
           steps: rows(db, "SELECT w.*, p.stream, p.number FROM work w JOIN pieces p ON p.id = w.piece WHERE p.source_kind = ? AND p.source_id = ? ORDER BY w.id", source.kind, source.id).map(

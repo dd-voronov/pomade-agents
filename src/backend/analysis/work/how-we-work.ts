@@ -9,7 +9,8 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import type { SessionFacts } from "../../../shared/analysis.ts";
-import { AIMS, AIM_OPTION, STRENGTHS, isAim, type Aim, type Proof, type Suggestion } from "../../../shared/suggestions.ts";
+import { AIMS, AIM_OPTION, isAim, type Aim } from "../../../shared/analysis-starting.ts";
+import { STRENGTHS, type Proof, type Suggestion } from "../../../shared/suggestions.ts";
 import { AnalysisError, type Analysis } from "../analysis.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import type { KnowledgeGraph } from "../graph/graph.ts";

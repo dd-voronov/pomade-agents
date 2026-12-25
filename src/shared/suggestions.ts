@@ -4,6 +4,7 @@
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 
 import type { RunTold } from "./analysis-runs.ts";
+import type { Aim } from "./analysis-starting.ts";
 
 export const SUGGESTIONS_METHOD = "analysis.suggestions";
 export const SUGGESTION_METHOD = "analysis.suggestion";
@@ -12,13 +13,6 @@ export const SUGGESTION_REFUSE_METHOD = "analysis.refuse";
 export const SUGGESTION_APPLY_METHOD = "analysis.apply";
 export const SUGGESTION_TAKE_BACK_METHOD = "analysis.takeBack";
 export const SUGGESTIONS_FOR_AGENT_METHOD = "analysis.forAgent";
-
-/** What a run optimises for: the time work takes, what the user has to do for it, or what it uses up. All three are looked for; this one wins
- *  where they conflict. A run of the stream `work` is started with it as the option `optimiseFor`. */
-export type Aim = "speed" | "effort" | "tokens";
-export const AIMS: readonly Aim[] = ["speed", "effort", "tokens"];
-export const AIM_OPTION = "optimiseFor";
-export const isAim = (v: unknown): v is Aim => (AIMS as readonly unknown[]).includes(v);
 
 /** `strong`: the user said themselves that they want it so, or two sessions or more show the same cause; `fair`: one session shows the cause and what it cost;
  *  `weak`: the signs fit, and something else could explain them too. */

@@ -3,7 +3,8 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AcceptParams, Aim, ForAgent, Proof, RefuseParams, Strength, Suggestion, SuggestionState, SuggestionStep, SuggestionTold, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
+import type { AcceptParams, ForAgent, Proof, RefuseParams, Strength, Suggestion, SuggestionState, SuggestionStep, SuggestionTold, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
+import type { Aim } from "../../../shared/analysis-starting.ts";
 import { SUGGESTION_STATES } from "../../../shared/suggestions.ts";
 import { inTransaction, type AnalysisDatabase } from "../database.ts";
 import { parsed, row, rows, run as execute, text } from "../runs/rows.ts";

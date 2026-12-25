@@ -1,5 +1,7 @@
 // `pomade-agents analysis start | next | work | hand-in | …`: what each asks the backend for, what it prints and writes, and how it exits.
 
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import type { JsonValue } from "pomade-kit/protocol";
@@ -50,8 +52,20 @@ describe("pomade-agents analysis, the runs", () => {
     [["results", "--session", "s1"], "analysis.results", { kind: "session", id: "s1" }],
     [["mark", "--find", "7", "--note", "- no"], "analysis.mark", { kind: "knowledge", id: 7, wrong: true, note: "- no" }],
     [["mark", "--signal", "sig-000001", "--undo"], "analysis.mark", { kind: "signal", id: "sig-000001", wrong: false }],
+    [["again", "--session", "s1"], "analysis.again", { sources: [{ kind: "session", id: "s1" }] }],
+    [["run"], "analysis.run", {}],
+    [["run", "--session", "s1", "--again", "--agent", "claude-pm", "--background"], "analysis.run", { sources: [{ kind: "session", id: "s1" }], again: true, agent: "claude-pm", background: true }],
+    [["run", "--for", "work", "--aim", "tokens"], "analysis.run", { what: "work", aim: "tokens" }],
+    [["schedule"], "analysis.schedule", {}],
+    [["schedule", "--on", "--daily", "02:30", "--limit", "20"], "analysis.setSchedule", { what: "sessions", on: true, time: { every: "day", at: "02:30" }, sessionsPerRun: 20 }],
+    [["schedule", "--for", "work", "--off", "--weekly", "sun@04:00", "--aim", "effort"], "analysis.setSchedule", { what: "work", on: false, time: { every: "week", day: "sun", at: "04:00" }, aim: "effort" }],
     [["contradictions"], "analysis.contradictions", {}],
+    [["language"], "analysis.language", {}],
+    [["language", "--type", "mistake", "--type=style", "--from", "2026-11-01", "--project", "quizlab", "--document", "a.md", "--wrong", "--limit", "5"], "analysis.language", { from: "2026-11-01", project: "quizlab", types: ["mistake", "style"], source: { kind: "document", id: "a.md" }, wrong: true, limit: 5 }],
+    [["documents"], "analysis.documents", {}],
+    [["about-document", "--document", "a.md", "--for", "Nora"], "analysis.setDocument", { name: "a.md", for: "Nora" }],
     [["settle", "--holds", "sig-000001", "--gives", "sig-000002"], "analysis.settle", { holds: "sig-000001", gives: "sig-000002" }],
+    [["settle", "--both", "sig-000001", "--both", "sig-000002", "--undo"], "analysis.settle", { both: ["sig-000001", "sig-000002"], undo: true }],
     [["suggestions"], "analysis.suggestions", {}],
     [["suggestions", "--state", "new", "--state=accepted", "--project", "quizlab", "--session", "s1", "--limit", "5"], "analysis.suggestions", { states: ["new", "accepted"], project: "quizlab", session: "s1", limit: 5 }],
     [["suggestions", "--everywhere"], "analysis.suggestions", { project: null }],
@@ -94,6 +108,12 @@ describe("pomade-agents analysis, the runs", () => {
     expect((await run(["hand-in", "--work", "5"])).code).toBe(EXIT.usage);
   });
 
+  it("adds a document by its whole path, and tells why one was not added", async () => {
+    const added = await run(["add-document", "--file", "letter.md", "--situation", "a day off"], [{ ok: true, document: {} }]);
+    expect(added).toMatchObject({ code: 0, calls: [["analysis.addDocument", { path: join(process.cwd(), "letter.md"), situation: "a day off" }]] });
+    expect(await run(["add-document", "--file", "/a.png"], [{ ok: false, reason: "No." }])).toMatchObject({ code: EXIT.failed, out: "", err: "pomade-agents: nothing was added: No.\n" });
+  });
+
   it.each([
     ["shown", 0, "---\n", ""],
     ["written", 0, "Written to jobs/x.md, switched off. Look it through in Runner and switch it on there.\n", ""],
@@ -121,7 +141,21 @@ describe("pomade-agents analysis, the runs", () => {
     [["list", "--state", "done"], "--state is one of running, failed, waiting, analysed, skipped"],
     [["results"], "analysis results needs one of --session, --document and --project"],
     [["mark", "--find", "1", "--signal", "x"], "analysis mark needs one of --find, --language-find and --signal"],
+    [["settle", "--both", "sig-000001"], "analysis settle needs --both twice, without --holds and --gives"],
+    [["settle", "--holds", "a", "--gives", "b", "--undo"], "--undo goes with --both"],
     [["ask"], "analysis ask needs --session <id>, --document <name> or --project <id>"],
+    [["again"], "analysis again needs --session <id>, --document <name> or --project <id>"],
+    [["run", "--again"], "--again needs the ones to read once more: --session <id>, --document <name> or --project <id>"],
+    [["run", "--for", "facts"], "--for is sessions or work"],
+    [["schedule", "--on", "--off"], "give --on or --off, not both"],
+    [["schedule", "--daily", "3"], "--daily needs a time like 03:00"],
+    [["schedule", "--weekly", "sunday@04:00"], "--weekly needs <day>@<hh:mm>, the day one of mon, tue, wed, thu, fri, sat, sun"],
+    [["schedule", "--daily", "03:00", "--weekly", "sun@04:00"], "give --daily or --weekly, not both"],
+    [["schedule", "--aim", "money"], "--aim is one of speed, effort, tokens"],
+    [["language", "--type", "typo"], "--type is one of mistake, not-natural, not-accurate, could-be-richer, structure, style"],
+    [["language", "--from", "monday"], "--from needs a day, YYYY-MM-DD"],
+    [["add-document"], "analysis add-document needs --file <path>"],
+    [["about-document", "--document", "a.md"], "analysis about-document needs --for <text> or --situation <text>"],
     [["suggestions", "--state", "open"], "--state is one of new, accepted, applied, refused"],
     [["suggestions", "--project", "a", "--everywhere"], "analysis suggestions takes one of --project and --everywhere"],
     [["accept"], "analysis accept needs --id <n>"],

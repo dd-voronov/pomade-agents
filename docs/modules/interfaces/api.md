@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 58 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves its methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -18,8 +18,8 @@ what.
   the keys `createApi` returns (`src/backend/interfaces/api.ts`) are the same list in the same order.
   `src/shared/manifest.test.ts` fails when they differ. A method is added in all three, with its
   name constant and shapes in `src/shared/` (one file per family: `api.ts`, `sessions.ts`,
-  `work-sessions.ts`, `usage-by-day.ts`, `live-now.ts`, `roster.ts`, `start-options.ts`, `skills.ts`,
-  `limits.ts`, `model-choice.ts`, `session-settings.ts`, `providers.ts`); the names and shapes of the two report calls are
+  `work-sessions.ts`, `usage-by-day.ts`, `numbers.ts`, `live-now.ts`, `roster.ts`, `start-options.ts`, `skills.ts`,
+  `limits.ts`, `model-choice.ts`, `session-settings.ts`, `graph-page.ts`, `providers.ts`); the names and shapes of the two report calls are
   the kit's.
 - **Serving.** On every Pomade connection `startBackend` calls `connected.api.serve(createApi(...))`
   (`core/backend.ts` `onConnect`), and once it serves publishes `provider.ready`. `createApi` takes `ApiSources`, narrowed with `Pick` to what the
@@ -29,7 +29,7 @@ what.
   |---|---|---|
   | `info` | the `AppInfo` built at start | `app.info`, `roster.checkAlias` (the workspace) |
   | `sessions` (`SessionData`) | memory | `sessions.*` |
-  | `usage` (`SessionStore`) | memory: what each transcript spent, and when | `sessions.agentCounts`, `sessions.usageByDay` |
+  | `usage` (`SessionStore`) | memory: what each transcript spent, and when | `sessions.agentCounts`, `sessions.usageByDay`, `sessions.numbers` |
   | `reports` (`Reports`) | memory, mirroring `reports/` and `providers/` in the data folder | `provider.*` |
   | `live` (`LiveState`), `liveNow`, `tabs` (`BoundTabs`) | memory | `sessions.liveIn`, `liveNow.list`, `sessions.ofTab` |
   | `realPath` | 30 s cache of resolved folders | `sessions.forRepo`, `liveIn`, `find` |
@@ -39,8 +39,12 @@ what.
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
   | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.facts`, `analysis.text` |
   | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` and `suggestions-api.ts` | the other `analysis.*` |
+  | `analysisStarting` (`AnalysisStarting`) | Runner's job files, `settings.yaml` and Pomade (`agentTabs.launch`); params in `analysis-starting-api.ts` | `analysis.run`, `again`, `schedule`, `setSchedule` |
+  | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
+  | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.*` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
+  | `languageProjects` (`LanguageProjects`) | `settings.yaml` | `settings.language`, `setLanguage` |
   | `graphFolder` (`GraphFolderSetting`) | `settings.yaml` and the graph in the folder it names | `settings.graph`, `setGraphFolder` |
   | `skills` (`SkillsCatalogService`) | the disk, read on every call | `skills.catalog`, `settings.setSkillFolders`, `skills.link`, `skills.unlink` |
   | `limits` (`Limits`) | memory: the last reading, never waited for | `limits.*` |
@@ -83,9 +87,11 @@ what.
   | `settings.setLevelModel` | `level` one of the four; `model` one of `haiku`, `sonnet`, `opus`, `fable` |
   | `sessions.agentCounts` | `weekFrom` and `projectsFrom` ISO 8601 with a zone; `timeZone`, when given, an IANA name (without it `providers` is `[]`) |
   | `sessions.usageByDay` | `ids` a non-empty list of session ids, each taken once, unknown ones left out of the answer; `timeZone` an IANA name |
+  | `sessions.numbers` | `period` one of the four; `timeZone` an IANA name; `project`, when given, a non-empty string |
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
   | `settings.setWatch`, `settings.setArchive` | `watch` one of `all`, `workspace` · `on` a boolean |
   | `settings.setGraphFolder` | `folder` a path that is not blank, or `null` |
+  | `settings.setLanguage` | `project` a non-empty string, `on` a boolean |
   | `settings.addTranscriptFolder`, `removeTranscriptFolder` | `folder`, `path` a string; the folder rules are the service's (refusals of an added one answer `{ ok: false }`) |
   | `roster.options` | `project`, when given, a non-empty string |
   | `provider.reportAgent` | the kit's `ProviderAgent`; an id the roster or another provider has is refused |
@@ -137,6 +143,7 @@ names who calls it today.
 | `sessions.ofTab` | the session bound to an agent tab ([Session of a tab](../../CONTRACTS.md#session-of-a-tab)) | the command (default target) |
 | `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows, and per agent provider the part it reported ([Agent counts](../../CONTRACTS.md#agent-counts)) | the Roster's frames |
 | `sessions.usageByDay` | what named sessions spent on each calendar day ([Usage by day](../../CONTRACTS.md#usage-by-day)) | the Sessions tab (**Days active** of a group's session), other apps |
+| `sessions.numbers` | what sessions of every kind and status cost and took in a period ([Numbers](../../CONTRACTS.md#numbers)) | no caller yet |
 
 ### Live now ([Live now](../../CONTRACTS.md#live-now))
 
@@ -204,6 +211,8 @@ names who calls it today.
 | `settings.setArchive` | turns the archive on or off; the settings after | the Settings page |
 | `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | no caller yet |
 | `settings.setGraphFolder` | names another folder, or the usual one again | no caller yet |
+| `settings.language` | the projects the language stream is switched off for ([Language](../../CONTRACTS.md#language)) | no caller yet |
+| `settings.setLanguage` | switches it off or on for one | no caller yet |
 
 ### Agent providers ([Agent providers](../../CONTRACTS.md#agent-providers))
 
@@ -228,6 +237,19 @@ without is kept and listed nowhere.
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command |
 | `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for how to work, and what the user makes of them ([Suggestions](../../CONTRACTS.md#suggestions)) | the command |
+| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command |
+| `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command |
+
+### The knowledge graph ([looking through it](../../CONTRACTS.md#looking-through-the-knowledge-graph))
+
+| Method | What it answers | Reads |
+|---|---|---|
+| `graph.lately` | what was added last, by session, with what became of each find | the command |
+| `graph.search` | signals by words, by a topic or by id, filtered, in pages | the command |
+| `graph.node` | a signal or an entity, all of it, with its neighbours | the command |
+
+`analysis/graph/page.ts` answers all three. It lays a graph out once (`lay`), and a graph never changes: an edit makes another one. Its words are in `word-index.ts`, two FTS5 tables in memory, stems and
+plain words, brought from one graph to the next by what differs, in steps between which the backend goes on. `analysis/graph/watch.ts` publishes `graph.changed`.
 
 ## Session of a tab
 
@@ -270,11 +292,14 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `session-kinds.ts` | `SessionKind`, `MOVE_REASONS` (why the app moved a status, and where each reason leads), the shapes of a move, `keepsCopy`, guards |
 | `session-settings.ts` | the session settings' method names, `sessionSettings.changed`, their shapes, `ARCHIVE_AFTER_DAYS`, `LEFT_REASONS`, guards |
 | `graph-settings.ts` | the graph folder's method names, its state and the answers' shapes, the usual folder |
+| `graph-page.ts` | the methods that look through the graph, `graph.changed`, their shapes |
 | `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `providerCounts`, `agentsWithSessions`, guards |
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
+| `numbers.ts` | `sessions.numbers`, its periods and shapes, guard |
 | `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
 | `analysis-runs.ts` | the methods of the runs, `analysis.changed`, their shapes, `RUN_LIMIT`, `SOURCE_KINDS`, `SOURCE_STATES` |
-| `suggestions.ts` | the methods of the suggestions, their shapes, `AIMS`, `STRENGTHS`, `SUGGESTION_STATES` |
+| `language.ts` | the language methods, the find types, the documents' and the switch's shapes |
+| `suggestions.ts` | the methods of the suggestions, their shapes, `STRENGTHS`, `SUGGESTION_STATES` |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |
@@ -304,6 +329,8 @@ Shapes are type aliases, not interfaces. Guards (`isSession`, `isSessionsAnswer`
 ## Tests
 
 `src/backend/interfaces/api.test.ts` (params, answers, the roster API, the skills links API);
+`graph-api.test.ts` and `analysis-api.test.ts` beside it (their params);
+`src/backend/analysis/graph/page.test.ts` (the graph's reads and its change notice);
 `src/backend/limits/models.test.ts` (the choice and its settings methods);
 `src/shared/manifest.test.ts` (manifest, `API_METHODS` and `createApi` agree, in order);
 `src/shared/api.test.ts`, `sessions.test.ts`, `work-sessions.test.ts`, `roster.test.ts`,
@@ -314,6 +341,7 @@ work-session rule and the counts, the name rules, the chain of starters);
 End to end through the fake Pomade: `e2e/backend.spec.ts` (`app.info`, the backend's lifecycle),
 `e2e/for-git.spec.ts`, `e2e/for-runner.spec.ts`, `e2e/roster.spec.ts`, `e2e/model-choice.spec.ts`
 (another app choosing), `e2e/provider-reports.spec.ts` (an agent provider reporting),
+`e2e/graph-page.spec.ts` (the graph looked through),
 `e2e/started-by.spec.ts` (`sessions.open` refusing a session with a page).
 
-Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035, T-051, T-053, T-060, T-061, T-062, T-063, T-070, T-071, T-073, T-076.
+Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035, T-051, T-053, T-060, T-061, T-062, T-063, T-070, T-071, T-073, T-076, T-089.

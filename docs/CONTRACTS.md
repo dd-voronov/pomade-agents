@@ -29,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below); publishes `analysis.changed` and subscribes to `pomade-agents:analysis.changed` (its own, for its UI frames; "Analysis runs" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below); publishes `analysis.changed` and subscribes to `pomade-agents:analysis.changed` (its own, for its UI frames; "Analysis runs" below), and `graph.changed`, subscribed to as `pomade-agents:graph.changed` (the same; "Looking through the knowledge graph" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -210,7 +210,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts`, `src/shared/suggestions.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/numbers.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts`, `src/shared/analysis-runs.ts`, `src/shared/language.ts`, `src/shared/suggestions.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -241,6 +241,8 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `settings.setArchive` | `SetArchiveParams` `{ on }` | `SessionSettings` (the app's own frames) |
 | `settings.graph` | — | `GraphSettings` (the app's own frames) |
 | `settings.setGraphFolder` | `SetGraphFolderParams` `{ folder: string \| null }` | `SetGraphFolderResult` (the app's own frames) |
+| `settings.language` | — | `LanguageSettings` ("Language" below) |
+| `settings.setLanguage` | `SetLanguageParams` `{ project, on }` | `LanguageSettings` |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, model?, effort?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -250,6 +252,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
 | `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom, timeZone? }` | `AgentCountsAnswer` (the app's own frames) |
 | `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps; the Sessions tab, for Days active) |
+| `sessions.numbers` | `NumbersParams` `{ period, timeZone, project? }` | `NumbersAnswer` ("Numbers" below; no caller yet) |
 | `skills.catalog` | — | `SkillsCatalog` (the app's own frames) |
 | `settings.setSkillFolders` | `SetSkillFoldersParams` `{ folders: string[] }` | `SetSkillFoldersResult` (the app's own frames) |
 | `roster.checkName` | `{ name }` | `NameVerdict` `{ name, problem, detail }` (the app's own frames) |
@@ -272,6 +275,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `provider.agents` | — | `ProviderAgentsAnswer` `{ epoch, revision, agents: ReportedAgent[] }` (the app's own frames, other apps) |
 | `analysis.facts` | `{ id }` | `SessionFacts` (the command; "Analysis" below) |
 | `analysis.text` | `PreparedTextParams` `{ id, stream?, from? }` | `PreparedText` (the command) |
+| `graph.lately` · `graph.search` · `graph.node` | `GraphLatelyParams` · `GraphSearchParams` · `GraphNodeParams` | `GraphLately` · `GraphFound` · `GraphNodeAnswer` (the command; "Looking through the knowledge graph" below) |
 
 ```ts
 interface AppInfo {
@@ -1684,6 +1688,67 @@ type Spent = {
   sessions changed; `sessions.list` carries no days.
 - Errors: `invalid-params` when `ids` is empty or holds no session ids, or `timeZone` names no time zone.
 
+### Numbers
+
+`sessions.numbers` — what the sessions cost and took in a period, beside the period before; shapes in `src/shared/numbers.ts`, how it comes about in
+[analysis "Numbers"](modules/analysis/numbers.md).
+
+```ts
+type NumbersParams = {
+  period: "this-week" | "last-week" | "30-days" | "all"; // weeks from Monday; 30 days: today and the 29 before
+  timeZone: string;                    // IANA name: the user's
+  project?: string;                    // a project's id, or "__workspace__" for the sessions of none; absent: every session
+};
+type Cost = {
+  tokens: TokenTotals;
+  costUsd: number | null;              // of the tokens that have a price; null: none of them has
+  unpricedTokens: number;              // how many have none: with any, the true cost is above costUsd
+};
+type Numbers = Cost & {
+  workMs: number;                      // the time agents worked: in each session, its own or any of its sub-agents
+  subAgentsMs: number;                 // the part of it in which only sub-agents did
+  messages: number; words: number;     // what the user wrote
+  sessions: number;                    // those in which any of this happened
+  uncounted: number;                   // those of them with their cost only
+};
+type NumbersAnswer = {
+  epoch: string; revision: number; indexing: boolean;           // as in SessionsAnswer
+  period: { from: string | null; to: string };                  // ISO 8601, `to` not included; from null: all
+  total: Numbers;
+  before: { from: string; to: string; total: Numbers } | null;  // null for `all`
+  undated: Numbers | null;                                      // no time is known for it: in `total` of `all` only
+  split: "project" | "kind";                                    // "kind" when `project` was asked for
+  weeks: { monday: string; inPeriod: "whole" | "part" | "none"; parts: (Numbers & { key: string })[] }[]; // key: a project's id or a SessionKind
+  projects: (Numbers & { project: string })[];                  // [] when `project` was asked for
+  expensive: (Numbers & { id: string; whole: Spent; standsOut: StandsOut[] })[]; // at most ten
+  models: (Cost & { model: string | null })[];                  // null: money beyond turns
+  agents: (Numbers & { agent: string })[];
+  tools: { name: string; calls: number; failed: number; ms: number }[]; // the sub-agents' too
+  uncounted: { waiting: number; failed: number; withoutCopy: number; behind: number };
+};
+type StandsOut =
+  | { what: "sub-agents"; share: number; costUsd: number; count: number | null }
+  | { what: "model"; model: string; share: number; costUsd: number }
+  | { what: "tests" | "tools"; ms: number; workMs: number }
+  | { what: "compactions"; count: number };
+```
+
+- **Every session counts,** of any kind and status, so the sums are above those of the Sessions table, which leaves Done-skip/Failed out. Sessions that are not
+  watched are left out, as everywhere.
+- **Each part falls on its day:** cost and tokens as in "Usage by day", work time as it went, a message when it was written. So a session has a part in each
+  period in which something happened in it.
+- **`before`** has the same length: this week so far beside last week up to the same day and time, 30 days up to now beside the 30 days before
+  up to the same time. Between the two lies the rest of that last day or week.
+- **They add up:** `projects` and `agents` sum to `total` in all but `undated`. A session in a folder several projects share is in the first project's
+  row only; asked for by `project`, each of these projects has it.
+- **Lists** begin with the most expensive; `tools` with the longest.
+- **`weeks`** are the last twelve calendar weeks, this one included; for `all` every week since the first in which something happened. Empty ones are there too. Each has all of its
+  week, whatever the period, and `inPeriod` says how much of it the period takes; this week is `whole` when all of it so far is in. So they add up to `total` only for `all`.
+- **`standsOut`** is of the whole session (`whole`), the most telling first. The rules are in [analysis "Numbers"](modules/analysis/numbers.md#what-stands-out).
+- **`uncounted`:** work, words and tools come from the facts ("Analysis" below), which are counted in the background from the copies. `waiting` — not counted yet:
+  `analysis.changed` is published as they are counted; `failed` — the copy cannot be read; `withoutCopy` — of the kind Test, or no copies are kept; `behind` — counted, but the session went on since its copy, which is made hourly.
+- **Errors:** `invalid-params` — an unknown `period`, no such `timeZone`, an empty `project`. A project without sessions, or that does not exist, has zeros.
+
 ### Skills
 
 The skill folders and the skills catalog (ARCHITECTURE §3.4, §3.8), all shapes in
@@ -1838,7 +1903,7 @@ Where the knowledge graph is (`src/shared/graph-settings.ts`). The graph's files
 type GraphSettings = {
   off: string | null;                          // why the folder cannot be changed now
   folder: { path: string; shown: string } | null;   // absolute; workspace-relative, from ~, or absolute. null: settings.yaml names none that can be used
-  usual: boolean;                              // none is named: Knowledge/02-Graphs/Main
+  usual: boolean;                              // none is named: Knowledge/02-Graphs/Test
   state: "ready" | "new" | "refused";          // new: no graph yet, the first thing written starts it
   problem: string | null;                      // why it is refused
   signals: number; entities: number; links: number;  // 0 when refused; entities: sessions included
@@ -1850,7 +1915,52 @@ type SetGraphFolderResult = { ok: true; settings: GraphSettings } | { ok: false;
 - **`settings.setGraphFolder`** — `folder` is absolute, from `~`, or workspace-relative; `null` takes the key out of the file. The folder is checked first ("Which folder is a graph"
   there); a refusal writes nothing. No graph is moved or copied, and no folder is made.
 - `invalid-params` for a malformed call, `not-ready` with `off`'s words, `io-error` when the file cannot be written.
-- There is no change notice: ask again when the page comes into view.
+- **Change notice:** `graph.changed` ("Looking through the knowledge graph" below), also when the settings name another folder.
+
+### Looking through the knowledge graph
+
+What was added lately, what is known of something, and one node with its neighbours (`src/shared/graph-page.ts`, which has every shape). Nothing in the folder is
+changed by it, but for a write of the app's own that was cut short there.
+
+```ts
+type GraphSeen = {                             // in every answer: the graph it is about
+  folder: { path: string; shown: string } | null; state: "ready" | "new" | "refused"; problem: string | null;
+  signals: number; entities: number; links: number;
+};
+type SignalRow = {
+  id: string; type: string; text: string; status: string;   // active, superseded (replaced), disputed (marked as wrong)
+  quote: string | null;
+  date: string | null; dateFrom: "said" | "session" | null; // its own, else the day its session began
+  projects: { id: string; name: string; inGraph: boolean }[] | null;  // []: everywhere; null: not known
+  projectsFrom: "signal" | "session" | "about" | null;      // about: a project or an app it is about
+  session: { id: string; name: string; date: string | null; agent: string | null; inApp: boolean } | null;  // the first; inApp: it can be opened
+  sessionCount: number;
+  topics: { id: string; name: string; type: string }[];     // what it is about, then what else takes part
+};
+```
+
+| Method | Params → answer, beside `GraphSeen` |
+|---|---|
+| `graph.lately` | `{ after?, limit? }` → `{ sessions, total, next, startedOver, databaseProblem }`. `limit` 10 sessions, at most 50. Of each: `session`, `addedAt`, at most 100 `signals` in the order they came in, `more`. A signal is a `SignalRow` with `outcome`: `{ verdict: "new" \| "repeat" \| "replaces" \| "contradicts", target }`, `null` when the app's database does not know it |
+| `graph.search` | `{ text?, topic?, project?, types?, from?, to?, replaced?, disputed?, after?, limit? }` → `{ topic, topics, items, total, leftOut, choices, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `matches`: ranges in `text` and `quote` |
+| `graph.node` | `{ id, limit? }` → `{ node, neighbours, databaseProblem }`. `limit` 12 of each group, at most 50 |
+
+- **Missing is `null`:** a quote, a date, a project; a node that is gone; the signal a link names (`evidence: { id, there: false }`). A graph that is new or refused gives empty lists.
+- **A session's day** is its node's `date`, else when the app knows it began, else the day at the end of its name, `(quizlab, 2026-12-20)`.
+- **Lately:** newest first by when the app added a session's finds, else by the session's day; without either last. Of the same day, what stands later in the file comes first.
+- **`text`:** every word must match, in the text, the quote or the names of the topics, by its stem; the last one also as the beginning of a word. No sign has a meaning. The id of a signal gives that signal,
+  whatever its status and the filters. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant.
+- **`topic`:** only what is linked to that entity; a session's id: what comes from it.
+- **Filters:** `project` an id as rows and `choices` have it, `types`, `from` and `to` (days, both included). Replaced and disputed signals only with `replaced` and `disputed`; `leftOut` counts those left out, and
+  with a period those without a date.
+- **Order of a search:** the topic the text names, then the best match, then the newest.
+- **Pages:** `next` is passed as `after`. When the list is another one by then, its first page comes again with `startedOver`.
+- **A signal's neighbours:** `linked` (signals: `replaces`, `contradicts`, `replaced`, `supports`, `supported`; `bothHold`), `topics` (`rels`), and `alike`: signals that hold and share a topic, the most alike
+  first, with `likeness` (0 to 1) and the topics `shared`. **An entity's:** `topics` and `latest`, its newest signals that hold; how many it has is `node.signals`. Each group says in `more` how many there was
+  no room for. `links`: every link among them all, once.
+- **The app's database** gives outcomes, `addedAt` and `mark` (the user's note). While it cannot be used they are `null`, and `databaseProblem` says why.
+- **Change notice — `graph.changed`** `{ epoch, revision }`: the graph's files changed, by the app or any other program, or the settings name another folder. What the database gives changes with `analysis.changed`.
+- **Errors:** `invalid-params`, also for an `after` that is no `next`.
 
 ### Analysis
 
@@ -1899,14 +2009,15 @@ type Piece = {
 - **The same transcript gives the same text.** One that grew gives, with `from`, the pieces up to there as they were, and new ones; only a secret recognised later
   may be hidden in the old ones too.
 - **`SessionFacts`**: `rules`, `transcript` (`sha256`, `lines`, `copiedAt`), `startedAt`, `endedAt`, `time` (`spanMs`, `workedMs`, `waitedForUserMs`, `waitedForEventsMs`,
-  `dialogMs`), `tokens`, `costUsd`, `models`, `turns` (each with its line, who set it off, times, tools, tokens and ~$), `tools`, `testRuns`, `subAgents`, `compactions`,
+  `dialogMs`, `subAgentsMs`, `testsMs`, `toolsMs`), `tokens`, `costUsd`, `models`, `turns` (each with its line, who set it off, times, tools, tokens and ~$),
+  `activity` (by the quarter of an hour: work time, the user's messages and words, the tools, the sub-agents' too), `tools`, `testRuns`, `subAgents`, `compactions`,
   `clears`, `refusals`, `interruptions`, `failures`, `loaded` (what was put into the context, in estimated tokens), `user` (messages, words typed, words
   pasted, answers, comments). Tokens, ~$ and times are the summary's when the copy is as new as the transcript.
 - **Errors:** `not-found` — no such session; `not-ready` — it has no copy, or a damaged one, or no workspace is open; `invalid-params` — also a `from` past the last line.
 
 **Analysis database** — `<workspace>/Apps/pomade-agents/analysis.sqlite`, SQLite, 0600, kept out of git by a line in the folder's `.gitignore`. `application_id` `0x506f6d41`,
 `user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`),
-`language_finds`, `suggestions` (`project` NULL: everywhere; `state` as its steps leave it), `suggestion_steps` (what the user did with each, with its time, and when it was taken back), `looked_sessions` (which sessions of a project the stream `work` covers, one a line), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
+`language_finds`, `language_words` (the user's own words that were read, per piece, day and script), `documents` (each version of a document with its text), `suggestions` (`project` NULL: everywhere; `state` as its steps leave it), `suggestion_steps` (what the user did with each, with its time, and when it was taken back), `looked_sessions` (which sessions of a project the stream `work` covers, one a line), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
 `pieces`, `runs`, `run_sources`, `work` (a step given to an agent), `finds` (every find of the knowledge stream with what became of it), `marks` (what the user found wrong). Only the backend writes it. A file that is
 damaged, another program's or of a newer version is never written.
 
@@ -1917,31 +2028,72 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 
 | Method | Params → answer |
 |---|---|
-| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, skillNotes }`. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, left, options, skillNotes }`. `options`: what the steps are told, with what the settings added. `left` (`{ stream, why }[]`): the streams that cannot run now, as when the graph is refused; the others run. It is an error only when a stream was named, or none can. `limit`: absent, the setting `sessionsPerRun`, or as many as are named when those are more, and for `work` 100; at most 100. The stream `work` without `optimiseFor` in `options` gets the setting `aim`. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
 | `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, skillPath, source, piece }` or `null`; `skillPath`: the `SKILL.md` to follow, absolute, `null` when the app has none of that name. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
 | `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
 | `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
 | `analysis.fail` · `analysis.end` | `{ work, reason }` → `{ final }`: not tried again by itself · `{ run }` → `{}` |
-| `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why }[] }`; `why`: nothing is to be done for it |
-| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, items, since, skillNotes }`. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
-| `analysis.results` | a source → `{ item, facts, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens |
+| `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why, left? }[] }`; `why`: nothing is to be done for it; `left`: the streams that were not asked while others were, each with its `why` |
+| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, next, items, since, skillNotes }`. `next`: `{ sessions, work }`, when Runner starts each, ISO 8601, `null` when it is off. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
+| `analysis.results` | a source → `{ item, facts, readings, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens. `readings`: `{ stream, number, askedAt, pieces, begunAt, endedAt, skills, graphs }[]`, one for each time it was read from its beginning; a find of `knowledge` or `language` names its `reading` |
 | `analysis.mark` | `{ kind: "knowledge" \| "language" \| "signal", id, wrong, note? }` → `{ mark, signal, status }`; `status`: the signal's in the graph now |
-| `analysis.contradictions` · `analysis.settle` | → `{ pairs }`, both sides still active · `{ holds, gives }` → `{ wrote }` |
+| `analysis.contradictions` · `analysis.settle` | → `{ pairs }`, both sides still active and not said both to hold · `{ holds, gives }`: the second is replaced; or `{ both: [id, id], undo? }`: both hold and stay as they are → `{ wrote }` |
 | `analysis.job` | `{ write? }` → `{ text, path, state }`; `state`: `shown`, `written`, `there` (a file of that name stays as it is), `no-runner` |
 
 - **The skills in the workspace** — `Knowledge/_skills/apps/pomade-agents/<name>/`, a copy of each `skills/analysis-*` of the build, made at the backend's start (`src/backend/skills/placed-skills.ts`).
   `.placed.json` in it: `{ version, files: { <path>: <sha256> } }`, as it was put there. Only a copy that still matches it is replaced, and not by an older version; anything else stays.
   `skillNotes`: sentences for the user on what stayed or could not be placed. Without `Knowledge` nothing is made and `skillPath` is in the installed app ([skills](modules/analysis/skills.md)).
-- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list`, `results` or `suggestions` answers differently.
+- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list`, `results`, `schedule` or `suggestions` answers differently.
 - **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
   database or the graph cannot be used.
 - **`spent`** (`{ tokens, costUsd }`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
 
+### Starting an analysis
+
+A run now, by Runner's schedule, and once more over what was read (`src/shared/analysis-starting.ts`; how: [runs](modules/analysis/runs.md#starting-a-run)). Errors as above.
+
+| Method | Params → answer |
+|---|---|
+| `analysis.run` | `{ what?, sources?, again?, aim?, agent?, background? }` → `{ tabId, launch, sources, left }`. Opens an agent tab that leads a run; the caller opens nothing. `what`: `sessions` (absent) or `work`. `again`: the `sources` from their beginning. `launch`: what Pomade was asked for, `{ agentId, projectId, mode, prompt, background? }`. `sources`: what became of each, as in `analysis.ask`. `left`: the streams that cannot run now, as in `analysis.start`. `not-ready` with the reason: a run is on, or nothing waits |
+| `analysis.again` | `{ sources, streams? }` → as `analysis.ask`: read from the beginning in the next run; a document whole, as it is now; a project, in the stream `work`, with all its sessions |
+| `analysis.schedule` | → `{ noRunner, sessions, sessionsPerRun, work, aim, off }`. `noRunner`: why there is no schedule, or `null`. `sessions`, `work`: `{ path, exists, problem, on, time, words, next, agent, mode }` as the job's file says. `sessionsPerRun`: how many sources a run takes, sessions and documents alike. `off`: why the two settings cannot be changed or are not taken, or `null` |
+| `analysis.setSchedule` | `{ what, on?, time?, sessionsPerRun?, aim? }` → as `analysis.schedule`. `sessionsPerRun` (1–100) with `sessions`, `aim` (`speed`, `effort`, `tokens`) with `work`. `not-ready`: no Runner, or a file that cannot be used |
+
+- **`time`:** `{ every: "day", at: "HH:MM" }`, for `work` also `{ every: "week", day: "mon"…"sun", at }`; `null` when the job has another schedule or trigger, which `words` tells.
+- **The job files:** `Apps/pomade-runner/jobs/session-analysis.md` and `how-we-work.md`, in Runner's format. The app writes `enabled` and the trigger (`schedule`, taking away `hook` and `after`), and keeps every other byte.
+- **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`. A session that begins so is of kind `job` and is never analysed.
+
+### Language
+
+What the language stream found in how the user writes, the documents it reads, and its switch per project (`src/shared/language.ts`, which has every shape; how it works:
+[runs](modules/analysis/runs.md#the-language-step)).
+
+| Method | Params → answer |
+|---|---|
+| `analysis.language` | `{ types?, language?, habit?, situation?, kind?, source?, project?, from?, to?, wrong?, limit? }` → `{ finds, total, byType, habits, words }` |
+| `analysis.documents` | → `{ folder, shown, documents }`. A document: `{ name, state, reason, for, situation, aboutProblem, words, writtenAt }`; `state`: `waiting`, `analysed`, `not-read` (`reason` says why) |
+| `analysis.addDocument` | `{ name?, text \| base64 \| path, for?, situation?, writtenAt? }` → `{ ok: true, document, already? }` or `{ ok: false, reason }`. `name` with its extension; it may be left out with `path`, which is absolute |
+| `analysis.setDocument` | `{ name, for?, situation? }` → the document; `null` takes an answer away, an absent one stays |
+| `settings.language` · `settings.setLanguage` | → `{ off, switchedOff }` · `{ project, on }` → the same. `switchedOff`: the project ids it is off for, `__workspace__` for sessions without a project; `off`: why it cannot be changed now |
+
+- **Of a source read more than once** ([once more](modules/analysis/runs.md#once-more)) `analysis.language` has the finds and words of the last reading only.
+- **A find:** `{ id, reading, type, language, quote, context, line, saidAt, finding, situation, habit, times, draft, mark, source, title, project }`. `type`: `mistake`, `not-natural`, `not-accurate`, `could-be-richer`,
+  `structure`, `style`. `finding`: the better wording, or the pattern for a style. `times`: how often it was there. `draft`: `{ text, change }`, the agent's words that stood there, and whether the user made them
+  `better`, `worse` or `neither`. `analysis.results` has the same of one source.
+- **Which finds:** newest first, 200 or `limit` (at most 5000); `total`, `byType` and `habits` count all that fit, as `{ finds, times }`. `from` and `to` are days in UTC, both counted in, of what was said, not of the
+  analysis. `situation`: each of its words stands in the find's situation or in what is said beside the document. A project is the session's now; a document belongs to none, so to `__workspace__`.
+  A find marked as wrong comes only with `wrong: true`.
+- **A rate:** `words` (`{ all, latin, cyrillic, other }`, by script) counts the user's own words that were read in the same sources and days. It is not narrowed by `types`, `language`, `habit` or `situation`: `times` per 1000 words of
+  `latin` is the rate of an English habit.
+- **`already`:** the folder has the same words under that name; its answers were written, and no file was added.
+- **Errors:** those of the runs; `not-found` for a document that is not there. A `settings` call answers `not-ready` with `off`'s words.
+- `analysis.changed` also says that a document was added, its answers changed, or a project was switched. A file put into the folder by hand is seen at the next read.
+
 ### Suggestions
 
 What the stream `work` suggests for the user's agreement docs, and what the user makes of it (`src/shared/suggestions.ts`; when it runs, what is checked, the names of the numbers:
-[how we work](modules/analysis/how-we-work.md)). A run of it is `analysis.start` `{ streams: ["work"], options: { optimiseFor: "speed" | "effort" | "tokens" }, sources? }`, `sources` being projects; without
-`optimiseFor`, or with another stream beside it, `invalid-params`. None of these methods changes a document.
+[how we work](modules/analysis/how-we-work.md)). A run of it is `analysis.start` `{ streams: ["work"], options: { optimiseFor: "speed" | "effort" | "tokens" }, sources? }`, `sources` being projects. Without
+`optimiseFor` the one of `analysis.schedule` is taken; with another word, or another stream beside it: `invalid-params`. None of these methods changes a document.
 
 | Method | Params → answer |
 |---|---|
@@ -1975,12 +2127,18 @@ pomade-agents analysis next --run <n> · end --run <n>
 pomade-agents analysis work --id <n> [--out <folder>]
 pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] · fail --work <n> --reason <text>
 pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
-pomade-agents analysis ask|retry --session <id>… [--stream <s>]…
+pomade-agents analysis run [--for sessions|work] [--session <id>]… [--again] [--aim <aim>] [--agent <id>] [--background]
+pomade-agents analysis schedule [--for sessions|work] [--on|--off] [--daily <hh:mm>|--weekly <day>@<hh:mm>] [--limit <n>] [--aim <aim>]
+pomade-agents analysis ask|again|retry --session <id>… [--stream <s>]…
 pomade-agents analysis mark --find <n>|--language-find <n>|--signal <id> [--note <text>] [--undo]
-pomade-agents analysis contradictions · settle --holds <signal> --gives <signal> · job [--write]
+pomade-agents analysis language [--type <type>]… [--from <day>] [--to <day>] [--project <id>] [--situation <words>] [--habit <h>] [--language <l>] [--kind <k>] [--session <id>|--document <name>] [--wrong] [--limit <n>]
+pomade-agents analysis documents · add-document --file <path> · about-document --document <name>  (both: [--for <text>] [--situation <text>])
+pomade-agents analysis contradictions · settle --holds <signal> --gives <signal> · settle --both <signal> --both <signal> [--undo] · job [--write]
 pomade-agents analysis suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>] · suggestion --id <n>
 pomade-agents analysis accept --id <n> [--text <text>] · refuse --id <n> [--reason <text>] [--in-docs] · apply --id <n> · take-back --id <n>
 pomade-agents analysis to-apply --project <id> | --everywhere
+pomade-agents graph lately [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
+pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--limit <n>] [--after <mark>]
 pomade-agents --help · pomade-agents <command> --help
 ```
 
@@ -1997,9 +2155,10 @@ pomade-agents --help · pomade-agents <command> --help
 - **`analysis`:** `--json` prints the answer of `analysis.facts` or `analysis.text` ("Analysis" above), with only the piece `--piece` names and only the entries that begin on the transcript's lines `--lines` names. Without it, the facts as
   `label  value` lines (not a contract), or the text: `# session …`, then per piece `### piece <n> of <m> · lines <a>–<b> · about <t> tokens[ · read before]`
   and its text. The backend has 60 s.
-- **`analysis`, the runs:** each prints the method's answer ("Analysis runs" and "Suggestions" above) as one JSON document; only `job` prints the job, or where it was written, and `to-apply` the text of `analysis.forAgent`. `work --out` writes `work.json`
+- **`graph`:** each prints the method's answer ("Looking through the knowledge graph" above) as one JSON document.
+- **`analysis`, the runs:** each prints the method's answer ("Analysis runs" to "Suggestions" above) as one JSON document; only `job` prints the job, or where it was written, and `to-apply` the text of `analysis.forAgent`. `work --out` writes `work.json`
   and the texts into the folder and prints their names. `hand-in` reads the result from the file or standard input. `start` names the agent's session (`CLAUDE_CODE_SESSION_ID`,
-  `CODEX_THREAD_ID`), else its tab. `next` asks again by itself on `again`.
+  `CODEX_THREAD_ID`), else its tab. `schedule` without a change prints `analysis.schedule`, else it sets, `sessions` unless `--for` says otherwise. `next` asks again by itself on `again`. `add-document` that is refused exits 1 with the reason.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on
   stdout, and an exit status per case (`EXIT` in `cli.ts`):
 
@@ -2219,7 +2378,8 @@ type AgentRunFinished = AgentRunStarted & {
     `skillFolders`: the skill folders ("Skills" above). `watch` (`all`, `workspace`; absent: `all`), `transcriptFolders` (`[{ path, provider }]`, the
     path as `shown`) and `archive` (`true` alone turns it on): "Session settings" above; a value none of them
     takes makes the three unusable, and then the archive is off and the other two stay as last read. `graphFolder` (a path as `shown`; absent:
-    `Knowledge/02-Graphs/Main`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. All are written through the same document model,
+    `Knowledge/02-Graphs/Test`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. `analysisSessions` (how many sources a run takes, 1–100; absent: 10) and `workAim` (`speed`, `effort`, `tokens`; absent:
+    `speed`): "Starting an analysis" above; a value that cannot be used counts as absent. All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
     run waits for the first walk of the stores, writes a Finished record for every session found (no

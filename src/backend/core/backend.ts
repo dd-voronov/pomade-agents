@@ -4,10 +4,11 @@
 // (HOST-API §2 "Backends") and read the accounts' limits. Pomade starts it with the app and stops it with SIGTERM; a requested
 // stop publishes the status changes still inside their window first.
 
+import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-import type { HostClient } from "pomade-kit/sdk";
+import { HostError, type HostClient } from "pomade-kit/sdk";
 import { stayConnected } from "pomade-kit/node";
 
 import type { AppInfo } from "../../shared/api.ts";
@@ -19,8 +20,13 @@ import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
-import { createAnalysisService } from "../analysis/runs/service.ts";
+import { GRAPH_CHANGED_EVENT } from "../../shared/graph-page.ts";
+import { createAnalysisService, projectOf, titleOf } from "../analysis/runs/service.ts";
+import { createRunNow } from "../analysis/starting/run-now.ts";
+import { createSchedules } from "../analysis/starting/schedules.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
+import type { StartedBy } from "../analysis/authorship.ts";
+import { endingWith, startCounting } from "../analysis/counting.ts";
 import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
@@ -60,10 +66,15 @@ import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
+import { createAnalysisSettings } from "../settings/analysis-keys.ts";
 import { createGraphFolder } from "../settings/graph-folder.ts";
+import { createLanguageProjects } from "../settings/language-projects.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
+import { createGraphReads } from "../analysis/graph/page.ts";
+import { watchGraph } from "../analysis/graph/watch.ts";
 import { startArchive } from "../archive/archive.ts";
 import { openLedger } from "../archive/ledger.ts";
+import { shownFolder } from "../settings/session-keys.ts";
 import { startSessionSettings } from "../settings/session-settings.ts";
 import { startSessionSettingsView } from "../settings/session-settings-view.ts";
 import { builtinRoots, folderAgentRoots } from "../stores/roots.ts";
@@ -179,7 +190,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
     copying?.copyNow(id).then(
-      () => analysisRuns?.sessionDone(id),
+      () => counting?.soon(id),
       (err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`),
     );
   });
@@ -193,17 +204,25 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     await archive?.spare(id);
     await putBack(id);
   };
+  const startedBy = (id: string): StartedBy => {
+    const session = sessions.known(id);
+    return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
+  };
+  const analysing = new AbortController();
   const database = locations.dataDir === null ? null : analysisDatabase(locations.dataDir);
-  const analysis =
-    copies === null || database === null
+  const analysis = copies === null || database === null ? null : createAnalysis({ copies: endingWith(copies, analysing.signal), database, startedBy, now: options.now, log });
+  const counting =
+    copies === null || database === null || analysis === null
       ? null
-      : createAnalysis({
+      : startCounting({
+          analysis,
           copies,
           database,
-          startedBy: (id) => {
-            const session = sessions.known(id);
-            return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
-          },
+          startedBy,
+          onSessions: (listener) => sessions.onChange(listener),
+          lastActive: (id) => sessions.known(id)?.summary.lastActiveAt ?? null,
+          ready: store.filled,
+          signal: analysing.signal,
           now: options.now,
           log,
         });
@@ -270,32 +289,86 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     stateOf: (folder) => graph.stateOf(folder),
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
+  const languageProjects = createLanguageProjects({ store: records, off: noSessionSettings, settingsPath });
   const agentSkills = await placeSkills({ source: options.skillsFolder, workspace: locations.workspace, log });
+  const runSettings = createAnalysisSettings({ store: records, off: noSessionSettings, settingsPath });
+  const schedules = locations.workspace === null ? null : createSchedules({ workspace: locations.workspace, settings: runSettings, skillPath: agentSkills.pathOf, now: options.now, log });
+  const graphFolderNow = (): string | null => {
+    const named = graphFolder.folder();
+    return named.ok ? named.path : null;
+  };
+  /** A project's name as its folder says it; `null`: Pomade does not list it. */
+  const projectName = (id: string): string | null => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null;
+  const graphReads = createGraphReads({
+    graph,
+    shown: (path) => shownFolder(path, { home, workspace: locations.workspace }),
+    database,
+    sessionKnown: (id) => {
+      const session = sessions.known(id);
+      if (session === undefined) return null;
+      const project = projectOf(session);
+      return { name: titleOf(session), agent: session.summary.agent, startedAt: session.summary.startedAt, project: project === null ? null : { id: project, name: projectName(project) ?? project }, listed: sessions.get(id) !== undefined };
+    },
+  });
+  const graphEpoch = randomUUID();
+  let graphRevision = 0;
+  const graphWatch = watchGraph({
+    folder: graphFolderNow,
+    changed: () => {
+      graphRevision += 1;
+      host?.events.publish(GRAPH_CHANGED_EVENT, { epoch: graphEpoch, revision: graphRevision }).catch((err: unknown) => log(`could not publish ${GRAPH_CHANGED_EVENT}: ${message(err)}`));
+    },
+  });
+  // The settings, and not one of the records.
+  const unfollowSettings = records?.onChange((id) => {
+    if (id === null) graphWatch.look();
+  });
   const analysisRuns =
-    analysis === null || database === null || copies === null || copying === null || locations.workspace === null
+    analysis === null || counting === null || database === null || copies === null || copying === null || schedules === null || locations.workspace === null || locations.dataDir === null
       ? null
       : createAnalysisService({
           analysis,
           database,
+          counting,
           graph,
-          graphFolder: () => {
-            const named = graphFolder.folder();
-            return named.ok ? named.path : null;
-          },
+          graphFolder: graphFolderNow,
           sessions: { list: () => sessions.list(), known: (id) => sessions.known(id) },
           copies,
           copyNow: (id) => copying.copyNow(id),
           spendingOf: (transcript) => store.spendingOf(transcript),
-          projectName: (id) => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null,
+          projectName,
           sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
+          settings: runSettings,
+          schedules,
+          languageOff: (project) => languageProjects.offFor(project),
           workspace: locations.workspace,
+          dataDir: locations.dataDir,
           skills: agentSkills,
           now: options.now,
           log,
         });
+  // Which projects it reads is in the settings.
+  records?.onChange((id) => {
+    if (id === null) analysisRuns?.settingsChanged();
+  });
   analysisRuns?.onChange((changed) => {
     host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
   });
+  const runNow =
+    analysisRuns === null || schedules === null
+      ? null
+      : createRunNow({
+          service: analysisRuns,
+          schedules,
+          agents: roster,
+          jobsRunning: () => live.entries().flatMap(({ job }) => (job === null ? [] : [job])),
+          launch: async (params) => {
+            if (host === null) throw new HostError("not-ready", "Pomade is not connected");
+            return host.agentTabs.launch(params);
+          },
+          now: options.now,
+        });
+  const analysisStarting = analysisRuns === null || schedules === null || runNow === null ? null : { service: analysisRuns, runNow, schedules };
   if (analysisRuns !== null) void store.indexed.then(() => analysisRuns.resume()).catch((err: unknown) => log(`analysis: what the last run of the app left is not gone on with: ${message(err)}`));
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
@@ -345,7 +418,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -362,6 +435,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             tabChanged: (tab, changes, session) => {
               tabs.changed(tab, changes.includes("closed"));
+              if (changes.includes("closed")) runNow?.tabClosed(tab.tabId);
               bound.changed(tab, changes.includes("closed"));
               titles.changed(tab, changes, session);
               moves.tabChanged(tab, changes, session);
@@ -396,6 +470,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         bound.list([]);
         titles.connect(null);
         runs.drop();
+        runNow?.drop();
         running.drop();
         log("Pomade went away; reconnecting");
       },
@@ -474,7 +549,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   return {
     async stop() {
       analysisRuns?.stop();
+      schedules?.stop();
       settingsView.stop();
+      analysing.abort();
+      await counting?.ended;
       await archive?.stop();
       unfollow?.();
       models.stop();
@@ -497,6 +575,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       reports.stop();
       roster.stop();
       sessionSettings.stop();
+      unfollowSettings?.();
+      graphWatch.stop();
+      graphReads.stop();
       graph.stop();
       await records?.stop();
       await copying?.stop();

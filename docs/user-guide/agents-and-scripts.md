@@ -64,37 +64,59 @@ The command prints one line on stderr when it cannot answer, and exits with:
 ## Let agents study your sessions
 
 Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
-[knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself.
+[knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself until you switch the schedule on.
 
-To start one, tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with a helper for each step, and tells you what
+To start one, run `pomade-agents analysis run`: it opens an agent tab in the Workspace project that does the work. It opens none while a run is on or when nothing waits. Or tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with a helper for each step, and tells you what
 came of it. Name a session, or a number of them, if you do not want all.
+
+The graph is in `Knowledge/02-Graphs/Test` until `graphFolder` in `<workspace>/Apps/pomade-agents/settings.yaml` names another folder: a graph you have elsewhere is not written into before that.
 
 ```
 pomade-agents analysis list                                 # what waits, runs, is analysed, failed or was skipped, and why
 pomade-agents analysis ask --session <id>                   # analyse this one in the next run
+pomade-agents analysis run --session <id>                   # study this one now
+pomade-agents analysis run --session <id> --again           # study it once more from its beginning
+pomade-agents analysis schedule                             # when it runs by itself
 pomade-agents analysis results --session <id>               # all that came of one
 pomade-agents analysis retry --session <id>                 # try again what failed
 pomade-agents analysis mark --find <n> --note "Not so"      # this find is wrong; --undo takes it back
 pomade-agents analysis contradictions                       # pairs that cannot both be true
 pomade-agents analysis settle --holds <id> --gives <id>     # which of the two holds
+pomade-agents analysis settle --both <id> --both <id>       # both do; --undo takes it back
+pomade-agents graph lately                                  # what was added to the graph last
+pomade-agents graph search read aloud                       # what is known of something: words, or a topic's name
+pomade-agents graph show <id>                               # one entry or topic, with its neighbours
 pomade-agents analysis start --help                         # and the commands for the agents
 ```
 
+- **How you write** is kept too: what a native speaker would say another way, and your own style.
+  `pomade-agents analysis language` shows it, with the number of your words that were read; `--type`, `--from`, `--to`, `--project` and `--situation` narrow it.
+- **Texts of your own:** put them into `<workspace>/Apps/pomade-agents/documents/`, or run `pomade-agents analysis add-document --file <path> --for "Nora, a friend" --situation "an invitation"`. Text,
+  Markdown, Word, OpenDocument, RTF and PDF files are read in the next run. For whom a text was, and in what situation, can also stand in a file beside it, `letter.md.about.yaml`:
+  `for: Nora, a friend` and `situation: an invitation`, each on a line. `pomade-agents analysis documents` says what was read, and why something was not. The folder is not in git.
+- **Not for this project:** list its id under `languageOff` in [settings.yaml](settings.md#when-the-page-cannot-change-anything), and how you write there is not studied; `__workspace__` stands for sessions without a project.
 - **What is read by itself:** sessions you set to Done from now on, your own and those of agents that work for you. Not Done–skip, Failed, tests and jobs, nor a session with
   fewer than 20 words of yours. An older one, or one that is not Done, is read when you ask for it.
 - **A mark** also sets the entry in the graph to `disputed`, so agents no longer take it for true.
 - **What the agents go by** are the skills `analysis-…`, which the app puts into `Knowledge/_skills/apps/pomade-agents/` when it starts and keeps up to date. You may change them: the app leaves a
   changed one as it is, and agents follow yours. When the app has a newer one, `analysis list` says so under `skillNotes`, and so does the agent that leads a run. To take the newer one, move your
   folder away and start the app again. Without a `Knowledge` folder nothing is put anywhere, and the agents read the skills in the app: `pomade-agents analysis job` names the path.
-- **As a job:** `pomade-agents analysis job --write` puts a job into Pomade Runner, twice a day, switched off. Look it through there and switch it on. Without `--write` it only prints it.
+- **By itself, every night:** `pomade-agents analysis schedule --on` puts a job into Pomade Runner, at 3:00, and switches it on. `--off` stops it, `--daily 02:30` sets another time, and `--limit 20` how many sessions and documents
+  one run takes, each counted as one (10 at first). Runner must be installed and opened once. You can change the job in Runner too: another agent, other words, any schedule. The app shows what stands there, and leaves a schedule of yours as it is until you
+  set a time here. `pomade-agents analysis job --write` puts the job there switched off, to look through first.
+- **Once more:** what a session gave before stays, and `analysis results` tells the readings apart by when they were and which version of the skills did them. That is for comparing after a skill has changed. The language finds and their
+  rates go by the last reading. A document of yours can be read once more too: `--document <name>`.
+- **The agent's own session** is of kind Job. It is never studied itself.
 
 ### Suggestions for how you work
 
 A second kind of run looks at how the work went, not at what was said: long waits, costly stretches, rules you had to say twice, sessions that went well. It suggests a few rules for the documents your agents
-read, each with quotes and numbers from your sessions. Tell an agent: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and look at how the work goes, optimise for speed"** (or effort: what you have to do yourself; or
-tokens). It covers what you finished since the last such run. Let the usual run read those sessions first: the rules you said come from there.
+read, each with quotes and numbers from your sessions. Start it with `pomade-agents analysis run --for work --aim speed`, or with `effort` (what you have to do yourself) or `tokens`; it opens an agent tab that
+does the work. It covers what you finished since the last such run. Let the usual run read those sessions first: the rules you said come from there.
 
 ```
+pomade-agents analysis schedule --for work --on             # once a week by itself; --weekly fri@18:00, --aim effort
+pomade-agents analysis run --for work --project <id> --again  # look at all of a project's sessions anew
 pomade-agents analysis suggestions --state new              # what was suggested; --project <id> or --everywhere for some
 pomade-agents analysis suggestion --id <n>                  # one, with why and its proof
 pomade-agents analysis accept --id <n> --text "…"           # accept it, in your own words if you like

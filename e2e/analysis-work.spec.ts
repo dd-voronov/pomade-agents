@@ -68,9 +68,9 @@ test("a finished session becomes a suggestion with checked proof, which the user
     await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id }).then((found) => (found as { session: { record: { status: string } | null } }).session.record?.status, () => null), { message: backend.output() }).toBe("finished");
   }
   await finish(TALK);
-  // No usual run takes it along, and it has to be told what for.
-  expect(await told<RunStarted>(["start"])).toMatchObject({ streams: ["knowledge"] });
-  expect(await command(["start", "--stream", "work"])).toMatchObject({ code: 1, stderr: expect.stringContaining("optimiseFor is one of speed, effort, tokens") });
+  // No usual run takes it along.
+  expect((await told<RunStarted>(["start"])).streams).not.toContain("work");
+  expect(await command(["start", "--stream", "work", "--set", "optimiseFor=fun"])).toMatchObject({ code: 1, stderr: expect.stringContaining("optimiseFor is one of speed, effort, tokens") });
 
   // An agent that is gone leaves it to the next one.
   const lost = await told<RunStarted>(START, undefined, GONE);

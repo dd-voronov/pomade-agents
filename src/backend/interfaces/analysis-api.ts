@@ -1,5 +1,7 @@
 // The methods of the analysis' runs (docs/CONTRACTS.md "Analysis runs"): params are checked here, what they mean is `analysis/runs/`'s.
 
+import { isAbsolute } from "node:path";
+
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
@@ -25,10 +27,22 @@ import {
   isRecordOfStrings,
   type AskParams,
   type MarkParams,
+  type SettleParams,
   type SourceRef,
   type SourceState,
   type StartRunParams,
 } from "../../shared/analysis-runs.ts";
+import {
+  ANALYSIS_ADD_DOCUMENT_METHOD,
+  ANALYSIS_DOCUMENTS_METHOD,
+  ANALYSIS_LANGUAGE_METHOD,
+  ANALYSIS_SET_DOCUMENT_METHOD,
+  LANGUAGE_TYPES,
+  type AddDocumentParams,
+  type LanguageFindsParams,
+  type LanguageType,
+  type SetDocumentParams,
+} from "../../shared/language.ts";
 import { DatabaseOffError } from "../analysis/database.ts";
 import { GraphUnusableError } from "../analysis/graph/graph.ts";
 import { GraphBusyError } from "../analysis/graph/lock.ts";
@@ -97,6 +111,71 @@ function markParams(raw: unknown): MarkParams {
   return { kind, id: kind === "signal" ? textOf({ id }, "id") : wholeOf(params, "id"), wrong: params.wrong, ...(params.note === undefined ? {} : { note: textOf(params, "note", NOTE_MAX) }) };
 }
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+function dayOf(params: Params, key: string): string {
+  const value = params[key];
+  if (typeof value !== "string" || !DAY_RE.test(value) || Number.isNaN(Date.parse(value))) throw wrong(`"${key}" must be a day, YYYY-MM-DD`);
+  return value;
+}
+function languageParams(raw: unknown): LanguageFindsParams {
+  const params = paramsOf(raw ?? {});
+  const { types, kind } = params;
+  if (types !== undefined && (!Array.isArray(types) || types.length === 0 || !types.every((type) => (LANGUAGE_TYPES as readonly unknown[]).includes(type)))) throw wrong(`"types" must be a list of ${LANGUAGE_TYPES.join(", ")}`);
+  if (kind !== undefined && kind !== "session" && kind !== "document") throw wrong('"kind" must be session or document');
+  if (params.wrong !== undefined && typeof params.wrong !== "boolean") throw wrong('"wrong" must be true or false');
+  return {
+    ...(types === undefined ? {} : { types: types as LanguageType[] }),
+    ...(kind === undefined ? {} : { kind }),
+    ...Object.fromEntries(["language", "habit", "situation", "project"].flatMap((key) => (params[key] === undefined ? [] : [[key, textOf(params, key)]]))),
+    ...Object.fromEntries(["from", "to"].flatMap((key) => (params[key] === undefined ? [] : [[key, dayOf(params, key)]]))),
+    ...(params.source === undefined ? {} : { source: sourceOf(params.source) }),
+    ...(params.wrong === undefined ? {} : { wrong: params.wrong }),
+    ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }),
+  };
+}
+
+/** A name as long as the disk takes. */
+const NAME_MAX = 255;
+const PATH_MAX = 4096;
+const ANSWER_MAX = 300;
+/** About 10 MB as base64; the documents' own rules say it better for what is less. */
+const CONTENT_MAX = 15 * 1024 * 1024;
+const answersOf = (params: Params): { for?: string; situation?: string } => ({ ...(params.for === undefined ? {} : { for: textOf(params, "for", ANSWER_MAX) }), ...(params.situation === undefined ? {} : { situation: textOf(params, "situation", ANSWER_MAX) }) });
+function addDocumentParams(raw: unknown): AddDocumentParams {
+  const params = paramsOf(raw);
+  const { text, base64, path, writtenAt } = params;
+  const contents = [text, base64, path].filter((content) => content !== undefined);
+  if (contents.length !== 1 || typeof contents[0] !== "string" || contents[0].length > CONTENT_MAX) throw wrong('give one of "text", "base64" and "path"');
+  if (base64 !== undefined && !/^[A-Za-z0-9+/]*={0,2}$/.test(base64 as string)) throw wrong('"base64" is not base64');
+  if (path === undefined && params.name === undefined) throw wrong('"name" must say what the document is called');
+  if (path !== undefined && (!isAbsolute(path as string) || (path as string).length > PATH_MAX || (path as string).includes("\0"))) throw wrong('"path" must be absolute');
+  if (writtenAt !== undefined && (typeof writtenAt !== "string" || Number.isNaN(Date.parse(writtenAt)))) throw wrong('"writtenAt" must be a time, ISO 8601');
+  return {
+    ...(params.name === undefined ? {} : { name: textOf(params, "name", NAME_MAX) }),
+    ...(text === undefined ? {} : { text: text as string }),
+    ...(base64 === undefined ? {} : { base64: base64 as string }),
+    ...(path === undefined ? {} : { path: path as string }),
+    ...(writtenAt === undefined ? {} : { writtenAt }),
+    ...answersOf(params),
+  };
+}
+function setDocumentParams(raw: unknown): SetDocumentParams {
+  const params = paramsOf(raw);
+  const taken = Object.fromEntries(["for", "situation"].flatMap((key) => (params[key] === null ? [[key, null]] : [])));
+  const answers = { ...answersOf(Object.fromEntries(Object.entries(params).filter(([, value]) => value !== null))), ...taken };
+  if (Object.keys(answers).length === 0) throw wrong('give "for", "situation" or both');
+  return { name: textOf(params, "name", NAME_MAX), ...answers };
+}
+function settleParams(raw: unknown): SettleParams {
+  const params = paramsOf(raw);
+  if (params.both === undefined) return { holds: textOf(params, "holds"), gives: textOf(params, "gives") };
+  if (params.holds !== undefined || params.gives !== undefined) throw wrong('"both" goes without "holds" and "gives"');
+  const [a, b, ...more] = Array.isArray(params.both) ? (params.both as unknown[]) : [];
+  if (typeof a !== "string" || typeof b !== "string" || more.length > 0) throw wrong('"both" must be the ids of two signals');
+  if (params.undo !== undefined && typeof params.undo !== "boolean") throw wrong('"undo" must be true or false');
+  return { both: [a, b], ...(params.undo === undefined ? {} : { undo: params.undo }) };
+}
+
 /** Handlers that ask `from`, `null` when no workspace is open; what it fails with goes out with its code. */
 export const answering =
   <From>(from: From | null) =>
@@ -141,7 +220,11 @@ export function analysisHandlers(service: AnalysisService | null): Record<string
     [ANALYSIS_RESULTS_METHOD]: answer((from, raw) => from.results(sourceOf(raw))),
     [ANALYSIS_MARK_METHOD]: answer((from, raw) => from.mark(markParams(raw))),
     [ANALYSIS_CONTRADICTIONS_METHOD]: answer((from) => from.contradictions()),
-    [ANALYSIS_SETTLE_METHOD]: answer((from, raw) => from.settle({ holds: textOf(paramsOf(raw), "holds"), gives: textOf(paramsOf(raw), "gives") })),
+    [ANALYSIS_SETTLE_METHOD]: answer((from, raw) => from.settle(settleParams(raw))),
     [ANALYSIS_JOB_METHOD]: answer((from, raw) => from.job(paramsOf(raw ?? {}).write === true)),
+    [ANALYSIS_LANGUAGE_METHOD]: answer((from, raw) => from.languageFinds(languageParams(raw))),
+    [ANALYSIS_DOCUMENTS_METHOD]: answer((from) => from.documents()),
+    [ANALYSIS_ADD_DOCUMENT_METHOD]: answer((from, raw) => from.addDocument(addDocumentParams(raw))),
+    [ANALYSIS_SET_DOCUMENT_METHOD]: answer((from, raw) => from.setDocument(setDocumentParams(raw))),
   };
 }

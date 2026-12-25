@@ -4,6 +4,7 @@
 // only when the user asks. It is read from the app's copy, and the copy's transcript says whether anything is new.
 
 import type { Stream } from "../../../shared/analysis.ts";
+import { startsAnalysis } from "../../../shared/analysis-starting.ts";
 import type { SessionKind } from "../../../shared/session-kinds.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { Analysis } from "../analysis.ts";
@@ -55,17 +56,20 @@ export interface SessionsSourceOptions {
   analysis: Pick<Analysis, "unread">;
   /** Since when sessions that become Done are ready. */
   since: () => string;
+  /** Why the language stream does not read the sessions of the project a session shows in; `null`: it does. */
+  languageOff: (session: Session) => string | null;
   /** The sessions that led a run. */
   leaders: () => ReadonlySet<string>;
 }
 
-export function sessionsSource({ sessions, session, copies, copyNow, analysis, since, leaders }: SessionsSourceOptions): SourceDef {
+export function sessionsSource({ sessions, session, copies, copyNow, analysis, since, languageOff, leaders }: SessionsSourceOptions): SourceDef {
   /** The app started it to analyse others: it holds nothing of the user's, even after they answered a question in it. */
-  const isOwn = (one: Session, led: ReadonlySet<string>): boolean => led.has(one.id) && (one.record?.startedByRunner !== undefined || one.summary.unattended);
+  const isOwn = (one: Session, led: ReadonlySet<string>): boolean => startsAnalysis(one.summary.firstMessage?.text) || (led.has(one.id) && (one.record?.startedByRunner !== undefined || one.summary.unattended));
   /** Why a stream never reads it; `null`: it does. */
   const never = (one: Session, stream: Stream, led: ReadonlySet<string>): string | null => {
     if (isOwn(one, led)) return "it is a session of the analysis itself";
-    return readsOf(one).streams.includes(stream) ? null : `this is not read of a session that is ${KIND_SAID[one.kind]}`;
+    if (!readsOf(one).streams.includes(stream)) return `this is not read of a session that is ${KIND_SAID[one.kind]}`;
+    return stream === "language" ? languageOff(one) : null;
   };
   return {
     kind: "session",
@@ -98,7 +102,7 @@ export function sessionsSource({ sessions, session, copies, copyNow, analysis, s
       return (await copies.glance()).known.some((copy) => copy.id === id) ? null : "there is no copy of it, and its transcript is gone";
     },
 
-    async text(id, stream, from, through) {
+    async text(id, stream, from, { through }) {
       const { userWords, ...text } = await analysis.unread({ id, stream, from, ...(through === undefined ? {} : { through }) });
       const one = session(id);
       const few = one !== undefined && readsOf(one).user && userWords < WORDS_MIN;

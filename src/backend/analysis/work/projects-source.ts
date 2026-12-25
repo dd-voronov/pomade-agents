@@ -32,7 +32,7 @@ export interface LookedSession {
 }
 
 export interface ProjectsSource extends SourceDef {
-  /** The sessions a piece covers, by its lines; one that is there twice only as it was last. */
+  /** The sessions a piece covers, by its lines; one that got another line since is left to that one. */
   covered(db: DatabaseSync, project: string, from: number, through: number): LookedSession[];
   /** Every session a suggestion may take its proof from. */
   known(): Promise<ReadonlySet<string>>;
@@ -86,7 +86,7 @@ export function projectsSource({ database, sessions, projectOf, notWorth, now }:
       return there.some((one) => one.id === id) ? null : "no session of it became Done since the app analyses them";
     },
 
-    async text(id, _stream, from, through) {
+    async text(id, _stream, from, { through }) {
       if (through === undefined) {
         const done = await doneNow();
         database.use((db) =>
@@ -111,8 +111,8 @@ export function projectsSource({ database, sessions, projectOf, notWorth, now }:
     },
 
     covered(db, project, from, through) {
-      const its = looked(db).filter((one) => one.project === project && one.line >= from && one.line <= through);
-      return its.filter(({ session }, i) => !its.some((other, j) => j > i && other.session === session));
+      const its = looked(db).filter((one) => one.project === project);
+      return its.filter(({ line, session }, i) => line >= from && line <= through && !its.some((other, j) => j > i && other.session === session));
     },
 
     async known() {
