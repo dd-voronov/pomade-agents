@@ -158,3 +158,34 @@ test("the schedule is what Runner's job file says, whoever wrote it, and all els
   expect(await command(sandbox, manifest.id, ["schedule", "--on"])).toMatchObject({ code: 1, stderr: expect.stringContaining("cannot be used") });
   expect(await readFile(file, "utf8")).toBe("---\nkind: [\n---\n");
 });
+
+test("a session that is not Done and still being written is read as far as its whole lines go, and the rest when it is asked again", async ({ backend, pomade, sandbox, manifest }) => {
+  const as = <T>(args: readonly string[], stdin?: string): Promise<T> => told<T>(sandbox, manifest.id, args, stdin);
+  const get = (): Promise<Session | null> => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then((found) => (found as { session: Session }).session, () => null);
+  await apiServed(pomade, () => backend.output());
+  await expect.poll(async () => (await get())?.record?.status, { message: backend.output() }).toBe("finished");
+  await pomade.fake.callApi(SETTINGS_SET_LANGUAGE_METHOD, { project: "alpha", on: false });
+  await expect.poll(() => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "active" }).then(() => true, () => false)).toBe(true);
+  const cwd = projectFolder(sandbox, "alpha");
+  const line = prompt("And the answers are read aloud too.", AT, cwd).trimEnd();
+  const half = Math.floor(line.length / 2);
+  await claudeSession(sandbox, TALK, line.slice(0, half));
+
+  /** What a run over the named session reads, found empty. */
+  const read = async (): Promise<{ from: number; through: number; text: string }> => {
+    const { run } = await as<RunStarted>(["start", "--session", TALK]);
+    const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
+    const { files } = await as<WorkAnswer>(["work", "--id", String(assignment?.work)]);
+    await as(["hand-in", "--work", String(assignment?.work)], JSON.stringify({ finds: [] }));
+    await as(["end", "--run", String(run)]);
+    return { from: assignment?.piece.from ?? 0, through: assignment?.piece.through ?? 0, text: files["text.txt"] ?? "" };
+  };
+  const first = await read();
+  expect(first).toMatchObject({ from: 1, text: expect.stringContaining(SAID) });
+  expect(first.text).not.toContain("And the answers");
+  await claudeSession(sandbox, TALK, `${line.slice(half)}\n`);
+  const second = await read();
+  expect(second).toMatchObject({ from: first.through + 1, through: first.through + 1, text: expect.stringContaining("And the answers are read aloud too.") });
+  expect((await as<AnalysisList>(["list"])).totals).toMatchObject({ waiting: 0, analysed: 1 });
+  expect((await get())?.record?.status).toBe("active");
+});
