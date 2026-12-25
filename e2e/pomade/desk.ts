@@ -14,6 +14,7 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import { BUILD_DIR, FIXTURE_PROJECTS, readManifest } from "../../harness/app.ts";
 import { requireBuiltPomade } from "../../harness/real-pomade.ts";
+import { shortUserData } from "../../harness/runner.ts";
 import { createSandbox, type Sandbox } from "../../harness/sandbox.ts";
 import { agentRuns, orderAgent, useStandInClaude, writeProjects, type Told } from "../../harness/stand-in-claude.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, isSessionsGetResult, type Session } from "../../src/shared/sessions.ts";
@@ -108,7 +109,7 @@ export class Desk {
 
   /** Start Pomade; resolves with Live now open and every session read, each with its record. */
   async start(): Promise<void> {
-    const { app, page } = await launchPomade(this.sandbox, [BUILD_DIR, ...this.#apps], this.pomadeHome, this.#env);
+    const { app, page } = await launchPomade(this.sandbox, [BUILD_DIR, ...this.#apps], this.pomadeHome, { ...(this.#apps.length > 0 ? shortUserData(this.sandbox) : {}), ...this.#env });
     this.#app = app;
     this.#page = page;
     await expect(page.getByTestId("app-shell")).toBeVisible();
