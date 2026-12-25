@@ -33,6 +33,8 @@ for one session's complete, current picture.
   UUID — what `claude --resume` and `codex resume` take.
 - Read only `*.yaml` files whose name does not start with `.` — the app writes a temporary
   `.<id>.yaml.<pid>.<n>.tmp` beside a record and renames it over the record.
+- Pass over the folders beside them: `<agent>/` holds the app's private copies of the transcripts, which may contain passwords
+  and keys. Neither read nor change them.
 - A record is written the first time the app sees a session and rewritten on every change. It stays
   when the transcript is deleted. A session started a moment ago may not have one yet; on the app's
   first run every session found is recorded as `finished`, and as `active` when an open tab holds it.

@@ -194,11 +194,12 @@ and says so.
 ## Copies and the archive
 
 An agent keeps each session in a file and may delete old ones. So the app keeps a copy of its own of every session it watches, but not of Test ones, in
-your workspace (`Apps/pomade-agents/transcripts`). Copies are made every hour, and at once when a session becomes Done.
+your workspace, in a folder per agent (`Apps/pomade-agents/sessions/<agent>`). Copies are made every hour, and at once when a session becomes Done.
 
 - **If the agent's file is gone**, the session is still in the list, with its messages and cost. **Resume** puts the file back first.
-- **Copies are private.** Transcripts can hold passwords and keys. Only you can read the folder, and it stays out of git. It does travel with
+- **Copies are private.** Transcripts can hold passwords and keys. Only you can read the agents' folders, and they stay out of git. They do travel with
   your workspace to your other Macs.
+- **If the session's agent changes**, the copy moves to the new agent's folder within the hour.
 - **Nothing deletes a copy.**
 - **The archive** is a switch in [Settings](settings.md#archive), off at first. It removes the agent's files of old Job and Background
   sessions, to free disk space, and only after it has checked the copy. For you nothing else changes.

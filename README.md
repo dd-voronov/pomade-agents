@@ -25,8 +25,8 @@ Node 22.18 or newer.
 | `npm run e2e` | Playwright against the fake Pomade, with the built backend |
 | `npm run e2e:pomade` | the specs inside a real Pomade. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>` |
 
-`node scripts/take-in-harvester.ts <Harvester store> <folder of copies> <session id>...` takes the named sessions from a
-Harvester store into a folder of transcript copies and prints what each copy holds. It only reads that store.
+`node scripts/take-in-harvester.ts <Harvester store> <sessions folder> <session id>...` takes the named sessions from a
+Harvester store into the app's copies in `<workspace>/Apps/pomade-agents/sessions`, each into its agent's folder, and prints what each copy holds. It only reads that store.
 
 The `pomade` command is found on `PATH` (Pomade's own terminals have it), else at
 `../Pomade/bin/pomade`; `POMADE_BIN` overrides both.

@@ -127,7 +127,7 @@ the Pomade smoke's "installed" run catches.
 | Place | Source | Holds |
 |---|---|---|
 | State folder | `POMADE_APP_STATE` — `<userData>/app-state/pomade-agents/`. Required and absolute; without it the backend refuses to start (exit 1) | machine-local: the run record `backend.json` (`run-record.ts`), the parse index `session-index.json`, the providers that reported in this launch of Pomade `providers.json`, the archive's ledger `archive.json`, the crashes nobody has seen to `crashes.json`, the empty folder `neutral/` the limits are read in |
-| Data folder | `<POMADE_WORKSPACE>/Apps/pomade-agents/`; `null` when no workspace is open | synced with the workspace: `sessions/<id>.yaml`, `agents/<id>/agent.yaml`, `settings.yaml`, and what agent providers reported, `reports/<session id>.yaml` and `providers/<app id>.yaml`; and out of git, `transcripts/`, the app's copies of the transcripts |
+| Data folder | `<POMADE_WORKSPACE>/Apps/pomade-agents/`; `null` when no workspace is open | synced with the workspace: `sessions/<id>.yaml`, `agents/<id>/agent.yaml`, `settings.yaml`, and what agent providers reported, `reports/<session id>.yaml` and `providers/<app id>.yaml`; and out of git, `sessions/<agent>/`, the app's copies of the transcripts |
 | Home | `HOME` | the built-in agents' stores (`~/.claude`, `~/.codex`) and `~/.zshrc` |
 
 Rules: caches never go in the data folder (it syncs across devices); the app writes the data folder

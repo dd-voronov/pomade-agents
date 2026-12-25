@@ -59,6 +59,7 @@ The command prints one line on stderr when it cannot answer, and exits with:
 Names, statuses and notes are also files you can read with Pomade closed:
 `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml`, one per session. Read them, never edit
 them: the app keeps tab titles and events in step with them. The skill below describes every key.
+The folders in `sessions/` hold the app's [copies of the transcripts](sessions.md#copies-and-the-archive).
 
 Beside them, `reports/` and `providers/` hold what other apps reported of their sessions and agents.
 The skill does not describe those files; read a session's `reported` with the command.

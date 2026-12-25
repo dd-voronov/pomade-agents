@@ -2036,7 +2036,7 @@ type AgentRunFinished = AgentRunStarted & {
 - **App data** (`src/backend/records/`) — `<workspace>/Apps/pomade-agents/`; session records,
   agent profiles, reports of sessions and providers' agents ("Agent providers") are sets of files kept by one machinery (`FileSet`), with one set of
   guarantees:
-  - `sessions/<session-id>.yaml` — one record per session (ARCHITECTURE §4), written when the app first
+  - `sessions/<session-id>.yaml` — one record per session (ARCHITECTURE §4), beside the agents' folders of transcript copies, which are passed over; written when the app first
     sees the session and on every change. YAML 1.2 core schema (times stay strings); a key with no
     value, and `false` for `projectOverride` / `outsidePomade`, read as absent. A rewrite changes
     only the keys whose values change — comments, extra keys, order and quoting stay. New records
@@ -2141,9 +2141,12 @@ type AgentRunFinished = AgentRunStarted & {
   that does not exist yet, and roster changes, are checked every 2 s. Each transcript is read from the
   offset its last parse reached, opened and closed per read, and read once more 500 ms after it
   changed.
-- **Transcript copies** (`src/backend/copies/`) — `<workspace>/Apps/pomade-agents/transcripts/`: the app's own copy of every
+- **Transcript copies** (`src/backend/copies/`) — `<workspace>/Apps/pomade-agents/sessions/<agent>/`, beside the session records: the app's own copy of every
   session's transcript, kept when the original is gone. The originals are only read here, except that putting back creates files
   that are not there.
+  - `<agent>` — the roster id of the session's agent, as in its record; `_other` when the agent is not known, or its id cannot name a folder: it is not letters, digits,
+    `.`, `_` or `-`, beginning with a letter or digit, 128 at most, or it ends in `.yaml`. Names that differ in case only are one folder. A symlink is not followed. A session
+    has one copy, found by its id whichever folder it is in.
   - `<session id>.tar.gz` — the whole session, nothing left out or redacted; `tar -xzf` unpacks it. First
     `copy.json`: `{ format: 1, id, provider, folder, transcript, copiedAt, files: [{ path, size, mtimeMs }] }`, where
     `folder` is the sessions folder the files belong in (`~/.claude/projects`, `~/.codex/sessions`, absolute) and every path is
@@ -2152,7 +2155,12 @@ type AgentRunFinished = AgentRunStarted & {
   - `<session id>.json` — the same facts, each file with its `sha256`, and `archive: { size, mtimeMs }` of the
     compressed file, so what is copied is known without unpacking. When it is missing or its `archive` is not
     the file's, it is made again from the archive.
-  - `.gitignore` with `*`. The folder is `0700`, its files `0600`: transcripts hold live secrets.
+  - `.gitignore` with `*`, in each agent's folder. The folder is `0700`, its files `0600`: transcripts hold live secrets. `sessions/` itself has the
+    modes of any folder.
+  - **When the agent changes** (`CopyStore.place`, `write`) — the copy moves in the next round or `copyNow`, though nothing is left to copy or no copy is due: a hard link in the new
+    folder, then the old name goes, by way of `.pomade-agents-away.<pid>.<random>.<session id>`, which the next process puts back when this one was killed. Two copies of one session become one: the
+    one that counts (an agent's own folder before an added one, then the longer transcript, then the later) takes in the files only the other has and the
+    transcripts that go on where its own end; the other is removed when all of it is held, else kept as `<session id>.tar.gz.other-<time>-<random>`.
   - **When** — a round once the stores are read, then every hour by the clock (looked at every minute): each session whose files' sizes or modified
     times differ from the copy's is copied again, whole (a file of the same size and another time is compared by its hash, once, and counts as changed
     only when that differs); one at a time, with a pause as long as the copy took (30 s at most).
@@ -2162,10 +2170,11 @@ type AgentRunFinished = AgentRunStarted & {
     there is logged and leaves the status, and the next round tries again.
   - **How** — each file up to the size it had when it was looked at; into a temporary file (`.pomade-agents-copy.<pid>.<random>.tmp`), brought to
     the disk, unpacked and compared by hash with what was read, then renamed into place. A write that fails, is stopped or
-    killed leaves the copy before it; what a dead process left is removed by the next write.
+    killed leaves the copy before it; what a dead process left is removed by the first write of the next one. When another process wrote or moved the copy meanwhile, the write starts over, three times
+    at most, then rejects.
   - **Nothing is lost from a copy** — a `.jsonl` shorter than its copy, and a file that is gone, stay in the next copy as they
     were. A session found in another folder takes its copy along, unless its transcript there is shorter. A copy that cannot be read is
-    renamed to `<session id>.tar.gz.damaged-<time>` when the next one is made. Nothing deletes a copy.
+    renamed to `<session id>.tar.gz.damaged-<time>-<random>` when the next one is made. Nothing deletes a copy, but one of two that hold the same.
   - **Putting back** (`CopyStore.putBack`) — writes the files to their places with the time of now, never over a file that is there,
     the session's transcript last; all of them, checked by hash, or none. The agent's folder (`~/.claude`) must exist. It is asked for only before a
     resume (`bring-back.ts`: `sessions.open`, `roster.launchSpec` with `resume`), for a session whose transcript is not on disk. The copy keeps the
@@ -2173,10 +2182,11 @@ type AgentRunFinished = AgentRunStarted & {
   - **Of a folder the user added** — `added: true` in `copy.json` and the `.json`: the copy is never put back for a resume, and never takes the place
     of one of an agent's own folder.
   - **Reading** — `CopyStore.glance()` says what every copy holds without unpacking any; `read(id, onFile, only)` unpacks no further than the last file of
-    `only`; `onWrite` tells of each copy written, by another process too (`follow`: the folder is looked at every 5 s). The session store reads a transcript whose original is gone from its copy
+    `only`; `onWrite` tells of each copy written, by another process too (`follow`: the agents' folders are looked at every 5 s, new ones too; a copy that only moved is not told of). The session store reads a transcript whose original is gone from its copy
     (`src/backend/stores/held-copies.ts`): one archive at a time, sessions before Claude Code sub-agents, and not again while the copy holds the same.
   - **The Harvester** (`harvester.ts`) — `takeIn(copies, store, ids, signal)` takes chosen sessions from a Harvester store, which it only reads:
-    `manifest.csv` and the gzip files of its `stored_raw`. A copy that is there gets only what it lacks. Nothing in the app calls it;
+    `manifest.csv` and the gzip files of its `stored_raw`. A copy that is there gets only what it lacks. The agent: the session's record's; else the one whose sessions folder the
+    row's `path` is in; else the row's `agent`, where `claude-default` is `claude`. Nothing in the app calls it;
     `scripts/take-in-harvester.ts` does.
   - No workspace open: no copies.
 - **The archive** (`src/backend/archive/`) — removes the originals of old sessions (ARCHITECTURE §4). Looked at every 5 s, a round every
