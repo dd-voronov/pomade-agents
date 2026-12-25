@@ -36,12 +36,14 @@ export interface Text {
 
 export interface SourceDef {
   readonly kind: SourceKind;
+  /** Another version of it is read from its beginning, not from the last line read. */
+  readonly whole?: true;
   /** Every source there is for `stream`, ready or not, the one that waits longest first. */
   candidates(stream: Stream): Promise<Candidate[]>;
-  /** Bring one up to date that the user asks for; why it cannot be read by `stream`, or `null`. */
-  ask(id: string, stream: Stream): Promise<string | null>;
-  /** `through`: as it was when that was its last line. */
-  text(id: string, stream: Stream, from: number, through?: number): Promise<Text>;
+  /** Bring one up to date that the user asks for; why it cannot be read by `stream`, or `null`. `again`: that it was read is no reason. */
+  ask(id: string, stream: Stream, again?: boolean): Promise<string | null>;
+  /** `version`: the one that was offered (`Candidate`); `through`: as it was when that was its last line. */
+  text(id: string, stream: Stream, from: number, as: { version: string; through?: number }): Promise<Text>;
 }
 
 export interface PieceRow {
@@ -54,6 +56,7 @@ export interface PieceRow {
   readFrom: number;
   readThrough: number;
   rules: number;
+  version: string;
   from: number;
   through: number;
   tokens: number;

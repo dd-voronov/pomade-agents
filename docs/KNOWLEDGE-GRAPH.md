@@ -10,7 +10,7 @@ kind: reference
 What was learned in sessions, as pieces of knowledge (**signals**) linked to what they are about (**entities**) and to the sessions they come
 from. It is a folder with two files, which a person, a script or the app may read. Code: `src/backend/analysis/graph/`.
 
-The folder is `graphFolder` in the app's `settings.yaml`, else `Knowledge/02-Graphs/Main` in the workspace
+The folder is `graphFolder` in the app's `settings.yaml`, else `Knowledge/02-Graphs/Test` in the workspace
 ([CONTRACTS "The knowledge graph's folder"](CONTRACTS.md#the-knowledge-graphs-folder)). To bring a graph of your own, make its files match this page and name its folder.
 
 ## The files
@@ -73,7 +73,7 @@ does not name are taken and kept.
 | `involves` | signal → entity | who or what else takes part |
 | `extracted_from` | signal → session | where it comes from |
 | `supersedes` | signal → signal | it replaces the other, whose `status` is then `superseded` |
-| `contradicts`, `supports` | signal → signal | |
+| `contradicts`, `supports` | signal → signal | on `contradicts`, `"settled": "both_hold"`: the user looked at the two and said that both hold |
 | any other, lower-case words joined by `_` | entity → entity | `uses`, `part_of`, `built_by`…; `evidence` is the id of the signal that tells of it |
 
 - Both ends are nodes. No link leads from an entity to a signal.
@@ -150,15 +150,23 @@ graph, made again when it is of another one, damaged or gone.
 
 ## What the user says of it
 
-- **Contradictions:** the pairs linked by `contradicts`, in either direction, of which both are `active`. Settling one adds a `supersedes` from the signal that holds, and the other becomes `superseded`.
+- **Contradictions:** the pairs linked by `contradicts`, in either direction, of which both are `active`, but for those said both to hold. Settling one adds a `supersedes` from the signal that holds, and the other becomes `superseded`.
+- **Both hold:** every `contradicts` between the two gets `"settled": "both_hold"`, and the pair is not listed any more; taken back, the key is gone. Neither signal changes. The link stays, so no later
+  hand-in adds it anew, and a tool that does not know the key reads the graph as before.
 - **Disputed:** an `active` signal becomes `disputed`, and `active` again when the mark is taken back. Nothing else of it changes.
+
+## What the user sees of it
+
+The app shows what was added lately, by session, searches by words and by topic, and shows one node with its neighbours
+([CONTRACTS "Looking through the knowledge graph"](CONTRACTS.md#looking-through-the-knowledge-graph)). A key that is missing is shown as missing. The words' index for that is in memory only.
+Beside the signals linked to one, those that share a topic with it and are alike by their words count as its neighbours: in most graphs few signals are linked to each other.
 
 ## How the app writes
 
 - **One writer.** It holds a `flock` on `.index/merge.lock`, as other tools that write such a graph must, waits up to 15 seconds for another holder and then gives up, saying who holds it. macOS only.
 - **Both files or neither.** The new files are made aside, a note says what is coming, and both are put in place. A write that was killed in between is finished by the next read of the app.
   Another reader may meanwhile see new signals without their links, never a link without its node.
-- **Every line it does not touch stays byte for byte.** New lines are added at the end; a line changes only when its signal is repeated, replaced or disputed.
+- **Every line it does not touch stays byte for byte.** New lines are added at the end; a line changes only when its signal is repeated, replaced or disputed, and a link's only when the user says that both sides of a contradiction hold, or takes that back.
 - **An edit made meanwhile by hand is not written over:** the write starts from the new files.
 
 **What the app does not keep up.** Any other file in the folder is left as it is. So with the app's writes these fall behind:

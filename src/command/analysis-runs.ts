@@ -2,6 +2,8 @@
 // and correct what came of it (docs/CONTRACTS.md "Analysis runs"). Each prints one JSON document; texts to read and results go
 // through files or standard input, so no agent has to carry them in a command line.
 
+import { resolve } from "node:path";
+
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { STREAMS } from "../shared/analysis.ts";
@@ -28,8 +30,9 @@ import {
   type WorkAnswer,
 } from "../shared/analysis-runs.ts";
 import { AIMS } from "../shared/analysis-starting.ts";
-import { HELP, SOURCE_OPTIONS, asking, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing } from "./analysis-options.ts";
+import { HELP, SOURCE_OPTIONS, asking, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
 import { STARTING_COMMANDS } from "./analysis-starting.ts";
+import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_LANGUAGE_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, LANGUAGE_TYPES, type AddDocumentResult } from "../shared/language.ts";
 import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, call, connected, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
 
 export const RUNS_USAGE = `Usage: ${COMMAND} analysis <command> [options]
@@ -65,8 +68,8 @@ Starting a run:
   schedule [--for sessions|work] [--on | --off] [--daily <hh:mm> | --weekly <day>@<hh:mm>]
            [--limit <n>] [--aim ${AIMS.join("|")}]
                       when Runner starts a run by itself; with options, set it: --limit is
-                      how many sessions a run takes, --aim what "how we work" (--for work)
-                      optimises for
+                      how many sessions and documents a run takes, --aim what "how we
+                      work" (--for work) optimises for
   job [--write]       the Runner job that analyses what is due; --write puts it into Runner's
                       folder of jobs, switched off
 
@@ -86,12 +89,32 @@ What came of it:
   contradictions      the pairs in the knowledge graph that contradict each other
   settle --holds <signal> --gives <signal>
                       which of two holds; the other one is replaced by it
+  settle --both <signal> --both <signal> [--undo]
+                      both hold, and the pair is no longer listed; --undo lists it again
+
+The user's language:
+  language [--type <type>]… [--from <day>] [--to <day>] [--project <id>] [--situation <words>]
+        [--habit <habit>] [--language <en>] [--kind session|document]
+        [--session <id> | --document <name>] [--wrong] [--limit <n>]
+                      what was found in how the user writes, and how many of their own words were
+                      read in those days (YYYY-MM-DD, UTC); --wrong: also what they marked as
+                      wrong. Types: ${LANGUAGE_TYPES.slice(0, 4).join(", ")},
+                      ${LANGUAGE_TYPES.slice(4).join(", ")}
+  documents           the texts of the user's own that are read for it, and their folder
+  add-document --file <path> [--for <text>] [--situation <text>]
+                      copy a text there; for whom it was written and in what situation
+  about-document --document <name> [--for <text>] [--situation <text>]
+                      change what is said about one
 
 Streams: ${STREAMS.join(", ")}. Each command prints JSON, but for job.
 
 Exit status: as "${COMMAND} show", and: 8 the result is not right, nothing was kept · 9 the
 work was given to another agent meanwhile, leave it.
 `;
+
+function aboutIn(options: Options): Record<string, string> {
+  return Object.fromEntries(["for", "situation"].flatMap((name) => (options.one(`--${name}`) === undefined ? [] : [[name, options.one(`--${name}`) ?? ""]])));
+}
 
 /** File names as the app gives them; nothing else is written. */
 const FILE_RE = /^[a-z][a-z0-9-]*\.[a-z]+$/;
@@ -191,8 +214,45 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     return printed(ANALYSIS_CONTRADICTIONS_METHOD, {});
   },
   settle(args) {
-    const options = parse("settle", args, ["--holds", "--gives"]);
+    const options = parse("settle", args, ["--holds", "--gives"], ["--both"], ["--undo"]);
+    const both = options.all("--both");
+    if (both.length > 0) {
+      if (both.length !== 2 || options.one("--holds") !== undefined || options.one("--gives") !== undefined) throw usageFailure("analysis settle needs --both twice, without --holds and --gives", HELP);
+      return printed(ANALYSIS_SETTLE_METHOD, { both, ...(options.has("--undo") ? { undo: true } : {}) });
+    }
+    if (options.has("--undo")) throw usageFailure("--undo goes with --both", HELP);
     return printed(ANALYSIS_SETTLE_METHOD, { holds: needed(options.one("--holds"), "settle", "--holds <signal>"), gives: needed(options.one("--gives"), "settle", "--gives <signal>") });
+  },
+  language(args) {
+    const options = parse("language", args, ["--from", "--to", "--project", "--situation", "--habit", "--language", "--kind", "--session", "--document", "--limit"], ["--type"], ["--wrong"]);
+    const types = options.all("--type");
+    if (!types.every((type) => (LANGUAGE_TYPES as readonly string[]).includes(type))) throw usageFailure(`--type is one of ${LANGUAGE_TYPES.join(", ")}`, HELP);
+    for (const day of ["--from", "--to"]) if (options.one(day) !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(options.one(day) ?? "")) throw usageFailure(`${day} needs a day, YYYY-MM-DD`, HELP);
+    if (options.one("--kind") !== undefined && !["session", "document"].includes(options.one("--kind") ?? "")) throw usageFailure("--kind is one of session, document", HELP);
+    const [source, ...more] = (["--session", "--document"] as const).flatMap((option) => options.all(option).map((id) => ({ kind: option.slice(2), id })));
+    if (more.length > 0) throw usageFailure("analysis language takes one of --session and --document", HELP);
+    const limit = options.number("--limit", 5000);
+    const texts = Object.fromEntries(["from", "to", "project", "situation", "habit", "language", "kind"].flatMap((name) => (options.one(`--${name}`) === undefined ? [] : [[name, options.one(`--${name}`) ?? ""]])));
+    return printed(ANALYSIS_LANGUAGE_METHOD, { ...texts, ...(types.length === 0 ? {} : { types }), ...(source === undefined ? {} : { source }), ...(options.has("--wrong") ? { wrong: true } : {}), ...(limit === undefined ? {} : { limit }) });
+  },
+  documents(args) {
+    parse("documents", args, []);
+    return printed(ANALYSIS_DOCUMENTS_METHOD, {});
+  },
+  "add-document"(args) {
+    const options = parse("add-document", args, ["--file", "--for", "--situation"]);
+    const path = resolve(needed(options.one("--file"), "add-document", "--file <path>"));
+    return async (ask, deps) => {
+      const added = await ask<AddDocumentResult>(ANALYSIS_ADD_DOCUMENT_METHOD, { path, ...aboutIn(options) });
+      if (!added.ok) throw new Failure(EXIT.failed, `nothing was added: ${added.reason}`);
+      return print(deps, added);
+    };
+  },
+  "about-document"(args) {
+    const options = parse("about-document", args, ["--document", "--for", "--situation"]);
+    const about = aboutIn(options);
+    if (Object.keys(about).length === 0) throw usageFailure("analysis about-document needs --for <text> or --situation <text>", HELP);
+    return printed(ANALYSIS_SET_DOCUMENT_METHOD, { name: needed(options.one("--document"), "about-document", "--document <name>"), ...about });
   },
   job(args) {
     const write = parse("job", args, [], [], ["--write"]).has("--write");

@@ -30,7 +30,7 @@ const signals = async (): Promise<Record<string, unknown>[]> => (await textsIn(r
 /** Ask for it once more, and do it. `found`: what the extraction hands in. */
 async function readAgain(found: unknown, skill: string): Promise<void> {
   later(1);
-  expect(await rig.service.again({ sources: [session(ID)] })).toEqual({ sources: [{ source: session(ID), asked: ["knowledge"], why: null }] });
+  expect(await rig.service.again({ sources: [session(ID)] })).toEqual({ sources: [{ source: session(ID), asked: ["knowledge"], why: null, left: [{ stream: "language", why: "it was not read yet" }] }] });
   const { run } = await rig.service.start({});
   const { work } = await given(rig.service, run);
   expect((await rig.service.work(work)).files["text.txt"]).toContain("L1 ");
@@ -97,7 +97,7 @@ it("asked for twice before it is read is one reading, and the run may name it", 
 });
 
 it("is refused with its reason for one that was not read, is being read or failed", async () => {
-  const why = async (): Promise<string | null | undefined> => (await rig.service.again({ sources: [session(ID)] })).sources[0]?.why;
+  const why = async (): Promise<string | null | undefined> => (await rig.service.again({ sources: [session(ID)], streams: ["knowledge"] })).sources[0]?.why;
   expect(await why()).toBe("knowledge: it was not read yet");
   const { run } = await rig.service.start({});
   const { work } = await given(rig.service, run);
@@ -110,7 +110,7 @@ it("is refused with its reason for one that was not read, is being read or faile
     rig.service.end(next.run);
   }
   expect(await why()).toBe("knowledge: it failed: try that again first");
-  expect((await rig.service.again({ sources: [session("nobody")] })).sources[0]?.why).toBe("knowledge: it was not read yet");
+  expect((await rig.service.again({ sources: [session("nobody")], streams: ["knowledge"] })).sources[0]?.why).toBe("knowledge: it was not read yet");
 });
 
 it("a session that leads an analysis is never read, from its first message on, whatever kind the user gives it", async () => {

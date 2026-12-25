@@ -1,6 +1,6 @@
 // Run now: the tab that is opened, by which agent, and when none is.
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -80,10 +80,32 @@ it("names the ones it is started for, once more when that is asked, and says why
   await expect(now.run({ sources: [session(ID)] })).rejects.toThrow("nothing is new since");
   await rig.put(OTHER, TALK, { status: "active" });
   const answer = await now.run({ sources: [session(ID), session(OTHER)], again: true });
-  expect(answer.sources).toMatchObject([{ asked: ["knowledge"], why: null }, { asked: [], why: "knowledge: it was not read yet" }]);
+  expect(answer.sources).toMatchObject([{ asked: ["knowledge"], why: null }, { asked: [], why: "knowledge: it was not read yet; language: it was not read yet" }]);
   expect(answer.launch.prompt).toContain(`pomade-agents analysis start --session ${ID}\n`);
   expect(answer.launch.prompt).not.toContain(OTHER);
   await expect(now.run({ again: true })).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("goes on with the streams that can run while the graph is refused, and tells which cannot", async () => {
+  await rig.put(ID, TALK);
+  await wholeRun(rig.service);
+  await rig.put(OTHER, TALK);
+  await rm(rig.graphFolder, { recursive: true });
+  await mkdir(rig.graphFolder, { recursive: true });
+  await writeFile(join(rig.graphFolder, "nodes.jsonl"), "{}\n");
+  // Nothing can run: language is switched off, so what waits waits for the graph.
+  await expect(now.run({})).rejects.toThrow("Nothing waits");
+  rig.language.off = null;
+  // Only knowledge could read it once more.
+  await expect(now.run({ sources: [session(ID)], again: true })).rejects.toThrow("language: it was not read yet");
+  expect((await rig.service.list({})).items.find(({ source }) => source.id === ID)).toMatchObject({ asked: false });
+  const { left, sources, tabId } = await now.run({ sources: [session(OTHER)] });
+  expect([left, sources]).toEqual([[{ stream: "knowledge", why: expect.any(String) }], [{ source: session(OTHER), asked: ["language"], why: null }]]);
+  now.tabClosed(tabId);
+  expect((await now.run({})).left).toHaveLength(1);
+  const { run, streams } = await rig.service.start({});
+  expect(streams).toEqual(["language"]);
+  await expect(now.run({})).rejects.toThrow(`run ${run}`);
 });
 
 it("goes by the job's agent when that is there, and never without a Claude agent", async () => {

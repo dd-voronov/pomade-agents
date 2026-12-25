@@ -9,6 +9,8 @@ import { spawnBackend } from "../harness/backend-process.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type HandInAnswer, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
+import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
@@ -57,6 +59,8 @@ test("a session goes from Done to the graph and the database through the command
   for (const id of [TALK, FIRST_AGENT, SECOND_AGENT]) {
     await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id }).then((found) => (found as { session: { record: { status: string } | null } }).session.record?.status, () => null), { message: backend.output() }).toBe("finished");
   }
+  // One stream is enough here; the other has a spec of its own.
+  await pomade.fake.callApi(SETTINGS_SET_LANGUAGE_METHOD, { project: "alpha", on: false });
   // Nothing is due by itself of what was there before.
   expect((await list()).items).toEqual([]);
   await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
@@ -64,7 +68,7 @@ test("a session goes from Done to the graph and the database through the command
 
   // The first agent gets the extraction, and is gone in the middle of it.
   const first = await as<RunStarted>(FIRST_AGENT, ["start"]);
-  expect(first).toMatchObject({ streams: ["knowledge"], waiting: 1 });
+  expect(first).toMatchObject({ streams: ["knowledge", "language"], waiting: 1 });
   const lost = (await as<NextAnswer>(FIRST_AGENT, ["next", "--run", String(first.run)])).assignment;
   expect(lost).toMatchObject({ step: "extract", source: { kind: "session", id: TALK } });
   await expect.poll(async () => (await list()).items[0]).toMatchObject({ state: "running", streams: [{ step: "extract", piece: { part: 1, parts: 1 } }] });
@@ -110,7 +114,7 @@ test("a session goes from Done to the graph and the database through the command
   expect(await next()).toEqual({ assignment: null, running: 0, then: "end" });
   await as(SECOND_AGENT, ["end", "--run", String(second.run)]);
 
-  const nodes = (await readFile(join(sandbox.workspace, "Knowledge/02-Graphs/Main/nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+  const nodes = (await readFile(join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
   expect(nodes.filter((node) => node.class === "signal")).toEqual([expect.objectContaining({ value: FIND.text, quote: FIND.quote, said: "2026-11-12T10:00Z", sources: ["0c080000-s01:s1"], recurrence: 1 })]);
   const results = await as<AnalysisResults>(SECOND_AGENT, ["results", "--session", TALK]);
   expect(results).toMatchObject({

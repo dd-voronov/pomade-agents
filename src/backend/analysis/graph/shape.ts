@@ -55,6 +55,15 @@ export interface GraphEdge {
   to: string;
   rel: string;
   evidence?: string | null;
+  /** On `contradicts`: the user looked at the two and said that both hold. */
+  settled?: string;
+}
+
+const BOTH_HOLD = "both_hold";
+export const bothHold = ({ settled }: GraphEdge): boolean => settled === BOTH_HOLD;
+/** The link as the user leaves it: with both sides holding, or open again. */
+export function withBothHold({ settled: _settled, ...edge }: GraphEdge, both: boolean): GraphEdge {
+  return both ? { ...edge, settled: BOTH_HOLD } : edge;
 }
 
 /** Signal → entity. */

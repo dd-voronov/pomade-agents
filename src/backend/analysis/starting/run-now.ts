@@ -60,9 +60,8 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
 
   const open = async (what: StartKind, { sources, again = false, aim, agent, background }: RunNowParams, slot: Opened): Promise<RunNowAnswer> => {
     const start = STARTS[what];
-    const { blocked, waiting, running, last } = await service.outlook(start.streams);
+    const { streams, left, waiting, running, last } = await service.outlook(start.streams);
     slot.after = last;
-    if (blocked !== null) throw new RunError("not-now", blocked);
     const [on] = running;
     if (on !== undefined) throw new RunError("not-now", `A run is on already: run ${on.run}, since ${on.startedAt}`);
     if (jobsRunning().includes((await schedules.job(what))?.name ?? start.name)) throw new RunError("not-now", "Runner is running this analysis already");
@@ -72,7 +71,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
     if (sources === undefined) {
       if (waiting === 0) throw new RunError("not-now", "Nothing waits to be analysed");
     } else {
-      const params = { sources, ...(start.streams === undefined ? {} : { streams: [...start.streams] }) };
+      const params = { sources, streams };
       asked = (await (again ? service.again(params) : service.ask(params))).sources;
       if (asked.every(({ why }) => why !== null)) throw new RunError("not-now", asked.map(({ source, why }) => `${source.kind} ${source.id}: ${why ?? ""}`).join("\n"));
     }
@@ -86,7 +85,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
     slot.at = now().getTime();
     const { tabId } = await launch(params as AgentTabsLaunchParams);
     slot.tabId = tabId;
-    return { tabId, launch: params, sources: asked };
+    return { tabId, launch: params, sources: asked, left };
   };
 
   return {

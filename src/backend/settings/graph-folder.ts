@@ -1,6 +1,6 @@
 // The knowledge graph's folder in `settings.yaml` (ARCHITECTURE §3.8, §4):
 //
-//     graphFolder: Knowledge/02-Graphs/Main     # absent: this one
+//     graphFolder: Knowledge/02-Graphs/Main     # absent: DEFAULT_GRAPH_FOLDER
 //
 // Read from the record store's copy of the file, which follows the file on disk, and written through it. While the file cannot be
 // read, or names no folder there, there is no folder: the usual one could be another graph than the user meant. A key of another

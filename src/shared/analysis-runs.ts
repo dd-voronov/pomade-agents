@@ -7,6 +7,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 
 import type { SessionFacts, Stream } from "./analysis.ts";
 import type { NextRuns, ReadingTold } from "./analysis-starting.ts";
+import type { DraftChange, LanguageType } from "./language.ts";
 import type { SessionsChanged } from "./sessions.ts";
 import type { Spent } from "./usage-by-day.ts";
 
@@ -52,7 +53,7 @@ export type StartRunParams = {
   session?: string;
   tabId?: string;
 };
-export type RunStarted = { run: number; streams: Stream[]; limit: number; /** Sources that wait for it. */ waiting: number; /** As in `AnalysisList`. */ skillNotes: string[] };
+export type RunStarted = { run: number; streams: Stream[]; limit: number; /** Sources that wait for it. */ waiting: number; /** The streams that cannot run now, when none was named. */ left: { stream: Stream; why: string }[]; /** As in `AnalysisList`. */ skillNotes: string[] };
 
 export type RunParams = { run: number };
 
@@ -118,8 +119,8 @@ export type FailParams = { work: number; reason: string };
 export type Failed = { /** It is not tried again by itself. */ final: boolean };
 
 export type AskParams = { sources: SourceRef[]; streams?: Stream[] };
-/** `why`: nothing is to be done for it, and the reason. */
-export type Asked = { sources: { source: SourceRef; asked: Stream[]; why: string | null }[] };
+/** `why`: nothing is to be done for it, and the reason. `left`: streams that do not read it, when others do. */
+export type Asked = { sources: { source: SourceRef; asked: Stream[]; why: string | null; left?: { stream: Stream; why: string }[] }[] };
 
 export type StreamName = Stream | "facts";
 export type SourceState = "waiting" | "running" | "analysed" | "failed" | "skipped";
@@ -215,15 +216,30 @@ export type KnowledgeFind = {
   signal: string | null;
   mark: Mark | null;
 };
+/** A find of the language stream. */
 export type LanguageFind = {
   id: number;
-  type: string;
+  /** Which reading of the source it is from (`AnalysisResults.readings`). */
+  reading: number;
+  type: LanguageType;
+  /** Of the quote: `en`. */
   language: string;
   line: number | null;
   saidAt: string | null;
+  /** The user's words. */
   quote: string;
+  /** What the user wrote around them. */
+  context: string | null;
+  /** The better wording; of a style, the pattern. */
   finding: string;
+  /** For whom, in what relation, to what purpose. */
   situation: string | null;
+  /** What it is one case of: "missing article". */
+  habit: string | null;
+  /** How often it is in that piece, this one counted. */
+  times: number;
+  /** An agent's words that the user replaced or cut, and what that did to the text. */
+  draft: { text: string; change: DraftChange } | null;
   mark: Mark | null;
 };
 export type SuggestionTold = {
@@ -280,7 +296,8 @@ export type SignalTold = {
   sessions: { id: string; name: string; date: string | null }[];
 };
 export type Contradictions = { pairs: [SignalTold, SignalTold][] };
-export type SettleParams = { holds: string; gives: string };
+/** Of a pair that contradicts each other `holds` replaces `gives`, or `both` hold and stay as they are: it is not listed any more, until `undo`. */
+export type SettleParams = { holds: string; gives: string } | { both: [string, string]; undo?: boolean };
 export type Settled = { /** False: it was so already. */ wrote: boolean };
 
 export type JobParams = { /** Put it into Runner's folder of jobs. */ write?: boolean };

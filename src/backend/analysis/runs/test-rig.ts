@@ -14,9 +14,11 @@ import { testSession, testSummary } from "../../../shared/test-sessions.ts";
 import { openCopyStore, type CopyStore } from "../../copies/copy-store.ts";
 import { originalsOf } from "../../copies/originals.ts";
 import { createAnalysis } from "../analysis.ts";
+import { startCounting } from "../counting.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../graph/graph.ts";
-import { claude, jsonl, type Rec } from "../test-transcripts.ts";
+import type { StartedBy } from "../authorship.ts";
+import { NOBODY, claude, jsonl, type Rec } from "../test-transcripts.ts";
 import { createAnalysisSettings, type AnalysisSettings } from "../../settings/analysis-keys.ts";
 import { createSchedules, type Schedules } from "../starting/schedules.ts";
 import { createAnalysisService, type AnalysisService } from "./service.ts";
@@ -58,9 +60,14 @@ export interface Rig {
   /** `settings.yaml`, as the runs take it. */
   settings: AnalysisSettings;
   schedules: Schedules;
+  /** Count the facts of all there is a copy of, and from then on of each copy that is written; until then none is counted. */
+  countFacts(): Promise<void>;
   /** Another backend over the same files. */
   again(): Rig;
+  stop(): Promise<void>;
   graphFolder: string;
+  /** The switch of the language stream, off at first: most tests are of the knowledge stream. */
+  language: { off: string | null };
 }
 
 const START = "2026-11-21T00:00:00.000Z";
@@ -69,6 +76,7 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   const data = join(root, "workspace/Apps/pomade-agents");
   const graphFolder = join(root, "workspace/graph");
   mkdirSync(data, { recursive: true });
+  const language: Rig["language"] = { off: "it is switched off" };
   const logged: string[] = [];
   const log = (line: string): void => void logged.push(line);
   const now = (): Date => clock.now;
@@ -83,9 +91,16 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   });
   const skillPath = (name: string): string => join(root, "workspace/Knowledge/skills", name, "SKILL.md");
   const schedules = createSchedules({ workspace: join(root, "workspace"), settings, skillPath, now, log });
+  const startedBy = (): StartedBy => NOBODY;
+  const analysis = createAnalysis({ copies, database, startedBy, now, log });
+  let begin = (): void => undefined;
+  const ready = new Promise<void>((resolve) => (begin = resolve));
+  const end = new AbortController();
+  const counting = startCounting({ analysis, copies, database, startedBy, onSessions: () => () => undefined, lastActive: () => null, ready, signal: end.signal, now, log });
   const service = createAnalysisService({
-    analysis: createAnalysis({ copies, database, startedBy: () => ({ runnerJob: null, app: null }), now, log }),
+    analysis,
     database,
+    counting,
     graph,
     graphFolder: () => graphFolder,
     sessions: { list: () => [...sessions.values()], known: (id) => sessions.get(id) },
@@ -96,12 +111,25 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
     sessionOfTab: (tab) => (tab === "tab-1" ? LEADER : null),
     settings,
     schedules,
+    languageOff: () => language.off,
+    workspace: join(root, "workspace"),
+    dataDir: data,
     skills: { pathOf: (name) => `/skills/${name}/SKILL.md`, notes: ["A note on the skills."] },
     now,
     log,
   });
   return {
-    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder, settings, schedules,
+    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder, settings, schedules, language,
+    countFacts() {
+      begin();
+      return counting.idle();
+    },
+    async stop() {
+      service.stop();
+      graph.stop();
+      end.abort();
+      await counting.ended;
+    },
     async put(id, records, { status = "done", doneAt, subAgents = {}, ...patch } = {}) {
       const project = join(root, "home/.claude/projects/-work-quizlab");
       const transcript = join(project, `${id}.jsonl`);

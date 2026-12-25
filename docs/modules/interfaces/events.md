@@ -31,14 +31,15 @@ Subscribers name them `pomade-agents:<name>`.
 | `sessionSettings.changed` | `{ epoch, revision }` | the app's frames | a session setting changed, through the app or by hand in the file, or a round of the archive ended or removed something |
 | `provider.changed` | `{ epoch, revision }` | the app's frames | `provider.agents` would answer differently, `present` and `idTaken` included |
 | `analysis.changed` | `{ epoch, revision }` | the app's frames | `analysis.list`, `analysis.results` or `analysis.schedule` would answer differently; at most one per 150 ms |
+| `graph.changed` | `{ epoch, revision }` | the app's frames | the knowledge graph's files changed, by the app or any other program, or the settings name another folder: within 0.1 s, at most 2 s when the folder itself is new |
 | `provider.ready` | `{}` | agent providers | each time the backend has begun to serve its API: at its start and on every new connection |
 | `session.closed` (B) | `SessionClosedEvent` | other apps | a session's process ended |
 | `session.statusChanged` (C) | `StatusChangedEvent` | other apps | a status changed, 5 s after the last change; not for a move nobody watched ([status](../sessions/status.md#what-other-apps-hear)) |
 | `session.turnFinished` (A) | — | other apps | declared in the manifest, never published |
 
 - **Change notices** (`sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`,
-  `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`) carry only the revision, not data: a frame behind it asks the matching `sessions.list`,
-  `roster.agents`, `liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents` or `analysis.list` again. `core/backend.ts` publishes them
+  `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed`) carry only the revision, not data: a frame behind it asks the matching `sessions.list`,
+  `roster.agents`, `liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents`, `analysis.list` or `graph.lately` again. `core/backend.ts` publishes them
   through whichever connection is up (dropped silently when none is), each from the `onChange` of
   its source.
   `sessions.agentCounts` names the sessions' `{ epoch, revision }` it is of, so `useAgentCounts` asks again
@@ -73,7 +74,7 @@ Subscribers name them `pomade-agents:<name>`.
 | `pomade.ready` | the backend | tabs and projects read again, the Live now badge allowed |
 | `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` | the backend | live entries, placing, the moves of a status, event B |
 | `app.backend` | the backend | an agent provider's backend stopped: the sessions it ran itself end ([session-data](../sessions/session-data.md#live-state-and-bound-tabs)) |
-| `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `roster.creating`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed` | the frames | the app's own notices, above |
+| `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `roster.creating`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed` | the frames | the app's own notices, above |
 
 - **From Pomade**, taken by `followPomade` (`interfaces/platform.ts`) on every connection and
   dropped with it. On connect it also reads `project.list` and `agentTabs.list`. Where each fact goes

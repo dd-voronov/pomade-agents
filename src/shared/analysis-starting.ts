@@ -54,6 +54,8 @@ export type RunNowAnswer = {
   tabId: string;
   /** As Pomade was asked to open it (`agentTabs.launch`). */
   launch: { agentId: string; projectId: string; mode: string; prompt: string; background?: boolean };
+  /** The streams that cannot run now, as in `RunStarted`; the others do. */
+  left: { stream: Stream; why: string }[];
   /** With `sources`: what became of each. */
   sources: Asked["sources"];
 };
@@ -93,7 +95,7 @@ export type AnalysisSchedule = {
   /** Why there is no schedule at all, for the user; `null`: Runner is there. */
   noRunner: string | null;
   sessions: JobSchedule;
-  /** How many sessions a run takes at most, unless it is started with another number. */
+  /** How many sources a run takes at most, sessions and documents alike, unless it is started with another number. */
   sessionsPerRun: number;
   work: JobSchedule;
   aim: Aim;

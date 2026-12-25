@@ -106,10 +106,15 @@ import {
 import { SESSION_KINDS, isSessionKind } from "../../shared/session-kinds.ts";
 import { SESSIONS_AGENT_COUNTS_METHOD, agentCounts, agentsWithSessions, providerCounts, type AgentCountsAnswer } from "../../shared/work-sessions.ts";
 import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../shared/usage-by-day.ts";
+import { NUMBERS_PERIODS, SESSIONS_NUMBERS_METHOD, isNumbersPeriod, type NumbersAnswer } from "../../shared/numbers.ts";
 import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
+import type { Counting } from "../analysis/counting.ts";
+import { numbersOf } from "../analysis/numbers.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
+import type { GraphReads } from "../analysis/graph/page.ts";
 import { analysisHandlers } from "./analysis-api.ts";
 import { analysisStartingHandlers, type AnalysisStarting } from "./analysis-starting-api.ts";
+import { graphHandlers } from "./graph-api.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -136,6 +141,8 @@ import {
   WATCH_CHOICES,
   isWatchChoice,
 } from "../../shared/session-settings.ts";
+import { SETTINGS_LANGUAGE_METHOD, SETTINGS_SET_LANGUAGE_METHOD } from "../../shared/language.ts";
+import type { LanguageProjects } from "../settings/language-projects.ts";
 import { SETTINGS_GRAPH_METHOD, SETTINGS_SET_GRAPH_FOLDER_METHOD } from "../../shared/graph-settings.ts";
 import type { GraphFolderSetting } from "../settings/graph-folder.ts";
 import type { SessionSettingsService } from "../settings/session-settings-view.ts";
@@ -172,10 +179,17 @@ export interface ApiSources {
   sessionSettings: Pick<SessionSettingsService, "read" | "setWatch" | "addFolder" | "removeFolder" | "setArchive">;
   /** The knowledge graph's folder (`graph-folder.ts`). */
   graphFolder: Pick<GraphFolderSetting, "read" | "set">;
+  /** The projects the language stream is switched off for (`language-projects.ts`). */
+  languageProjects: Pick<LanguageProjects, "read" | "set">;
+  /** The knowledge graph looked through (`page.ts`). */
+  graphReads: Pick<GraphReads, "lately" | "search" | "node">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
   /** The prepared text and the facts of a session (`analysis.ts`); `null`: no workspace is open, so there are no copies. */
   analysis: Analysis | null;
+  /** The facts of many sessions, counted in the background (`counting.ts`); `null` as `analysis`. */
+  counting: Pick<Counting, "of" | "failed"> | null;
+  now: () => Date;
   /** The runs of the analysis and what came of them; `null` as `analysis`. */
   analysisRuns: AnalysisService | null;
   /** How an analysis is started; `null` when no workspace is open. */
@@ -440,7 +454,7 @@ function preparedTextParams(raw: unknown): PreparedTextParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, reports, analysis, analysisRuns, analysisStarting, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, graphReads, reports, analysis, analysisRuns, analysisStarting, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -577,6 +591,13 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
         }),
       };
     },
+    [SESSIONS_NUMBERS_METHOD]: (raw): NumbersAnswer => {
+      const params = paramsOf(raw);
+      const { period } = params;
+      if (!isNumbersPeriod(period)) throw new HostError("invalid-params", `"period" must be one of ${NUMBERS_PERIODS.join(", ")}`);
+      const scope = params.project === undefined ? { period } : { period, project: nameOf(params, "project", 'a project id, or "__workspace__"') };
+      return numbersOf({ sessions: sessions.answer(), spendingOf: (transcript) => usage.spendingOf(transcript), counting, now: now() }, scope, calendarOf(params.timeZone));
+    },
     [SKILLS_CATALOG_METHOD]: () => skills.read(),
     [SETTINGS_SET_SKILL_FOLDERS_METHOD]: (raw) => {
       const { folders } = paramsOf(raw);
@@ -670,6 +691,12 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
       const params = paramsOf(raw);
       return graphFolder.set(params.folder === null ? null : typedFolder(params, "folder"));
     },
+    [SETTINGS_LANGUAGE_METHOD]: () => languageProjects.read(),
+    [SETTINGS_SET_LANGUAGE_METHOD]: (raw) => {
+      const { project, on } = paramsOf(raw);
+      if (typeof on !== "boolean") throw new HostError("invalid-params", '"on" must be true or false');
+      return languageProjects.set(idOf(project, "project"), on);
+    },
     // Whose report it is comes from the broker, never from a field.
     [PROVIDER_REPORT_AGENT_METHOD]: async (raw, { from }) => {
       await reports.reportAgent(from, raw);
@@ -687,5 +714,6 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     },
     ...analysisHandlers(analysisRuns),
     ...analysisStartingHandlers(analysisStarting),
+    ...graphHandlers(graphReads),
   };
 }

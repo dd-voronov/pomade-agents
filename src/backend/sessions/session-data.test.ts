@@ -142,7 +142,8 @@ describe("the session data", () => {
     reports = null;
     await records?.stop();
     records = null;
-    await rm(dir, { recursive: true, force: true });
+    // A write that a stopped part had begun may still end.
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("with only the workspace watched, a session started elsewhere leaves with its record as it was, and is back as it was", async () => {
@@ -863,16 +864,10 @@ describe("the session data", () => {
     source.indexed();
     await start(source);
     await expect.poll(() => status("s"), SOON).toBe("active");
-    // A watcher that has only just begun may miss the first write, so it is made until it is heard.
-    await vi.waitFor(
-      async () => {
-        const text = await readFile(fileOf("s"), "utf8");
-        expect(text).toMatch(/status: (active|done)/);
-        await writeFile(fileOf("s"), text.replace("status: active", "status: done"));
-        await expect.poll(() => status("s"), { timeout: 1000, interval: 20 }).toBe("done");
-      },
-      { timeout: 10_000, interval: 20 },
-    );
+    // The app writes twice: the status, then the session's folder and transcript.
+    await expect.poll(() => readFile(fileOf("s"), "utf8"), SOON).toContain("cwd:");
+    await writeFile(fileOf("s"), (await readFile(fileOf("s"), "utf8")).replace("status: active", "status: done"));
+    await expect.poll(() => status("s"), SOON).toBe("done");
     await expect.poll(() => readFile(fileOf("s"), "utf8"), SOON).not.toContain("moved");
     await wait();
     expect([status("s"), session("s")?.move]).toEqual(["done", null]);

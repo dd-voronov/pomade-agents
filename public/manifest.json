@@ -34,7 +34,8 @@
       "sessionSettings.changed",
       "provider.changed",
       "provider.ready",
-      "analysis.changed"
+      "analysis.changed",
+      "graph.changed"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -57,7 +58,8 @@
       "pomade-agents:models.changed",
       "pomade-agents:sessionSettings.changed",
       "pomade-agents:provider.changed",
-      "pomade-agents:analysis.changed"
+      "pomade-agents:analysis.changed",
+      "pomade-agents:graph.changed"
     ]
   },
   "backend": {
@@ -88,6 +90,7 @@
     "sessions.ofTab",
     "sessions.agentCounts",
     "sessions.usageByDay",
+    "sessions.numbers",
     "skills.catalog",
     "settings.setSkillFolders",
     "roster.checkName",
@@ -118,6 +121,8 @@
     "settings.setArchive",
     "settings.graph",
     "settings.setGraphFolder",
+    "settings.language",
+    "settings.setLanguage",
     "provider.reportAgent",
     "provider.reportSessions",
     "provider.agents",
@@ -137,10 +142,17 @@
     "analysis.contradictions",
     "analysis.settle",
     "analysis.job",
+    "analysis.language",
+    "analysis.documents",
+    "analysis.addDocument",
+    "analysis.setDocument",
     "analysis.again",
     "analysis.run",
     "analysis.schedule",
-    "analysis.setSchedule"
+    "analysis.setSchedule",
+    "graph.lately",
+    "graph.search",
+    "graph.node"
   ],
   "commands": [
     {

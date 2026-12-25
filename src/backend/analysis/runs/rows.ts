@@ -4,7 +4,8 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 
 import type { Stream } from "../../../shared/analysis.ts";
-import type { SourceKind, SourceRef, StreamName } from "../../../shared/analysis-runs.ts";
+import type { LanguageFind, Mark, SourceKind, SourceRef, StreamName } from "../../../shared/analysis-runs.ts";
+import type { DraftChange, LanguageType } from "../../../shared/language.ts";
 import type { PieceRow } from "./streams.ts";
 
 type Row = Record<string, unknown>;
@@ -71,6 +72,7 @@ export const pieceOf = (r: Row): PieceRow => ({
   readFrom: Number(r.read_from),
   readThrough: Number(r.read_through),
   rules: Number(r.rules),
+  version: String(r.version),
   from: Number(r.line_from),
   through: Number(r.line_through),
   tokens: Number(r.tokens),
@@ -109,6 +111,26 @@ export const progressOf = (r: Row): ProgressRow => ({
   failure: text(r.failure),
   failed: r.failed === 1,
   updatedAt: String(r.updated_at),
+});
+
+export const markOf = (note: unknown, markedAt: unknown): Mark | null => (markedAt === null ? null : { note: text(note), markedAt: String(markedAt) });
+
+/** A row of `language_finds` with its `reading` (`again.ts`) and its mark's `note` and `marked_at`. */
+export const languageFindOf = (r: Row): LanguageFind => ({
+  id: Number(r.id),
+  reading: Number(r.reading),
+  type: r.type as LanguageType,
+  language: String(r.language),
+  line: r.line === null ? null : Number(r.line),
+  saidAt: text(r.said_at),
+  quote: String(r.quote),
+  context: text(r.context),
+  finding: String(r.finding),
+  situation: text(r.situation),
+  habit: text(r.habit),
+  times: 1 + (parsed<unknown[]>(r.also)?.length ?? 0),
+  draft: r.draft === null ? null : { text: String(r.draft), change: r.draft_change as DraftChange },
+  mark: markOf(r.note, r.marked_at),
 });
 
 export const progressIn = (db: DatabaseSync, source: SourceRef, stream: StreamName): ProgressRow | null => {

@@ -9,6 +9,7 @@ import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/comma
 import type { Sandbox } from "../harness/sandbox.ts";
 import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, type AnalysisSchedule, type RunNowAnswer } from "../src/shared/analysis-starting.ts";
+import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
@@ -44,6 +45,8 @@ test("Run now opens one agent tab whose session is a Job and never analysed; a s
   const get = (id: string): Promise<Session | null> => pomade.fake.callApi(SESSIONS_GET_METHOD, { id }).then((found) => (found as { session: Session }).session, () => null);
   await apiServed(pomade, () => backend.output());
   await expect.poll(async () => (await get(TALK))?.record?.status, { message: backend.output() }).toBe("finished");
+  // One stream is enough here.
+  await pomade.fake.callApi(SETTINGS_SET_LANGUAGE_METHOD, { project: "alpha", on: false });
   await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analysed");
   await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
   await expect.poll(async () => (await list()).totals.waiting, { message: backend.output(), timeout: 15_000 }).toBe(1);

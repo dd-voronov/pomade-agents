@@ -274,7 +274,7 @@ export function claudeReader(gathering: Gathering): TranscriptReader {
         const input = isObject(block.input) ? block.input : {};
         for (const text of textsIn(input)) gathering.secrets.learn(text);
         const call = gathering.call(name, claudeUse(name, input), name === "AskUserQuestion" || name === "ExitPlanMode");
-        calls.set(textOf(block.id), Object.assign(call, { input }));
+        calls.set(textOf(block.id), Object.assign(call, { id: textOf(block.id), input }));
         if (name === "ExitPlanMode" && textOf(input.plan).trim() !== "") gathering.said({ kind: "reply", author: "agent", name: "plan", text: textOf(input.plan).trim() });
       }
     }

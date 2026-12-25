@@ -9,7 +9,7 @@ kind: reference
 
 What the app makes of a session for whoever studies it: the **prepared text**, the conversation as an agent can read it, and the **facts**,
 its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), by [the skills](skills.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
-says how they come about. Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
+says how they come about. What many sessions cost and took by period is in [numbers](numbers.md). Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
 
 ## From a copy to an answer
 
@@ -74,11 +74,18 @@ Tokens, cost and turns are the session store's, sub-agents included, so they equ
 unmarked copy of another may differ in cost: only the store sees both. A test run is a command that names a known runner (`isTestRun`);
 a script of another name is not told, and a pipe that ends well hides a failure. The time of a tool includes the wait for a permission.
 
+**By the quarter of an hour.** `activity` says when things happened, in quarters counted from the UTC epoch as the stores keep what was spent, so that
+the days of any time zone are sums of whole ones (`activity.ts`). A turn that goes over several is divided between them.
+
+**Sub-agents' work** (`sub-agent-work.ts`). A sub-agent works from what set it to work up to its last record before the next such message. The time in which only sub-agents
+worked is `subAgentsMs`: several at once count once, and what lies within a turn of the session's own agent is in `workedMs` already. Their tools are in `activity`,
+and their tests in `testsMs`; `tools`, `testRuns` and `turns` are the session's own agent's.
+
 ## The database
 
 `<workspace>/Apps/pomade-agents/analysis.sqlite` (`database.ts`, tables in `schema.ts`), through `node:sqlite`. It is made at the backend's first start. The facts of a session are kept there
-and counted again when its copy, the rules (`FACTS_RULES`) or what is known of its start changed. While the file cannot be used, facts are
-counted for each answer and the reason is in the log. The rest is how far each stream is, the runs with their works, and what was found.
+and counted again when its copy, the rules (`FACTS_RULES`) or what is known of its start changed ([in the background](numbers.md#counting-in-the-background)). While the file cannot be used, facts are
+counted for each answer and the reason is in the log. The rest is how far each stream is, the runs with their works, what was found, and the texts of the user's [documents](runs.md#documents).
 
 - Opened for each use, and written with the rollback journal: one file, which a sync or a restore may replace at any time.
 - A damaged file, another program's, and one of a newer version are left as they are.

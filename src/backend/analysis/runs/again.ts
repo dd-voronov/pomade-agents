@@ -17,6 +17,13 @@ export const IN_LAST_READING = `p.number > coalesce((
   SELECT max(r.after_piece) FROM rereads r WHERE r.source_kind = p.source_kind AND r.source_id = p.source_id AND r.stream = p.stream
     AND r.after_piece < (SELECT max(q.number) FROM pieces q WHERE q.source_kind = p.source_kind AND q.source_id = p.source_id AND q.stream = p.stream)), 0)`;
 
+/** Which reading the piece `p` belongs to: `ReadingTold.number`. */
+export const READING = `(1 + (SELECT count(*) FROM rereads r WHERE r.source_kind = p.source_kind AND r.source_id = p.source_id AND r.stream = p.stream AND r.after_piece < p.number))`;
+
+/** After which piece the last reading of a source begins; 0: it is the first. */
+export const lastReadingAfter = (db: DatabaseSync, { kind, id }: SourceRef, stream: Stream): number =>
+  Number(row(db, "SELECT coalesce(max(after_piece), 0) AS n FROM rereads WHERE source_kind = ? AND source_id = ? AND stream = ?", kind, id, stream)?.n);
+
 /** Why it cannot be read once more now. */
 function notNow(db: DatabaseSync, source: SourceRef, stream: Stream): string | null {
   const progress = progressIn(db, source, stream);
@@ -37,7 +44,7 @@ export async function readAgain({ database, streams, now }: AgainOptions, { sour
   const answer: Asked["sources"] = [];
   for (const source of sources) {
     const asked: Stream[] = [];
-    const reasons: string[] = [];
+    const left: { stream: Stream; why: string }[] = [];
     const defs = streams.filter((def) => (named === undefined ? def.alone !== true : named.includes(def.stream)));
     for (const def of defs) {
       const from = def.sources.find(({ kind }) => kind === source.kind);
@@ -46,7 +53,7 @@ export async function readAgain({ database, streams, now }: AgainOptions, { sour
       const { kind, id } = source;
       const why =
         database.use((db) => notNow(db, source, stream)) ??
-        (await from.ask(id, stream)) ??
+        (await from.ask(id, stream, true)) ??
         database.use((db) =>
           inTransaction(db, () => {
             // A run may have begun with it while it was looked up.
@@ -60,9 +67,10 @@ export async function readAgain({ database, streams, now }: AgainOptions, { sour
           }),
         );
       if (why === null) asked.push(stream);
-      else reasons.push(`${stream}: ${why}`);
+      else left.push({ stream, why });
     }
-    answer.push({ source, asked, why: asked.length > 0 ? null : reasons.length > 0 ? reasons.join("; ") : `no stream reads a ${source.kind}` });
+    const why = left.length > 0 ? left.map((one) => `${one.stream}: ${one.why}`).join("; ") : `no stream reads a ${source.kind}`;
+    answer.push(asked.length === 0 ? { source, asked, why } : { source, asked, why: null, ...(left.length === 0 ? {} : { left }) });
   }
   return { sources: answer };
 }
@@ -97,7 +105,3 @@ export function readingsOf(db: DatabaseSync, { kind, id }: SourceRef): ReadingTo
     });
   });
 }
-
-/** The reading a piece belongs to. */
-export const readingOf = (readings: readonly ReadingTold[], stream: Stream, piece: number): number =>
-  readings.find((one) => one.stream === stream && one.pieces !== null && one.pieces.from <= piece && piece <= one.pieces.through)?.number ?? 1;

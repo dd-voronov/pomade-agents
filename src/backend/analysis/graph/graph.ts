@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { readHandIn, readPieces, type Checked, type HandIn } from "./hand-in.ts";
 import { folderStamp, mendFolder, newFolderProblem, readFolder, textsAfter, writeChange, type Change, type FolderRead } from "./folder.ts";
 import { lockGraph } from "./lock.ts";
-import { openContradictions, planDispute, planSettling } from "./judged.ts";
+import { openContradictions, planBothHold, planDispute, planSettling } from "./judged.ts";
 import { freeRun, nearestEntities, placeFinds, planHandIn, queryOf, whyAnswer, type Planned } from "./plan.ts";
 import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, linksFrom, linksTo, readGraph, type EntityNode, type Graph, type GraphNode, type SignalNode } from "./shape.ts";
 import { openSimilarIndex, type Similar } from "./similar.ts";
@@ -26,6 +26,15 @@ export interface GraphCounts {
 }
 
 export type GraphState = { state: "ready" | "new"; counts: GraphCounts } | { state: "refused"; problem: string };
+
+/** The graph as it is now, for whoever goes through it. It never changes: a write or an edit makes another one. */
+export interface GraphLook {
+  /** Absolute; `null`: there is none. */
+  folder: string | null;
+  state: GraphState;
+  /** `null` when it is refused. */
+  graph: Graph | null;
+}
 
 /** What the graph holds that is like the finds, for the agent that gives the verdicts. */
 export interface SimilarAnswer {
@@ -84,6 +93,7 @@ export interface KnowledgeGraph {
   state(): Promise<GraphState>;
   /** The same of a folder the settings do not name yet. */
   stateOf(folder: string): Promise<GraphState>;
+  look(): Promise<GraphLook>;
   /** `pieces`: as `HandIn.pieces`, unchecked. */
   similar(pieces: unknown): Promise<Checked<SimilarAnswer>>;
   /** `handIn`: a `HandIn`, unchecked. `dryRun`: say what would be done. */
@@ -95,10 +105,12 @@ export interface KnowledgeGraph {
   sessionsBehind(entity: string): Promise<SessionBehind[] | null>;
   /** The first run over a piece of a session whose finds the graph has none of. */
   freeRun(session: string, piece: number): Promise<number>;
-  /** The pairs that contradict each other while both hold. */
+  /** The pairs that contradict each other, neither replaced nor disputed, and not said both to hold. */
   contradictions(): Promise<[SignalTold, SignalTold][]>;
   /** Of two that contradict each other `holds` stays, and `gives` is replaced by it; `wrote`: false when it was so already. */
   settle(holds: string, gives: string): Promise<Checked<{ wrote: boolean }>>;
+  /** Two that contradict each other both hold: the pair is open no more. `both`: false: it is open again. */
+  bothHold(pair: readonly [string, string], both: boolean): Promise<Checked<{ wrote: boolean }>>;
   /** Mark a signal as wrong, or take that back (`disputed`: false). `status`: what it is then; one that was replaced stays so. */
   dispute(id: string, disputed: boolean): Promise<Checked<{ wrote: boolean; status: string }>>;
   stop(): void;
@@ -127,7 +139,7 @@ const countsOf = (graph: Graph): GraphCounts => {
 const entitiesOf = (graph: Graph, signal: string): string[] => [...new Set(linksFrom(graph, signal).flatMap(({ rel, to }) => (ENTITY_RELS.includes(rel) ? [to] : [])))];
 
 /** The sessions a signal comes from; for one put together of others, theirs. */
-function sessionsOfSignal(graph: Graph, signal: string): Set<string> {
+export function sessionsOfSignal(graph: Graph, signal: string): Set<string> {
   const sessions = new Set<string>();
   const passed = new Set<string>();
   const next = [signal];
@@ -154,13 +166,28 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
   const index = openSimilarIndex(join(stateDir, INDEX_FILE));
   let held: { path: string; stamp: string; read: FolderRead } | null = null;
 
+  /** A read that goes on: who asks meanwhile waits for it. */
+  let reading: { path: string; stamp: string; read: Promise<FolderRead> } | null = null;
+
   const readNow = async (path: string): Promise<FolderRead> => {
     const stamp = folderStamp(path);
     // A folder without files has no stamp of its own: what else is in it may have changed.
     if (held !== null && held.path === path && held.stamp === stamp && (!held.read.ok || !held.read.isNew)) return held.read;
-    const read = await readFolder(path);
-    held = { path, stamp: read.ok ? read.stamp : stamp, read };
-    return read;
+    if (reading?.path === path && reading.stamp === stamp) return reading.read;
+    const mine = {
+      path,
+      stamp,
+      read: readFolder(path).then((read) => {
+        held = { path, stamp: read.ok ? read.stamp : stamp, read };
+        return read;
+      }),
+    };
+    reading = mine;
+    try {
+      return await mine.read;
+    } finally {
+      if (reading === mine) reading = null;
+    }
   };
 
   const at = async (path: string): Promise<{ graph: Graph; isNew: boolean; stamp: string }> => {
@@ -178,13 +205,17 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
   };
   const current = async (): Promise<Graph> => (await at(pathNow())).graph;
 
-  const stateOf = async (path: string): Promise<GraphState> => {
+  const lookAt = async (path: string): Promise<GraphLook> => {
     try {
       const { graph, isNew } = await at(path);
-      return { state: isNew ? "new" : "ready", counts: countsOf(graph) };
+      return { folder: path, state: { state: isNew ? "new" : "ready", counts: countsOf(graph) }, graph };
     } catch (err) {
-      return { state: "refused", problem: err instanceof Error ? err.message : String(err) };
+      return { folder: path, state: { state: "refused", problem: err instanceof Error ? err.message : String(err) }, graph: null };
     }
+  };
+  const look = async (): Promise<GraphLook> => {
+    const named = folder();
+    return named.ok ? lookAt(named.path) : { folder: null, state: { state: "refused", problem: named.problem }, graph: null };
   };
 
   const plan = (graph: Graph, handIn: HandIn): Checked<Planned> => planHandIn(graph, handIn, (queries) => index.search(graph, queries));
@@ -220,11 +251,9 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
   };
 
   return {
-    stateOf,
-    async state() {
-      const named = folder();
-      return named.ok ? stateOf(named.path) : { state: "refused", problem: named.problem };
-    },
+    look,
+    state: async () => (await look()).state,
+    stateOf: async (path) => (await lookAt(path)).state,
 
     async similar(raw) {
       const pieces = readPieces(raw);
@@ -313,6 +342,11 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
 
     async settle(holds, gives) {
       const done = await judge((graph) => planSettling(graph, holds, gives));
+      return done.ok ? { ok: true, value: { wrote: done.value.wrote } } : done;
+    },
+
+    async bothHold(pair, both) {
+      const done = await judge((graph) => planBothHold(graph, pair, both));
       return done.ok ? { ok: true, value: { wrote: done.value.wrote } } : done;
     },
 

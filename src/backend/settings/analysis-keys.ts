@@ -1,6 +1,6 @@
 // What a run of the analysis takes unless it is started with something else, in `settings.yaml` (ARCHITECTURE §4):
 //
-//     analysisSessions: 20      # sessions per run; absent: 10
+//     analysisSessions: 20      # sources per run, sessions and documents alike; absent: 10
 //     workAim: tokens           # what "how we work" optimises for; absent: speed
 //
 // Kept here and not in the text of the Runner jobs, which is the user's to edit. A value that cannot be used counts as absent, and is told.
