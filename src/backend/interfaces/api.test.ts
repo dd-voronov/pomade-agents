@@ -61,6 +61,7 @@ const ANALYSIS: Analysis = {
     return Promise.resolve({ ...params } as unknown as PreparedText);
   },
   unread: () => Promise.reject(new Error("not called")),
+  said: () => Promise.reject(new Error("not called")),
   spentOnWork: () => Promise.reject(new Error("not called")),
 };
 
@@ -203,6 +204,12 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
       calls.push(["setArchive", on]);
       return Promise.resolve(SESSION_SETTINGS);
     },
+  }, languageProjects: {
+    read: () => ({ off: null, switchedOff: [] }),
+    set: (project, on) => {
+      calls.push(["setLanguage", project, on]);
+      return Promise.resolve({ off: null, switchedOff: [project] });
+    },
   }, graphFolder: {
     read: () => Promise.resolve(GRAPH_SETTINGS),
     set: (folder) => {
@@ -228,6 +235,17 @@ describe("the graph's folder", () => {
     void run("settings.setGraphFolder", { folder: null });
     expect(calls).toEqual([["setGraphFolder", "~/graph"], ["setGraphFolder", null]]);
     for (const params of [{}, { folder: " " }, { folder: 1 }, []]) expect(() => run("settings.setGraphFolder", params), JSON.stringify(params)).toThrow(HostError);
+  });
+});
+
+describe("the language switch", () => {
+  it("is read, and set for one project", () => {
+    const { handlers, calls } = api();
+    const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, { from: "pomade-agents" });
+    expect(run("settings.language", {})).toEqual({ off: null, switchedOff: [] });
+    void run("settings.setLanguage", { project: "alpha", on: false });
+    expect(calls).toEqual([["setLanguage", "alpha", false]]);
+    for (const params of [{}, { project: "alpha" }, { project: "", on: true }, { project: "alpha", on: "no" }]) expect(() => run("settings.setLanguage", params), JSON.stringify(params)).toThrow(HostError);
   });
 });
 

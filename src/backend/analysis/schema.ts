@@ -31,6 +31,7 @@ export const MIGRATIONS: readonly string[] = [
   -- What the language stream found, in a session or in a document of the user's.
   CREATE TABLE language_finds (
     id INTEGER PRIMARY KEY,
+    piece INTEGER NOT NULL REFERENCES pieces (id),
     source_kind TEXT NOT NULL CHECK (source_kind IN ('session', 'document')),
     source_id TEXT NOT NULL,
     -- Its line in the transcript or the document.
@@ -39,15 +40,44 @@ export const MIGRATIONS: readonly string[] = [
     type TEXT NOT NULL CHECK (type IN ('mistake', 'not-natural', 'not-accurate', 'could-be-richer', 'structure', 'style')),
     language TEXT NOT NULL,
     quote TEXT NOT NULL,
+    -- What the user wrote around it.
     context TEXT,
     -- The better wording; for a style, the pattern.
     finding TEXT NOT NULL,
     -- For whom, in what relation, to what purpose.
     situation TEXT,
+    -- What it is one case of, in the same few words each time.
+    habit TEXT,
+    -- Where else in the piece the same is: a list of { quote, line }.
+    also TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(also)),
+    -- An agent's words that the user replaced or cut, and whether that made the text better or worse.
+    draft TEXT,
+    draft_change TEXT CHECK (draft_change IN ('better', 'worse', 'neither')),
     found_at TEXT NOT NULL
   ) STRICT;
   CREATE INDEX language_finds_by_source ON language_finds (source_kind, source_id);
   CREATE INDEX language_finds_by_type ON language_finds (type, said_at);
+
+  -- How many words of the user's own the language stream has read, by day and script (latin, cyrillic, other): what its finds are a rate of.
+  CREATE TABLE language_words (
+    piece INTEGER NOT NULL REFERENCES pieces (id),
+    -- NULL: not known.
+    day TEXT,
+    script TEXT NOT NULL,
+    words INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX language_words_by_piece ON language_words (piece);
+
+  -- Each version of a document of the user's, by its words: it is read once, whatever its file is called later, and as it was then.
+  CREATE TABLE documents (
+    version TEXT PRIMARY KEY,
+    -- Its source_id: the file's name.
+    name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    written_at TEXT NOT NULL,
+    seen_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX documents_by_name ON documents (name);
 
   -- Suggestions for how to work. Nothing is applied by itself: the user says what became of each.
   CREATE TABLE suggestions (
@@ -109,6 +139,8 @@ export const MIGRATIONS: readonly string[] = [
     read_from INTEGER NOT NULL,
     read_through INTEGER NOT NULL,
     rules INTEGER NOT NULL,
+    -- The source as it was then (progress.version).
+    version TEXT NOT NULL,
     part INTEGER NOT NULL,
     parts INTEGER NOT NULL,
     line_from INTEGER NOT NULL,

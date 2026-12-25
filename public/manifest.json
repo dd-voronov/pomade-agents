@@ -118,6 +118,8 @@
     "settings.setArchive",
     "settings.graph",
     "settings.setGraphFolder",
+    "settings.language",
+    "settings.setLanguage",
     "provider.reportAgent",
     "provider.reportSessions",
     "provider.agents",
@@ -136,7 +138,11 @@
     "analysis.mark",
     "analysis.contradictions",
     "analysis.settle",
-    "analysis.job"
+    "analysis.job",
+    "analysis.language",
+    "analysis.documents",
+    "analysis.addDocument",
+    "analysis.setDocument"
   ],
   "commands": [
     {

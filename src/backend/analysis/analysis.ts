@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 
-import type { Piece, PreparedText, PreparedTextParams, SessionFacts, Stream } from "../../shared/analysis.ts";
+import type { Entry, Piece, PreparedText, PreparedTextParams, SessionFacts, Stream } from "../../shared/analysis.ts";
 import type { Spent } from "../../shared/usage-by-day.ts";
 import { DamagedCopyError } from "../copies/copy-file.ts";
 import type { TranscriptCopy } from "../copies/copy-store.ts";
@@ -34,6 +34,8 @@ export interface Analysis {
   facts(id: string): Promise<SessionFacts>;
   text(params: PreparedTextParams): Promise<PreparedText>;
   unread(params: UnreadParams): Promise<Unread>;
+  /** What was said in a session up to its line `through`: by the user, or an app in their place, and by the agents. */
+  said(id: string, through: number): Promise<Entry[]>;
   /** What each sub-agent of a session spent that ran the command for exactly one of the works `ids`, by that id. */
   spentOnWork(id: string, ids: readonly number[]): Promise<Map<number, Spent>>;
 }
@@ -67,6 +69,9 @@ export interface AnalysisOptions {
   now: () => Date;
   log: (line: string) => void;
 }
+
+/** Entries that are somebody's words. */
+const SAID: ReadonlySet<Entry["kind"]> = new Set(["message", "refusal", "reply", "remark", "report", "session"] as const);
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -133,6 +138,11 @@ export function createAnalysis({ copies, database, startedBy, now, log }: Analys
         const said = entriesOf(found, from, lines).filter(({ author, read: before, kind }) => author === "user" && before !== true && (kind === "message" || kind === "refusal"));
         const userWords = said.reduce((sum, { parts = [] }) => sum + parts.reduce((words, { text }) => words + wordsIn(text), 0), 0);
         return { rules: TEXT_RULES, through: lines, pieces: prepare(found, lines, stream, from).filter((piece) => !piece.read), userWords };
+      }),
+    said: (id, through) =>
+      reading(id, async (copy) => {
+        const session = await read(copy);
+        return session === null ? null : entriesOf(session.reading, 0, through).filter(({ kind }) => SAID.has(kind));
       }),
     spentOnWork: (id, ids) =>
       reading(id, async (copy) => {

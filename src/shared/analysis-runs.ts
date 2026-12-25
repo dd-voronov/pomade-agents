@@ -6,6 +6,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import type { SessionFacts, Stream } from "./analysis.ts";
+import type { DraftChange, LanguageType } from "./language.ts";
 import type { SessionsChanged } from "./sessions.ts";
 import type { Spent } from "./usage-by-day.ts";
 
@@ -115,8 +116,8 @@ export type FailParams = { work: number; reason: string };
 export type Failed = { /** It is not tried again by itself. */ final: boolean };
 
 export type AskParams = { sources: SourceRef[]; streams?: Stream[] };
-/** `why`: nothing is to be done for it, and the reason. */
-export type Asked = { sources: { source: SourceRef; asked: Stream[]; why: string | null }[] };
+/** `why`: nothing is to be done for it, and the reason. `left`: streams that do not read it, when others do. */
+export type Asked = { sources: { source: SourceRef; asked: Stream[]; why: string | null; left?: { stream: Stream; why: string }[] }[] };
 
 export type StreamName = Stream | "facts";
 export type SourceState = "waiting" | "running" | "analysed" | "failed" | "skipped";
@@ -206,15 +207,28 @@ export type KnowledgeFind = {
   signal: string | null;
   mark: Mark | null;
 };
+/** A find of the language stream. */
 export type LanguageFind = {
   id: number;
-  type: string;
+  type: LanguageType;
+  /** Of the quote: `en`. */
   language: string;
   line: number | null;
   saidAt: string | null;
+  /** The user's words. */
   quote: string;
+  /** What the user wrote around them. */
+  context: string | null;
+  /** The better wording; of a style, the pattern. */
   finding: string;
+  /** For whom, in what relation, to what purpose. */
   situation: string | null;
+  /** What it is one case of: "missing article". */
+  habit: string | null;
+  /** How often it is in that piece, this one counted. */
+  times: number;
+  /** An agent's words that the user replaced or cut, and what that did to the text. */
+  draft: { text: string; change: DraftChange } | null;
   mark: Mark | null;
 };
 export type SuggestionTold = {

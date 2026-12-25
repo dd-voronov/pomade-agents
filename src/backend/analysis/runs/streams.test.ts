@@ -43,7 +43,7 @@ const language: StreamDef = {
       accept: ({ piece }, result) =>
         Promise.resolve(
           Array.isArray(result)
-            ? { ok: true, value: { told: { finds: result.length }, keep: (db) => result.forEach((quote) => execute(db, "INSERT INTO language_finds (source_kind, source_id, type, language, quote, finding, found_at) VALUES (?, ?, 'mistake', 'en', ?, 'x', 'now')", piece.source.kind, piece.source.id, String(quote))) } }
+            ? { ok: true, value: { told: { finds: result.length }, keep: (db) => result.forEach((quote) => execute(db, "INSERT INTO language_finds (piece, source_kind, source_id, type, language, quote, finding, found_at) VALUES (?, ?, ?, 'mistake', 'en', ?, 'x', 'now')", piece.id, piece.source.kind, piece.source.id, String(quote))) } }
             : { ok: false, problems: ["the result is a list"] },
         ),
     },

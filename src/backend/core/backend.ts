@@ -61,6 +61,7 @@ import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
 import { createGraphFolder } from "../settings/graph-folder.ts";
+import { createLanguageProjects } from "../settings/language-projects.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
 import { startArchive } from "../archive/archive.ts";
 import { openLedger } from "../archive/ledger.ts";
@@ -267,8 +268,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     stateOf: (folder) => graph.stateOf(folder),
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
+  const languageProjects = createLanguageProjects({ store: records, off: noSessionSettings, settingsPath });
   const analysisRuns =
-    analysis === null || database === null || copies === null || copying === null || locations.workspace === null
+    analysis === null || database === null || copies === null || copying === null || locations.workspace === null || locations.dataDir === null
       ? null
       : createAnalysisService({
           analysis,
@@ -284,10 +286,16 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           spendingOf: (transcript) => store.spendingOf(transcript),
           projectName: (id) => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null,
           sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
+          languageOff: (project) => languageProjects.offFor(project),
           workspace: locations.workspace,
+          dataDir: locations.dataDir,
           now: options.now,
           log,
         });
+  // Which projects it reads is in the settings.
+  records?.onChange((id) => {
+    if (id === null) analysisRuns?.settingsChanged();
+  });
   analysisRuns?.onChange((changed) => {
     host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
   });
@@ -340,7 +348,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, reports, analysis, analysisRuns, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
