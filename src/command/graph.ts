@@ -12,8 +12,9 @@ export const GRAPH_USAGE = `Usage: ${COMMAND} graph <command> [options]
 
 Look through the knowledge graph: what was learned in sessions, and what it is about.
 
-  lately [--limit <sessions>] [--after <mark>]
-                      what was added last, by session
+  lately [--by session|project | --group <group>] [--limit <n>] [--after <mark>]
+                      what was added or changed last, one list or in groups; --group: only
+                      the entries of a group that "--by project" named
   search [<words>] [--topic <id>] [--project <id>] [--type <type>]…
          [--from <day>] [--to <day>] [--replaced] [--disputed]
          [--limit <n>] [--after <mark>]
@@ -33,7 +34,7 @@ const FLAG = { type: "boolean" } as const;
 
 /** What each command is called with, and the options it takes; `limit` is a number. */
 const COMMANDS: Readonly<Record<string, { method: string; argument: { key: string; needed: boolean } | null; options: ParseArgsOptionsConfig }>> = {
-  lately: { method: GRAPH_LATELY_METHOD, argument: null, options: { limit: TEXT, after: TEXT } },
+  lately: { method: GRAPH_LATELY_METHOD, argument: null, options: { by: TEXT, group: TEXT, limit: TEXT, after: TEXT } },
   search: {
     method: GRAPH_SEARCH_METHOD,
     argument: { key: "text", needed: false },

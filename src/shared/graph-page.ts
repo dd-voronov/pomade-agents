@@ -74,13 +74,45 @@ export type SignalRow = SignalNamed & {
 };
 
 export type GraphLatelyParams = {
+  /** In groups; absent: one list of pieces. */
+  by?: LatelyGroups;
+  /** Without `by`: only the pieces of this group (`LatelyProject.group`). */
+  group?: string;
   after?: string;
-  /** Sessions a page, 1 to 50; absent: 10. */
+  /** Pieces a page, 1 to 200, absent 50; with `by` groups a page, 1 to 50, absent 10. */
   limit?: number;
 };
+export type LatelyGroups = "session" | "project";
+export const LATELY_GROUPS: readonly LatelyGroups[] = ["session", "project"];
 /** What became of a session's find: `replaces` and `contradicts` with the signal it is about, when that is known. */
 export type Outcome = { verdict: NonNullable<KnowledgeFind["verdict"]>; target: string | null };
 export type LatelyRow = SignalRow & { /** `null`: the app's database does not know it. */ outcome: Outcome | null };
+/** `repeated`: another find said the same and added its proof. `replaced`: another signal took its place. `marked`: the user marked it as wrong. */
+export type ChangeKind = "added" | "repeated" | "replaced" | "marked";
+/** The last thing that happened to a signal, as far as it is known when. */
+export type Change = {
+  what: ChangeKind;
+  /** With `app` the time the app wrote it, ISO 8601; with `session` only the day of the session is known, and it was that day or later; `null`: not even
+   *  that. */
+  at: string | null;
+  atFrom: "app" | "session" | null;
+  /** The session whose find did it, which need not be `SignalRow.session`, the first one; `null` with `marked`, or when there is none. */
+  session: SessionNamed | null;
+  /** With `replaced`: by which. */
+  by: SignalNamed | null;
+};
+/** A signal with its last change; `outcome` is that of the find that did it. */
+export type LatelyPiece = LatelyRow & { change: Change };
+/** The pieces that hold for a project. One that holds for several is in each. */
+export type LatelyProject = {
+  /** `everywhere`: what holds for all; `null`: of which it is not known. */
+  project: ProjectNamed | "everywhere" | null;
+  /** What `GraphLatelyParams.group` takes, to page through all of it. */
+  group: string;
+  /** The first 20, newest first. */
+  pieces: LatelyPiece[];
+  more: number;
+};
 export type LatelySession = {
   /** `null`: signals that come from no session. */
   session: SessionNamed | null;
@@ -90,15 +122,14 @@ export type LatelySession = {
   /** Signals of the session that are not in `signals`; a search with the session as `topic` has them all. */
   more: number;
 };
+/** Newest first: by when the app wrote it, else by the session's day; those without either last. */
 export type GraphLately = GraphSeen &
   GraphPage & {
-    /** Newest first: by when it was added, else by the session's day; those without either last. */
-    sessions: LatelySession[];
-    /** Sessions in all. */
+    /** Pieces or groups in all. */
     total: number;
-    /** Why outcomes and `addedAt` are missing although the app may know them: its database cannot be used. */
+    /** Why outcomes and the times of the app are missing although it may know them: its database cannot be used. */
     databaseProblem: string | null;
-  };
+  } & ({ by: null; pieces: LatelyPiece[] } | { by: "session"; sessions: LatelySession[] } | { by: "project"; projects: LatelyProject[] });
 
 export type GraphSearchParams = {
   /** Words, all of which must match, the last one also as the beginning of a word; the id of a signal; or a topic's id, name or other name. */

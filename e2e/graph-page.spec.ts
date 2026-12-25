@@ -56,7 +56,7 @@ test("a graph is looked through, marked, settled and followed when another progr
   await apiServed(pomade, () => backend.output());
   await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then(() => true, () => false), { message: backend.output(), timeout: 15_000 }).toBe(true);
 
-  const lately = await ask<GraphLately>(GRAPH_LATELY_METHOD);
+  const lately = await ask<GraphLately>(GRAPH_LATELY_METHOD, { by: "session" });
   expect(lately).toMatchObject({
     folder: { path: join(sandbox.workspace, DEFAULT_GRAPH_FOLDER), shown: DEFAULT_GRAPH_FOLDER },
     state: "ready",
@@ -64,6 +64,17 @@ test("a graph is looked through, marked, settled and followed when another progr
     sessions: [
       { session: { id: TALK, name: "Read the questions aloud", date: "2026-11-12", inApp: true }, signals: [{ id: "sig-000001", dateFrom: "session" }, { id: "sig-000002" }] },
       { session: { id: GONE, name: "An old talk", date: null, inApp: false }, signals: [{ id: "sig-000003", date: "2026-11-01", outcome: null }] },
+    ],
+  });
+
+  // The one session has a day, the other none.
+  expect(await ask<GraphLately>(GRAPH_LATELY_METHOD)).toMatchObject({
+    by: null,
+    total: 3,
+    pieces: [
+      { id: "sig-000002", change: { what: "added", at: "2026-11-12", atFrom: "session", session: { id: TALK }, by: null } },
+      { id: "sig-000001" },
+      { id: "sig-000003", change: { what: "added", at: null, atFrom: null, session: { id: GONE } } },
     ],
   });
 
@@ -83,6 +94,8 @@ test("a graph is looked through, marked, settled and followed when another progr
   await ask(ANALYSIS_MARK_METHOD, { kind: "signal", id: "sig-000003", wrong: true, note: "Any day now" });
   await expect.poll(changes).toBe(2);
   expect(await ask<GraphNodeAnswer>(GRAPH_NODE_METHOD, { id: "sig-000003" })).toMatchObject({ node: { status: "disputed", mark: { note: "Any day now" } } });
+  expect(await ask<GraphLately>(GRAPH_LATELY_METHOD, { limit: 1 })).toMatchObject({ pieces: [{ id: "sig-000003", status: "disputed", change: { what: "marked", atFrom: "app" } }], next: expect.any(String) });
+  expect(await ask<GraphLately>(GRAPH_LATELY_METHOD, { by: "project" })).toMatchObject({ by: "project", projects: expect.arrayContaining([expect.objectContaining({ project: expect.objectContaining({ id: "quizlab" }) })]) });
   expect(await ask<GraphFound>(GRAPH_SEARCH_METHOD, { text: "fridays" })).toMatchObject({ items: [], leftOut: { disputed: 1 } });
 
   // Another program adds a topic.

@@ -25,7 +25,10 @@ import type {
   GraphPage,
   GraphSearchParams,
   GraphSeen,
+  LatelyPiece,
+  LatelyProject,
   LatelyRow,
+  LatelySession,
   LinkedSignal,
   LinkedTopic,
   NeighbourGroup,
@@ -42,13 +45,17 @@ import type {
 } from "../../../shared/graph-page.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import { row, rows, text as textIn } from "../runs/rows.ts";
+import { lastChanges, outcomeOf, timeOf, type Changed, type FindWritten } from "./changes.ts";
 import { sessionsOfSignal, type GraphLook, type KnowledgeGraph } from "./graph.ts";
-import { EXTRACTED, SESSION_TYPE, SIGNAL_ID_RE, bothHold, edgeKey, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
+import { EXTRACTED, SESSION_TYPE, bothHold, edgeKey, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
 import { openWordIndex, wordsOf, type Worded, type WordSearch } from "./word-index.ts";
 
-export const LATELY_LIMIT = 10;
+export const LATELY_LIMIT = 50;
+export const LATELY_GROUPS_LIMIT = 10;
 /** Of one session. */
 export const LATELY_SIGNALS = 100;
+/** Of one project: each has many, and they can be paged through. */
+export const LATELY_PIECES = 20;
 export const SEARCH_LIMIT = 50;
 export const NEIGHBOURS_LIMIT = 12;
 const TOPICS_MAX = 8;
@@ -278,8 +285,6 @@ function describer({ graph, projects }: Laid, sessionKnown: GraphReadsOptions["s
 
 /** Numbers in order, infinite ones too. */
 const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
-/** Days, and times of any zone, in one order; a day stands before its hours, and none before all. */
-const timeOf = (date: string | null): number => (date === null ? -Infinity : Date.parse(date));
 
 const countBy = <T>(all: Iterable<T>): Map<T, number> => {
   const counts = new Map<T, number>();
@@ -510,6 +515,46 @@ const seenOf = ({ folder, state }: GraphLook, shown: (path: string) => string): 
 /** Of several finds of a session that one signal holds, the one that says most is told. */
 const TELLING: readonly Outcome["verdict"][] = ["replaces", "contradicts", "new", "repeat"];
 
+function latelyBySession(laid: Laid, describe: Describer, finds: readonly FindWritten[], after: string | undefined, limit: number): GraphPage & { sessions: LatelySession[]; total: number } {
+  /** When the app wrote what it found in each session. */
+  const added = new Map<string, string>();
+  const outcomes = new Map<string, Outcome>();
+  for (const find of finds) {
+    const { session, signal, at, verdict } = find;
+    if (at > (added.get(session) ?? "")) added.set(session, at);
+    const key = `${session} ${signal}`;
+    const before = outcomes.get(key);
+    if (before === undefined || TELLING.indexOf(verdict) < TELLING.indexOf(before.verdict)) outcomes.set(key, outcomeOf(find));
+  }
+  const all = [...laid.bySession].map(([id, { signals, last }]) => {
+    const session = id === null ? null : describe.session(id);
+    const addedAt = id === null ? null : (added.get(id) ?? null);
+    return { session, addedAt, signals, last, time: timeOf(addedAt ?? session?.date ?? null) };
+  });
+  all.sort((a, b) => compare(b.time, a.time) || b.last - a.last);
+  const { page, ...place } = pageOf(all, ({ session }) => session?.id ?? "", after, limit);
+  return {
+    ...place,
+    total: all.length,
+    sessions: page.map(({ session, addedAt, signals }) => ({
+      session,
+      addedAt,
+      signals: signals.slice(0, LATELY_SIGNALS).flatMap((id): LatelyRow[] => {
+        const placed = laid.signals.get(id);
+        return placed === undefined ? [] : [{ ...describe.rowOf(placed), outcome: (session === null ? null : outcomes.get(`${session.id} ${id}`)) ?? null }];
+      }),
+      more: Math.max(0, signals.length - LATELY_SIGNALS),
+    })),
+  };
+}
+
+/** The groups by project a signal is in. No id of a project has a space. */
+function groupsOf(describe: Describer, placed: Placed): Pick<LatelyProject, "project" | "group">[] {
+  const { projects } = describe.projectsOf(placed);
+  if (projects === null) return [{ project: null, group: "not known" }];
+  return projects.length === 0 ? [{ project: "everywhere", group: "for all" }] : projects.map((project) => ({ project, group: project.id }));
+}
+
 export function createGraphReads({ graph: knowledge, shown, database, sessionKnown }: GraphReadsOptions): GraphReads {
   const words = openWordIndex();
 
@@ -529,30 +574,16 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
     }
   };
 
-  /** When the app wrote what it found in each session into this graph. */
-  const addedIn = (folder: string): { value: Map<string, string>; databaseProblem: string | null } =>
-    ask(new Map<string, string>(), (db) => {
-      const sql = `SELECT p.source_id AS session, max(coalesce(p.done_at, f.found_at)) AS at FROM finds f JOIN pieces p ON p.id = f.piece
-        WHERE f.graph = ? AND f.signal IS NOT NULL AND p.source_kind = 'session' GROUP BY p.source_id`;
-      return new Map(rows(db, sql, folder).map((r) => [String(r.session), String(r.at)]));
+  /** What the app wrote into this graph, and what the user marked there as wrong. */
+  const writtenIn = (folder: string): { value: { finds: FindWritten[]; marks: Map<string, string> }; databaseProblem: string | null } =>
+    ask({ finds: [], marks: new Map<string, string>() }, (db) => {
+      const sql = `SELECT f.signal, p.source_id AS session, coalesce(p.done_at, f.found_at) AS at, f.verdict, f.verdict_target AS target FROM finds f JOIN pieces p ON p.id = f.piece
+        WHERE f.graph = ? AND f.signal IS NOT NULL AND f.verdict IS NOT NULL AND p.source_kind = 'session'`;
+      return {
+        finds: rows(db, sql, folder).map((r): FindWritten => ({ signal: String(r.signal), session: String(r.session), at: String(r.at), verdict: r.verdict as FindWritten["verdict"], target: textIn(r.target) })),
+        marks: new Map(rows(db, "SELECT id, marked_at FROM marks WHERE kind = 'signal' AND graph = ?", folder).map((r) => [String(r.id), String(r.marked_at)])),
+      };
     });
-
-  /** What became of the finds of these sessions, by session and signal. */
-  const outcomesOf = (folder: string, sessions: readonly string[]): Map<string, Outcome> =>
-    ask(new Map<string, Outcome>(), (db) => {
-      const sql = `SELECT p.source_id AS session, f.signal, f.verdict, f.verdict_target AS target FROM finds f JOIN pieces p ON p.id = f.piece
-        WHERE f.graph = ? AND f.signal IS NOT NULL AND f.verdict IS NOT NULL AND p.source_kind = 'session' AND p.source_id IN (SELECT value FROM json_each(?))`;
-      const outcomes = new Map<string, Outcome>();
-      for (const r of rows(db, sql, folder, JSON.stringify(sessions))) {
-        const key = `${String(r.session)} ${String(r.signal)}`;
-        const verdict = r.verdict as Outcome["verdict"];
-        const target = textIn(r.target);
-        const before = outcomes.get(key);
-        // A target may also be the name of another find that was handed in with it.
-        if (before === undefined || TELLING.indexOf(verdict) < TELLING.indexOf(before.verdict)) outcomes.set(key, { verdict, target: target !== null && SIGNAL_ID_RE.test(target) ? target : null });
-      }
-      return outcomes;
-    }).value;
 
   const markOf = (folder: string, signal: string): { value: Mark | null; databaseProblem: string | null } =>
     ask<Mark | null>(null, (db) => {
@@ -592,35 +623,50 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
   };
 
   return {
-    async lately({ after, limit = LATELY_LIMIT }) {
+    async lately({ by, group, after, limit }) {
       const now = await looked();
-      if (now.laid === null) return { ...now.seen, sessions: [], total: 0, next: null, startedOver: false, databaseProblem: null };
+      const listOf = (pieces: LatelyPiece[], sessions: LatelySession[], projects: LatelyProject[]) => (by === "session" ? { by, sessions } : by === "project" ? { by, projects } : { by: null, pieces });
+      if (now.laid === null) return { ...now.seen, total: 0, next: null, startedOver: false, databaseProblem: null, ...listOf([], [], []) };
       const { laid, folder, seen } = now;
       const describe = describer(laid, sessionKnown);
-      const { value: added, databaseProblem } = addedIn(folder);
-      const all = [...laid.bySession].map(([id, { signals, last }]) => {
-        const session = id === null ? null : describe.session(id);
-        const addedAt = id === null ? null : (added.get(id) ?? null);
-        return { session, addedAt, signals, last, time: timeOf(addedAt ?? session?.date ?? null) };
-      });
-      all.sort((a, b) => compare(b.time, a.time) || b.last - a.last);
-      const { page, ...place } = pageOf(all, ({ session }) => session?.id ?? "", after, limit);
-      const outcomes = outcomesOf(folder, page.flatMap(({ session }) => session?.id ?? []));
-      return {
-        ...seen,
-        sessions: page.map(({ session, addedAt, signals }) => ({
-          session,
-          addedAt,
-          signals: signals.slice(0, LATELY_SIGNALS).flatMap((id): LatelyRow[] => {
-            const placed = laid.signals.get(id);
-            return placed === undefined ? [] : [{ ...describe.rowOf(placed), outcome: (session === null ? null : outcomes.get(`${session.id} ${id}`)) ?? null }];
-          }),
-          more: Math.max(0, signals.length - LATELY_SIGNALS),
-        })),
-        total: all.length,
-        ...place,
-        databaseProblem,
+      const { value: written, databaseProblem } = writtenIn(folder);
+      if (by === "session") {
+        const { sessions, ...place } = latelyBySession(laid, describe, written.finds, after, limit ?? LATELY_GROUPS_LIMIT);
+        return { ...seen, ...place, databaseProblem, ...listOf([], sessions, []) };
+      }
+
+      const changes = lastChanges(laid.graph, written.finds, written.marks, (id) => describe.session(id).date);
+      const all = [...laid.signals.values()]
+        .flatMap((placed) => {
+          const changed = changes.get(placed.node.id);
+          return changed === undefined ? [] : [{ placed, changed, time: timeOf(changed.at) }];
+        })
+        .sort((a, b) => compare(b.time, a.time) || compare(b.changed.place, a.changed.place) || b.placed.at - a.placed.at);
+      const pieceOf = ({ placed, changed }: { placed: Placed; changed: Changed }): LatelyPiece => {
+        const replacer = changed.by === null ? undefined : laid.signals.get(changed.by);
+        return {
+          ...describe.rowOf(placed),
+          outcome: changed.outcome,
+          change: { what: changed.what, at: changed.at, atFrom: changed.atFrom, session: changed.session === null ? null : describe.session(changed.session), by: replacer === undefined ? null : signalNamed(replacer.node) },
+        };
       };
+      if (by === undefined) {
+        const some = group === undefined ? all : all.filter(({ placed }) => groupsOf(describe, placed).some((one) => one.group === group));
+        const { page, ...place } = pageOf(some, ({ placed }) => placed.node.id, after, limit ?? LATELY_LIMIT);
+        return { ...seen, total: some.length, ...place, databaseProblem, ...listOf(page.map(pieceOf), [], []) };
+      }
+      // In the order of their newest pieces, for `all` is.
+      const groups = new Map<string, Pick<LatelyProject, "project" | "group"> & { its: typeof all }>();
+      for (const one of all) {
+        for (const named of groupsOf(describe, one.placed)) {
+          const held = groups.get(named.group);
+          if (held === undefined) groups.set(named.group, { ...named, its: [one] });
+          else held.its.push(one);
+        }
+      }
+      const { page, ...place } = pageOf([...groups.values()], (one) => one.group, after, limit ?? LATELY_GROUPS_LIMIT);
+      const projects = page.map(({ its, ...named }): LatelyProject => ({ ...named, pieces: its.slice(0, LATELY_PIECES).map(pieceOf), more: Math.max(0, its.length - LATELY_PIECES) }));
+      return { ...seen, total: groups.size, ...place, databaseProblem, ...listOf([], [], projects) };
     },
 
     async search(params) {

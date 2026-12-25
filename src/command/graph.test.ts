@@ -36,6 +36,8 @@ async function run(args: string[]) {
 describe("pomade-agents graph", () => {
   it.each<[string[], string, JsonValue]>([
     [["lately"], "graph.lately", {}],
+    [["lately", "--by", "project"], "graph.lately", { by: "project" }],
+    [["lately", "--group", "for all"], "graph.lately", { group: "for all" }],
     [["lately", "--limit", "3", "--after=3.0123456789ab"], "graph.lately", { limit: 3, after: "3.0123456789ab" }],
     [["search"], "graph.search", {}],
     [["search", "read", "aloud", "--type", "fact", "--type=decision", "--project", "quizlab", "--from", "2026-09-01", "--replaced"], "graph.search", { text: "read aloud", types: ["fact", "decision"], project: "quizlab", from: "2026-09-01", replaced: true }],
