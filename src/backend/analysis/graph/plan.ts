@@ -62,6 +62,18 @@ export const queryOf = ({ find }: PlacedFind): Query => ({ text: find.text, enti
 
 const excerpt = (text: string): string => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
 
+/** The first run over a piece whose finds no signal comes from: a graph may know the piece from another program, or from a database that is gone. */
+export function freeRun(graph: Graph, session: string, piece: number): number {
+  const held = new RegExp(`^(\\S+)-s0*${piece}(?:-(\\d{3,}))?:s\\d+$`);
+  let last = 0;
+  for (const [source, signals] of sourcesOf(graph)) {
+    const [, start, run] = held.exec(source) ?? [];
+    if (start === undefined || start.length < Math.min(...PREFIXES) || !session.startsWith(start)) continue;
+    if (signals.some((signal) => linksFrom(graph, signal.id).some(({ rel, to }) => rel === EXTRACTED && to === session))) last = Math.max(last, Number(run ?? 1));
+  }
+  return last + 1;
+}
+
 /** Finds by any of their names; a name two finds have stands for neither. */
 export function findsByName(finds: readonly PlacedFind[]): Map<string, PlacedFind> {
   const byName = new Map<string, PlacedFind | null>();
@@ -77,6 +89,8 @@ export function whyAnswer(graph: Graph, finds: readonly PlacedFind[], at: number
     const node = graph.nodes.get(id);
     return node?.class === "signal" ? `${id}, “${excerpt(node.value)}”` : id;
   };
+  const wrong = like?.disputed.find(({ likeness }) => likeness >= STRONG);
+  if (wrong !== undefined) return `it is much like ${textOf(wrong.id)}, which is disputed: the user marked it as wrong`;
   if (like?.exact !== undefined && like.exact !== null) return `it says the same as ${textOf(like.exact)}`;
   const [strongest] = [...(like?.similar ?? [])].sort((a, b) => b.likeness - a.likeness);
   if (strongest !== undefined && strongest.likeness >= STRONG) return `it is much like ${textOf(strongest.id)}`;

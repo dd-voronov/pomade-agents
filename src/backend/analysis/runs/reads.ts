@@ -1,0 +1,251 @@
+// What there is to see of the analysis: the list of what waits, runs, is read, failed or was skipped, and all that came of one source.
+
+import type { DatabaseSync } from "node:sqlite";
+
+import type { SessionFacts, Stream } from "../../../shared/analysis.ts";
+import {
+  SOURCE_STATES,
+  type AnalysisList,
+  type AnalysisListParams,
+  type AnalysisResults,
+  type KnowledgeFind,
+  type LanguageFind,
+  type ListItem,
+  type Mark,
+  type RunTold,
+  type SourceRef,
+  type SourceState,
+  type StepTold,
+  type StreamState,
+  type SuggestionTold,
+} from "../../../shared/analysis-runs.ts";
+import type { TokenTotals } from "../../../shared/sessions.ts";
+import type { Spent } from "../../../shared/usage-by-day.ts";
+import type { AnalysisDatabase } from "../database.ts";
+import { parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
+import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
+import type { Counts, PieceRow } from "./streams.ts";
+
+const LIST_MAX = 200;
+
+export interface ReadsOptions {
+  database: AnalysisDatabase;
+  runs: AnalysisRuns;
+  /** What to call a source and where it belongs. */
+  about: (source: SourceRef) => { title: string | null; project: string | null };
+  /** What a session spent from one time to another, its sub-agents included; `null`: not known. */
+  spentBetween: (session: string, from: string, to: string) => Spent | null;
+  since: () => string;
+  now: () => Date;
+}
+
+export interface AnalysisReads {
+  list(params: AnalysisListParams): Promise<AnalysisList>;
+  results(source: SourceRef): Promise<AnalysisResults>;
+}
+
+export function sumSpent(all: readonly Spent[]): Spent | null {
+  if (all.length === 0) return null;
+  const tokens: TokenTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  let costUsd: number | null = 0;
+  for (const spent of all) {
+    for (const key of Object.keys(tokens) as (keyof TokenTotals)[]) tokens[key] += spent.tokens[key];
+    costUsd = costUsd === null || spent.costUsd === null ? null : costUsd + spent.costUsd;
+  }
+  return { tokens, costUsd };
+}
+
+function bySource<T extends { source: SourceRef }>(all: readonly T[]): Map<string, T[]> {
+  const found = new Map<string, T[]>();
+  for (const one of all) found.set(sourceKey(one.source), [...(found.get(sourceKey(one.source)) ?? []), one]);
+  return found;
+}
+
+interface Known {
+  progress: ProgressRow[];
+  pieces: PieceRow[];
+  /** Live works, by piece. */
+  live: Map<number, string>;
+  spent: Map<string, Spent[]>;
+  counts: Map<string, Counts>;
+  due: Map<string, Due>;
+}
+
+export function createAnalysisReads({ database, runs, about, spentBetween, since, now }: ReadsOptions): AnalysisReads {
+  const dueNow = async (): Promise<Map<string, Due>> => {
+    const all = (await Promise.all(runs.streams.map((def) => runs.due(def)))).flat();
+    return new Map(all.map((one) => [`${one.stream} ${sourceKey(one.source)}`, one]));
+  };
+
+  const look = (db: DatabaseSync, due: Map<string, Due>, only: SourceRef | null): Known => {
+    const where = only === null ? "" : "AND p.source_kind = ? AND p.source_id = ?";
+    const its = only === null ? [] : [only.kind, only.id];
+    const spent = new Map<string, Spent[]>();
+    for (const r of rows(db, `SELECT p.source_kind, p.source_id, w.spent FROM work w JOIN pieces p ON p.id = w.piece WHERE w.spent IS NOT NULL ${where}`, ...its)) {
+      const key = `${String(r.source_kind)} ${String(r.source_id)}`;
+      const one = parsed<Spent>(r.spent);
+      if (one !== null) spent.set(key, [...(spent.get(key) ?? []), one]);
+    }
+    const kinds = new Set(runs.streams.flatMap((def) => def.sources.map(({ kind }) => ({ def, kind }))));
+    return {
+      progress: rows(db, `SELECT * FROM progress p WHERE 1 ${where}`, ...its).map(progressOf),
+      pieces: rows(db, `SELECT * FROM pieces p WHERE p.step IS NOT NULL ${where} ORDER BY p.number`, ...its).map(pieceOf),
+      live: new Map(rows(db, "SELECT piece, step FROM work WHERE state IN ('given', 'writing')").map((r) => [Number(r.piece), String(r.step)])),
+      spent,
+      counts: new Map([...kinds].map(({ def, kind }) => [`${def.stream} ${kind}`, def.counts(db, kind)])),
+      due,
+    };
+  };
+
+  /** `null`: there is nothing to tell of the stream. */
+  const stateOf = (known: Known, source: SourceRef, stream: Stream, progress: ProgressRow | undefined, pieces: readonly PieceRow[]): StreamState | null => {
+    const due = known.due.get(`${stream} ${sourceKey(source)}`);
+    if (progress === undefined && due === undefined) return null;
+    const base = { stream, readAt: progress?.readAt ?? null, counts: known.counts.get(`${stream} ${source.kind}`)?.get(source.id) ?? {} };
+    const at = (piece: PieceRow): Pick<StreamState, "step" | "piece"> => ({ ...(piece.step === null ? {} : { step: piece.step }), piece: { part: piece.part, parts: piece.parts } });
+    const tried = (one: { attempts: number; failure: string | null } | undefined): Pick<StreamState, "attempts" | "reason"> => (one === undefined || one.attempts === 0 ? {} : { attempts: one.attempts, ...(one.failure === null ? {} : { reason: one.failure }) });
+    const running = pieces.find(({ id }) => known.live.has(id));
+    if (running !== undefined) return { ...base, state: "running", ...at(running) };
+    const failed = pieces.find((piece) => piece.failed);
+    if (failed !== undefined) return { ...base, state: "failed", ...at(failed), ...tried(failed) };
+    if (progress?.failed === true) return { ...base, state: "failed", ...tried(progress) };
+    const [left] = pieces;
+    if (left !== undefined) return { ...base, state: "waiting", ...at(left), ...tried(left), ...(due === undefined ? { reason: "it is not Done any more: the rest is read when it is again" } : {}) };
+    if (due !== undefined) return { ...base, state: "waiting", ...tried(progress) };
+    if (progress?.state === "skipped") return { ...base, state: "skipped", ...(progress.reason === null ? {} : { reason: progress.reason }) };
+    return progress?.readAt == null ? null : { ...base, state: "analysed" };
+  };
+
+  const itemOf = (known: Known, source: SourceRef, progress: readonly ProgressRow[], pieces: readonly PieceRow[]): ListItem | null => {
+    const streams = runs.streams.flatMap(({ stream }) => stateOf(known, source, stream, progress.find((one) => one.stream === stream), pieces.filter((piece) => piece.stream === stream)) ?? []);
+    const facts = progress.find(({ stream }) => stream === "facts");
+    // That the facts are counted is no news; that they could not be is.
+    if (facts?.failed === true) streams.push({ stream: "facts", state: "failed", ...(facts.failure === null ? {} : { reason: facts.failure }), attempts: facts.attempts, readAt: facts.readAt, counts: {} });
+    if (streams.length === 0) return null;
+    const waits = runs.streams.flatMap(({ stream }) => known.due.get(`${stream} ${sourceKey(source)}`) ?? []);
+    const state = SOURCE_STATES.find((one) => streams.some((stream) => stream.state === one)) ?? "waiting";
+    const changedAt = progress.map(({ updatedAt }) => updatedAt).sort().at(-1) ?? null;
+    return {
+      source,
+      ...about(source),
+      state,
+      asked: progress.some(({ askedAt }) => askedAt !== null),
+      at: state === "waiting" ? (waits[0]?.candidate.readyAt ?? changedAt) : changedAt,
+      streams,
+      spent: sumSpent(known.spent.get(sourceKey(source)) ?? []),
+    };
+  };
+
+  const runTold = (db: DatabaseSync, r: Record<string, unknown>): RunTold => {
+    const { id, session, streams, options, startedAt, endedAt } = runOf(r);
+    const works = new Map(rows(db, "SELECT CASE state WHEN 'writing' THEN 'given' ELSE state END AS state, count(*) AS n FROM work WHERE run = ? GROUP BY 1", id).map((one) => [String(one.state), Number(one.n)]));
+    return {
+      run: id,
+      session,
+      streams,
+      options,
+      startedAt,
+      endedAt,
+      endedHow: text(r.ended_how) as RunTold["endedHow"],
+      sources: Object.fromEntries(rows(db, "SELECT source_kind, count(*) AS n FROM run_sources WHERE run = ? GROUP BY source_kind", id).map((one) => [String(one.source_kind), Number(one.n)])),
+      steps: { done: works.get("done") ?? 0, failed: works.get("failed") ?? 0, stopped: works.get("stopped") ?? 0, running: works.get("given") ?? 0 },
+      spent: session === null ? null : spentBetween(session, startedAt, endedAt ?? now().toISOString()),
+    };
+  };
+
+  return {
+    async list({ states, limit = LIST_MAX }) {
+      const due = await dueNow();
+      return database.use((db): AnalysisList => {
+        const known = look(db, due, null);
+        const sources = new Map<string, SourceRef>();
+        const progress = bySource(known.progress);
+        const pieces = bySource(known.pieces);
+        for (const { source } of [...known.progress, ...due.values()]) sources.set(sourceKey(source), source);
+        const items = [...sources].flatMap(([key, source]) => itemOf(known, source, progress.get(key) ?? [], pieces.get(key) ?? []) ?? []);
+        const totals = Object.fromEntries(SOURCE_STATES.map((state) => [state, items.filter((item) => item.state === state).length])) as Record<SourceState, number>;
+        const order = (item: ListItem): number => SOURCE_STATES.indexOf(item.state);
+        items.sort((a, b) => {
+          if (a.state !== b.state) return order(a) - order(b);
+          if (a.state === "waiting" && a.asked !== b.asked) return a.asked ? -1 : 1;
+          const [x, y] = [a.at ?? "", b.at ?? ""];
+          return (x < y ? -1 : x > y ? 1 : 0) * (a.state === "waiting" ? 1 : -1);
+        });
+        const last = row(db, "SELECT * FROM runs ORDER BY id DESC LIMIT 1");
+        return {
+          totals,
+          lastRun: last === undefined ? null : runTold(db, last),
+          running: rows(db, "SELECT * FROM runs WHERE ended_at IS NULL ORDER BY id DESC").map((r) => runTold(db, r)),
+          items: items.filter((item) => states === undefined || states.includes(item.state)).slice(0, limit),
+          since: since(),
+        };
+      });
+    },
+
+    async results(source) {
+      const due = await dueNow();
+      return database.use((db): AnalysisResults => {
+        const known = look(db, due, source);
+        const item = itemOf(known, source, known.progress, known.pieces);
+        const facts = source.kind !== "session" ? null : parsed<SessionFacts>(row(db, "SELECT details FROM session_facts WHERE session = ?", source.id)?.details);
+        if (item === null && facts === null) throw new RunError("unknown", `Nothing is known of the ${source.kind} ${source.id} in the analysis`);
+        const markOf = (note: unknown, markedAt: unknown): Mark | null => (markedAt === null ? null : { note: text(note), markedAt: String(markedAt) });
+        return {
+          item: item ?? { source, ...about(source), state: "analysed", asked: false, at: null, streams: [], spent: null },
+          facts,
+          knowledge: rows(
+            db,
+            `SELECT f.*, p.number, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
+             LEFT JOIN marks m ON (m.kind = 'knowledge' AND m.id = CAST(f.id AS TEXT)) OR (m.kind = 'signal' AND m.id = f.signal AND m.graph = f.graph)
+             WHERE p.source_kind = ? AND p.source_id = ? ORDER BY p.number, f.id`,
+            source.kind,
+            source.id,
+          ).map(
+            (r): KnowledgeFind => ({
+              id: Number(r.id),
+              piece: Number(r.number),
+              find: String(r.find),
+              type: String(r.type),
+              text: String(r.text),
+              quote: String(r.quote),
+              line: Number(r.line),
+              saidAt: text(r.said_at),
+              decision: text(r.decision) as KnowledgeFind["decision"],
+              decisionReason: text(r.decision_reason),
+              sameAs: text(r.same_as),
+              verdict: text(r.verdict) as KnowledgeFind["verdict"],
+              target: text(r.verdict_target),
+              verdictReason: text(r.verdict_reason),
+              signal: text(r.signal),
+              mark: markOf(r.note, r.marked_at),
+            }),
+          ),
+          language: rows(db, "SELECT l.*, m.note, m.marked_at FROM language_finds l LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY l.line, l.id", source.kind, source.id).map(
+            (r): LanguageFind => ({ id: Number(r.id), type: String(r.type), language: String(r.language), line: r.line === null ? null : Number(r.line), saidAt: text(r.said_at), quote: String(r.quote), finding: String(r.finding), situation: text(r.situation), mark: markOf(r.note, r.marked_at) }),
+          ),
+          suggestions:
+            source.kind !== "session"
+              ? []
+              : rows(db, "SELECT * FROM suggestions s WHERE EXISTS (SELECT 1 FROM json_each(s.proof) WHERE json_extract(value, '$.session') = ?) ORDER BY s.id", source.id).map(
+                  (r): SuggestionTold => ({ id: Number(r.id), text: String(r.text), project: text(r.project), optimisedFor: String(r.optimised_for), state: String(r.state), madeAt: String(r.made_at) }),
+                ),
+          steps: rows(db, "SELECT w.*, p.stream, p.number FROM work w JOIN pieces p ON p.id = w.piece WHERE p.source_kind = ? AND p.source_id = ? ORDER BY w.id", source.kind, source.id).map(
+            (r): StepTold => ({
+              work: Number(r.id),
+              run: Number(r.run),
+              stream: r.stream as Stream,
+              step: String(r.step),
+              piece: Number(r.number),
+              state: r.state === "given" || r.state === "writing" ? "running" : (r.state as StepTold["state"]),
+              startedAt: String(r.given_at),
+              endedAt: text(r.ended_at),
+              failure: text(r.failure),
+              skill: text(r.skill),
+              spent: parsed<Spent>(r.spent),
+            }),
+          ),
+        };
+      });
+    },
+  };
+}

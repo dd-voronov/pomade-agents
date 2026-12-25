@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 const tables = (db: DatabaseSync): unknown[] => db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
-const TABLES = ["language_finds", "progress", "session_facts", "suggestions"];
+const TABLES = ["finds", "language_finds", "marks", "meta", "pieces", "progress", "run_sources", "runs", "session_facts", "suggestions", "work"];
 /** Make the file as something other than this version of the app left it. */
 const direct = (sql: string): void => {
   const db = new DatabaseSync(path);
@@ -66,7 +66,7 @@ describe("the analysis database", () => {
   it("is brought to this version all the way or not at all", () => {
     analysisDatabase(folder).use(tables);
     // As a version before the first would be: this app's, and one of the tables the step makes is there already, so the step fails half way.
-    direct("DROP TABLE session_facts; DROP TABLE language_finds; DROP TABLE progress; PRAGMA user_version = 0");
+    direct(`PRAGMA foreign_keys = OFF; ${TABLES.filter((name) => name !== "suggestions").reverse().map((name) => `DROP TABLE ${name};`).join(" ")} PRAGMA user_version = 0`);
     expect(() => analysisDatabase(folder).use(tables)).toThrow(/already exists/);
     const db = new DatabaseSync(path);
     expect([tables(db), db.prepare("PRAGMA user_version").get()]).toEqual([["suggestions"], { user_version: 0 }]);

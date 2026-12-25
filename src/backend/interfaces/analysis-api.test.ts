@@ -1,0 +1,51 @@
+// What the methods of the analysis' runs take and refuse, and which code an error of the runs goes out with.
+
+import { expect, it } from "vitest";
+
+import { GraphBusyError } from "../analysis/graph/lock.ts";
+import { RunError } from "../analysis/runs/runs.ts";
+import type { AnalysisService } from "../analysis/runs/service.ts";
+import { analysisHandlers } from "./analysis-api.ts";
+
+/** Answers each call with its name and what it was given. */
+const service = new Proxy({}, { get: (_, name) => (...given: unknown[]) => [name, ...given] }) as unknown as AnalysisService;
+const call = async (method: string, params?: unknown, from: AnalysisService | null = service): Promise<unknown> => analysisHandlers(from)[method]?.(params as never, { from: "pomade-agents" });
+
+it.each<[string, unknown, unknown[]]>([
+  ["analysis.start", { limit: 100, sources: [{ kind: "session", id: "a", more: 1 }], streams: ["work"], options: { a: "b" }, tabId: "t", more: 1 }, ["start", { limit: 100, sources: [{ kind: "session", id: "a" }], streams: ["work"], options: { a: "b" }, tabId: "t" }]],
+  ["analysis.handIn", { work: 1, result: null, skill: " v1 " }, ["handIn", { work: 1, result: null, skill: "v1" }]],
+  ["analysis.fail", { work: 1, reason: "too long" }, ["fail", 1, "too long"]],
+  ["analysis.list", undefined, ["list", {}]],
+  ["analysis.list", { states: ["failed"], limit: 5000 }, ["list", { states: ["failed"], limit: 5000 }]],
+  ["analysis.mark", { kind: "signal", id: "sig-000001", wrong: true, note: "no" }, ["mark", { kind: "signal", id: "sig-000001", wrong: true, note: "no" }]],
+  ["analysis.mark", { kind: "knowledge", id: 3, wrong: false }, ["mark", { kind: "knowledge", id: 3, wrong: false }]],
+  ["analysis.job", undefined, ["job", false]],
+])("%s takes %j", async (method, params, expected) => {
+  expect(await call(method, params)).toEqual(expected);
+});
+
+it.each<[string, unknown]>([
+  ["analysis.start", []],
+  ["analysis.start", { limit: 101 }],
+  ["analysis.start", { sources: [] }],
+  ["analysis.start", { sources: [{ kind: "facts", id: "a" }] }],
+  ["analysis.start", { streams: ["facts"] }],
+  ["analysis.start", { options: { a: 1 } }],
+  ["analysis.next", { run: "1" }],
+  ["analysis.handIn", { work: 1 }],
+  ["analysis.fail", { work: 1, reason: " " }],
+  ["analysis.list", { states: ["done"] }],
+  ["analysis.mark", { kind: "knowledge", id: "3", wrong: true }],
+  ["analysis.mark", { kind: "signal", id: "sig-000001" }],
+  ["analysis.settle", { holds: "sig-000001" }],
+])("%s refuses %j", async (method, params) => {
+  await expect(call(method, params)).rejects.toMatchObject({ code: "invalid-params" });
+});
+
+it("tells what kind of error it is", async () => {
+  const failing = (err: Error): AnalysisService => ({ end: () => { throw err; } }) as unknown as AnalysisService;
+  for (const [err, code] of [[new RunError("unknown", "x"), "not-found"], [new RunError("not-now", "x"), "not-ready"], [new RunError("invalid", "x"), "invalid-params"], [new GraphBusyError("x"), "not-ready"]] as const) {
+    await expect(call("analysis.end", { run: 1 }, failing(err))).rejects.toMatchObject({ code });
+  }
+  await expect(call("analysis.list", {}, null)).rejects.toMatchObject({ code: "not-ready" });
+});

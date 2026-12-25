@@ -1,0 +1,285 @@
+// The runs of the analysis as the backend, the command and the UI know them (docs/CONTRACTS.md "Analysis runs"): how agents get their
+// work and hand in what came of it, and what there is to see of it.
+//
+// The shapes are type aliases, so they are JSON values to the broker as they are.
+
+import type { JsonValue } from "pomade-kit/protocol";
+
+import type { SessionFacts, Stream } from "./analysis.ts";
+import type { SessionsChanged } from "./sessions.ts";
+import type { Spent } from "./usage-by-day.ts";
+
+// ── For the agents, through the command ──
+export const ANALYSIS_START_METHOD = "analysis.start";
+export const ANALYSIS_NEXT_METHOD = "analysis.next";
+export const ANALYSIS_WORK_METHOD = "analysis.work";
+export const ANALYSIS_HAND_IN_METHOD = "analysis.handIn";
+export const ANALYSIS_FAIL_METHOD = "analysis.fail";
+export const ANALYSIS_END_METHOD = "analysis.end";
+// ── For the user ──
+export const ANALYSIS_ASK_METHOD = "analysis.ask";
+export const ANALYSIS_RETRY_METHOD = "analysis.retry";
+export const ANALYSIS_LIST_METHOD = "analysis.list";
+export const ANALYSIS_RESULTS_METHOD = "analysis.results";
+export const ANALYSIS_MARK_METHOD = "analysis.mark";
+export const ANALYSIS_CONTRADICTIONS_METHOD = "analysis.contradictions";
+export const ANALYSIS_SETTLE_METHOD = "analysis.settle";
+export const ANALYSIS_JOB_METHOD = "analysis.job";
+
+/** Published by the backend, unqualified, whenever what these methods answer changed; payload `AnalysisChanged`. */
+export const ANALYSIS_CHANGED_EVENT = "analysis.changed";
+export type AnalysisChanged = SessionsChanged;
+
+/** What is read: a session; a document of the user's, by its name in the documents' folder; a project over all its sessions. */
+export type SourceKind = "session" | "document" | "project";
+export const SOURCE_KINDS: readonly SourceKind[] = ["session", "document", "project"];
+export type SourceRef = { kind: SourceKind; id: string };
+
+export const RUN_LIMIT = 10;
+export const RUN_LIMIT_MAX = 100;
+
+export type StartRunParams = {
+  /** How many sources it takes at most; absent: `RUN_LIMIT`. */
+  limit?: number;
+  /** Only these, whether they are due or not; absent: what is due. */
+  sources?: SourceRef[];
+  /** Absent: every stream that does not want a run of its own. */
+  streams?: Stream[];
+  /** For the steps: what each stream takes is its own. */
+  options?: Record<string, string>;
+  /** The session of the agent that leads the run, or the Pomade tab it is in. */
+  session?: string;
+  tabId?: string;
+};
+export type RunStarted = { run: number; streams: Stream[]; limit: number; /** Sources that wait for it. */ waiting: number };
+
+export type RunParams = { run: number };
+
+export type PieceTold = {
+  /** Its number over all the times the source was read. */
+  number: number;
+  /** Which one it is of those it was cut into together with. */
+  part: number;
+  parts: number;
+  /** The lines it covers. */
+  from: number;
+  through: number;
+  /** Estimated. */
+  tokens: number;
+};
+
+/** A step of a piece, given to one agent. */
+export type Assignment = {
+  work: number;
+  stream: Stream;
+  step: string;
+  /** The skill that says how to do it. */
+  skill: string;
+  source: SourceRef;
+  piece: PieceTold;
+};
+
+export type NextAnswer = {
+  /** `null`: there is nothing to give now. */
+  assignment: Assignment | null;
+  /** Works of the run that are given and not handed in yet. */
+  running: number;
+  /** `do` the assignment; `wait` until a work is handed in, then ask again; ask `again` at once: not all that waits was looked through; `end` the run. */
+  then: "do" | "wait" | "again" | "end";
+};
+
+export type WorkParams = { work: number };
+export type WorkAnswer = {
+  assignment: Assignment;
+  options: Record<string, string>;
+  /** What the step is told; each step has its own (docs/modules/analysis/runs.md). */
+  material: Record<string, JsonValue>;
+  /** Texts to read, by file name. */
+  files: Record<string, string>;
+};
+
+export type HandInParams = {
+  work: number;
+  result: JsonValue;
+  /** The version of the skill it was done by. */
+  skill?: string;
+};
+export type HandInAnswer =
+  | { ok: true; /** It was handed in before, and nothing was done. */ already?: true; told: Record<string, JsonValue> }
+  /** Nothing was kept; the work is still the agent's. */
+  | { ok: false; problems: string[] }
+  /** Nothing was kept, and the work is not the agent's any more: why. */
+  | { ok: false; gone: string };
+
+export type FailParams = { work: number; reason: string };
+export type Failed = { /** It is not tried again by itself. */ final: boolean };
+
+export type AskParams = { sources: SourceRef[]; streams?: Stream[] };
+/** `why`: nothing is to be done for it, and the reason. */
+export type Asked = { sources: { source: SourceRef; asked: Stream[]; why: string | null }[] };
+
+export type StreamName = Stream | "facts";
+export type SourceState = "waiting" | "running" | "analysed" | "failed" | "skipped";
+export const SOURCE_STATES: readonly SourceState[] = ["running", "failed", "waiting", "analysed", "skipped"];
+
+/** How far a stream is with a source. */
+export type StreamState = {
+  stream: StreamName;
+  state: SourceState;
+  /** With `running`, `failed` and what waits in the middle: the step, and the piece of how many. */
+  step?: string;
+  piece?: { part: number; parts: number };
+  /** Why it failed or was skipped, or what it waits for. */
+  reason?: string;
+  /** How often it was tried without success. */
+  attempts?: number;
+  /** When it was last read to its end, ISO 8601. */
+  readAt: string | null;
+  /** What came of it so far, by the stream's own names: `{ finds: 12, kept: 8, added: 5 }`. */
+  counts: Record<string, number>;
+};
+
+export type ListItem = {
+  source: SourceRef;
+  /** A session's name, else its first message; `null`: none. */
+  title: string | null;
+  /** Of a session: its project's stable id. */
+  project: string | null;
+  /** The first in `SOURCE_STATES` that one of its streams is in. */
+  state: SourceState;
+  /** The user asked for it. */
+  asked: boolean;
+  /** When something last happened to it here; for one that waits, since when it is due. ISO 8601. */
+  at: string | null;
+  streams: StreamState[];
+  /** What the agents of its steps spent, as far as that is known. */
+  spent: Spent | null;
+};
+
+export type RunTold = {
+  run: number;
+  session: string | null;
+  streams: Stream[];
+  options: Record<string, string>;
+  startedAt: string;
+  endedAt: string | null;
+  /** `closed`: its agent's session ended; `silent`: nothing was heard of it for too long. */
+  endedHow: "ended" | "closed" | "silent" | null;
+  /** How many of each kind of source it took. */
+  sources: Record<string, number>;
+  steps: { done: number; failed: number; stopped: number; running: number };
+  /** What the session that led it spent meanwhile, sub-agents included, to the quarter of an hour; `null`: not known. */
+  spent: Spent | null;
+};
+
+export type AnalysisListParams = { states?: SourceState[]; /** Absent: 200. */ limit?: number };
+export type AnalysisList = {
+  totals: Record<SourceState, number>;
+  /** The last one started, and those that go on, the newest first. */
+  lastRun: RunTold | null;
+  running: RunTold[];
+  /** Running first, then failed, waiting, analysed, skipped; within each, what is next or was last. */
+  items: ListItem[];
+  /** Since when sessions that become Done are analysed, ISO 8601. */
+  since: string;
+};
+
+export type Mark = { note: string | null; markedAt: string };
+
+/** A find of the knowledge stream. */
+export type KnowledgeFind = {
+  id: number;
+  piece: number;
+  find: string;
+  type: string;
+  text: string;
+  quote: string;
+  line: number;
+  saidAt: string | null;
+  /** The review's; `null`: it is not reviewed yet. `same`: another find of the piece says it (`sameAs`). */
+  decision: "keep" | "drop" | "same" | null;
+  decisionReason: string | null;
+  sameAs: string | null;
+  verdict: "new" | "repeat" | "replaces" | "contradicts" | null;
+  target: string | null;
+  verdictReason: string | null;
+  signal: string | null;
+  mark: Mark | null;
+};
+export type LanguageFind = {
+  id: number;
+  type: string;
+  language: string;
+  line: number | null;
+  saidAt: string | null;
+  quote: string;
+  finding: string;
+  situation: string | null;
+  mark: Mark | null;
+};
+export type SuggestionTold = {
+  id: number;
+  text: string;
+  /** `null`: everywhere. */
+  project: string | null;
+  optimisedFor: string;
+  state: string;
+  madeAt: string;
+};
+/** One go at a step. */
+export type StepTold = {
+  work: number;
+  run: number;
+  stream: Stream;
+  step: string;
+  piece: number;
+  state: "running" | "done" | "failed" | "stopped";
+  startedAt: string;
+  endedAt: string | null;
+  failure: string | null;
+  skill: string | null;
+  spent: Spent | null;
+};
+
+export type ResultsParams = SourceRef;
+export type AnalysisResults = {
+  item: ListItem;
+  /** Of a session, once they are counted. */
+  facts: SessionFacts | null;
+  knowledge: KnowledgeFind[];
+  language: LanguageFind[];
+  /** Those with a proof from this session. */
+  suggestions: SuggestionTold[];
+  steps: StepTold[];
+};
+
+/** What is wrong: a find by its `id`, or a signal of the graph by its. */
+export type MarkParams = { kind: "knowledge" | "language" | "signal"; id: string | number; /** False: take the mark back. */ wrong: boolean; note?: string };
+/** `status`: the signal's in the graph now; `null`: no signal is concerned. */
+export type Marked = { mark: Mark | null; signal: string | null; status: string | null };
+
+export type SignalTold = {
+  id: string;
+  type: string;
+  text: string;
+  said: string | null;
+  quote: string | null;
+  recurrence: number;
+  entities: { id: string; name: string; type: string }[];
+  sessions: { id: string; name: string; date: string | null }[];
+};
+export type Contradictions = { pairs: [SignalTold, SignalTold][] };
+export type SettleParams = { holds: string; gives: string };
+export type Settled = { /** False: it was so already. */ wrote: boolean };
+
+export type JobParams = { /** Put it into Runner's folder of jobs. */ write?: boolean };
+export type JobAnswer = {
+  /** The definition, a Markdown file of Runner's. */
+  text: string;
+  /** Where it belongs, workspace-relative. */
+  path: string;
+  /** `there`: a file of that name was there and stays as it is; `no-runner`: Runner has no folder in this workspace. */
+  state: "shown" | "written" | "there" | "no-runner";
+};
+
+export const isRecordOfStrings = (v: unknown): v is Record<string, string> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((text) => typeof text === "string");

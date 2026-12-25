@@ -17,7 +17,7 @@ export const FACTS_RULES = 1;
 const COMMAND_SHOWN = 200;
 const DIALOGS = new Set(["AskUserQuestion", "request_user_input"]);
 
-const wordsIn = (text: string): number => text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+export const wordsIn = (text: string): number => text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
 const between = (from: string | null, to: string | null): number => (from === null || to === null ? 0 : Math.max(0, Date.parse(to) - Date.parse(from)));
 /** How long a tool took; `null`: its end is not known. */
 const lasted = ({ at, result }: ToolCall): number | null => (result === null || at === null || result.at === null ? null : between(at, result.at));
@@ -26,6 +26,8 @@ const lasted = ({ at, result }: ToolCall): number | null => (result === null || 
 export interface SubAgentRead {
   /** Its id in the session: what the call that started it was told. */
   id: string;
+  /** Its transcript, by its path in the copy. */
+  path: string;
   state: SessionState;
 }
 

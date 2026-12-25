@@ -1,0 +1,143 @@
+// The methods of the analysis' runs (docs/CONTRACTS.md "Analysis runs"): params are checked here, what they mean is `analysis/runs/`'s.
+
+import type { JsonValue } from "pomade-kit/protocol";
+import { HostError, type ApiHandler } from "pomade-kit/sdk";
+
+import { STREAMS, isStream, type Stream } from "../../shared/analysis.ts";
+import {
+  ANALYSIS_ASK_METHOD,
+  ANALYSIS_CONTRADICTIONS_METHOD,
+  ANALYSIS_END_METHOD,
+  ANALYSIS_FAIL_METHOD,
+  ANALYSIS_HAND_IN_METHOD,
+  ANALYSIS_JOB_METHOD,
+  ANALYSIS_LIST_METHOD,
+  ANALYSIS_MARK_METHOD,
+  ANALYSIS_NEXT_METHOD,
+  ANALYSIS_RESULTS_METHOD,
+  ANALYSIS_RETRY_METHOD,
+  ANALYSIS_SETTLE_METHOD,
+  ANALYSIS_START_METHOD,
+  ANALYSIS_WORK_METHOD,
+  RUN_LIMIT_MAX,
+  SOURCE_KINDS,
+  SOURCE_STATES,
+  isRecordOfStrings,
+  type AskParams,
+  type MarkParams,
+  type SourceRef,
+  type SourceState,
+  type StartRunParams,
+} from "../../shared/analysis-runs.ts";
+import { DatabaseOffError } from "../analysis/database.ts";
+import { GraphUnusableError } from "../analysis/graph/graph.ts";
+import { GraphBusyError } from "../analysis/graph/lock.ts";
+import { AnalysisError } from "../analysis/analysis.ts";
+import { RunError } from "../analysis/runs/runs.ts";
+import type { AnalysisService } from "../analysis/runs/service.ts";
+
+type Params = Record<string, unknown>;
+
+const NOTE_MAX = 2000;
+const LIST_MAX = 5000;
+const CODES = { unknown: "not-found", "not-now": "not-ready", invalid: "invalid-params" } as const;
+
+const wrong = (problem: string): HostError => new HostError("invalid-params", problem);
+const isObject = (v: unknown): v is Params => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function paramsOf(raw: unknown): Params {
+  if (!isObject(raw)) throw wrong("params must be an object");
+  return raw;
+}
+function wholeOf(params: Params, key: string, max = Number.MAX_SAFE_INTEGER): number {
+  const value = params[key];
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > max) throw wrong(`"${key}" must be a whole number from 1${max === Number.MAX_SAFE_INTEGER ? "" : ` to ${max}`}`);
+  return value;
+}
+function textOf(params: Params, key: string, max = 200): string {
+  const value = params[key];
+  if (typeof value !== "string" || value.trim() === "" || value.length > max) throw wrong(`"${key}" must be a text of at most ${max} characters`);
+  return value.trim();
+}
+function sourceOf(value: unknown): SourceRef {
+  if (!isObject(value) || !(SOURCE_KINDS as readonly unknown[]).includes(value.kind) || typeof value.id !== "string" || value.id === "") throw wrong(`a source is { "kind": one of ${SOURCE_KINDS.join(", ")}, "id" }`);
+  return { kind: value.kind as SourceRef["kind"], id: value.id };
+}
+function sourcesOf(params: Params): SourceRef[] {
+  if (!Array.isArray(params.sources) || params.sources.length === 0) throw wrong('"sources" must be a list of at least one source');
+  return params.sources.map(sourceOf);
+}
+function streamsOf(params: Params): { streams?: Stream[] } {
+  if (params.streams === undefined) return {};
+  if (!Array.isArray(params.streams) || params.streams.length === 0 || !params.streams.every(isStream)) throw wrong(`"streams" must be a list of ${STREAMS.join(", ")}`);
+  return { streams: params.streams };
+}
+
+function startParams(raw: unknown): StartRunParams {
+  const params = paramsOf(raw);
+  if (params.options !== undefined && !isRecordOfStrings(params.options)) throw wrong('"options" must be an object of texts');
+  return {
+    ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", RUN_LIMIT_MAX) }),
+    ...(params.sources === undefined ? {} : { sources: sourcesOf(params) }),
+    ...streamsOf(params),
+    ...(params.options === undefined ? {} : { options: params.options }),
+    ...(params.session === undefined ? {} : { session: textOf(params, "session") }),
+    ...(params.tabId === undefined ? {} : { tabId: textOf(params, "tabId") }),
+  };
+}
+const askParams = (raw: unknown): AskParams => {
+  const params = paramsOf(raw);
+  return { sources: sourcesOf(params), ...streamsOf(params) };
+};
+function markParams(raw: unknown): MarkParams {
+  const params = paramsOf(raw);
+  const { kind, id } = params;
+  if (kind !== "knowledge" && kind !== "language" && kind !== "signal") throw wrong('"kind" must be knowledge, language or signal');
+  if (typeof params.wrong !== "boolean") throw wrong('"wrong" must be true or false');
+  return { kind, id: kind === "signal" ? textOf({ id }, "id") : wholeOf(params, "id"), wrong: params.wrong, ...(params.note === undefined ? {} : { note: textOf(params, "note", NOTE_MAX) }) };
+}
+
+/** `service`: `null` when no workspace is open. */
+export function analysisHandlers(service: AnalysisService | null): Record<string, ApiHandler> {
+  const answer =
+    (work: (from: AnalysisService, raw: unknown) => unknown): ApiHandler =>
+    async (raw) => {
+      if (service === null) throw new HostError("not-ready", "No workspace is open, so no sessions are analysed");
+      try {
+        return (await work(service, raw)) as JsonValue;
+      } catch (err) {
+        if (err instanceof RunError) throw new HostError(CODES[err.code], err.message);
+        if (err instanceof AnalysisError || err instanceof GraphBusyError) throw new HostError("not-ready", err.message);
+        if (err instanceof DatabaseOffError || err instanceof GraphUnusableError) throw new HostError("io-error", err.message);
+        throw err;
+      }
+    };
+  return {
+    [ANALYSIS_START_METHOD]: answer((from, raw) => from.start(startParams(raw))),
+    [ANALYSIS_NEXT_METHOD]: answer((from, raw) => from.next(wholeOf(paramsOf(raw), "run"))),
+    [ANALYSIS_WORK_METHOD]: answer((from, raw) => from.work(wholeOf(paramsOf(raw), "work"))),
+    [ANALYSIS_HAND_IN_METHOD]: answer((from, raw) => {
+      const params = paramsOf(raw);
+      if (params.result === undefined) throw wrong('"result" is missing');
+      return from.handIn({ work: wholeOf(params, "work"), result: params.result as JsonValue, ...(params.skill === undefined ? {} : { skill: textOf(params, "skill") }) });
+    }),
+    [ANALYSIS_FAIL_METHOD]: answer((from, raw) => from.fail(wholeOf(paramsOf(raw), "work"), textOf(paramsOf(raw), "reason", NOTE_MAX))),
+    [ANALYSIS_END_METHOD]: answer((from, raw) => {
+      from.end(wholeOf(paramsOf(raw), "run"));
+      return {};
+    }),
+    [ANALYSIS_ASK_METHOD]: answer((from, raw) => from.ask(askParams(raw))),
+    [ANALYSIS_RETRY_METHOD]: answer((from, raw) => from.retry(askParams(raw))),
+    [ANALYSIS_LIST_METHOD]: answer((from, raw) => {
+      const params = paramsOf(raw ?? {});
+      const { states } = params;
+      if (states !== undefined && (!Array.isArray(states) || !states.every((state) => (SOURCE_STATES as readonly unknown[]).includes(state)))) throw wrong(`"states" must be a list of ${SOURCE_STATES.join(", ")}`);
+      return from.list({ ...(states === undefined ? {} : { states: states as SourceState[] }), ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }) });
+    }),
+    [ANALYSIS_RESULTS_METHOD]: answer((from, raw) => from.results(sourceOf(raw))),
+    [ANALYSIS_MARK_METHOD]: answer((from, raw) => from.mark(markParams(raw))),
+    [ANALYSIS_CONTRADICTIONS_METHOD]: answer((from) => from.contradictions()),
+    [ANALYSIS_SETTLE_METHOD]: answer((from, raw) => from.settle({ holds: textOf(paramsOf(raw), "holds"), gives: textOf(paramsOf(raw), "gives") })),
+    [ANALYSIS_JOB_METHOD]: answer((from, raw) => from.job(paramsOf(raw ?? {}).write === true)),
+  };
+}

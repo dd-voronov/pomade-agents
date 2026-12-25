@@ -367,6 +367,73 @@ describe("a write cut short", () => {
   });
 });
 
+describe("what the user says of signals", () => {
+  const contradicting = [...EDGES, edge("sig-000003", "contradicts", "sig-000001"), edge("sig-000001", "contradicts", "sig-000003"), edge("sig-000002", "contradicts", "sig-000005")];
+  const statusOf = async (id: string): Promise<unknown> => linesOf((await textsIn(folder)).nodes).map(parsed).find((node) => node.id === id)?.status;
+
+  it("lists each pair that contradicts itself once, until one side is settled, disputed or replaced", async () => {
+    await putGraph(folder, NODES, contradicting);
+    const pairs = async (): Promise<string[]> => (await graph.contradictions()).map(([a, b]) => `${a.id} ${b.id}`);
+    expect(await pairs()).toEqual(["sig-000003 sig-000001", "sig-000002 sig-000005"]);
+    expect((await graph.contradictions())[0]?.[1]).toMatchObject({ value: expect.stringContaining("read aloud") as string, entities: [{ id: "quizlab" }, { id: "nora" }], sessions: [{ id: OLD_SESSION }] });
+
+    const before = await textsIn(folder);
+    expect(await graph.settle("sig-000001", "sig-000003")).toEqual({ ok: true, value: { wrote: true } });
+    const after = await textsIn(folder);
+    expect(after.edges).toBe(`${before.edges}${lineFor(edge("sig-000001", "supersedes", "sig-000003"))}\n`);
+    expect(linesOf(after.nodes).filter((line, i) => line !== linesOf(before.nodes)[i])).toHaveLength(1);
+    expect(await statusOf("sig-000003")).toBe("superseded");
+    expect(await graph.settle("sig-000001", "sig-000003")).toEqual({ ok: true, value: { wrote: false } });
+    expect(await graph.settle("sig-000003", "sig-000001")).toMatchObject({ ok: false, problems: ["sig-000003 was replaced already by sig-000001"] });
+    expect(await graph.settle("sig-000001", "sig-000002")).toMatchObject({ ok: false, problems: ["sig-000001 and sig-000002 do not contradict each other"] });
+    expect(await graph.settle("sig-000001", "sig-000099")).toMatchObject({ ok: false, problems: ["the graph has no signal sig-000099"] });
+
+    expect(await graph.dispute("sig-000005", true)).toEqual({ ok: true, value: { wrote: true, status: "disputed" } });
+    expect(await pairs()).toEqual([]);
+  });
+
+  it("keeps a disputed signal out of what is similar, but tells of it where it would come in again", async () => {
+    await putGraph(folder);
+    const before = await textsIn(folder);
+    await graph.dispute("sig-000001", true);
+    const same = await graph.similar([piece([find("s1", READ_ALOUD), find("s2", "Nora wants every quiz question to be read aloud by the app before the answers show."), find("s3", FOREIGN)])]);
+    if (!same.ok) throw new Error(same.problems.join());
+    expect(same.value.finds[1]?.mustAnswer).toContain("disputed: the user marked it as wrong");
+    for (const one of same.value.finds.slice(0, 2)) {
+      expect(one).toMatchObject({ exact: null, disputed: [{ id: "sig-000001" }] });
+      expect(one.similar.map(({ id }) => id)).not.toContain("sig-000001");
+    }
+    expect(same.value.finds[2]).toMatchObject({ disputed: [], mustAnswer: null });
+    expect(same.value.signals["sig-000001"]).toMatchObject({ status: "disputed" });
+    expect(await graph.dispute("sig-000001", true)).toMatchObject({ value: { wrote: false } });
+    await graph.dispute("sig-000001", false);
+    expect(await textsIn(folder)).toEqual(before);
+    expect(await graph.dispute("sig-000099", true)).toMatchObject({ ok: false });
+  });
+
+  it("is brought to its end only when the node is in place, though its id and sources were there before", async () => {
+    const link = lineFor(edge("sig-000001", "supersedes", "sig-000003"));
+    const leave = async (nodes: object[]): Promise<void> => {
+      await putGraph(folder, nodes, contradicting);
+      await mkdir(join(folder, ".index/pomade-write"), { recursive: true });
+      await writeFile(join(folder, ".index/pomade-write/write.json"), JSON.stringify({ nodes: [{ id: "sig-000003", sources: ["11111111:s3"], status: "superseded" }], edges: [link] }));
+    };
+    await leave(NODES);
+    expect(await graph.contradictions()).toHaveLength(2);
+    expect((await textsIn(folder)).edges).not.toContain("supersedes");
+    await leave(NODES.map((node) => ("id" in node && node.id === "sig-000003" ? { ...node, status: "superseded" } : node)));
+    expect(await graph.contradictions()).toHaveLength(1);
+    expect((await textsIn(folder)).edges).toContain(link);
+  });
+
+  it("finds the first run over a piece the graph has no finds of", async () => {
+    await putGraph(folder);
+    expect(await graph.freeRun(SESSION, 1)).toBe(1);
+    await written({ pieces: [piece([find("s1", FOREIGN)])] });
+    expect([await graph.freeRun(SESSION, 1), await graph.freeRun(SESSION, 2), await graph.freeRun(OLD_SESSION, 1)]).toEqual([2, 1, 1]);
+  });
+});
+
 describe("one writer at a time", () => {
   beforeEach(() => putGraph(folder));
 
