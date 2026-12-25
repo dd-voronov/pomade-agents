@@ -118,6 +118,20 @@ describe("the archive", () => {
     expect(r.archive.state()).toMatchObject({ on: true, oldEnough: 0, archived: 0, left: [] });
   });
 
+  it("leaves a session that is not watched, although it has a whole copy, until it is watched again", async () => {
+    const before = await snapshotFolder(home);
+    const r = await start({ on: false });
+    r.unwatched.add(ID);
+    expect(["copied", "unchanged"]).toContain(await r.copying.copyNow(ID));
+    r.turn(true);
+    await rounds();
+    await sameFiles(before);
+    expect(r.archive.state()).toMatchObject({ on: true, oldEnough: 0, archived: 0, left: [] });
+    r.unwatched.clear();
+    r.turn(true);
+    await archived(r);
+  });
+
   it("takes Done–skip/Failed and Background too, and counts from a later activity", async () => {
     const r = await start({}, { kind: "background", kindFound: "background", record: doneRecord(ID, { status: "done-skip", moved: { to: "done-skip", at: ago(3.01) } }) });
     await archived(r);
