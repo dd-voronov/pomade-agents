@@ -53,7 +53,7 @@ session", and tries, late hand-ins, killed runs and the one transaction a result
 
 | Of a session | Of a line |
 |---|---|
-| `costUsd`, `tokensK`, `turns`, `messages`, `words`, `workedMin`, `waitedForEventsMin`, `testRuns`, `testsFailed`, `testMin` (runs in the background not counted), `subAgents`, `subAgentsUsd`, `compactions`, `refusals`, `interruptions`, `failures` | a turn: `costUsd`, `tokensK`, `workedMin`, `tools`; a test run: `minutes`; a compaction: `tokensK` |
+| `costUsd`, `tokensK`, `turns`, `messages`, `words`, `workedMin`, `waitedForEventsMin`, `testRuns`, `testsFailed`, `testMin` (runs in the background not counted), `subAgents`, `subAgentsUsd`, `compactions`, `mostLoadedK` (the file that took most of the context), `refusals`, `interruptions`, `failures` | a turn: `costUsd`, `tokensK`, `workedMin`, `tools`; a test run: `minutes`; a compaction: `tokensK` |
 
 **What stands out** is a rule on them (`LEAST` in the same file): costly or long turns, waits for tests, many test runs, turns, messages, sub-agents, failures or stops, compactions, large files loaded, and what is three times the usual.
 

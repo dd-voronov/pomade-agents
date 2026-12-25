@@ -43,6 +43,7 @@ it("tells what is far above the usual, once there is a usual", () => {
 });
 
 it("finds a number by its name, of the session or of a line", () => {
+  expect(numberIn(facts({ loaded: [{ what: "file", name: "a", times: 1, tokens: 900 }, { what: "file", name: "b", times: 2, tokens: 30_000 }] }), "mostLoadedK", null)).toBe(30);
   const some = facts({ testRuns: [test(4, 2.5)], turns: [turn(1, 0.123, 5)] });
   expect([numberIn(some, "testMin", null), numberIn(some, "minutes", 4), numberIn(some, "costUsd", 1), numberIn(some, "costUsd", 4), numberIn(some, "toString", null), numberIn(facts({ costUsd: null }), "costUsd", null)]).toEqual([2.5, 2.5, 0.12, null, null, null]);
 });

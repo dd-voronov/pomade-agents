@@ -53,6 +53,8 @@ export function numbersOf(facts: SessionFacts): Numbers {
     subAgents: subAgents.length,
     ...(subUsd === null ? {} : { subAgentsUsd: round(subUsd, 2) }),
     compactions: facts.compactions.length,
+    // The one file or text that took most of the context.
+    mostLoadedK: round(Math.max(0, ...facts.loaded.map(({ tokens }) => tokens)) / 1000, 1),
     refusals: facts.refusals,
     interruptions: facts.interruptions,
     failures: facts.failures,

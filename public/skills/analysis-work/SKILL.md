@@ -93,7 +93,7 @@ Several signals with one cause make one suggestion with several proofs.
 - **`title`**: the rule in a few words. **`text`**: the rule as it could stand in a document, one to four sentences, to an agent that knows nothing of these sessions. Name no document and no place in one.
 - **`why`**: the cause, what it cost, and what gets better; if it helps one aim and costs another, say so. Call the user "the user".
 - **`for`**: `everywhere` if it would help as it stands in a project of another kind; `project` if it rests on something this one has, as slow tests or texts for users. If the user said where, that holds.
-- **`proof`**: at least one. A **quote** is copied letter for letter from one entry, `…` where you leave something out, with its `line`. A **number** is one of `numbers`, by its name; with a `line`, one of what `standsOut` there. Rounding is fine, adding up is not: name each.
+- **`proof`**: at least one. A **quote** is copied letter for letter from one entry, `…` where you leave something out, with its `line`. A **number** is one of the session's `numbers`, by its name; only with the `line` of an entry in `standsOut`, one of that entry's. Rounding is fine, adding up is not: name each.
 - English, whatever language they spoke; quotes stay as they are. Never copy a password, key or token.
 - **`unlike`**, only when the app asks for it: `"unlike": [{"id": 3, "because": "<what makes it another>"}]`.
 
@@ -111,4 +111,4 @@ pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill
 - **You cannot do it** (nothing can be read, or a fourth try is refused): `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete the folder. Your last message is one line: `work <work>: handed in, <n> suggestions`, with their titles, or `given up: <why>`, or `given to another agent`.
+Delete `<folder>`. Your last message is one line: `work <work>: handed in, <n> suggestions`, with their titles, or `given up: <why>`, or `given to another agent`.
