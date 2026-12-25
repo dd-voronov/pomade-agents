@@ -166,7 +166,8 @@ The app judges no progress: it keeps the finds, and others read them with [`anal
 Shapes: [CONTRACTS "Starting an analysis"](../../CONTRACTS.md#starting-an-analysis).
 
 **The first message** is the same from the app and from Runner: a fixed line, `[pomade-agents] context (not the user): an analysis of sessions`, then the skill by its path and the command to begin with.
-By that line the session is known (`startsAnalysis`): its kind is Job as soon as the transcript has its first message, before the run began, after a restart and without the database, and also when the user writes in
+Pomade hands it to the agent of a tab as one paste, which Claude Code records in `<pasted_content>` tags; Codex, and an agent that Runner starts, have it as it is.
+By that line, in tags or not, the session is known (`startsAnalysis`): its kind is Job as soon as the transcript has its first message, before the run began, after a restart and without the database, and also when the user writes in
 it. A user who takes the line out of the job's text gets a session known only by Runner's word and by the run it led.
 
 ### Now

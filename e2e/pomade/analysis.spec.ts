@@ -44,11 +44,7 @@ test.describe("the analysis in Pomade", () => {
   const list = async (): Promise<AnalysisList> => (await desk.call(ANALYSIS_LIST_METHOD, {})) as AnalysisList;
   const runNow = async (params: Record<string, unknown> = {}): Promise<RunNowAnswer> => (await desk.call(ANALYSIS_RUN_METHOD, params)) as RunNowAnswer;
   /** What `pomade-agents <args>` answers the agent of session `id` in its terminal. */
-  const told = async <T>(id: string, args: string): Promise<T> => {
-    const run = await desk.runs(id, `pomade-agents ${args}`);
-    expect(run, args).toMatchObject({ code: 0, stderr: "" });
-    return JSON.parse(run.stdout) as T;
-  };
+  const told = <T>(id: string, args: string): Promise<T> => desk.told<T>(id, args);
   const session = async (id: string): Promise<Session> => {
     const found = await desk.session(id);
     if (found === null) throw new Error(`no session ${id}`);
@@ -71,7 +67,7 @@ test.describe("the analysis in Pomade", () => {
     await desk.goTo("alpha");
   });
 
-  test.afterAll(() => desk?.close());
+  test.afterAll(() => desk.close());
 
   test("the skills are in the workspace; a session marked Done has its copy and is due, and so is a document put into the folder", async () => {
     for (const name of ["run", "extract", "review", "merge", "language", "work"]) {
@@ -109,22 +105,20 @@ test.describe("the analysis in Pomade", () => {
     expect((await list()).running).toMatchObject([{ run, session: lead.id }]);
 
     const done: string[] = [];
-    for (;;) {
-      const { assignment, then } = await told<NextAnswer>(lead.id, `analysis next --run ${run}`);
-      if (assignment === null) {
-        expect(then).toBe("end");
-        break;
-      }
+    const texts: string[] = [];
+    await desk.eachWork(lead.id, run, async (assignment) => {
       const step = `${assignment.step} ${assignment.source.kind}`;
       done.push(step);
       expect(assignment.skillPath).toBe(join(desk.sandbox.workspace, SKILLS, assignment.skill, "SKILL.md"));
       const folder = join(desk.sandbox.root, "tmp", `work-${assignment.work}`);
       await told(lead.id, `analysis work --id ${assignment.work} --out ${folder}`);
-      if (step.startsWith("language")) expect(await readFile(join(folder, "text.txt"), "utf8")).toContain(step.endsWith("document") ? "it depend from you" : SAID);
+      texts.push(`${step}: ${await readFile(join(folder, "text.txt"), "utf8").catch(() => "")}`);
       await writeFile(join(folder, "result.json"), JSON.stringify(RESULTS[step]));
       await told(lead.id, `analysis hand-in --work ${assignment.work} --file ${folder}/result.json --skill 1`);
-    }
+    });
     expect(done.sort()).toEqual(Object.keys(RESULTS).sort());
+    expect(texts.find((text) => text.startsWith("language session"))).toContain(SAID);
+    expect(texts.find((text) => text.startsWith("language document"))).toContain("it depend from you");
     await told(lead.id, `analysis end --run ${run}`);
 
     const nodes = (await readFile(join(desk.sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);

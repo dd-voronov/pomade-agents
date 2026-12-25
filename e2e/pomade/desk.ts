@@ -17,6 +17,7 @@ import { requireBuiltPomade } from "../../harness/real-pomade.ts";
 import { shortUserData } from "../../harness/runner.ts";
 import { createSandbox, type Sandbox } from "../../harness/sandbox.ts";
 import { agentRuns, orderAgent, useStandInClaude, writeProjects, type Told } from "../../harness/stand-in-claude.ts";
+import type { Assignment, NextAnswer } from "../../src/shared/analysis-runs.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, isSessionsGetResult, type Session } from "../../src/shared/sessions.ts";
 import { launchPomade, platformClient } from "./pomade.ts";
 
@@ -310,6 +311,22 @@ export class Desk {
   /** A command the agent of the session runs in its terminal. */
   runs(id: string, command: string): Promise<Told> {
     return agentRuns(this.sandbox, id, command);
+  }
+
+  /** The same of `pomade-agents <args>`, which must succeed: what it answers. */
+  async told<T>(id: string, args: string): Promise<T> {
+    const run = await this.runs(id, `pomade-agents ${args}`);
+    expect(run, args).toMatchObject({ code: 0, stderr: "" });
+    return JSON.parse(run.stdout) as T;
+  }
+
+  /** Have the agent of the session go through all works of a run of the analysis: `does` hands each in or gives it up. */
+  async eachWork(id: string, run: number, does: (assignment: Assignment) => Promise<void>): Promise<void> {
+    for (;;) {
+      const { assignment, then } = await this.told<NextAnswer>(id, `analysis next --run ${run}`);
+      if (assignment === null) return expect(then).toBe("end");
+      await does(assignment);
+    }
   }
 
   // ── What the person sees ───────────────────────────────────────────────

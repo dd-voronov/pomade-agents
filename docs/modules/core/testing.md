@@ -212,6 +212,14 @@ The specs cover what a fake cannot:
 - `command` — an agent in a real agent tab runs `pomade-agents show --json` off its terminal's `PATH`
   (the shim, `POMADE_TAB_ID`, the socket and the broker are Pomade's) and gets the session that tab is
   bound to; run with a `pomadeHome`.
+- `analysis` — the [analysis](../analysis/runs.md) on Pomade's own runtime, shim and tabs: the skills placed, a session marked Done copied and due, a Word document dropped into
+  the folder read. Run now opens a tab whose agent gets the message whole, in one paste; the session is a Job, a second start is refused, and the closed tab leaves it Finished and
+  never analysed. That agent leads a run from its terminal, over extract, review, merge and language, into the graph and the database; a tab closed in the middle ends its run; a run
+  over how the work goes ends in a suggestion.
+- `analysis-runner` — the analysis' two jobs with the real Runner app, whose built `dist/` `RUNNER_DIST` names (skipped without it). Runner takes both files, plans the times this app
+  tells, and shows them on and off; what is switched with `pomade-runner` or saved in Runner's form is what `analysis.schedule` answers. At its time Runner starts the
+  run in a terminal of its own, the agent leads it, and Runner ends it as done. It waits for a minute to come round. `harness/runner.ts` starts Runner's scheduler as its login item would,
+  on the sandbox alone, and stops it with its keeper.
 - `start-on-model` — another app (a dev-linked stand-in with a command of its own) launches agents with
   `agentTabs.launch` on a named model and effort: the agent gets exactly the arguments `roster.launchSpec`
   answers for them, Claude Code's and Codex's forms, and the Agents app shows the session on that model; a
@@ -225,11 +233,13 @@ The [status model](../sessions/status.md), each through the app's API, Live now,
 - `crash` — an agent that exits with an error is red until it is resumed, dismissed or its dead tab is closed, over a restart too.
 - `originals-gone` — a session resumes from the app's copy, and the archive, turned on in Settings, removes only what it may.
 
-These four drive a **`Desk`** (`e2e/pomade/desk.ts`): one sandbox, Pomade started and quit on it as often as the spec needs, and a
+These four and the two of the analysis drive a **`Desk`** (`e2e/pomade/desk.ts`): one sandbox, Pomade started and quit on it as often as the spec needs, and a
 person's acts — start an agent, type, look at a tab, close it, set a status. Its agents are `harness/claude-screen.mjs`, a stand-in for
 Claude Code's **full-screen interface**. Pomade learns of a turn from what the agent prints and from its transcript, so the stand-in
 prints and writes what Claude Code does. What an agent does by itself is an order (`desk.order(id, "question")`), since
-typing into a tab is also looking at it. Its header lists the orders.
+typing into a tab is also looking at it. Its header lists the orders. With `claude` the stand-in is Claude Code itself too, with `commands` Pomade's commands are on, and `apps` are
+other apps' build folders; `desk.runs(id, command)` has the agent run a shell command in its terminal, as Claude Code's Bash tool does. A long paste is recorded in
+`<pasted_content>` tags, as Claude Code records it.
 
 Agent tabs of the other specs run `STAND_IN_AGENT`, a zsh script mapped onto the fixture folder agent
 (`.pomade/agents.json`; one script per agent, since Pomade tells the agent in a tab by its command): ready at
@@ -253,4 +263,4 @@ prints where everything is, what each made-up thing is for and what to type to t
 - For a program: `POMADE_MAIN_BACKGROUND=1` leaves the window behind the others, and arguments go to Electron
   (`node scripts/try-pomade.ts --remote-debugging-port=<port>`). A window without the focus looks at no tab, so there a turn ends Waiting.
 
-Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054, T-060, T-061, T-062, T-063, T-075.
+Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054, T-060, T-061, T-062, T-063, T-075, T-091.

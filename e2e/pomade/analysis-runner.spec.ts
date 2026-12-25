@@ -9,7 +9,7 @@ import { expect, test, type FrameLocator } from "@playwright/test";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { RUNNER_DIST, RUNNER_ID, commandsOnPath, startRunner, type Runner } from "../../harness/runner.ts";
-import { ANALYSIS_LIST_METHOD, type AnalysisList, type NextAnswer, type RunStarted } from "../../src/shared/analysis-runs.ts";
+import { ANALYSIS_LIST_METHOD, type AnalysisList, type RunStarted } from "../../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, ANALYSIS_SCHEDULE_METHOD, ANALYSIS_SET_SCHEDULE_METHOD, type AnalysisSchedule, type SetScheduleParams } from "../../src/shared/analysis-starting.ts";
 import { SESSIONS_LIST_METHOD, isSessionsAnswer, type Session } from "../../src/shared/sessions.ts";
 import { Desk } from "./desk.ts";
@@ -65,7 +65,7 @@ test.describe("the analysis' jobs in Runner", () => {
   test.afterAll(async () => {
     asRunner?.close();
     await runner?.stop();
-    await desk?.close();
+    await desk.close();
   });
 
   test("Runner takes both job files, shows them on and off, and plans the times that are set", async () => {
@@ -123,19 +123,10 @@ test.describe("the analysis' jobs in Runner", () => {
     expect(summary?.firstMessage?.text).toMatch(/^\[pomade-agents\] context \(not the user\): an analysis of sessions\n/);
     await expect(desk.call(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Runner is running this analysis already");
 
-    const told = async <T>(args: string): Promise<T> => {
-      const run = await desk.runs(id, `pomade-agents ${args}`);
-      expect(run, args).toMatchObject({ code: 0, stderr: "" });
-      return JSON.parse(run.stdout) as T;
-    };
-    const { run, waiting } = await told<RunStarted>("analysis start");
+    const { run, waiting } = await desk.told<RunStarted>(id, "analysis start");
     expect(waiting).toBe(1);
-    for (;;) {
-      const { assignment } = await told<NextAnswer>(`analysis next --run ${run}`);
-      if (assignment === null) break;
-      await told(`analysis fail --work ${assignment.work} --reason "a stand-in"`);
-    }
-    await told(`analysis end --run ${run}`);
+    await desk.eachWork(id, run, ({ work }) => desk.told(id, `analysis fail --work ${work} --reason "a stand-in"`));
+    await desk.told(id, `analysis end --run ${run}`);
     // The turn is over: Runner ends the agent, and the run is done.
     await desk.order(id, "done");
     await expect.poll(() => runnerSays("history", "session-analysis"), { timeout: 30_000 }).toContain("done");
