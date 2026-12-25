@@ -3,16 +3,20 @@
 
 import { randomUUID } from "node:crypto";
 
+import { RUN_LIMIT_MAX } from "../../../shared/analysis-runs.ts";
 import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, StartRunParams } from "../../../shared/analysis-runs.ts";
+import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
+import type { AnalysisSettings } from "../../settings/analysis-keys.ts";
 import type { PlacedSkills } from "../../skills/placed-skills.ts";
+import type { Schedules } from "../starting/schedules.ts";
 import type { Analysis } from "../analysis.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
+import { readAgain } from "./again.ts";
 import { startFactsStream } from "./facts-stream.ts";
-import { LEAD_SKILL, jobFor } from "./job.ts";
 import { knowledgeStream } from "./knowledge.ts";
 import { createMarks } from "./marks.ts";
 import { createAnalysisReads, type AnalysisReads } from "./reads.ts";
@@ -35,17 +39,22 @@ export interface AnalysisServiceOptions {
   projectName: (id: string) => string | null;
   /** The session of an agent tab. */
   sessionOfTab: (tabId: string) => string | null;
-  workspace: string;
+  /** What a run takes unless it is started with something else. */
+  settings: Pick<AnalysisSettings, "read">;
+  /** The Runner jobs that start runs. */
+  schedules: Pick<Schedules, "next" | "definition" | "onChange">;
   /** The skills agents do the steps by. */
   skills: PlacedSkills;
   now: () => Date;
   log: (line: string) => void;
 }
 
-export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask">, AnalysisReads {
+export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, AnalysisReads {
   start(params: StartRunParams): Promise<RunStarted>;
   list(params: AnalysisListParams): Promise<AnalysisList>;
   retry(params: AskParams): Promise<Asked>;
+  /** Read once more from its beginning what was read. */
+  again(params: AskParams): Promise<Asked>;
   mark(params: MarkParams): Promise<Marked>;
   contradictions(): Promise<Contradictions>;
   settle(params: SettleParams): Promise<Settled>;
@@ -74,7 +83,7 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 const TITLE_MAX = 200;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
-  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, skills, now, log } = options;
+  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, settings, schedules, skills, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let known: string | null = null;
@@ -138,6 +147,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     since,
     now,
   });
+  const unlisten = schedules.onChange(() => runs.changed());
   const mark = createMarks({ database, graph, graphFolder, now });
 
   return {
@@ -147,19 +157,28 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     fail: runs.fail,
     end: runs.end,
     ask: runs.ask,
+    outlook: runs.outlook,
     results: reads.results,
 
     async list(params) {
-      return { ...(await reads.list(params)), skillNotes: [...skills.notes] };
+      return { ...(await reads.list(params)), next: await schedules.next(), skillNotes: [...skills.notes] };
     },
     async start({ tabId, session, ...params }) {
       const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
-      return { ...(await runs.start({ ...params, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
+      const { sessionsPerRun, aim } = settings.read();
+      const limit = params.limit ?? Math.min(RUN_LIMIT_MAX, Math.max(sessionsPerRun, params.sources?.length ?? 0));
+      const options = params.streams?.includes("work") === true ? { [AIM_OPTION]: aim, ...params.options } : params.options;
+      return { ...(await runs.start({ ...params, limit, ...(options === undefined ? {} : { options }), ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
     },
     async retry(params) {
       const { sources } = runs.retry(params);
       for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && (await facts.retry(one.source.id))) one.why = null;
       return { sources };
+    },
+    async again(params) {
+      const asked = await readAgain({ database, streams, now }, params);
+      runs.changed();
+      return asked;
     },
     async mark(params) {
       const marked = await mark(params);
@@ -175,7 +194,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       runs.changed();
       return done.value;
     },
-    job: (write) => jobFor(workspace, skills.pathOf(LEAD_SKILL), write),
+    job: (write) => schedules.definition(write),
 
     onChange(listener) {
       return runs.onChange(() => {
@@ -198,6 +217,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       }
     },
     stop() {
+      unlisten();
       facts.stop();
       runs.stop();
     },

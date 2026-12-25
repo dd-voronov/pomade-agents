@@ -1,7 +1,7 @@
 ---
 name: analysis-run
 description: Lead a run of the session analysis of Pomade's Agents app - ask the app for work, give each piece of it to a fresh sub-agent, end the run and tell what came of it. Use when the user, or a Runner job, asks to analyse the sessions that are due or named ones, or to extract knowledge from sessions. The app keeps the books; the sub-agents read the sessions.
-version: 1
+version: 2
 ---
 
 # Lead a run of the session analysis
@@ -18,7 +18,9 @@ checks count on readers who know nothing of each other. What sub-agents report i
 pomade-agents analysis start
 ```
 
-- Sessions the user named: `--session <id>` for each. Another number of sessions than 10: `--limit <n>`. Only one stream: `--stream <stream>`.
+- If your task gives the whole command to start with, take that one as it stands.
+- Sessions the user named: `--session <id>` for each. To read them once more from their beginning, first `pomade-agents analysis again --session <id>`. The app knows how many sessions a run takes; `--limit <n>` only when the user
+  named a number. Only one stream: `--stream <stream>`.
 - The answer has `run`, your run's number, and `waiting`, how many sources wait. Keep `skillNotes` for your last message.
 
 ## 2. Give out the work

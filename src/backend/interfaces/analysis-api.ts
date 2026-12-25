@@ -42,19 +42,19 @@ const NOTE_MAX = 2000;
 const LIST_MAX = 5000;
 const CODES = { unknown: "not-found", "not-now": "not-ready", invalid: "invalid-params" } as const;
 
-const wrong = (problem: string): HostError => new HostError("invalid-params", problem);
-const isObject = (v: unknown): v is Params => typeof v === "object" && v !== null && !Array.isArray(v);
+export const wrong = (problem: string): HostError => new HostError("invalid-params", problem);
+export const isObject = (v: unknown): v is Params => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function paramsOf(raw: unknown): Params {
+export function paramsOf(raw: unknown): Params {
   if (!isObject(raw)) throw wrong("params must be an object");
   return raw;
 }
-function wholeOf(params: Params, key: string, max = Number.MAX_SAFE_INTEGER): number {
+export function wholeOf(params: Params, key: string, max = Number.MAX_SAFE_INTEGER): number {
   const value = params[key];
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > max) throw wrong(`"${key}" must be a whole number from 1${max === Number.MAX_SAFE_INTEGER ? "" : ` to ${max}`}`);
   return value;
 }
-function textOf(params: Params, key: string, max = 200): string {
+export function textOf(params: Params, key: string, max = 200): string {
   const value = params[key];
   if (typeof value !== "string" || value.trim() === "" || value.length > max) throw wrong(`"${key}" must be a text of at most ${max} characters`);
   return value.trim();
@@ -63,7 +63,7 @@ function sourceOf(value: unknown): SourceRef {
   if (!isObject(value) || !(SOURCE_KINDS as readonly unknown[]).includes(value.kind) || typeof value.id !== "string" || value.id === "") throw wrong(`a source is { "kind": one of ${SOURCE_KINDS.join(", ")}, "id" }`);
   return { kind: value.kind as SourceRef["kind"], id: value.id };
 }
-function sourcesOf(params: Params): SourceRef[] {
+export function sourcesOf(params: Params): SourceRef[] {
   if (!Array.isArray(params.sources) || params.sources.length === 0) throw wrong('"sources" must be a list of at least one source');
   return params.sources.map(sourceOf);
 }
@@ -85,7 +85,7 @@ function startParams(raw: unknown): StartRunParams {
     ...(params.tabId === undefined ? {} : { tabId: textOf(params, "tabId") }),
   };
 }
-const askParams = (raw: unknown): AskParams => {
+export const askParams = (raw: unknown): AskParams => {
   const params = paramsOf(raw);
   return { sources: sourcesOf(params), ...streamsOf(params) };
 };
@@ -97,14 +97,14 @@ function markParams(raw: unknown): MarkParams {
   return { kind, id: kind === "signal" ? textOf({ id }, "id") : wholeOf(params, "id"), wrong: params.wrong, ...(params.note === undefined ? {} : { note: textOf(params, "note", NOTE_MAX) }) };
 }
 
-/** `service`: `null` when no workspace is open. */
-export function analysisHandlers(service: AnalysisService | null): Record<string, ApiHandler> {
-  const answer =
-    (work: (from: AnalysisService, raw: unknown) => unknown): ApiHandler =>
+/** Handlers that ask `from`, `null` when no workspace is open; what it fails with goes out with its code. */
+export const answering =
+  <From>(from: From | null) =>
+  (work: (from: From, raw: unknown) => unknown): ApiHandler =>
     async (raw) => {
-      if (service === null) throw new HostError("not-ready", "No workspace is open, so no sessions are analysed");
+      if (from === null) throw new HostError("not-ready", "No workspace is open, so no sessions are analysed");
       try {
-        return (await work(service, raw)) as JsonValue;
+        return (await work(from, raw)) as JsonValue;
       } catch (err) {
         if (err instanceof RunError) throw new HostError(CODES[err.code], err.message);
         if (err instanceof AnalysisError || err instanceof GraphBusyError) throw new HostError("not-ready", err.message);
@@ -112,6 +112,10 @@ export function analysisHandlers(service: AnalysisService | null): Record<string
         throw err;
       }
     };
+
+/** `service`: `null` when no workspace is open. */
+export function analysisHandlers(service: AnalysisService | null): Record<string, ApiHandler> {
+  const answer = answering(service);
   return {
     [ANALYSIS_START_METHOD]: answer((from, raw) => from.start(startParams(raw))),
     [ANALYSIS_NEXT_METHOD]: answer((from, raw) => from.next(wholeOf(paramsOf(raw), "run"))),

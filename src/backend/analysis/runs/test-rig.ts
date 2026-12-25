@@ -17,6 +17,8 @@ import { createAnalysis } from "../analysis.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../graph/graph.ts";
 import { claude, jsonl, type Rec } from "../test-transcripts.ts";
+import { createAnalysisSettings, type AnalysisSettings } from "../../settings/analysis-keys.ts";
+import { createSchedules, type Schedules } from "../starting/schedules.ts";
 import { createAnalysisService, type AnalysisService } from "./service.ts";
 
 export const ID = "0c080000-0000-4000-8000-000000000001";
@@ -53,6 +55,9 @@ export interface Rig {
   clock: { now: Date };
   /** Put a session's transcript into its copy, and the session as it is. */
   put(id: string, records: readonly Rec[], session?: Partial<Session> & { status?: SessionRecord["status"]; doneAt?: string; subAgents?: Record<string, readonly Rec[]> }): Promise<void>;
+  /** `settings.yaml`, as the runs take it. */
+  settings: AnalysisSettings;
+  schedules: Schedules;
   /** Another backend over the same files. */
   again(): Rig;
   graphFolder: string;
@@ -70,6 +75,14 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   const copies = openCopyStore({ folder: join(data, "sessions"), now, log });
   const database = analysisDatabase(data);
   const graph = openKnowledgeGraph({ folder: () => ({ ok: true, path: graphFolder }), workspace: join(root, "workspace"), stateDir: join(root, "state"), waitMs: 300 });
+  let text: string | null = null;
+  const settings = createAnalysisSettings({
+    store: { settings: () => ({ ok: true, value: { adoptedAt: null, finishedSince: null } }), settingsText: () => text, rewriteSettings: (rewrite) => Promise.resolve(void (text = rewrite(text))), onChange: () => () => undefined },
+    off: "No workspace.",
+    settingsPath: "Apps/pomade-agents/settings.yaml",
+  });
+  const skillPath = (name: string): string => join(root, "workspace/Knowledge/skills", name, "SKILL.md");
+  const schedules = createSchedules({ workspace: join(root, "workspace"), settings, skillPath, now, log });
   const service = createAnalysisService({
     analysis: createAnalysis({ copies, database, startedBy: () => ({ runnerJob: null, app: null }), now, log }),
     database,
@@ -81,13 +94,14 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
     spendingOf: () => null,
     projectName: (id) => id,
     sessionOfTab: (tab) => (tab === "tab-1" ? LEADER : null),
-    workspace: join(root, "workspace"),
+    settings,
+    schedules,
     skills: { pathOf: (name) => `/skills/${name}/SKILL.md`, notes: ["A note on the skills."] },
     now,
     log,
   });
   return {
-    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder,
+    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder, settings, schedules,
     async put(id, records, { status = "done", doneAt, subAgents = {}, ...patch } = {}) {
       const project = join(root, "home/.claude/projects/-work-quizlab");
       const transcript = join(project, `${id}.jsonl`);

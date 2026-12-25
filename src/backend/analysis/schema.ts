@@ -129,6 +129,16 @@ export const MIGRATIONS: readonly string[] = [
     UNIQUE (source_kind, source_id, stream, number)
   ) STRICT;
 
+  -- The user asked to read a source once more from its beginning: the pieces up to after_piece are of the readings before.
+  CREATE TABLE rereads (
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    stream TEXT NOT NULL,
+    after_piece INTEGER NOT NULL,
+    asked_at TEXT NOT NULL,
+    PRIMARY KEY (source_kind, source_id, stream, after_piece)
+  ) STRICT, WITHOUT ROWID;
+
   -- One go of an agent at the sources that wait.
   CREATE TABLE runs (
     id INTEGER PRIMARY KEY,

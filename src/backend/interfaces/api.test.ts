@@ -155,7 +155,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
   }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
     calls.push(["dismiss", id]);
     return Promise.resolve();
-  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, analysisStarting: null, gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {

@@ -7,7 +7,7 @@
 import { realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-import type { HostClient } from "pomade-kit/sdk";
+import { HostError, type HostClient } from "pomade-kit/sdk";
 import { stayConnected } from "pomade-kit/node";
 
 import type { AppInfo } from "../../shared/api.ts";
@@ -20,6 +20,8 @@ import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/provi
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
 import { createAnalysisService } from "../analysis/runs/service.ts";
+import { createRunNow } from "../analysis/starting/run-now.ts";
+import { createSchedules } from "../analysis/starting/schedules.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
 import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
@@ -60,6 +62,7 @@ import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
+import { createAnalysisSettings } from "../settings/analysis-keys.ts";
 import { createGraphFolder } from "../settings/graph-folder.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
 import { startArchive } from "../archive/archive.ts";
@@ -271,8 +274,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
   const agentSkills = await placeSkills({ source: options.skillsFolder, workspace: locations.workspace, log });
+  const runSettings = createAnalysisSettings({ store: records, off: noSessionSettings, settingsPath });
+  const schedules = locations.workspace === null ? null : createSchedules({ workspace: locations.workspace, settings: runSettings, skillPath: agentSkills.pathOf, now: options.now, log });
   const analysisRuns =
-    analysis === null || database === null || copies === null || copying === null || locations.workspace === null
+    analysis === null || database === null || copies === null || copying === null || schedules === null
       ? null
       : createAnalysisService({
           analysis,
@@ -288,7 +293,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           spendingOf: (transcript) => store.spendingOf(transcript),
           projectName: (id) => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null,
           sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
-          workspace: locations.workspace,
+          settings: runSettings,
+          schedules,
           skills: agentSkills,
           now: options.now,
           log,
@@ -296,6 +302,21 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   analysisRuns?.onChange((changed) => {
     host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
   });
+  const runNow =
+    analysisRuns === null || schedules === null
+      ? null
+      : createRunNow({
+          service: analysisRuns,
+          schedules,
+          agents: roster,
+          jobsRunning: () => live.entries().flatMap(({ job }) => (job === null ? [] : [job])),
+          launch: async (params) => {
+            if (host === null) throw new HostError("not-ready", "Pomade is not connected");
+            return host.agentTabs.launch(params);
+          },
+          now: options.now,
+        });
+  const analysisStarting = analysisRuns === null || schedules === null || runNow === null ? null : { service: analysisRuns, runNow, schedules };
   if (analysisRuns !== null) void store.indexed.then(() => analysisRuns.resume()).catch((err: unknown) => log(`analysis: what the last run of the app left is not gone on with: ${message(err)}`));
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
@@ -345,7 +366,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, analysisStarting, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -362,6 +383,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             tabChanged: (tab, changes, session) => {
               tabs.changed(tab, changes.includes("closed"));
+              if (changes.includes("closed")) runNow?.tabClosed(tab.tabId);
               bound.changed(tab, changes.includes("closed"));
               titles.changed(tab, changes, session);
               moves.tabChanged(tab, changes, session);
@@ -396,6 +418,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         bound.list([]);
         titles.connect(null);
         runs.drop();
+        runNow?.drop();
         running.drop();
         log("Pomade went away; reconnecting");
       },
@@ -474,6 +497,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   return {
     async stop() {
       analysisRuns?.stop();
+      schedules?.stop();
       settingsView.stop();
       await archive?.stop();
       unfollow?.();

@@ -136,7 +136,11 @@
     "analysis.mark",
     "analysis.contradictions",
     "analysis.settle",
-    "analysis.job"
+    "analysis.job",
+    "analysis.again",
+    "analysis.run",
+    "analysis.schedule",
+    "analysis.setSchedule"
   ],
   "commands": [
     {

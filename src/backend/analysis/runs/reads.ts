@@ -22,6 +22,7 @@ import {
 import type { TokenTotals } from "../../../shared/sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { readingOf, readingsOf } from "./again.ts";
 import { parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
 import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
 import type { Counts, PieceRow } from "./streams.ts";
@@ -40,7 +41,7 @@ export interface ReadsOptions {
 }
 
 export interface AnalysisReads {
-  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes">>;
+  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes" | "next">>;
   results(source: SourceRef): Promise<AnalysisResults>;
 }
 
@@ -156,7 +157,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
   return {
     async list({ states, limit = LIST_MAX }) {
       const due = await dueNow();
-      return database.use((db): Omit<AnalysisList, "skillNotes"> => {
+      return database.use((db): Omit<AnalysisList, "skillNotes" | "next"> => {
         const known = look(db, due, null);
         const sources = new Map<string, SourceRef>();
         const progress = bySource(known.progress);
@@ -189,10 +190,12 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
         const item = itemOf(known, source, known.progress, known.pieces);
         const facts = source.kind !== "session" ? null : parsed<SessionFacts>(row(db, "SELECT details FROM session_facts WHERE session = ?", source.id)?.details);
         if (item === null && facts === null) throw new RunError("unknown", `Nothing is known of the ${source.kind} ${source.id} in the analysis`);
+        const readings = readingsOf(db, source);
         const markOf = (note: unknown, markedAt: unknown): Mark | null => (markedAt === null ? null : { note: text(note), markedAt: String(markedAt) });
         return {
           item: item ?? { source, ...about(source), state: "analysed", asked: false, at: null, streams: [], spent: null },
           facts,
+          readings,
           knowledge: rows(
             db,
             `SELECT f.*, p.number, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
@@ -204,6 +207,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
             (r): KnowledgeFind => ({
               id: Number(r.id),
               piece: Number(r.number),
+              reading: readingOf(readings, "knowledge", Number(r.number)),
               find: String(r.find),
               type: String(r.type),
               text: String(r.text),

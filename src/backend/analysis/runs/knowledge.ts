@@ -16,6 +16,7 @@ import type { SourceKind } from "../../../shared/analysis-runs.ts";
 import { readPieces, type Checked, type Find, type NewEntity } from "../graph/hand-in.ts";
 import type { KnowledgeGraph } from "../graph/graph.ts";
 import { isObject } from "../graph/shape.ts";
+import { IN_LAST_READING } from "./again.ts";
 import { quoteFinder } from "./quotes.ts";
 import { row, rows, run as execute, text } from "./rows.ts";
 import type { Accepted, Counts, Material, SourceDef, StepContext, StepDef, StreamDef } from "./streams.ts";
@@ -314,7 +315,7 @@ export function knowledgeStream({ graph, graphFolder, sources, sessionFor }: Kno
       const found = rows(
         db,
         `SELECT p.source_id AS id, count(*) AS finds, sum(f.decision = 'keep') AS kept, sum(f.verdict IN ('new', 'replaces', 'contradicts')) AS added, sum(f.verdict = 'repeat') AS repeated
-         FROM finds f JOIN pieces p ON p.id = f.piece WHERE p.source_kind = ? AND p.stream = 'knowledge' GROUP BY p.source_id`,
+         FROM finds f JOIN pieces p ON p.id = f.piece WHERE p.source_kind = ? AND p.stream = 'knowledge' AND ${IN_LAST_READING} GROUP BY p.source_id`,
         kind,
       );
       return new Map(found.map(({ id, finds, kept: some, added, repeated }) => [String(id), { finds: Number(finds), kept: Number(some ?? 0), added: Number(added ?? 0), repeated: Number(repeated ?? 0) }]));
