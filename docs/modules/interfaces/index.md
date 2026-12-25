@@ -7,7 +7,7 @@ kind: reference
 
 # interfaces
 
-The app's surface towards the platform, other apps, its own UI frames and agents: 58 API methods
+The app's surface towards the platform, other apps, its own UI frames and agents: 73 API methods
 served through Pomade's broker, 13 published and 20 subscribed events, one command and one skill.
 Shapes, params, errors and semantics are in [CONTRACTS](../../CONTRACTS.md); these pages say where
 each lives in code, who reads it and the rules that are easy to break. The manifest

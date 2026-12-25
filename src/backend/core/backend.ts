@@ -21,6 +21,8 @@ import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts"
 import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
 import { createAnalysisService } from "../analysis/runs/service.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
+import type { StartedBy } from "../analysis/authorship.ts";
+import { endingWith, startCounting } from "../analysis/counting.ts";
 import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
@@ -179,7 +181,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
     copying?.copyNow(id).then(
-      () => analysisRuns?.sessionDone(id),
+      () => counting?.soon(id),
       (err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`),
     );
   });
@@ -193,17 +195,25 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     await archive?.spare(id);
     await putBack(id);
   };
+  const startedBy = (id: string): StartedBy => {
+    const session = sessions.known(id);
+    return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
+  };
+  const analysing = new AbortController();
   const database = locations.dataDir === null ? null : analysisDatabase(locations.dataDir);
-  const analysis =
-    copies === null || database === null
+  const analysis = copies === null || database === null ? null : createAnalysis({ copies: endingWith(copies, analysing.signal), database, startedBy, now: options.now, log });
+  const counting =
+    copies === null || database === null || analysis === null
       ? null
-      : createAnalysis({
+      : startCounting({
+          analysis,
           copies,
           database,
-          startedBy: (id) => {
-            const session = sessions.known(id);
-            return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
-          },
+          startedBy,
+          onSessions: (listener) => sessions.onChange(listener),
+          lastActive: (id) => sessions.known(id)?.summary.lastActiveAt ?? null,
+          ready: store.filled,
+          signal: analysing.signal,
           now: options.now,
           log,
         });
@@ -272,11 +282,12 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
   const agentSkills = await placeSkills({ source: options.skillsFolder, workspace: locations.workspace, log });
   const analysisRuns =
-    analysis === null || database === null || copies === null || copying === null || locations.workspace === null
+    analysis === null || counting === null || database === null || copies === null || copying === null || locations.workspace === null
       ? null
       : createAnalysisService({
           analysis,
           database,
+          counting,
           graph,
           graphFolder: () => {
             const named = graphFolder.folder();
@@ -345,7 +356,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -475,6 +486,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     async stop() {
       analysisRuns?.stop();
       settingsView.stop();
+      analysing.abort();
+      await counting?.ended;
       await archive?.stop();
       unfollow?.();
       models.stop();

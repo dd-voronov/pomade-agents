@@ -649,7 +649,11 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
       for (const timer of [rewatchTimer, settleTimer, ...rechecks.values()]) if (timer) clearTimeout(timer);
       watcher?.close();
       watcher = null;
-      await Promise.all(chains.values());
+      // The end of one write may begin the next.
+      while (chains.size > 0) {
+        await Promise.all(chains.values());
+        await new Promise((resolve) => setImmediate(resolve));
+      }
     },
 
     settingsText: () => settingsText,

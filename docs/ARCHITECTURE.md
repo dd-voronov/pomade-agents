@@ -86,7 +86,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `core` |
 | `src/backend/copies/` | the app's own copies of the transcripts: made, put back, taken in from a Harvester store (§4) | `stores` |
 | `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
-| `src/backend/analysis/` | the prepared text and the facts of a session, and the analysis database (§4) | `analysis` |
+| `src/backend/analysis/` | the prepared text and the facts of a session, the numbers over many, and the analysis database (§4) | `analysis` |
 | `src/backend/analysis/runs/` | the work of the analysis: given to agents, checked, kept; what is due; the reads for the UI ([runs](modules/analysis/runs.md)) | `analysis` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
 | `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals ([the knowledge graph](KNOWLEDGE-GRAPH.md)) | `analysis` |
@@ -904,6 +904,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `sessions.ofTab({ tabId })` | `{ agentTab, session }`: the session bound to the agent tab with that id; `session` is `null` before the tab's first prompt | the command (its default target) |
 | `sessions.agentCounts({ weekFrom, projectsFrom, timeZone? })` | per agent with a work session: its last activity, work sessions and the ~$ spent within the week, and per project its work sessions within the window and its last session's time; plus every agent with any session, and per agent provider the part it reported, with its days active and its split by role (§2.9, §2.10) | the Roster's frames |
 | `sessions.usageByDay({ ids, timeZone })` | `{ sessions }`: the named sessions' tokens and ~$ in all and per calendar day of that time zone, over the days each was active (§2.9) | other apps (Crew's card, statistics per project) |
+| `sessions.numbers({ period, timeZone, project? })` | cost, tokens, work time, the user's messages and words, and active sessions of a period beside the one before; by week, project or kind, agent, model and tool; the ten most expensive sessions. Over every session, not only work sessions | no caller yet |
 | `liveNow.list()` | the Live now panel's rows — one per running agent tab and per crashed session, a provider's sessions on a task or in a project left out: its project, session, agent, live state and since when, the session's name and first message, or its group, page and how many of the sessions it started work; `liveNow.changed` says when they change | the app's own frames |
 | `limits.list()` | every account's limits as last read — shares used, unrounded, spans, resets, what a limit bounds, when they were read — and how each agent is signed in (§3.9); `limits.changed` says when they change | the app's own frames |
 | `limits.refresh()` | has the limits read now; the answer of `limits.list` at once | the app's own frames |
@@ -1082,7 +1083,7 @@ Pomade").
 |---|---|
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
-| The prepared text and the facts of a session, the analysis database | this app's backend |
+| The prepared text and the facts of a session, the numbers over many, the analysis database | this app's backend |
 | The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, and a Runner job may start them. The skills they follow are the app's, copied into the workspace's Knowledge |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
 | Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |

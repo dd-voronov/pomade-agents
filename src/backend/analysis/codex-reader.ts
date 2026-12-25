@@ -14,13 +14,14 @@ const textOf = (v: unknown): string => (typeof v === "string" ? v : "");
 const objects = (v: unknown): Shape[] => (Array.isArray(v) ? v.filter(isObject) : []);
 
 /** The texts of a content or an output, joined. */
-const contentOf = (v: unknown): string => (typeof v === "string" ? v : objects(v).flatMap((part) => (typeof part.text === "string" ? [part.text] : [])).join("\n"));
+export const contentOf = (v: unknown): string => (typeof v === "string" ? v : objects(v).flatMap((part) => (typeof part.text === "string" ? [part.text] : [])).join("\n"));
 
 /** Codex asks after what still runs, or waits for it. */
-const POLLING = new Set(["wait", "wait_agent", "write_stdin", "list_agents"]);
+export const POLLING = new Set(["wait", "wait_agent", "write_stdin", "list_agents"]);
 const ASKS_USER = "request_user_input";
 
-const FAILED_RE = /^(?:Exit code: [1-9]|Script failed|[\w-]+ failed: )|\bProcess exited with code [1-9]/;
+/** How the output of a tool that failed begins. */
+export const FAILED_RE = /^(?:Exit code: [1-9]|Script failed|[\w-]+ failed: )|\bProcess exited with code [1-9]/;
 const REFUSED_RE = /rejected by user|approval request aborted|patch rejected/i;
 
 /** What Codex puts under the developer's or the user's role, by how it begins. */
@@ -139,7 +140,7 @@ export function codexReader(gathering: Gathering): TranscriptReader {
         gathering.secrets.learn(typeof input.cmd === "string" ? input.cmd : textOf(given));
         // What is typed into a program that asks for a password has no name beside it that says so.
         if (typeof input.chars === "string") gathering.secrets.learn(input.chars);
-        calls.set(textOf(payload.call_id), Object.assign(gathering.call(name, codexUse(name, given), POLLING.has(name) || name === ASKS_USER), { given: input }));
+        calls.set(textOf(payload.call_id), Object.assign(gathering.call(name, codexUse(name, given), POLLING.has(name) || name === ASKS_USER), { id: textOf(payload.call_id), given: input }));
         return;
       }
       case "function_call_output":

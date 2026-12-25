@@ -9,9 +9,9 @@ import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
 import type { PlacedSkills } from "../../skills/placed-skills.ts";
 import type { Analysis } from "../analysis.ts";
+import type { Counting } from "../counting.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
-import { startFactsStream } from "./facts-stream.ts";
 import { LEAD_SKILL, jobFor } from "./job.ts";
 import { knowledgeStream } from "./knowledge.ts";
 import { createMarks } from "./marks.ts";
@@ -24,6 +24,8 @@ import { analysesSince } from "./since.ts";
 export interface AnalysisServiceOptions {
   analysis: Analysis;
   database: AnalysisDatabase;
+  /** Counts the facts of the sessions, the one stream without an agent. */
+  counting: Pick<Counting, "retry" | "onChange">;
   graph: KnowledgeGraph;
   /** The graph's folder now; `null`: there is none. */
   graphFolder: () => string | null;
@@ -51,10 +53,8 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   settle(params: SettleParams): Promise<Settled>;
   job(write: boolean): Promise<JobAnswer>;
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
-  /** Go on with what the last backend left, and count the facts it missed. */
+  /** Go on with what the last backend left. */
   resume(): Promise<void>;
-  /** A session became Done, and its copy is written. */
-  sessionDone(id: string): void;
   /** The agent of a session ended. */
   sessionEnded(id: string): void;
   stop(): void;
@@ -74,7 +74,7 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 const TITLE_MAX = 200;
 
 export function createAnalysisService(options: AnalysisServiceOptions): AnalysisService {
-  const { analysis, database, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, skills, now, log } = options;
+  const { analysis, database, counting, graph, graphFolder, sessions, copies, copyNow, spendingOf, projectName, sessionOfTab, workspace, skills, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let known: string | null = null;
@@ -121,7 +121,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     now,
     log,
   });
-  const facts = startFactsStream({ database, analysis, sessions: () => sessions.list(), since, changed: () => runs.changed(), now, log });
+  const unsubscribe = counting.onChange(() => runs.changed());
   const reads = createAnalysisReads({
     database,
     runs,
@@ -156,10 +156,10 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
       return { ...(await runs.start({ ...params, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
     },
-    async retry(params) {
+    retry(params) {
       const { sources } = runs.retry(params);
-      for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && (await facts.retry(one.source.id))) one.why = null;
-      return { sources };
+      for (const one of sources) if (params.streams === undefined && one.source.kind === "session" && counting.retry(one.source.id)) one.why = null;
+      return Promise.resolve({ sources });
     },
     async mark(params) {
       const marked = await mark(params);
@@ -183,13 +183,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
         listener({ epoch, revision });
       });
     },
-    async resume() {
-      await runs.resume();
-      await facts.catchUp();
-    },
-    sessionDone(id) {
-      void facts.count(id);
-    },
+    resume: runs.resume,
     sessionEnded(id) {
       try {
         runs.sessionEnded(id);
@@ -198,7 +192,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       }
     },
     stop() {
-      facts.stop();
+      unsubscribe();
       runs.stop();
     },
   };

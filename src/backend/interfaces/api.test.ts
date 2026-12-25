@@ -2,6 +2,7 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
 import type { PreparedText, SessionFacts } from "../../shared/analysis.ts";
+import { isNumbersAnswer } from "../../shared/numbers.ts";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
@@ -155,7 +156,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
   }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
     calls.push(["dismiss", id]);
     return Promise.resolve();
-  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, counting: null, now: () => new Date("2026-11-18T12:00:00.000Z"), gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -485,6 +486,20 @@ describe("the API's params", () => {
     "refuses sessions.usageByDay with %j as invalid-params",
     async (params) => {
       await expect(Promise.resolve().then(() => call("sessions.usageByDay", params))).rejects.toMatchObject({ code: "invalid-params" });
+    },
+  );
+
+  it("answers the numbers of a period, by project or of one", async () => {
+    const week = await call("sessions.numbers", { period: "this-week", timeZone: "UTC" });
+    expect(isNumbersAnswer(week)).toBe(true);
+    expect(week).toMatchObject({ epoch: "e", revision: 0, total: { costUsd: 1, sessions: 1, uncounted: 1 }, projects: [{ project: "__workspace__", costUsd: 1 }], uncounted: { withoutCopy: 1 } });
+    expect(await call("sessions.numbers", { period: "all", timeZone: "UTC", project: "alpha" })).toMatchObject({ total: { sessions: 0 }, projects: [], split: "kind" });
+  });
+
+  it.each([null, {}, { period: "today", timeZone: "UTC" }, { period: "all" }, { period: "all", timeZone: "Mars/Olympus" }, { period: "all", timeZone: "UTC", project: "" }, { period: "all", timeZone: "UTC", project: null }])(
+    "refuses sessions.numbers with %j as invalid-params",
+    async (params) => {
+      await expect(Promise.resolve().then(() => call("sessions.numbers", params))).rejects.toMatchObject({ code: "invalid-params" });
     },
   );
 
