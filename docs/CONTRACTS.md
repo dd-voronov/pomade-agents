@@ -1917,14 +1917,14 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 
 | Method | Params → answer |
 |---|---|
-| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, skillNotes }`. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, skillNotes }`. `limit`: absent, the setting `sessionsPerRun`, or as many as are named when those are more; at most 100. The stream `work` without `optimiseFor` in `options` gets the setting `aim`. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
 | `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, skillPath, source, piece }` or `null`; `skillPath`: the `SKILL.md` to follow, absolute, `null` when the app has none of that name. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
 | `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
 | `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
 | `analysis.fail` · `analysis.end` | `{ work, reason }` → `{ final }`: not tried again by itself · `{ run }` → `{}` |
 | `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why }[] }`; `why`: nothing is to be done for it |
-| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, items, since, skillNotes }`. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
-| `analysis.results` | a source → `{ item, facts, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens |
+| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, next, items, since, skillNotes }`. `next`: `{ sessions, work }`, when Runner starts each, ISO 8601, `null` when it is off. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
+| `analysis.results` | a source → `{ item, facts, readings, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens. `readings`: `{ stream, number, askedAt, pieces, begunAt, endedAt, skills, graphs }[]`, one for each time it was read from its beginning; a find of `knowledge` names its `reading` |
 | `analysis.mark` | `{ kind: "knowledge" \| "language" \| "signal", id, wrong, note? }` → `{ mark, signal, status }`; `status`: the signal's in the graph now |
 | `analysis.contradictions` · `analysis.settle` | → `{ pairs }`, both sides still active · `{ holds, gives }` → `{ wrote }` |
 | `analysis.job` | `{ write? }` → `{ text, path, state }`; `state`: `shown`, `written`, `there` (a file of that name stays as it is), `no-runner` |
@@ -1932,10 +1932,25 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 - **The skills in the workspace** — `Knowledge/_skills/apps/pomade-agents/<name>/`, a copy of each `skills/analysis-*` of the build, made at the backend's start (`src/backend/skills/placed-skills.ts`).
   `.placed.json` in it: `{ version, files: { <path>: <sha256> } }`, as it was put there. Only a copy that still matches it is replaced, and not by an older version; anything else stays.
   `skillNotes`: sentences for the user on what stayed or could not be placed. Without `Knowledge` nothing is made and `skillPath` is in the installed app ([skills](modules/analysis/skills.md)).
-- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list` or `results` answers differently.
+- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list`, `results` or `schedule` answers differently.
 - **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
   database or the graph cannot be used.
 - **`spent`** (`{ tokens, costUsd }`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
+
+### Starting an analysis
+
+A run now, by Runner's schedule, and once more over what was read (`src/shared/analysis-starting.ts`; how: [runs](modules/analysis/runs.md#starting-a-run)). Errors as above.
+
+| Method | Params → answer |
+|---|---|
+| `analysis.run` | `{ what?, sources?, again?, aim?, agent?, background? }` → `{ tabId, launch, sources }`. Opens an agent tab that leads a run; the caller opens nothing. `what`: `sessions` (absent) or `work`. `again`: the `sources` from their beginning. `launch`: what Pomade was asked for, `{ agentId, projectId, mode, prompt, background? }`. `sources`: what became of each, as in `analysis.ask`. `not-ready` with the reason: a run is on, or nothing waits |
+| `analysis.again` | `{ sources, streams? }` → as `analysis.ask`: read from the beginning in the next run |
+| `analysis.schedule` | → `{ noRunner, sessions, sessionsPerRun, work, aim, off }`. `noRunner`: why there is no schedule, or `null`. `sessions`, `work`: `{ path, exists, problem, on, time, words, next, agent, mode }` as the job's file says. `off`: why the two settings cannot be changed or are not taken, or `null` |
+| `analysis.setSchedule` | `{ what, on?, time?, sessionsPerRun?, aim? }` → as `analysis.schedule`. `sessionsPerRun` (1–100) with `sessions`, `aim` (`speed`, `effort`, `tokens`) with `work`. `not-ready`: no Runner, or a file that cannot be used |
+
+- **`time`:** `{ every: "day", at: "HH:MM" }`, for `work` also `{ every: "week", day: "mon"…"sun", at }`; `null` when the job has another schedule or trigger, which `words` tells.
+- **The job files:** `Apps/pomade-runner/jobs/session-analysis.md` and `how-we-work.md`, in Runner's format. The app writes `enabled` and the trigger (`schedule`, taking away `hook` and `after`), and keeps every other byte.
+- **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`. A session that begins so is of kind `job` and is never analysed.
 
 ## Command
 
@@ -1955,7 +1970,9 @@ pomade-agents analysis next --run <n> · end --run <n>
 pomade-agents analysis work --id <n> [--out <folder>]
 pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] · fail --work <n> --reason <text>
 pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
-pomade-agents analysis ask|retry --session <id>… [--stream <s>]…
+pomade-agents analysis run [--for sessions|work] [--session <id>]… [--again] [--aim <aim>] [--agent <id>] [--background]
+pomade-agents analysis schedule [--for sessions|work] [--on|--off] [--daily <hh:mm>|--weekly <day>@<hh:mm>] [--limit <n>] [--aim <aim>]
+pomade-agents analysis ask|again|retry --session <id>… [--stream <s>]…
 pomade-agents analysis mark --find <n>|--language-find <n>|--signal <id> [--note <text>] [--undo]
 pomade-agents analysis contradictions · settle --holds <signal> --gives <signal> · job [--write]
 pomade-agents --help · pomade-agents <command> --help
@@ -1976,7 +1993,7 @@ pomade-agents --help · pomade-agents <command> --help
   and its text. The backend has 60 s.
 - **`analysis`, the runs:** each prints the method's answer ("Analysis runs" above) as one JSON document; only `job` prints the job, or where it was written. `work --out` writes `work.json`
   and the texts into the folder and prints their names. `hand-in` reads the result from the file or standard input. `start` names the agent's session (`CLAUDE_CODE_SESSION_ID`,
-  `CODEX_THREAD_ID`), else its tab. `next` asks again by itself on `again`.
+  `CODEX_THREAD_ID`), else its tab. `schedule` without a change prints `analysis.schedule`, else it sets, `sessions` unless `--for` says otherwise. `next` asks again by itself on `again`.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on
   stdout, and an exit status per case (`EXIT` in `cli.ts`):
 
@@ -2196,7 +2213,8 @@ type AgentRunFinished = AgentRunStarted & {
     `skillFolders`: the skill folders ("Skills" above). `watch` (`all`, `workspace`; absent: `all`), `transcriptFolders` (`[{ path, provider }]`, the
     path as `shown`) and `archive` (`true` alone turns it on): "Session settings" above; a value none of them
     takes makes the three unusable, and then the archive is off and the other two stay as last read. `graphFolder` (a path as `shown`; absent:
-    `Knowledge/02-Graphs/Main`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. All are written through the same document model,
+    `Knowledge/02-Graphs/Main`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. `analysisSessions` (1–100; absent: 10) and `workAim` (`speed`, `effort`, `tokens`; absent:
+    `speed`): "Starting an analysis" above; a value that cannot be used counts as absent. All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
     run waits for the first walk of the stores, writes a Finished record for every session found (no

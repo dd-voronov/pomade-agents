@@ -30,7 +30,7 @@ Subscribers name them `pomade-agents:<name>`.
 | `models.changed` | `{ epoch, revision }` | the app's frames | the account names, the switches, the levels' models or why they cannot be changed differ |
 | `sessionSettings.changed` | `{ epoch, revision }` | the app's frames | a session setting changed, through the app or by hand in the file, or a round of the archive ended or removed something |
 | `provider.changed` | `{ epoch, revision }` | the app's frames | `provider.agents` would answer differently, `present` and `idTaken` included |
-| `analysis.changed` | `{ epoch, revision }` | the app's frames | `analysis.list` or `analysis.results` would answer differently; at most one per 150 ms |
+| `analysis.changed` | `{ epoch, revision }` | the app's frames | `analysis.list`, `analysis.results` or `analysis.schedule` would answer differently; at most one per 150 ms |
 | `provider.ready` | `{}` | agent providers | each time the backend has begun to serve its API: at its start and on every new connection |
 | `session.closed` (B) | `SessionClosedEvent` | other apps | a session's process ended |
 | `session.statusChanged` (C) | `StatusChangedEvent` | other apps | a status changed, 5 s after the last change; not for a move nobody watched ([status](../sessions/status.md#what-other-apps-hear)) |

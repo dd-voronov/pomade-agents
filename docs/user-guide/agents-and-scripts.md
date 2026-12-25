@@ -64,14 +64,17 @@ The command prints one line on stderr when it cannot answer, and exits with:
 ## Let agents study your sessions
 
 Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
-[knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself.
+[knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself until you switch the schedule on.
 
-To start one, tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with a helper for each step, and tells you what
+To start one, run `pomade-agents analysis run`: it opens an agent tab in the Workspace project that does the work. It opens none while a run is on or when nothing waits. Or tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with a helper for each step, and tells you what
 came of it. Name a session, or a number of them, if you do not want all.
 
 ```
 pomade-agents analysis list                                 # what waits, runs, is analysed, failed or was skipped, and why
 pomade-agents analysis ask --session <id>                   # analyse this one in the next run
+pomade-agents analysis run --session <id>                   # study this one now
+pomade-agents analysis run --session <id> --again           # study it once more from its beginning
+pomade-agents analysis schedule                             # when it runs by itself
 pomade-agents analysis results --session <id>               # all that came of one
 pomade-agents analysis retry --session <id>                 # try again what failed
 pomade-agents analysis mark --find <n> --note "Not so"      # this find is wrong; --undo takes it back
@@ -86,7 +89,11 @@ pomade-agents analysis start --help                         # and the commands f
 - **What the agents go by** are the skills `analysis-…`, which the app puts into `Knowledge/_skills/apps/pomade-agents/` when it starts and keeps up to date. You may change them: the app leaves a
   changed one as it is, and agents follow yours. When the app has a newer one, `analysis list` says so under `skillNotes`, and so does the agent that leads a run. To take the newer one, move your
   folder away and start the app again. Without a `Knowledge` folder nothing is put anywhere, and the agents read the skills in the app: `pomade-agents analysis job` names the path.
-- **As a job:** `pomade-agents analysis job --write` puts a job into Pomade Runner, twice a day, switched off. Look it through there and switch it on. Without `--write` it only prints it.
+- **By itself, every night:** `pomade-agents analysis schedule --on` puts a job into Pomade Runner, at 3:00, and switches it on. `--off` stops it, `--daily 02:30` sets another time, and `--limit 20` how many sessions one run
+  takes (10 at first). Runner must be installed and opened once. You can change the job in Runner too: another agent, other words, any schedule. The app shows what stands there, and leaves a schedule of yours as it is until you
+  set a time here. `pomade-agents analysis job --write` puts the job there switched off, to look through first.
+- **Once more:** what a session gave before stays, and `analysis results` tells the readings apart by when they were and which version of the skills did them. That is for comparing after a skill has changed.
+- **The agent's own session** is of kind Job. It is never studied itself.
 
 ## The record files
 
