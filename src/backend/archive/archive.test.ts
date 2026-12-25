@@ -457,6 +457,7 @@ describe("what takes files away", () => {
         "backend/roster/create-agent.ts",
         "backend/roster/model-config.ts",
         "backend/roster/skill-links.ts",
+        "backend/skills/placed-skills.ts",
       ]
     `);
     const uses = await Promise.all(calling.map(async (entry) => ((await readFile(join(SRC, entry), "utf8")).includes("removeOriginals") ? entry : null)));
