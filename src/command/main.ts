@@ -6,7 +6,7 @@
 import { connectSocket, resolveWorkspace } from "pomade-kit/node";
 
 import manifest from "../../public/manifest.json" with { type: "json" };
-import { CALL_TIMEOUT_MS, runCli, type Link } from "./cli.ts";
+import { runCli, type Link } from "./cli.ts";
 
 /** How long Pomade has to answer the hello. */
 const CONNECT_TIMEOUT_MS = 3000;
@@ -25,7 +25,7 @@ async function connect(): Promise<Link> {
   const { host } = result;
   return {
     status: "connected",
-    call: (method, params) => host.apps.call(manifest.id, method, params, { timeoutMs: CALL_TIMEOUT_MS }),
+    call: (method, params, timeoutMs) => host.apps.call(manifest.id, method, params, { timeoutMs }),
     projectNames: () =>
       host.project.list().then(
         ({ projects }) => new Map(projects.map((p) => [p.id, p.name])),

@@ -67,12 +67,13 @@ describe("manifest.json", () => {
       moveToProject: none,
       list: () => [],
       get: () => undefined,
+      known: () => undefined,
     };
     const live = { entries: () => [] };
     const roster = { answer: () => ({ epoch: "e", revision: 0, agents: [], profilesOff: null }), list: () => [], agent: () => undefined, updateProfile: none, permissions: none, memory: none, modelConfig: none, setModel: none, unclaimedFolders: none, relink: none, removeOrphan: none, undoRelink: none };
     const projects = { projects: none, visibleAgents: none };
     const limits = { answer: () => ({ epoch: "m", revision: 0, reading: false, checkedAt: null, problem: null, accounts: [], agents: [] }), refresh: () => limits.answer() };
-    expect(Object.keys(createApi({ info, sessions, usage: { spendingOf: () => null }, live, crashes: { dismiss: none }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p: string) => Promise.resolve(p), reports: { reportAgent: none, reportSessions: none, agents: () => ({ epoch: "p", revision: 0, agents: [] }) }, gitKnowsProviders: () => true, roster, projects, open: none, bringBack: none, tabs: { ofTab: () => null }, skills: { read: none, setFolders: none, link: none, unlink: none }, limits, models: { choose: notCalled, options: notCalled, settings: notCalled, setAccount: none, setLevelModel: none }, sessionSettings: { read: none, setWatch: none, addFolder: none, removeFolder: none, setArchive: none } }))).toEqual(api);
+    expect(Object.keys(createApi({ info, sessions, usage: { spendingOf: () => null }, live, crashes: { dismiss: none }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p: string) => Promise.resolve(p), reports: { reportAgent: none, reportSessions: none, agents: () => ({ epoch: "p", revision: 0, agents: [] }) }, analysis: null, gitKnowsProviders: () => true, roster, projects, open: none, bringBack: none, tabs: { ofTab: () => null }, skills: { read: none, setFolders: none, link: none, unlink: none }, limits, models: { choose: notCalled, options: notCalled, settings: notCalled, setAccount: none, setLevelModel: none }, sessionSettings: { read: none, setWatch: none, addFolder: none, removeFolder: none, setArchive: none } }))).toEqual(api);
   });
 
   it("declares the pomade-agents command, built from the command's entry", () => {

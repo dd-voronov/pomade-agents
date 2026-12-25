@@ -7,6 +7,8 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { SESSIONS_GET_METHOD, SESSIONS_OF_TAB_METHOD, isSessionsGetResult, isSessionsOfTabResult, type Session } from "../shared/sessions.ts";
+import { ANALYSIS_FACTS_METHOD, ANALYSIS_TEXT_METHOD, STREAMS, isPreparedText, isSessionFacts, isStream, type PreparedTextParams, type Stream } from "../shared/analysis.ts";
+import { factsText, preparedText } from "./analysis-text.ts";
 import { sessionText } from "./session-text.ts";
 
 export const COMMAND = "pomade-agents";
@@ -31,7 +33,9 @@ export const EXIT = {
 } as const;
 
 /** How long the backend has to answer one call. */
-export const CALL_TIMEOUT_MS = 5000;
+const CALL_TIMEOUT_MS = 5000;
+/** And one that reads a whole session, the longest the broker waits. */
+const ANALYSIS_TIMEOUT_MS = 60_000;
 
 /** A call to the app's API failed: the broker's or the backend's error code and its words. */
 export interface CallFailure {
@@ -44,7 +48,7 @@ export type Link =
   | {
       status: "connected";
       /** Calls a method of the app's own API through the broker; rejects with a `CallFailure`. */
-      call(method: string, params: JsonValue): Promise<unknown>;
+      call(method: string, params: JsonValue, timeoutMs: number): Promise<unknown>;
       /** Project id → name, as Pomade names them now; empty when Pomade does not say. */
       projectNames(): Promise<ReadonlyMap<string, string>>;
       close(): void;
@@ -98,9 +102,37 @@ Agent sessions as the Agents app keeps them, for agents and scripts.
 Commands:
   show [--session <id>] [--json]   print a session — by default, the one of the agent tab
                                    this terminal runs in
+  analysis facts|text --session <id>
+                                   print what the app counted in a session, or its text
+                                   prepared for reading
 
 Run "${COMMAND} <command> --help" for a command's options. The session records themselves are
 files in <workspace>/${RECORDS_FOLDER}/; the pomade-agents-sessions skill describes them.
+`;
+
+export const ANALYSIS_USAGE = `Usage: ${COMMAND} analysis facts --session <id> [--json]
+       ${COMMAND} analysis text --session <id> [--stream <stream>] [--from <line>]
+                                        [--piece <n>] [--json]
+
+Print what the app makes of a session by rules, without AI, from its copy of the transcript.
+
+  facts  tokens and ~$ cost, time, turns, tools, test runs, sub-agents, compactions, what was
+         loaded into the context, the user's words
+  text   the conversation: what was said whole, what was done in one line, each entry with its
+         line in the transcript, its time (UTC) and its author; known secrets are hidden
+
+  --session <id>     the session with this id (the provider's session id)
+  --stream <stream>  text: which entries — knowledge (all, the default), language (what the
+                     user and the agent said to each other) or work (all, with times to the
+                     second)
+  --from <line>      text: the last line read before; what comes up to it is marked as read,
+                     and what is new begins a piece of its own
+  --piece <n>        text: only this piece; a long session comes in several
+  --json             one JSON document, the shape the app's analysis.facts or analysis.text
+                     answers
+  --help             print this help
+
+Exit status: as "${COMMAND} show".
 `;
 
 interface ShowOptions {
@@ -158,9 +190,9 @@ function callFailure(err: unknown): Failure {
 }
 
 /** Calls the app's API; a failure becomes the command's — `notFound` words a `not-found` refusal. */
-async function call(link: Connected, method: string, params: JsonValue, notFound?: () => Failure): Promise<unknown> {
+async function call(link: Connected, method: string, params: JsonValue, notFound?: () => Failure, timeoutMs = CALL_TIMEOUT_MS): Promise<unknown> {
   try {
-    return await link.call(method, params);
+    return await link.call(method, params, timeoutMs);
   } catch (err) {
     if (notFound !== undefined && isCallFailure(err) && err.code === "not-found") throw notFound();
     throw callFailure(err);
@@ -178,9 +210,11 @@ function targetOf(session: string | null, tabId: string | null): Target {
   return { tabId };
 }
 
+const unknownSession = (id: string): Failure => new Failure(EXIT.unknownSession, `no session ${JSON.stringify(id)} — the app knows no transcript with this id.`);
+
 async function sessionOf(link: Connected, target: Target): Promise<Session> {
   if ("id" in target) {
-    const answer = await call(link, SESSIONS_GET_METHOD, { id: target.id }, () => new Failure(EXIT.unknownSession, `no session ${JSON.stringify(target.id)} — the app knows no transcript with this id.`));
+    const answer = await call(link, SESSIONS_GET_METHOD, { id: target.id }, () => unknownSession(target.id));
     if (!isSessionsGetResult(answer)) throw unexpected(SESSIONS_GET_METHOD);
     return answer.session;
   }
@@ -210,8 +244,82 @@ async function show(args: readonly string[], deps: CommandDeps): Promise<number>
   }
 }
 
+interface AnalysisOptions {
+  what: "facts" | "text";
+  session: string;
+  stream: Stream | null;
+  from: number | null;
+  piece: number | null;
+  json: boolean;
+}
+
+/** `null`: only help is asked for. */
+export function parseAnalysis(args: readonly string[]): AnalysisOptions | null {
+  const help = "analysis ";
+  if (args.includes("--help") || args.includes("-h")) return null;
+  const [what, ...rest] = args;
+  if (what !== "facts" && what !== "text") throw usageFailure(what === undefined || what.startsWith("-") ? "analysis needs facts or text" : `analysis knows facts and text (got "${what}")`, help);
+  const given = new Map<string, string>();
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] ?? "";
+    if (arg === "--json") {
+      json = true;
+      continue;
+    }
+    const [option = "", ...value] = arg.split("=");
+    const known = option === "--session" || (what === "text" && ["--stream", "--from", "--piece"].includes(option));
+    if (!known) throw usageFailure(arg.startsWith("-") ? `unknown option ${option}` : `analysis ${what} takes no argument (got "${arg}")`, help);
+    if (given.has(option)) throw usageFailure(`${option} is given twice`, help);
+    const text = arg.includes("=") ? value.join("=") : (rest[++i] ?? "");
+    if (text === "" || text.startsWith("-")) throw usageFailure(`${option} needs a value`, help);
+    given.set(option, text);
+  }
+  const number = (option: string, least: number): number | null => {
+    const text = given.get(option);
+    if (text === undefined) return null;
+    const value = Number(text);
+    if (!/^\d+$/.test(text) || !Number.isSafeInteger(value) || value < least) throw usageFailure(`${option} needs a number from ${least}`, help);
+    return value;
+  };
+  const session = given.get("--session");
+  if (session === undefined) throw usageFailure("analysis needs --session <id>", help);
+  const stream = given.get("--stream") ?? null;
+  if (stream !== null && !isStream(stream)) throw usageFailure(`--stream is one of ${STREAMS.join(", ")}`, help);
+  return { what, session, stream, from: number("--from", 0), piece: number("--piece", 1), json };
+}
+
+async function analysis(args: readonly string[], deps: CommandDeps): Promise<number> {
+  const options = parseAnalysis(args);
+  if (options === null) {
+    deps.out(ANALYSIS_USAGE);
+    return EXIT.ok;
+  }
+  const { what, session: id, stream, from, piece, json } = options;
+  const link = await connected(deps);
+  try {
+    const ask = (method: string, params: JsonValue): Promise<unknown> => call(link, method, params, () => unknownSession(id), ANALYSIS_TIMEOUT_MS);
+    if (what === "facts") {
+      const facts = await ask(ANALYSIS_FACTS_METHOD, { id });
+      if (!isSessionFacts(facts)) throw unexpected(ANALYSIS_FACTS_METHOD);
+      deps.out(json ? `${JSON.stringify(facts, null, 2)}\n` : factsText(facts));
+      return EXIT.ok;
+    }
+    const params: PreparedTextParams = { id, ...(stream === null ? {} : { stream }), ...(from === null ? {} : { from }) };
+    const text = await ask(ANALYSIS_TEXT_METHOD, params);
+    if (!isPreparedText(text)) throw unexpected(ANALYSIS_TEXT_METHOD);
+    const total = text.pieces.length;
+    const pieces = piece === null ? text.pieces : text.pieces.filter(({ number }) => number === piece);
+    if (piece !== null && pieces.length === 0) throw new Failure(EXIT.failed, `the text of session ${JSON.stringify(id)} has ${total === 1 ? "1 piece" : `${total} pieces`}, so there is no piece ${piece}.`);
+    deps.out(json ? `${JSON.stringify({ ...text, pieces }, null, 2)}\n` : preparedText({ ...text, pieces }, total));
+    return EXIT.ok;
+  } finally {
+    link.close();
+  }
+}
+
 /** Each sub-command: its arguments after the name → its exit status. */
-const SUB_COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Promise<number>>> = { show };
+const SUB_COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Promise<number>>> = { show, analysis };
 
 export async function runCli(argv: readonly string[], deps: CommandDeps): Promise<number> {
   const [name, ...args] = argv;

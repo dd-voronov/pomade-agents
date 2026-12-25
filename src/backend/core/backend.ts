@@ -18,6 +18,8 @@ import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
 import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
+import { createAnalysis } from "../analysis/analysis.ts";
+import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
 import { createClaudeCli } from "../limits/claude-cli.ts";
@@ -181,6 +183,19 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     await archive?.spare(id);
     await putBack(id);
   };
+  const analysis =
+    copies === null || locations.dataDir === null
+      ? null
+      : createAnalysis({
+          copies,
+          database: analysisDatabase(locations.dataDir),
+          startedBy: (id) => {
+            const session = sessions.known(id);
+            return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
+          },
+          now: options.now,
+          log,
+        });
   const liveNow = startLiveNow({ live, crashes, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
 
@@ -281,7 +296,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, reports, analysis, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
