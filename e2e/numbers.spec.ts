@@ -89,7 +89,7 @@ test("goes on after a restart with what it had counted", async ({ pomade, sandbo
   // A number no counting would give: whoever tells it read it here.
   const db = new DatabaseSync(join(sandbox.workspace, "Apps", "pomade-agents", "analysis.sqlite"));
   db.exec("UPDATE session_facts SET details = replace(details, '\"words\":3', '\"words\":333')");
-  expect(db.prepare("SELECT * FROM facts_tries").all()).toEqual([]);
+  expect(db.prepare("SELECT count(*) AS counted FROM progress WHERE stream = 'facts' AND state = 'read' AND attempts = 0").get()).toEqual(db.prepare("SELECT count(*) AS counted FROM session_facts").get());
   db.close();
   const again = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade });
   try {
