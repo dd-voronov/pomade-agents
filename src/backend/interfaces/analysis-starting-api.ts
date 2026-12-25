@@ -2,7 +2,6 @@
 
 import type { ApiHandler } from "pomade-kit/sdk";
 
-import { RUN_LIMIT_MAX } from "../../shared/analysis-runs.ts";
 import {
   AIMS,
   ANALYSIS_AGAIN_METHOD,
@@ -10,19 +9,18 @@ import {
   ANALYSIS_SCHEDULE_METHOD,
   ANALYSIS_SET_SCHEDULE_METHOD,
   START_KINDS,
-  WEEKDAYS,
   isAim,
-  isScheduleTime,
   isStartKind,
   type Aim,
   type RunNowParams,
+  type ScheduleFields,
   type SetScheduleParams,
   type StartKind,
 } from "../../shared/analysis-starting.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
 import type { RunNow } from "../analysis/starting/run-now.ts";
 import type { Schedules } from "../analysis/starting/schedules.ts";
-import { answering, askParams, paramsOf, sourcesOf, textOf, wholeOf, wrong } from "./analysis-api.ts";
+import { answering, askParams, isObject, limitOf, paramsOf, sourcesOf, textOf, wrong } from "./analysis-api.ts";
 
 export interface AnalysisStarting {
   service: Pick<AnalysisService, "again">;
@@ -53,6 +51,7 @@ function runParams(raw: unknown): RunNowParams {
   return {
     ...(params.what === undefined ? {} : { what: whatOf(params) }),
     ...(params.sources === undefined ? {} : { sources: sourcesOf(params) }),
+    ...limitOf(params, "limit"),
     ...flag(params, "again"),
     ...aimOf(params),
     ...(params.agent === undefined ? {} : { agent: textOf(params, "agent") }),
@@ -63,17 +62,17 @@ function runParams(raw: unknown): RunNowParams {
 function setParams(raw: unknown): SetScheduleParams {
   const params = paramsOf(raw);
   const what = whatOf(params);
-  const { time } = params;
-  if (time !== undefined && !isScheduleTime(time)) throw wrong(`"time" must be { "every": "day", "at": "HH:MM" } or { "every": "week", "day": one of ${WEEKDAYS.join(", ")}, "at": "HH:MM" }`);
+  const { schedule } = params;
+  if (schedule !== undefined && !isObject(schedule)) throw wrong('"schedule" must be an object as the schedule of a Runner job has it, like { "daily": { "at": "3:00" } }');
   if (params.sessionsPerRun !== undefined && what !== "sessions") throw wrong('"sessionsPerRun" goes with what: sessions');
   if (params.aim !== undefined && what !== "work") throw wrong('"aim" goes with what: work');
   const change = {
     ...flag(params, "on"),
-    ...(time === undefined ? {} : { time: time.every === "day" ? { every: time.every, at: time.at } : { every: time.every, day: time.day, at: time.at } }),
-    ...(params.sessionsPerRun === undefined ? {} : { sessionsPerRun: wholeOf(params, "sessionsPerRun", RUN_LIMIT_MAX) }),
+    ...(schedule === undefined ? {} : { schedule: schedule as ScheduleFields }),
+    ...limitOf(params, "sessionsPerRun"),
     ...aimOf(params),
   };
-  if (Object.keys(change).length === 0) throw wrong('nothing to set: give one of "on", "time", "sessionsPerRun", "aim"');
+  if (Object.keys(change).length === 0) throw wrong('nothing to set: give one of "on", "schedule", "sessionsPerRun", "aim"');
   return { what, ...change };
 }
 

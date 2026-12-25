@@ -213,9 +213,10 @@ export const MIGRATIONS: readonly string[] = [
     session TEXT,
     streams TEXT NOT NULL CHECK (json_valid(streams)),
     options TEXT NOT NULL CHECK (json_valid(options)),
-    -- Only these sources; NULL: whatever is due.
+    -- Only these sources: those that were named, or all that waited when it began; NULL: whatever is due.
     only_sources TEXT CHECK (json_valid(only_sources)),
-    most INTEGER NOT NULL,
+    -- How many it takes at most; NULL: all of only_sources.
+    most INTEGER,
     started_at TEXT NOT NULL,
     heard_at TEXT NOT NULL,
     ended_at TEXT,

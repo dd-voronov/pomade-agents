@@ -3,7 +3,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { STREAMS, isStream, type Stream } from "../shared/analysis.ts";
-import type { SourceRef } from "../shared/analysis-runs.ts";
+import { ALL_THAT_WAIT, RUN_LIMIT_SAID, isRunLimit, type RunLimit, type SourceRef } from "../shared/analysis-runs.ts";
 import { EXIT, usageFailure, type CommandDeps } from "./calls.ts";
 
 export const HELP = "analysis start ";
@@ -50,6 +50,15 @@ export function parse(what: string, args: readonly string[], names: readonly str
 export function needed<T>(value: T | undefined, what: string, option: string): T {
   if (value === undefined) throw usageFailure(`analysis ${what} needs ${option}`, HELP);
   return value;
+}
+
+/** How many sources a run takes. */
+export function limitIn(options: Options): { limit?: RunLimit } {
+  const text = options.one("--limit");
+  if (text === undefined) return {};
+  const limit = text === ALL_THAT_WAIT ? text : /^\d+$/.test(text) ? Number(text) : null;
+  if (!isRunLimit(limit)) throw usageFailure(`--limit needs ${RUN_LIMIT_SAID}`, HELP);
+  return { limit };
 }
 
 export const SOURCE_OPTIONS = ["--session", "--document", "--project"] as const;

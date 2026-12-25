@@ -12,8 +12,8 @@ import type { JobAnswer } from "../../../shared/analysis-runs.ts";
 import { START_KINDS, type AnalysisSchedule, type JobSchedule, type NextRuns, type SetScheduleParams, type StartKind } from "../../../shared/analysis-starting.ts";
 import type { AnalysisSettings } from "../../settings/analysis-keys.ts";
 import { RunError } from "../runs/runs.ts";
-import { JobFileError, changeJobFile, makeJobFile, readJob, textOf, type Job } from "./job-file.ts";
-import { JOBS_FOLDER, RUNNER_FOLDER, STARTS, jobText, pathFor } from "./starts.ts";
+import { JobFileError, changeJobFile, fieldsOf, makeJobFile, readJob, textOf, type Job } from "./job-file.ts";
+import { JOBS_FOLDER, RUNNER_FOLDER, STARTS, jobText, pathFor, scheduleOf } from "./starts.ts";
 
 const NO_RUNNER = `Runner has no folder in this workspace (${RUNNER_FOLDER}), so nothing can start by a schedule: install Runner and open it once.`;
 /** Runner puts a file in place in more than one step. */
@@ -89,21 +89,21 @@ export function createSchedules({ workspace, settings, skillPath, now, log }: Sc
 
   const look = async (what: StartKind): Promise<{ exists: boolean; job: Job; problem: string | null }> => {
     const start = STARTS[what];
-    const first = readJob(firstText(what), start);
+    const first = readJob(firstText(what));
     let exists = true;
     try {
       const text = await textOf(pathOf(what));
       exists = text !== null;
-      return { exists, job: text === null ? first : readJob(text, start), problem: null };
+      return { exists, job: text === null ? first : readJob(text), problem: null };
     } catch (err) {
-      return { exists, job: { ...first, on: false, time: null, schedule: null, starts: false, words: "not known" }, problem: `${start.file} cannot be used: ${err instanceof Error ? err.message : String(err)}. Mend it in Runner, or delete it.` };
+      return { exists, job: { ...first, on: false, schedule: null, settable: false, starts: false, words: "not known" }, problem: `${start.file} cannot be used: ${err instanceof Error ? err.message : String(err)}. Mend it in Runner, or delete it.` };
     }
   };
   const nextOf = ({ on, schedule }: Job): string | null => (on && schedule !== null ? (nextOccurrence(schedule, now())?.toISOString() ?? null) : null);
 
   const told = async (what: StartKind, runner: boolean): Promise<JobSchedule> => {
     const { exists, job, problem } = await look(what);
-    return { path: STARTS[what].file, exists, problem, on: job.on, time: job.time, words: job.words, next: runner ? nextOf(job) : null, agent: job.agent, mode: job.mode };
+    return { path: STARTS[what].file, exists, problem, on: job.on, schedule: job.schedule !== null && job.settable ? fieldsOf(job.schedule) : null, words: job.words, next: runner ? nextOf(job) : null, agent: job.agent, mode: job.mode };
   };
 
   const read = async (): Promise<AnalysisSchedule> => {
@@ -118,10 +118,10 @@ export function createSchedules({ workspace, settings, skillPath, now, log }: Sc
     read,
     skillFor,
 
-    async set({ what, on, time, sessionsPerRun, aim }) {
+    async set({ what, on, schedule: fields, sessionsPerRun, aim }) {
       const start = STARTS[what];
-      if (time !== undefined && !start.every.includes(time.every)) throw new RunError("invalid", `${start.name} is started every ${start.every.join(" or ")}`);
-      const ofFile = on !== undefined || time !== undefined;
+      const schedule = fields === undefined ? undefined : scheduleOf(fields);
+      const ofFile = on !== undefined || schedule !== undefined;
       if (ofFile) {
         if (!(await hasRunner())) throw new RunError("not-now", NO_RUNNER);
         const { problem } = await look(what);
@@ -130,7 +130,7 @@ export function createSchedules({ workspace, settings, skillPath, now, log }: Sc
       if (sessionsPerRun !== undefined || aim !== undefined) await settings.set({ ...(sessionsPerRun === undefined ? {} : { sessionsPerRun }), ...(aim === undefined ? {} : { aim }) });
       if (ofFile) {
         try {
-          await changeJobFile(pathOf(what), start, { ...(on === undefined ? {} : { on }), ...(time === undefined ? {} : { time }) }, () => firstText(what));
+          await changeJobFile(pathOf(what), { ...(on === undefined ? {} : { on }), ...(schedule === undefined ? {} : { schedule }) }, () => firstText(what));
         } catch (err) {
           if (err instanceof JobFileError) throw new RunError("not-now", `${start.file} was not changed: ${err.message}`);
           throw err;

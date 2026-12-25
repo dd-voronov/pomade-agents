@@ -13,7 +13,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { Stream } from "../../../shared/analysis.ts";
-import { RUN_LIMIT, RUN_LIMIT_MAX, type AskParams, type Asked, type Assignment, type Failed, type HandInAnswer, type HandInParams, type NextAnswer, type RunStarted, type SourceRef, type StartRunParams, type WorkAnswer } from "../../../shared/analysis-runs.ts";
+import { ALL_THAT_WAIT, RUN_LIMIT, RUN_LIMIT_MAX, type AskParams, type Asked, type Assignment, type Failed, type HandInAnswer, type HandInParams, type NextAnswer, type RunStarted, type SourceRef, type StartRunParams, type WorkAnswer } from "../../../shared/analysis-runs.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import { inTransaction, type AnalysisDatabase } from "../database.ts";
 import { IN_LAST_READING } from "./again.ts";
@@ -215,9 +215,10 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
   type Waiting = Map<Stream, Due[]>;
   const waitingFor = async (run: RunRow): Promise<Waiting> => {
     const waiting: Waiting = new Map();
+    const only = run.only === null ? null : new Set(run.only.map(sourceKey));
     for (const stream of run.streams) {
       const all = await due(defOf(stream));
-      waiting.set(stream, run.only === null ? all : all.filter(({ source }) => run.only?.some((one) => sourceKey(one) === sourceKey(source))));
+      waiting.set(stream, only === null ? all : all.filter(({ source }) => only.has(sourceKey(source))));
     }
     return waiting;
   };
@@ -283,7 +284,7 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
   /** Take the next source into a run; false: there is none, or the run has its fill. */
   const take = async (run: RunRow): Promise<boolean> => {
     const has = database.use((db) => Number(row(db, "SELECT count(*) AS n FROM run_sources WHERE run = ?", run.id)?.n));
-    if (has >= run.most) return false;
+    if (run.most !== null && has >= run.most) return false;
     const [some] = pick(run, await waitingFor(run));
     if (some === undefined) return false;
     const opened: ((db: DatabaseSync) => boolean)[] = [];
@@ -590,12 +591,15 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
         const old = session === undefined ? [] : rows(db, "SELECT id FROM runs WHERE session = ? AND ended_at IS NULL", session).map((r) => Number(r.id));
         for (const one of old) endRun(db, one, "ended");
         const at = now().toISOString();
-        const made = execute(db, "INSERT INTO runs (session, streams, options, only_sources, most, started_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)", session ?? null, JSON.stringify(defs.map(({ stream }) => stream)), JSON.stringify(options), sources === undefined ? null : JSON.stringify(sources), most, at, at);
+        const made = execute(db, "INSERT INTO runs (session, streams, options, only_sources, most, started_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)", session ?? null, JSON.stringify(defs.map(({ stream }) => stream)), JSON.stringify(options), sources === undefined ? null : JSON.stringify(sources), most === ALL_THAT_WAIT ? null : most, at, at);
         return { id: made.id, before: old };
       });
       ended(before);
       const run = database.use((db) => runIn(db, id));
-      return { run: id, streams: run.streams, limit: most, waiting: pick(run, await waitingFor(run)).length, left, options: run.options };
+      const waiting = pick(run, await waitingFor(run)).flatMap(([one]) => (one === undefined ? [] : [one.source]));
+      // What becomes due from now on is for the next run: a run over all would else go on for as long as sessions become Done.
+      if (most === ALL_THAT_WAIT && sources === undefined) change((db) => execute(db, "UPDATE runs SET only_sources = ? WHERE id = ?", JSON.stringify(waiting), id));
+      return { run: id, streams: run.streams, limit: most, waiting: waiting.length, left, options: run.options };
     },
 
     async work(id) {

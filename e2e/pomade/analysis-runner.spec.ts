@@ -72,7 +72,7 @@ test.describe("the analysis' jobs in Runner", () => {
     await mkdir(join(desk.sandbox.workspace, "Apps/pomade-runner"), { recursive: true });
     expect(await schedule()).toMatchObject({ noRunner: null, sessions: { exists: false, on: false }, work: { exists: false, on: false } });
     await set({ what: "sessions", on: true });
-    await set({ what: "work", on: true, time: { every: "week", day: "fri", at: "18:15" } });
+    await set({ what: "work", on: true, schedule: { weekly: { days: ["fri"], at: "18:15" } } });
     expect(await runnerSays("check")).not.toMatch(/Fix:/);
     await expect.poll(() => runnerSays("list")).toMatch(/Session analysis[\s\S]*3:00/);
     const { next } = await list();
@@ -83,9 +83,9 @@ test.describe("the analysis' jobs in Runner", () => {
 
   test("what is changed in Runner is what the app says", async () => {
     await runnerSays("disable", "session-analysis");
-    await expect.poll(async () => (await schedule()).sessions).toMatchObject({ on: false, time: { every: "day", at: "03:00" }, next: null });
+    await expect.poll(async () => (await schedule()).sessions).toMatchObject({ on: false, schedule: { daily: { at: "3:00" } }, next: null });
     await runnerSays("enable", "how-we-work");
-    await expect.poll(async () => (await schedule()).work).toMatchObject({ on: true, time: { every: "week", day: "fri", at: "18:15" } });
+    await expect.poll(async () => (await schedule()).work).toMatchObject({ on: true, schedule: { weekly: { days: ["fri"], at: "18:15" } } });
 
     // Another time and Enabled again, in the form of Runner's tab.
     const before = await readFile(join(desk.sandbox.workspace, JOBS, "session-analysis.md"), "utf8");
@@ -95,7 +95,7 @@ test.describe("the analysis' jobs in Runner", () => {
     await form.getByTestId("schedule-times").getByRole("textbox").first().fill("5:45");
     await form.getByTestId("form-enabled").click();
     await form.getByTestId("form-save").click();
-    await expect.poll(async () => (await schedule()).sessions, { timeout: 10_000 }).toMatchObject({ on: true, time: { every: "day", at: "05:45" } });
+    await expect.poll(async () => (await schedule()).sessions, { timeout: 10_000 }).toMatchObject({ on: true, schedule: { daily: { at: "5:45" } } });
     const after = await readFile(join(desk.sandbox.workspace, JOBS, "session-analysis.md"), "utf8");
     expect(after.split("\n---\n")[1]).toBe(before.split("\n---\n")[1]);
   });
@@ -109,7 +109,7 @@ test.describe("the analysis' jobs in Runner", () => {
     // The next minute, or the one after it when that one is too near.
     const at = new Date(Date.now() + 75_000);
     const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-    await set({ what: "sessions", time: { every: "day", at: time } });
+    await set({ what: "sessions", schedule: { daily: { at: time } } });
     let started: Session | undefined;
     await expect
       .poll(async () => {

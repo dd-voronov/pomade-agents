@@ -31,7 +31,7 @@ import {
 } from "../shared/analysis-runs.ts";
 import { AIMS, AIM_OPTION } from "../shared/analysis-starting.ts";
 import { SUGGESTION_STATES } from "../shared/suggestions.ts";
-import { HELP, SOURCE_OPTIONS, asking, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
+import { HELP, SOURCE_OPTIONS, asking, limitIn, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
 import { STARTING_COMMANDS } from "./analysis-starting.ts";
 import { SUGGESTION_COMMANDS } from "./analysis-suggestions.ts";
 import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_LANGUAGE_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, LANGUAGE_TYPES, type AddDocumentResult } from "../shared/language.ts";
@@ -42,12 +42,12 @@ export const RUNS_USAGE = `Usage: ${COMMAND} analysis <command> [options]
 Analyse sessions with agents: the app gives the work and keeps what comes of it.
 
 A run, by the agent that leads it:
-  start [--limit <n>] [--stream <stream>]… [--session <id>]… [--document <name>]…
+  start [--limit <n>|all] [--stream <stream>]… [--session <id>]… [--document <name>]…
         [--project <id>]… [--set <key>=<value>]…
                       begin a run over what is due, at most as many sources as "analysis
-                      schedule" says or --limit (up to ${RUN_LIMIT_MAX}), or over the sources that
-                      are named, due or not; --set tells its steps something, as the
-                      skill of a stream says.
+                      schedule" says or --limit (up to ${RUN_LIMIT_MAX}, or all that wait now), or
+                      over the sources that are named, due or not; --set tells its steps
+                      something, as the skill of a stream says.
                       "How we work" runs apart, over up to ${RUN_LIMIT_MAX} projects with sessions that
                       became Done since its last run: start --stream work [--project <id>]…
                       [--set ${AIM_OPTION}=${AIMS.join("|")}], else as "analysis schedule" says
@@ -67,14 +67,18 @@ A piece of work, by the agent that does it:
                       give it up; it is tried again in the next two runs
 
 Starting a run:
-  run [--for sessions|work] [--session <id>]… [--again] [--aim <aim>] [--agent <id>]
-      [--background]    open an agent tab that leads a run now: over all that waits, or over
+  run [--for sessions|work] [--limit <n>|all] [--session <id>]… [--again] [--aim <aim>]
+      [--agent <id>] [--background]
+                      open an agent tab that leads a run now: over what waits, or over
                       the ones that are named (--document and --project as with start)
-  schedule [--for sessions|work] [--on | --off] [--daily <hh:mm> | --weekly <day>@<hh:mm>]
-           [--limit <n>] [--aim ${AIMS.join("|")}]
+  schedule [--for sessions|work] [--on | --off] [--limit <n>|all] [--aim ${AIMS.join("|")}]
+           [--every 30m|2h[@9:00-19:00] | --daily <times> | --weekly <days>@<times> |
+            --monthly <days>@<times>] [--only weekdays|weekends]
                       when Runner starts a run by itself; with options, set it: --limit is
                       how many sessions and documents a run takes, --aim what "how we
-                      work" (--for work) optimises for
+                      work" (--for work) optimises for. Times and days are lists:
+                      --daily 9:00,21:00, --weekly mon,thu@9:00, --monthly 1,last@9:00 or
+                      first-mon@9:00; --only goes with --every and --daily
   job [--write]       the Runner job that analyses what is due; --write puts it into Runner's
                       folder of jobs, switched off
 
@@ -157,10 +161,9 @@ async function resultOf(deps: CommandDeps, file: string | undefined): Promise<Js
 const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Doing>> = {
   start(args, deps) {
     const options = parse("start", args, ["--limit"], ["--stream", "--set", ...SOURCE_OPTIONS]);
-    const limit = options.number("--limit", RUN_LIMIT_MAX);
     const sources = sourcesIn(options);
     return printed(ANALYSIS_START_METHOD, {
-      ...(limit === undefined ? {} : { limit }),
+      ...limitIn(options),
       ...(sources.length === 0 ? {} : { sources }),
       ...streamsIn(options),
       ...settingsIn(options),

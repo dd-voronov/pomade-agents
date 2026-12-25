@@ -3,8 +3,11 @@
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 
+import type { JsonValue } from "pomade-kit/protocol";
+import { parseSchedule, type Schedule, type ScheduleError, type ScheduleParseResult } from "pomade-kit/schedule";
+
 import type { Stream } from "./analysis.ts";
-import type { Asked, SourceRef } from "./analysis-runs.ts";
+import type { Asked, RunLimit, SourceRef } from "./analysis-runs.ts";
 
 export const ANALYSIS_AGAIN_METHOD = "analysis.again";
 export const ANALYSIS_RUN_METHOD = "analysis.run";
@@ -51,6 +54,8 @@ export type RunNowParams = {
   what?: StartKind;
   /** Only these, due or not; absent: all that waits. */
   sources?: SourceRef[];
+  /** How many sources the run takes at most; absent: as `StartRunParams.limit`. */
+  limit?: RunLimit;
   /** With `sources`: from their beginning, though they were read. */
   again?: boolean;
   /** With `work`; absent: the one set for its schedule. */
@@ -73,15 +78,30 @@ export type RunNowAnswer = {
 
 // ── By schedule ──
 
-export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
-/** `at`: `HH:MM`, 24 hours, the Mac's time. */
-export type ScheduleTime = { every: "day"; at: string } | { every: "week"; day: Weekday; at: string };
-const AT_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-export function isScheduleTime(v: unknown): v is ScheduleTime {
-  if (typeof v !== "object" || v === null) return false;
-  const { every, at, day } = v as Record<string, unknown>;
-  return typeof at === "string" && AT_RE.test(at) && (every === "day" || (every === "week" && (WEEKDAYS as readonly unknown[]).includes(day)));
+/** A schedule as the `schedule:` of a Runner job holds it, `{ "daily": { "at": "3:00" } }`: the format of `pomade-kit/schedule`, by whose functions
+ *  a screen puts one in words and tells its next runs while the user is still at it. */
+export type ScheduleFields = { [field: string]: JsonValue };
+
+/** What a schedule has that Runner's form has no control for. */
+function beyondForm({ rule, start, end }: Schedule): ScheduleError[] {
+  const no = (field: string, message: string): ScheduleError => ({ field, message });
+  return [
+    ...(rule.kind === "once" || rule.kind === "always" || rule.kind === "after-completion" ? [no(rule.kind, "it does not repeat at fixed times: use every, daily, weekly or monthly")] : []),
+    ...((rule.kind === "daily" || rule.kind === "weekly") && rule.every !== 1 ? [no(`${rule.kind}.every`, "only every day or every week can be set here")] : []),
+    ...(rule.kind === "monthly" && rule.months !== null ? [no("monthly.months", "only every month can be set here")] : []),
+    ...(rule.kind === "monthly" && rule.days.some((day) => typeof day === "object" && day.nth === 5) ? [no("monthly.days", "a fifth weekday cannot be set here: use first to fourth, or last")] : []),
+    ...(start === null ? [] : [no("start", "a first day cannot be set here")]),
+    ...(end === null ? [] : [no("end", "a last day cannot be set here")]),
+  ];
+}
+
+/** Read a schedule that repeats, as Runner's form makes them: every so many minutes or hours, daily, weekly, monthly. Each error names its field, as those of
+ *  `parseSchedule` do. */
+export function readRepeating(value: unknown): ScheduleParseResult {
+  const parsed = parseSchedule(value, { resolution: "time" });
+  if (!parsed.ok) return parsed;
+  const errors = beyondForm(parsed.schedule);
+  return errors.length === 0 ? parsed : { ok: false, errors };
 }
 
 /** A Runner job as its file says. */
@@ -93,8 +113,9 @@ export type JobSchedule = {
   /** Why the file cannot be used here, for the user: it is left as it is, and `set` refuses. */
   problem: string | null;
   on: boolean;
-  /** `null`: the job has another schedule or trigger, set in Runner; `words` tells it, and it stays until a time is set. */
-  time: ScheduleTime | null;
+  /** One that `readRepeating` takes. `null`: the job has another schedule or trigger, set in Runner; `words` tells it, and it stays until a schedule
+   *  is set. */
+  schedule: ScheduleFields | null;
   /** When it runs, in words: `daily at 3:00`. */
   words: string;
   /** The next run, ISO 8601; `null`: it is off, or has none. */
@@ -107,7 +128,7 @@ export type AnalysisSchedule = {
   noRunner: string | null;
   sessions: JobSchedule;
   /** How many sources a run takes at most, sessions and documents alike, unless it is started with another number. */
-  sessionsPerRun: number;
+  sessionsPerRun: RunLimit;
   work: JobSchedule;
   aim: Aim;
   /** Why `sessionsPerRun` and `aim` cannot be changed now; `null`: they can. */
@@ -116,14 +137,15 @@ export type AnalysisSchedule = {
 export type SetScheduleParams = {
   what: StartKind;
   on?: boolean;
-  time?: ScheduleTime;
-  /** With `sessions`: 1 to `RUN_LIMIT_MAX`. */
-  sessionsPerRun?: number;
+  /** One that `readRepeating` takes. */
+  schedule?: ScheduleFields;
+  /** With `sessions`. */
+  sessionsPerRun?: RunLimit;
   /** With `work`. */
   aim?: Aim;
 };
 
-/** When each is started next by its schedule, ISO 8601; `null`: it is off, or has no such time. */
+/** When each is started next by its schedule, ISO 8601; `null`: it is off, or has no schedule. */
 export type NextRuns = Record<StartKind, string | null>;
 
 // ── Once more ──

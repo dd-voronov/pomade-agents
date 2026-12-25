@@ -39,12 +39,18 @@ export const SOURCE_KINDS: readonly SourceKind[] = ["session", "document", "proj
 export type SourceRef = { kind: SourceKind; id: string };
 
 export const RUN_LIMIT = 10;
+/** The greatest number that can be given, so that a slip of the hand does not start hundreds; who wants more says `ALL_THAT_WAIT`. */
 export const RUN_LIMIT_MAX = 100;
+export const ALL_THAT_WAIT = "all";
+/** How many sources a run takes at most: a number from 1 to `RUN_LIMIT_MAX`, or `all` that wait when it begins. */
+export type RunLimit = number | typeof ALL_THAT_WAIT;
+export const isRunLimit = (v: unknown): v is RunLimit => v === ALL_THAT_WAIT || (typeof v === "number" && Number.isSafeInteger(v) && v >= 1 && v <= RUN_LIMIT_MAX);
+export const RUN_LIMIT_SAID = `a whole number from 1 to ${RUN_LIMIT_MAX}, or ${ALL_THAT_WAIT}`;
 
 export type StartRunParams = {
   /** How many sources it takes at most; absent: as many as the settings say, or as are named when those are more; `RUN_LIMIT_MAX` for a stream
    *  that runs apart. */
-  limit?: number;
+  limit?: RunLimit;
   /** Only these, whether they are due or not; absent: what is due. */
   sources?: SourceRef[];
   /** Absent: every stream that does not want a run of its own. */
@@ -55,7 +61,7 @@ export type StartRunParams = {
   session?: string;
   tabId?: string;
 };
-export type RunStarted = { run: number; streams: Stream[]; limit: number; /** Sources that wait for it. */ waiting: number; /** The streams that cannot run now, when none was named. */ left: { stream: Stream; why: string }[]; /** What its steps are told: as given, and what the settings add. */ options: Record<string, string>; /** As in `AnalysisList`. */ skillNotes: string[] };
+export type RunStarted = { run: number; streams: Stream[]; limit: RunLimit; /** Sources that wait for it. */ waiting: number; /** The streams that cannot run now, when none was named. */ left: { stream: Stream; why: string }[]; /** What its steps are told: as given, and what the settings add. */ options: Record<string, string>; /** As in `AnalysisList`. */ skillNotes: string[] };
 
 export type RunParams = { run: number };
 

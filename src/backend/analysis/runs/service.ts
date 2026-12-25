@@ -6,7 +6,7 @@ import { basename, relative } from "node:path";
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
-import { RUN_LIMIT_MAX } from "../../../shared/analysis-runs.ts";
+import { ALL_THAT_WAIT } from "../../../shared/analysis-runs.ts";
 import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
 import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
@@ -245,7 +245,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       const leader = session ?? (tabId === undefined ? null : sessionOfTab(tabId));
       const { sessionsPerRun, aim } = settings.read();
       // How many sessions a run takes says nothing of projects.
-      const its: StartRunParams = params.streams?.includes("work") === true ? { ...params, options: { [AIM_OPTION]: aim, ...params.options } } : { ...params, limit: params.limit ?? Math.min(RUN_LIMIT_MAX, Math.max(sessionsPerRun, params.sources?.length ?? 0)) };
+      const its: StartRunParams = params.streams?.includes("work") === true ? { ...params, options: { [AIM_OPTION]: aim, ...params.options } } : { ...params, limit: params.limit ?? (sessionsPerRun === ALL_THAT_WAIT ? sessionsPerRun : Math.max(sessionsPerRun, params.sources?.length ?? 0)) };
       return { ...(await runs.start({ ...its, ...(leader === null ? {} : { session: leader }) })), skillNotes: [...skills.notes] };
     },
     retry(params) {

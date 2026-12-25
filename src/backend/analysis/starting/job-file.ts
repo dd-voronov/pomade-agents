@@ -12,10 +12,10 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { removeField, setField, setKeyLines, splitFrontmatter, type FieldWriteResult } from "pomade-kit/frontmatter";
 import { describeSchedule, parseSchedule, type Schedule } from "pomade-kit/schedule";
-import { isMap, parseDocument } from "yaml";
+import { isMap, parse, parseDocument } from "yaml";
 
-import type { ScheduleTime } from "../../../shared/analysis-starting.ts";
-import { FIRST_MODE, scheduleLines, type Start } from "./starts.ts";
+import { readRepeating, type ScheduleFields } from "../../../shared/analysis-starting.ts";
+import { FIRST_MODE, scheduleLines } from "./starts.ts";
 
 /** How long after a write it is looked at again. */
 const LOOK_AGAIN_MS = 200;
@@ -24,11 +24,11 @@ const TRIES = 5;
 export interface Job {
   name: string;
   on: boolean;
-  /** `null`: another trigger, or a schedule the app has no place for. */
-  time: ScheduleTime | null;
   words: string;
   /** `null`: it has none, or one that Runner cannot read. */
   schedule: Schedule | null;
+  /** The schedule can be set here too (`readRepeating`). */
+  settable: boolean;
   /** Something starts it: a schedule, a hook, another job. */
   starts: boolean;
   agent: string;
@@ -39,20 +39,12 @@ export interface Job {
 export class JobFileError extends Error {}
 
 const TRIGGERS = ["schedule", "hook", "after"] as const;
-const two = (n: number): string => String(n).padStart(2, "0");
 
-function timeOf({ rule, only, start, end }: Schedule, every: Start["every"]): ScheduleTime | null {
-  if ((rule.kind !== "daily" && rule.kind !== "weekly") || rule.every !== 1 || only !== null || start !== null || end !== null) return null;
-  const [at, ...more] = rule.at;
-  if (at === undefined || more.length > 0) return null;
-  const time = `${two(at.hour)}:${two(at.minute)}`;
-  if (rule.kind === "daily") return every.includes("day") ? { every: "day", at: time } : null;
-  const [day, ...others] = rule.days;
-  return day === undefined || others.length > 0 || !every.includes("week") ? null : { every: "week", day, at: time };
-}
+/** A schedule as the file of a job holds it. */
+export const fieldsOf = (schedule: Schedule): ScheduleFields => (parse(scheduleLines(schedule), { schema: "core" }) as { schedule: ScheduleFields }).schedule;
 
 /** What a job's text says. Fails with a `JobFileError` when it is no agent job the app can read. */
-export function readJob(text: string, { every }: Pick<Start, "every">): Job {
+export function readJob(text: string): Job {
   const { frontmatter } = splitFrontmatter(text.replaceAll("\r\n", "\n"));
   if (frontmatter === "") throw new JobFileError("it does not begin with a block of fields between two lines ---");
   const doc = parseDocument(frontmatter.replace(/^---\n/, "").replace(/\n---\n*$/, "\n"), { schema: "core", uniqueKeys: true });
@@ -72,41 +64,41 @@ export function readJob(text: string, { every }: Pick<Start, "every">): Job {
   const job = { name: word("name") ?? "", on, agent, mode: word("mode") ?? FIRST_MODE };
 
   const given = TRIGGERS.filter((key) => fields[key] !== undefined && fields[key] !== null);
-  if (given.length === 0) return { ...job, time: null, schedule: null, starts: false, words: "only by hand, in Runner" };
-  if (given.length > 1) return { ...job, time: null, schedule: null, starts: false, words: `never: it has ${given.join(" and ")}, and Runner takes only one of them` };
-  if (given[0] === "hook") return { ...job, time: null, schedule: null, starts: true, words: "when something happens, as set in Runner" };
-  if (given[0] === "after") return { ...job, time: null, schedule: null, starts: true, words: "after another job, as set in Runner" };
+  if (given.length === 0) return { ...job, schedule: null, settable: false, starts: false, words: "only by hand, in Runner" };
+  if (given.length > 1) return { ...job, schedule: null, settable: false, starts: false, words: `never: it has ${given.join(" and ")}, and Runner takes only one of them` };
+  if (given[0] === "hook") return { ...job, schedule: null, settable: false, starts: true, words: "when something happens, as set in Runner" };
+  if (given[0] === "after") return { ...job, schedule: null, settable: false, starts: true, words: "after another job, as set in Runner" };
   const parsed = parseSchedule(fields.schedule, { resolution: "time" });
-  if (!parsed.ok) return { ...job, time: null, schedule: null, starts: false, words: `never: its schedule cannot be read (${parsed.errors.map(({ field, message }) => `${field === "" ? "schedule" : field}: ${message}`).join("; ")})` };
-  return { ...job, time: timeOf(parsed.schedule, every), schedule: parsed.schedule, starts: true, words: describeSchedule(parsed.schedule) };
+  if (!parsed.ok) return { ...job, schedule: null, settable: false, starts: false, words: `never: its schedule cannot be read (${parsed.errors.map(({ field, message }) => `${field === "" ? "schedule" : field}: ${message}`).join("; ")})` };
+  return { ...job, schedule: parsed.schedule, settable: readRepeating(fields.schedule).ok, starts: true, words: describeSchedule(parsed.schedule) };
 }
 
 export interface JobChange {
   on?: boolean;
-  time?: ScheduleTime;
+  schedule?: Schedule;
 }
 
-const sameTime = (a: ScheduleTime | null, b: ScheduleTime): boolean => a !== null && scheduleLines(a) === scheduleLines(b);
-const has = (job: Job, { on, time }: JobChange): boolean => (on === undefined || job.on === on) && (time === undefined || sameTime(job.time, time));
+const same = (a: Schedule | null, b: Schedule): boolean => a !== null && scheduleLines(a) === scheduleLines(b);
+const has = (job: Job, { on, schedule }: JobChange): boolean => (on === undefined || job.on === on) && (schedule === undefined || same(job.schedule, schedule));
 
 /** The text with the change made, and all else as it was. */
-export function withChange(text: string, change: JobChange, start: Pick<Start, "every">): string {
-  const job = readJob(text, start);
+export function withChange(text: string, change: JobChange): string {
+  const job = readJob(text);
   let now = text;
   const take = (result: FieldWriteResult): void => {
     if (!result.ok) throw new JobFileError(result.message);
     now = result.text;
   };
   if (change.on !== undefined && change.on !== job.on) take(setField(now, "enabled", change.on));
-  if (change.time !== undefined && !sameTime(job.time, change.time)) {
+  if (change.schedule !== undefined && !same(job.schedule, change.schedule)) {
     // A job has one trigger.
     take(removeField(now, "hook"));
     take(removeField(now, "after"));
-    take(setKeyLines(now, "schedule", scheduleLines(change.time)));
+    take(setKeyLines(now, "schedule", scheduleLines(change.schedule)));
   }
-  const after = readJob(now, start);
+  const after = readJob(now);
   if (!has(after, change)) throw new JobFileError("the change cannot be made in its text; make it in Runner");
-  if (change.on === true && !after.starts) throw new JobFileError("nothing starts the job: set a time too");
+  if (change.on === true && !after.starts) throw new JobFileError("nothing starts the job: set a schedule too");
   return now;
 }
 
@@ -153,18 +145,18 @@ async function replaceJobFile(path: string, before: string, text: string): Promi
 }
 
 /** Make a change in the file at `path`, which is made of `text` when there is none. */
-export async function changeJobFile(path: string, start: Pick<Start, "every">, change: JobChange, text: () => string): Promise<void> {
+export async function changeJobFile(path: string, change: JobChange, text: () => string): Promise<void> {
   for (let i = 0; i < TRIES; i += 1) {
     const before = await textOf(path);
     if (before === null) {
-      if (!(await makeJobFile(path, withChange(text(), change, start)))) continue;
+      if (!(await makeJobFile(path, withChange(text(), change)))) continue;
     } else {
-      const after = withChange(before, change, start);
+      const after = withChange(before, change);
       if (after === before) return;
       if (!(await replaceJobFile(path, before, after))) continue;
     }
     await wait(LOOK_AGAIN_MS);
   }
   const last = await textOf(path);
-  if (last === null || !has(readJob(last, start), change)) throw new JobFileError("something else keeps writing it; try again");
+  if (last === null || !has(readJob(last), change)) throw new JobFileError("something else keeps writing it; try again");
 }

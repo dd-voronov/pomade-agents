@@ -21,12 +21,14 @@ import {
   ANALYSIS_SETTLE_METHOD,
   ANALYSIS_START_METHOD,
   ANALYSIS_WORK_METHOD,
-  RUN_LIMIT_MAX,
+  RUN_LIMIT_SAID,
   SOURCE_KINDS,
   SOURCE_STATES,
   isRecordOfStrings,
+  isRunLimit,
   type AskParams,
   type MarkParams,
+  type RunLimit,
   type SettleParams,
   type SourceRef,
   type SourceState,
@@ -73,6 +75,13 @@ export function textOf(params: Params, key: string, max = 200): string {
   if (typeof value !== "string" || value.trim() === "" || value.length > max) throw wrong(`"${key}" must be a text of at most ${max} characters`);
   return value.trim();
 }
+/** How many sources a run takes, under `key`; absent: nothing. */
+export function limitOf<K extends string>(params: Params, key: K): Partial<Record<K, RunLimit>> {
+  const value = params[key];
+  if (value === undefined) return {};
+  if (!isRunLimit(value)) throw wrong(`"${key}" must be ${RUN_LIMIT_SAID}`);
+  return { [key]: value } as Record<K, RunLimit>;
+}
 function sourceOf(value: unknown): SourceRef {
   if (!isObject(value) || !(SOURCE_KINDS as readonly unknown[]).includes(value.kind) || typeof value.id !== "string" || value.id === "") throw wrong(`a source is { "kind": one of ${SOURCE_KINDS.join(", ")}, "id" }`);
   return { kind: value.kind as SourceRef["kind"], id: value.id };
@@ -91,7 +100,7 @@ function startParams(raw: unknown): StartRunParams {
   const params = paramsOf(raw);
   if (params.options !== undefined && !isRecordOfStrings(params.options)) throw wrong('"options" must be an object of texts');
   return {
-    ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", RUN_LIMIT_MAX) }),
+    ...limitOf(params, "limit"),
     ...(params.sources === undefined ? {} : { sources: sourcesOf(params) }),
     ...streamsOf(params),
     ...(params.options === undefined ? {} : { options: params.options }),
