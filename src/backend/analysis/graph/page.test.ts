@@ -181,6 +181,11 @@ describe("added or changed lately", () => {
     expect(answer.pieces[2]).toMatchObject({ outcome: { verdict: "replaces", target: "sig-000003" }, projects: [{ id: "quizlab" }, { id: "gone-project" }] });
   });
 
+  it("takes the app's time for what the app added, also where the session's day is a later one, as east of Greenwich", async () => {
+    keep(KNOWN, "2026-10-04T22:30:00.000Z", [["sig-000006", "new"]]);
+    expect((await oneList()).pieces.find(({ id }) => id === "sig-000006")?.change).toMatchObject({ what: "added", at: "2026-10-04T22:30:00.000Z", atFrom: "app" });
+  });
+
   it("does not guess when a contradiction was settled", async () => {
     expect(await graph.settle("sig-000006", "sig-000001")).toMatchObject({ ok: true });
     expect((await oneList()).pieces.find(({ id }) => id === "sig-000001")).toMatchObject({ status: "superseded", change: { what: "repeated", at: "2026-10-05", by: null } });
