@@ -93,7 +93,7 @@ test("a finished session becomes a suggestion with checked proof, which the user
   expect(wrong.stderr).toContain("a quote that is not in the session");
   expect(wrong.stderr).toContain("says testMin is 30, and it is 9");
   await writeFile(join(folder, "result.json"), JSON.stringify({ suggestions: [SUGGESTION] }));
-  for (const already of [{}, { already: true }]) expect(await told<HandInAnswer>(["hand-in", "--work", work, "--file", join(folder, "result.json"), "--skill", "1"])).toMatchObject({ ok: true, told: { suggestions: 1 }, ...already });
+  for (const answered of [{ told: { suggestions: 1 } }, { already: true }]) expect(await told<HandInAnswer>(["hand-in", "--work", work, "--file", join(folder, "result.json"), "--skill", "1"])).toMatchObject({ ok: true, ...answered });
   await told(["end", "--run", String(run)]);
 
   // Looked at once, it does not wait any more.
