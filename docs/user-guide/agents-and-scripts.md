@@ -88,6 +88,26 @@ pomade-agents analysis start --help                         # and the commands f
   folder away and start the app again. Without a `Knowledge` folder nothing is put anywhere, and the agents read the skills in the app: `pomade-agents analysis job` names the path.
 - **As a job:** `pomade-agents analysis job --write` puts a job into Pomade Runner, twice a day, switched off. Look it through there and switch it on. Without `--write` it only prints it.
 
+### Suggestions for how you work
+
+A second kind of run looks at how the work went, not at what was said: long waits, costly stretches, rules you had to say twice, sessions that went well. It suggests a few rules for the documents your agents
+read, each with quotes and numbers from your sessions. Tell an agent: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and look at how the work goes, optimise for speed"** (or effort: what you have to do yourself; or
+tokens). It covers what you finished since the last such run. Let the usual run read those sessions first: the rules you said come from there.
+
+```
+pomade-agents analysis suggestions --state new              # what was suggested; --project <id> or --everywhere for some
+pomade-agents analysis suggestion --id <n>                  # one, with why and its proof
+pomade-agents analysis accept --id <n> --text "…"           # accept it, in your own words if you like
+pomade-agents analysis refuse --id <n> --reason "…"         # refuse it, or --in-docs: your documents say it already
+pomade-agents analysis to-apply --project <id>              # the accepted ones as one text: give it to an agent
+pomade-agents analysis apply --id <n>                       # it is in the document now
+pomade-agents analysis take-back --id <n>                   # undo the last of these
+```
+
+- **No document is changed by the app.** An agent you give the text to does that, and ticks each.
+- **How strong is a suggestion?** `strong`: you said yourself that you want it so, or two sessions show the same cause. `fair`: one session shows the cause and what it cost. `weak`: it could have another reason too.
+- **What you refused is not suggested again,** and the reason you give is read by the next agent.
+
 ## The record files
 
 Names, statuses and notes are also files you can read with Pomade closed:

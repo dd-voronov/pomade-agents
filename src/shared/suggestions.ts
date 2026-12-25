@@ -20,7 +20,7 @@ export const AIMS: readonly Aim[] = ["speed", "effort", "tokens"];
 export const AIM_OPTION = "optimiseFor";
 export const isAim = (v: unknown): v is Aim => (AIMS as readonly unknown[]).includes(v);
 
-/** `strong`: the user said it as a rule, or two sessions or more show the same cause; `fair`: one session shows the cause and what it cost;
+/** `strong`: the user said themselves that they want it so, or two sessions or more show the same cause; `fair`: one session shows the cause and what it cost;
  *  `weak`: the signs fit, and something else could explain them too. */
 export type Strength = "strong" | "fair" | "weak";
 export const STRENGTHS: readonly Strength[] = ["strong", "fair", "weak"];

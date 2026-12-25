@@ -35,7 +35,7 @@ pomade-agents analysis work --id <work> --out <folder>
 
 Signals are all in `standsOut` and `said`. Go through every one. A signal is where you look; it is not yet a finding.
 
-**Read the stretch it points to,** never a whole session:
+**Read the stretch it points to,** not the whole session, unless it has fewer than some 150 lines:
 
 ```
 pomade-agents analysis text --session <session> --stream work --lines <from>-<to>
@@ -64,7 +64,7 @@ Keep one only if all of this is true:
 - **An agent can follow it.** It says what to do and when; "be careful" and "work faster" are no rules.
 - **It would have changed what you saw,** and it will come up again.
 - **You can prove it** with quotes or numbers from the sessions.
-- **It is new.** Compare with every one in `earlier`, by what it means and not by its words. A `refused` one stays refused, with other words too: heed the reason also for what is near it. One that is `new`, `accepted` or `applied` is there already.
+- **It is new.** Compare with every one in `earlier`, by what it means and not by its words. A `refused` one stays refused, with other words too: heed the reason also for what is near it. Only what the user said themselves outweighs it, and then no further than they said it. One that is `new`, `accepted` or `applied` is there already.
 - **It is no advice anybody would give** without having seen these sessions.
 
 Several signals with one cause make one suggestion with several proofs.
@@ -73,7 +73,7 @@ Several signals with one cause make one suggestion with several proofs.
 
 | `strength` | When |
 |---|---|
-| `strong` | the user said it as a rule, or two sessions at least show the same cause |
+| `strong` | the user said themselves that they want it so ("always …", "this is how I like it"), or two sessions at least show the same cause |
 | `fair` | one session shows the cause and what it cost |
 | `weak` | the signs fit, and something else could explain them too |
 
@@ -92,7 +92,7 @@ Several signals with one cause make one suggestion with several proofs.
 
 - **`title`**: the rule in a few words. **`text`**: the rule as it could stand in a document, one to four sentences, to an agent that knows nothing of these sessions. Name no document and no place in one.
 - **`why`**: the cause, what it cost, and what gets better; if it helps one aim and costs another, say so. Call the user "the user".
-- **`for`**: `project`, or `everywhere` if it has nothing to do with what this project is. If the user said where, that holds.
+- **`for`**: `everywhere` if it would help as it stands in a project of another kind; `project` if it rests on something this one has, as slow tests or texts for users. If the user said where, that holds.
 - **`proof`**: at least one. A **quote** is copied letter for letter from one entry, `…` where you leave something out, with its `line`. A **number** is one of `numbers`, by its name; with a `line`, one of what `standsOut` there. Rounding is fine, adding up is not: name each.
 - English, whatever language they spoke; quotes stay as they are. Never copy a password, key or token.
 - **`unlike`**, only when the app asks for it: `"unlike": [{"id": 3, "because": "<what makes it another>"}]`.

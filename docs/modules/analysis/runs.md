@@ -15,12 +15,12 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 
 | | |
 |---|---|
-| **Stream** | what is looked for: `facts` (counted by the app, no agent), `knowledge`, `language`, `work`. The app has steps for `knowledge` |
+| **Stream** | what is looked for: `facts` (counted by the app, no agent), `knowledge`, `language`, `work`. The app has steps for `knowledge`, and for `work`, which runs apart ([how we work](how-we-work.md)) |
 | **Source** | what is read: a session, a document, a project over all its sessions |
 | **Piece** | what one agent reads at one go of a source ([pieces](index.md#pieces)) |
-| **Step** | what is done with a piece, one after another: `extract`, `review`, `merge` |
+| **Step** | what is done with a piece, one after another: `extract`, `review`, `merge`; of `work` only `suggest` |
 | **Work** | a step of a piece given to one agent: it has a number |
-| **Run** | one go of an agent at the sources that wait: at most 10 of them, up to 100 when it says so |
+| **Run** | one go of an agent at the sources that wait: at most 10 of them, up to 100 when it says so; 100 for a stream that runs apart |
 
 ## How a run goes
 
@@ -123,9 +123,9 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 
 | Part | Says |
 |---|---|
-| `sources` | where its sources come from: `candidates`, `ask`, `text` in pieces. `sessionsSource` is there for sessions |
+| `sources` | where its sources come from: `candidates`, `ask`, `text` in pieces. `sessionsSource` is there for sessions, `projectsSource` for a project with its sessions as lines |
 | `steps` | in order. `material` is what the agent gets; `accept` checks the result, tells every problem and gives `keep`, the rows to write; `write`, when it goes somewhere outside the database |
-| `alone` | only in a run that names the stream, with `--set key=value` for its steps |
+| `alone` | only in a run that names this stream and no other. `--set key=value` is for its steps, and `wrongOptions` says what is missing there |
 | `blocked` | why it cannot run now |
 | `counts` | what came of each source, for the list |
 
