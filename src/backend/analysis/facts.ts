@@ -8,7 +8,6 @@ import { spentOf, sumOf, wholeUsage } from "../stores/timeline.ts";
 import { mergeUsage } from "../stores/usage.ts";
 import { activityOf, eachOnce, heldMs, testsMs } from "./activity.ts";
 import { POLLING } from "./codex-reader.ts";
-import { entriesOf } from "./prepared.ts";
 import { tokensOf, type ToolCall } from "./reading.ts";
 import type { SessionRead } from "./session-reader.ts";
 import { joined, spanBetween, without } from "./spans.ts";
@@ -82,9 +81,10 @@ export function factsOf(source: FactsSource, { reading, state, turns, lines }: S
   const wrote: { at: string | null; messages: number; words: number }[] = [];
   const user = { messages: 0, words: 0, pastedWords: 0, answers: 0, comments: 0 };
   const seen = { clears: 0, refusals: 0, interruptions: 0, failures: 0 };
-  for (const { at, kind, author, via, parts = [], unsure, read } of entriesOf(reading, 0, lines)) {
+  for (const event of reading.events) {
     // Said in the session this one is a fork of.
-    if (read === true) continue;
+    if (event.kind === "call" || event.line <= reading.copiedThrough) continue;
+    const { at, kind, author, via, parts = [], unsure } = event;
     if (kind === "clear") seen.clears += 1;
     else if (kind === "refusal") seen.refusals += 1;
     else if (kind === "interruption") seen.interruptions += 1;
