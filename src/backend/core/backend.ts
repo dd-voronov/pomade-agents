@@ -56,6 +56,8 @@ import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
+import { createGraphFolder } from "../settings/graph-folder.ts";
+import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
 import { startArchive } from "../archive/archive.ts";
 import { openLedger } from "../archive/ledger.ts";
 import { startSessionSettings } from "../settings/session-settings.ts";
@@ -233,6 +235,16 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   skills.onChange((changed) => {
     host?.events.publish(SKILLS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SKILLS_CHANGED_EVENT}: ${message(err)}`));
   });
+  // The graph is in the folder the settings name, and the settings ask the graph whether a folder will do.
+  const graphFolder = createGraphFolder({
+    store: records,
+    off: noSessionSettings,
+    places: { home, workspace: locations.workspace },
+    dataDir: locations.dataDir,
+    settingsPath,
+    stateOf: (folder) => graph.stateOf(folder),
+  });
+  const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
   const limitsFolder = join(locations.stateDir, NEUTRAL_FOLDER);
@@ -281,7 +293,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -432,6 +444,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       reports.stop();
       roster.stop();
       sessionSettings.stop();
+      graph.stop();
       await records?.stop();
       await copying?.stop();
       await store.stop();

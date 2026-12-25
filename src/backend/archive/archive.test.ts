@@ -444,6 +444,8 @@ describe("what takes files away", () => {
     }
     expect(calling.sort()).toMatchInlineSnapshot(`
       [
+        "backend/analysis/graph/folder.ts",
+        "backend/analysis/graph/similar.ts",
         "backend/archive/killed-archive.ts",
         "backend/archive/ledger.ts",
         "backend/archive/removal.ts",
