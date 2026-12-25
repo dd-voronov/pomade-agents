@@ -16,7 +16,7 @@ export const jsonl = (records: readonly Rec[]): string => records.map((record, i
 
 export const NOBODY: StartedBy = { runnerJob: null, app: null };
 
-// eslint-disable-next-line @typescript-eslint/require-await -- the readers take what a file gives, which is asynchronous
+ 
 export async function* inChunks(text: string, size = 1000): AsyncGenerator<Buffer> {
   const all = Buffer.from(text);
   for (let at = 0; at < all.length; at += size) yield all.subarray(at, at + size);

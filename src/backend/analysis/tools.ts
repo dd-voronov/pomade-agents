@@ -142,7 +142,7 @@ export function toolsLine(uses: readonly ToolUse[], hide: (text: string) => stri
         case "edit":
           return `${label} ${distinct === 1 ? "1 file" : `${distinct} files`}${named(some(what, ", "))}`;
         case "run":
-          return `ran ${same.length === 1 ? "1 command" : `${same.length} commands`}: ${some(what, "; ")}`;
+          return `ran ${same.length === 1 ? "1 command" : `${same.length} commands`}${some(what, "; ").replace(/^(?=.)/, ": ")}`;
         case "agent":
           // Whom it started matters each time: the reports come back under these names.
           return `started ${same.length === 1 ? "a sub-agent" : `${same.length} sub-agents`}: ${what.join("; ")}`;

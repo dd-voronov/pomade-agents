@@ -184,7 +184,7 @@ describe("sub-agents and other sessions", () => {
       ...started,
       user(handBack, { isMeta: true, origin: { kind: "peer" } }),
       notice('<summary>Agent "Check the cards" finished</summary>\n<result>All cards are fine.\nTwo were empty.</result>'),
-      notice('<summary>Agent "Check the cards" finished</summary>\n<result>Its report came with its SubagentHandback call</result>'.replace("Its report", "The report").replace("with its", "with its")),
+      notice('<summary>Agent "Check the cards" finished</summary>\n<result>The report came with its SubagentHandback call</result>'),
     ]);
     expect(found.filter(({ kind }) => kind !== "tools").map(({ kind, author, name, text }) => [kind, author, name, text])).toEqual([["report", "sub-agent", "Check the cards", "All cards are fine.\nTwo were empty."]]);
   });
