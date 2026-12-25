@@ -80,6 +80,20 @@ it("review", async () => {
   await handIn(work, shown("review"));
 });
 
+it("the reviewer sees the known pieces most like each find, and one it is reminded of must be answered", async () => {
+  await handIn((await next("extract")).work, { finds: [find("s1", "Cards go into one local file."), find("s2", "On weekends nobody is there, so it ships early in the week.")] });
+  const { work } = await given(rig.service, run);
+  const { finds, signals } = (await rig.service.work(work)).material as unknown as { finds: { similar: { id: string }[] }[]; signals: Record<string, { value: string }> };
+  expect(finds[0]?.similar.map(({ id }) => id)).toContain("sig-000123");
+  expect(signals["sig-000123"]?.value).toBe("The cards of QuizLab are in one local file.");
+  expect(finds.map(({ similar }) => similar.length)).toEqual([5, 5]);
+  expect(Object.keys(signals).sort()).toEqual([...new Set(finds.flatMap(({ similar }) => similar.map(({ id }) => id)))].sort());
+  await handIn(work, { decisions: [{ find: "s1", decision: "drop", reason: "It is no use" }, { find: "s2", decision: "keep", changed: { resembles: "sig-000040" } }] });
+  const merge = await given(rig.service, run);
+  expect((await rig.service.work(merge.work)).material.finds).toMatchObject([{ mustAnswer: expect.stringContaining("it was marked as resembling sig-000040") as string }]);
+  expect(await rig.service.handIn({ work: merge.work, result: { verdicts: [] } })).toMatchObject({ ok: false });
+});
+
 it("merge", async () => {
   await handIn((await next("extract")).work, { finds: FINDS, entities: ENTITIES });
   await handIn((await next("review")).work, { decisions: FINDS.map(({ id }) => ({ find: id, decision: "keep" })) });
