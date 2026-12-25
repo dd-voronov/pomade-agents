@@ -244,11 +244,11 @@ without is kept and listed nowhere.
 
 | Method | What it answers | Reads |
 |---|---|---|
-| `graph.lately` | what was added last, by session, with what became of each find | the command |
+| `graph.lately` | what was added or changed last, as one list, by project or by session, with what became of each find | the command |
 | `graph.search` | signals by words, by a topic or by id, filtered, in pages | the command |
 | `graph.node` | a signal or an entity, all of it, with its neighbours | the command |
 
-`analysis/graph/page.ts` answers all three. It lays a graph out once (`lay`), and a graph never changes: an edit makes another one. Its words are in `word-index.ts`, two FTS5 tables in memory, stems and
+`analysis/graph/page.ts` answers all three; `changes.ts` says when each signal changed last. It lays a graph out once (`lay`), and a graph never changes: an edit makes another one. Its words are in `word-index.ts`, two FTS5 tables in memory, stems and
 plain words, brought from one graph to the next by what differs, in steps between which the backend goes on. `analysis/graph/watch.ts` publishes `graph.changed`.
 
 ## Session of a tab

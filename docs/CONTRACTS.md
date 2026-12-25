@@ -1941,13 +1941,22 @@ type SignalRow = {
 
 | Method | Params → answer, beside `GraphSeen` |
 |---|---|
-| `graph.lately` | `{ after?, limit? }` → `{ sessions, total, next, startedOver, databaseProblem }`. `limit` 10 sessions, at most 50. Of each: `session`, `addedAt`, at most 100 `signals` in the order they came in, `more`. A signal is a `SignalRow` with `outcome`: `{ verdict: "new" \| "repeat" \| "replaces" \| "contradicts", target }`, `null` when the app's database does not know it |
+| `graph.lately` | `{ by?, group?, after?, limit? }` → `{ by, total, next, startedOver, databaseProblem }` and, as `by` says, one of the three below |
+| … without `by` | `by: null, pieces`: one list of the signals added or changed last. `limit` 50, at most 200. `group`: only those of one group of `by: "project"`. Each is a `SignalRow` with `outcome` and `change` |
+| … `by: "project"` | `projects`: of each `project` (`{ id, name }`, `"everywhere"`, or `null`: not known), `group` (what the parameter `group` takes), its newest 20 `pieces`, as above, and `more`. `limit` 10 groups, at most 50 |
+| … `by: "session"` | `sessions`: of each `session`, `addedAt`, at most 100 `signals` in the order they came in, each a `SignalRow` with `outcome`, and `more`. `limit` 10, at most 50 |
 | `graph.search` | `{ text?, topic?, project?, types?, from?, to?, replaced?, disputed?, after?, limit? }` → `{ topic, topics, items, total, leftOut, choices, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `matches`: ranges in `text` and `quote` |
 | `graph.node` | `{ id, limit? }` → `{ node, neighbours, databaseProblem }`. `limit` 12 of each group, at most 50 |
 
 - **Missing is `null`:** a quote, a date, a project; a node that is gone; the signal a link names (`evidence: { id, there: false }`). A graph that is new or refused gives empty lists.
 - **A session's day** is its node's `date`, else when the app knows it began, else the day at the end of its name, `(quizlab, 2026-12-20)`.
-- **Lately:** newest first by when the app added a session's finds, else by the session's day; without either last. Of the same day, what stands later in the file comes first.
+- **`outcome`:** what became of the find: `{ verdict: "new" \| "repeat" \| "replaces" \| "contradicts", target }`, `null` when the app's database does not know it.
+- **`change`:** the last thing known to have happened to a signal, `{ what, at, atFrom, session, by }`. `what`: `added`; `repeated`, another find added its proof; `replaced`, `by` another signal; `marked` as wrong by
+  the user. `session`: whose find did it, `null` for a mark; it need not be the row's `session`, the first one. `outcome` is that of the same find.
+- **When it was:** `atFrom: "app"`: `at` is the time the app wrote it. A graph holds no times, so of what the app did not write itself only the session's day is known: `atFrom: "session"`, a day, and the change was made
+  then or later. Neither: both `null`. Not told as a change, for nobody knows when it was: the settling of a contradiction, and that both sides hold. A mark that was taken back leaves no trace.
+- **Lately:** newest first by these times, a day before its hours; what has none comes last. Of the same time, what stands later in the file comes first. By project, a signal is in the group of each project it holds for, and
+  the groups go by their newest one. By session, a session goes by when the app added its finds, else by its day.
 - **`text`:** every word must match, in the text, the quote or the names of the topics, by its stem; the last one also as the beginning of a word. No sign has a meaning. The id of a signal gives that signal,
   whatever its status and the filters. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant.
 - **`topic`:** only what is linked to that entity; a session's id: what comes from it.
@@ -2028,7 +2037,7 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 
 | Method | Params → answer |
 |---|---|
-| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, left, options, skillNotes }`. `options`: what the steps are told, with what the settings added. `left` (`{ stream, why }[]`): the streams that cannot run now, as when the graph is refused; the others run. It is an error only when a stream was named, or none can. `limit`: absent, the setting `sessionsPerRun`, or as many as are named when those are more, and for `work` 100; at most 100. The stream `work` without `optimiseFor` in `options` gets the setting `aim`. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, left, options, skillNotes }`. `options`: what the steps are told, with what the settings added. `left` (`{ stream, why }[]`): the streams that cannot run now, as when the graph is refused; the others run. It is an error only when a stream was named, or none can. `limit`: absent, the setting `sessionsPerRun`, or as many as are named when those are more, and for `work` 100. It is 1–100, or `"all"`: all that wait when the run begins. The stream `work` without `optimiseFor` in `options` gets the setting `aim`. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
 | `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, skillPath, source, piece }` or `null`; `skillPath`: the `SKILL.md` to follow, absolute, `null` when the app has none of that name. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
 | `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
 | `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
@@ -2054,12 +2063,23 @@ A run now, by Runner's schedule, and once more over what was read (`src/shared/a
 
 | Method | Params → answer |
 |---|---|
-| `analysis.run` | `{ what?, sources?, again?, aim?, agent?, background? }` → `{ tabId, launch, sources, left }`. Opens an agent tab that leads a run; the caller opens nothing. `what`: `sessions` (absent) or `work`. `again`: the `sources` from their beginning. `launch`: what Pomade was asked for, `{ agentId, projectId, mode, prompt, background? }`. `sources`: what became of each, as in `analysis.ask`. `left`: the streams that cannot run now, as in `analysis.start`. `not-ready` with the reason: a run is on, or nothing waits |
+| `analysis.run` | `{ what?, sources?, limit?, again?, aim?, agent?, background? }` → `{ tabId, launch, sources, left }`. Opens an agent tab that leads a run; the caller opens nothing. `what`: `sessions` (absent) or `work`. `limit`: as in `analysis.start`, for this run only. At most 100 `sources`. `again`: the `sources` from their beginning. `launch`: what Pomade was asked for, `{ agentId, projectId, mode, prompt, background? }`. `sources`: what became of each, as in `analysis.ask`. `left`: the streams that cannot run now, as in `analysis.start`. `not-ready` with the reason: a run is on, or nothing waits |
 | `analysis.again` | `{ sources, streams? }` → as `analysis.ask`: read from the beginning in the next run; a document whole, as it is now; a project, in the stream `work`, with all its sessions |
-| `analysis.schedule` | → `{ noRunner, sessions, sessionsPerRun, work, aim, off }`. `noRunner`: why there is no schedule, or `null`. `sessions`, `work`: `{ path, exists, problem, on, time, words, next, agent, mode }` as the job's file says. `sessionsPerRun`: how many sources a run takes, sessions and documents alike. `off`: why the two settings cannot be changed or are not taken, or `null` |
-| `analysis.setSchedule` | `{ what, on?, time?, sessionsPerRun?, aim? }` → as `analysis.schedule`. `sessionsPerRun` (1–100) with `sessions`, `aim` (`speed`, `effort`, `tokens`) with `work`. `not-ready`: no Runner, or a file that cannot be used |
+| `analysis.schedule` | → `{ noRunner, sessions, sessionsPerRun, work, aim, off }`. `noRunner`: why there is no schedule, or `null`. `sessions`, `work`: `{ path, exists, problem, on, schedule, words, next, agent, mode }` as the job's file says. `sessionsPerRun`: how many sources a run takes, sessions and documents alike, 1–100 or `"all"`. `off`: why the two settings cannot be changed or are not taken, or `null` |
+| `analysis.setSchedule` | `{ what, on?, schedule?, sessionsPerRun?, aim? }` → as `analysis.schedule`. `sessionsPerRun` (1–100 or `"all"`) with `sessions`, `aim` (`speed`, `effort`, `tokens`) with `work`. `not-ready`: no Runner, or a file that cannot be used |
 
-- **`time`:** `{ every: "day", at: "HH:MM" }`, for `work` also `{ every: "week", day: "mon"…"sun", at }`; `null` when the job has another schedule or trigger, which `words` tells.
+- **`schedule`:** the `schedule:` of a Runner job as JSON, in the format of `pomade-kit/schedule`, for both kinds. It is `null` when the job has a schedule that cannot be set here, or another trigger; `words` tells it.
+
+  | Shape | Example |
+  |---|---|
+  | `every` | `{ "every": { "minutes": 30 } }` · `{ "every": { "hours": 2, "from": "9:00", "to": "19:00" }, "only": "weekdays" }` |
+  | `daily` | `{ "daily": { "at": "3:00" } }` · `{ "daily": { "at": ["9:00", "13:00"] }, "only": "weekends" }` |
+  | `weekly` | `{ "weekly": { "days": ["mon", "thu"], "at": "9:00" } }` |
+  | `monthly` | `{ "monthly": { "days": [1, 15, "last", "first mon", "last fri"], "at": "9:00" } }` |
+
+  Refused with `invalid-params`, each problem with its field: `once`, `always`, `after-completion`, every n-th day or week, some months only, a fifth weekday, `start` and `end`.
+- **A schedule that is not saved yet** needs no call: `readRepeating(fields)` (`src/shared/analysis-starting.ts`) gives the schedule or the errors by field, and `describeSchedule` and `nextOccurrence` of `pomade-kit/schedule`
+  its words and next runs. The backend uses the same three. A key without a value is left out; `null` is an error.
 - **The job files:** `Apps/pomade-runner/jobs/session-analysis.md` and `how-we-work.md`, in Runner's format. The app writes `enabled` and the trigger (`schedule`, taking away `hook` and `after`), and keeps every other byte.
 - **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`, as it is or as one paste. A session that begins so is of kind `job` and is never analysed.
 
@@ -2122,13 +2142,14 @@ the app itself).
 pomade-agents show [--session <id>] [--json]
 pomade-agents analysis facts --session <id> [--json]
 pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--lines <a>-<b>] [--json]
-pomade-agents analysis start [--limit <n>] [--stream <s>]… [--session <id>]… [--document <name>]… [--project <id>]… [--set <k>=<v>]…
+pomade-agents analysis start [--limit <n>|all] [--stream <s>]… [--session <id>]… [--document <name>]… [--project <id>]… [--set <k>=<v>]…
 pomade-agents analysis next --run <n> · end --run <n>
 pomade-agents analysis work --id <n> [--out <folder>]
 pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] · fail --work <n> --reason <text>
 pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
-pomade-agents analysis run [--for sessions|work] [--session <id>]… [--again] [--aim <aim>] [--agent <id>] [--background]
-pomade-agents analysis schedule [--for sessions|work] [--on|--off] [--daily <hh:mm>|--weekly <day>@<hh:mm>] [--limit <n>] [--aim <aim>]
+pomade-agents analysis run [--for sessions|work] [--session <id>]… [--limit <n>|all] [--again] [--aim <aim>] [--agent <id>] [--background]
+pomade-agents analysis schedule [--for sessions|work] [--on|--off] [--limit <n>|all] [--aim <aim>]
+    [--every <n>m|<n>h[@<from>-<to>] | --daily <times> | --weekly <days>@<times> | --monthly <days>@<times>] [--only weekdays|weekends]
 pomade-agents analysis ask|again|retry --session <id>… [--stream <s>]…
 pomade-agents analysis mark --find <n>|--language-find <n>|--signal <id> [--note <text>] [--undo]
 pomade-agents analysis language [--type <type>]… [--from <day>] [--to <day>] [--project <id>] [--situation <words>] [--habit <h>] [--language <l>] [--kind <k>] [--session <id>|--document <name>] [--wrong] [--limit <n>]
@@ -2137,7 +2158,7 @@ pomade-agents analysis contradictions · settle --holds <signal> --gives <signal
 pomade-agents analysis suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>] · suggestion --id <n>
 pomade-agents analysis accept --id <n> [--text <text>] · refuse --id <n> [--reason <text>] [--in-docs] · apply --id <n> · take-back --id <n>
 pomade-agents analysis to-apply --project <id> | --everywhere
-pomade-agents graph lately [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
+pomade-agents graph lately [--by session|project | --group <group>] [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
 pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--limit <n>] [--after <mark>]
 pomade-agents --help · pomade-agents <command> --help
 ```
@@ -2378,7 +2399,7 @@ type AgentRunFinished = AgentRunStarted & {
     `skillFolders`: the skill folders ("Skills" above). `watch` (`all`, `workspace`; absent: `all`), `transcriptFolders` (`[{ path, provider }]`, the
     path as `shown`) and `archive` (`true` alone turns it on): "Session settings" above; a value none of them
     takes makes the three unusable, and then the archive is off and the other two stay as last read. `graphFolder` (a path as `shown`; absent:
-    `Knowledge/02-Graphs/Test`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. `analysisSessions` (how many sources a run takes, 1–100; absent: 10) and `workAim` (`speed`, `effort`, `tokens`; absent:
+    `Knowledge/02-Graphs/Test`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. `analysisSessions` (how many sources a run takes, 1–100 or `all`; absent: 10) and `workAim` (`speed`, `effort`, `tokens`; absent:
     `speed`): "Starting an analysis" above; a value that cannot be used counts as absent. All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first

@@ -20,7 +20,7 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 | **Piece** | what one agent reads at one go of a source ([pieces](index.md#pieces)) |
 | **Step** | what is done with a piece, one after another: `extract`, `review`, `merge`; `language`; `suggest` |
 | **Work** | a step of a piece given to one agent: it has a number |
-| **Run** | one go of an agent at the sources that wait: at most as many as the settings say (10 at first), up to 100 when it says so. A stream that runs apart takes 100, whatever the settings say |
+| **Run** | one go of an agent at the sources that wait: at most as many as the settings say (10 at first), or as it says itself: a number up to 100, or `all`. A stream that runs apart takes 100, whatever the settings say |
 | **Reading** | one go through a source from its beginning, and on as it grows. The user asks for another with `again` |
 
 ## How a run goes
@@ -56,6 +56,7 @@ new since the last line read.
 - **Switched off:** the language stream leaves out the sessions of a project that is switched off for it (`languageOff` in `settings.yaml`); a session without a project counts as the Workspace's.
   While the file cannot be used, it reads no session.
 - **By hand:** `ask --session <id>` puts one first in the next run, `start --session <id>` begins a run with only that. It need not be Done, nor new, nor have many words.
+  Of one that still runs, what is there when its piece is made is read, up to its last whole line. What comes later is read when it is asked for again, or by itself once it is Done.
   One read to its end is not read again until it grows, or until the user asks for it [once more](#once-more).
 - **A session of the analysis itself** (its first message is the app's own, or it led a run and Runner or a script started it) is never read, whatever kind the user gives it. Its facts are counted, and tell what the analysis costs.
 - **Facts** are counted by the app of every session it has a copy of, Done or not, a job's too, and first of one that became Done ([counting](numbers.md#counting-in-the-background)).
@@ -184,15 +185,17 @@ it. A user who takes the line out of the job's text gets a session known only by
 
 | | File in `Apps/pomade-runner/jobs/` | At first |
 |---|---|---|
-| `sessions` | `session-analysis.md` | off, daily at 3:00; every day |
-| `work` | `how-we-work.md` | off, Sundays at 4:00; every day or once a week |
+| `sessions` | `session-analysis.md` | off, daily at 3:00 |
+| `work` | `how-we-work.md` | off, Sundays at 4:00 |
 
 - **The file is the truth** (`starting/schedules.ts`): it is read at each question, and nothing of it is kept elsewhere. A change of it is told by `analysis.changed`.
-- **A change** touches `enabled` and the trigger only (`starting/job-file.ts`). A schedule of another form is told in words with `time: null`, and stays until a time is set; the switch leaves it.
+- **A change** touches `enabled` and the trigger only (`starting/job-file.ts`). It takes [every schedule Runner's form can make](../../CONTRACTS.md#starting-an-analysis), read and written with `pomade-kit/schedule`. Any other one is told in words with `schedule: null`, and stays until one is set; the switch leaves it.
 - **Written** through a file beside it that takes its place, only while it still says what was read. Runner has no lock to share, so it is looked at again 200 ms later and the change made once more if Runner's write took it back.
-- **The file is made** by the first switch or time set, or by `analysis job --write`. Without `Apps/pomade-runner` nothing is made. One that cannot be understood is told of and stays.
+- **The file is made** by the first switch or schedule set, or by `analysis job --write`. Without `Apps/pomade-runner` nothing is made. One that cannot be understood is told of and stays.
 - **How many sources a run takes** (`analysisSessions`; `sessionsPerRun` in the answers) counts every session and every document as one, however many streams read it and however long it is. A run of `work` does not go by it: it takes up to 100 projects.
   Sessions and documents share the number: with 10, two documents that wait leave room for 8 sessions. What was asked for by hand comes first, then what was begun, then what waits longest.
+- **`all`** is all that wait when the run begins: `start` writes them down as the run's sources. What becomes due while it goes on is for the next run, so a run surely ends. A run with a number does take what becomes due
+  meanwhile, up to its number. The greatest number, 100, only guards against a slip of the hand; nothing in a run depends on it. `analysis.run` takes at most 100 named sources, for the first message names each.
 - **That number, and what "how we work" optimises for,** are in the app's `settings.yaml` (`analysisSessions`, `workAim`), not in the job: Runner refuses fields it does not know, and the text is the
   user's to edit. The app adds them when a run begins without `--limit` or `--set optimiseFor=…`, so they hold for every run; one that gives them in the job's text goes by that text.
 
