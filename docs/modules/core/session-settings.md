@@ -25,8 +25,8 @@ shapes in `src/shared/session-settings.ts`. The methods, params and refusals:
 resolved, is the workspace or below it. A session that started elsewhere is listed only while an agent tab holds it, it runs, or
 its crash waits for the user.
 
-`session-data.ts` applies the rule, so an unwatched session is in no read, number or round of copying. Its record and its copy
-stay, and it is back as it was when it is watched again. What Pomade and Runner say of its end is followed all the same
+`session-data.ts` applies the rule, so an unwatched session is in no read or number. It is [copied](../stores/copies.md#when-one-is-made) like any
+other, with nobody told, and its record stays: it is back as it was when it is watched again, also when its agent deleted its original meanwhile. What Pomade and Runner say of its end is followed all the same
 (`SessionData.known`), because that end may be what takes it off the list.
 
 ## Folders the user added
@@ -78,8 +78,9 @@ A session of an added folder (`summary.addedFolder`) cannot be resumed; the Sess
 ## Tests
 
 `src/backend/settings/session-settings.test.ts`; end to end `e2e/session-settings.spec.ts` (a folder added and taken off, the
-archive on, a resume after it) and `e2e/watched-live.spec.ts` (sessions of other folders while they run or wait).
+archive on, a resume after it), `e2e/watched-live.spec.ts` (sessions of other folders while they run or wait) and
+`e2e/unwatched-copies.spec.ts` (an unwatched session's copy, and its return without its original).
 The page: `session-settings-copy.test.ts`, `e2e/session-settings-page.spec.ts` (every control through the built backend; the states and widths from a
 backend of the spec's own).
 
-Tickets: T-073, T-074, T-076.
+Tickets: T-073, T-074, T-076, T-079.

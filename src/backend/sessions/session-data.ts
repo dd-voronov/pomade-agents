@@ -132,10 +132,8 @@ export interface SessionData {
   known(id: string): Session | undefined;
   /** `list`, those not watched too. */
   allKnown(): Session[];
-  /** The session's kind, of one the stores know but no notice told of yet too; `null`: no transcript of it is known. */
+  /** The session's kind, of one not watched, and of one the stores know but no notice told of yet, too; `null`: no transcript of it is known. */
   kindOf(id: string): SessionKind | null;
-  /** Whether the session is one of those the user wants watched. */
-  isWatched(id: string): boolean;
   /** How many sessions that hold a message each choice of what to watch lists. */
   counts(): Record<WatchChoice, number>;
   /** How many transcripts of the session are known: with several, files of it are in more than one place. */
@@ -171,8 +169,8 @@ export interface SessionData {
    *  an unsubscribe function. */
   onStatusChange(listener: (change: StatusChange) => void): () => void;
   /** Called with a session once it became Done, whatever moved it there: the user, its run's end, its
-   *  provider's task, a hand edit of its record. Not for one that was Done when the backend first saw
-   *  it. Returns an unsubscribe function. */
+   *  provider's task, a hand edit of its record; for one that is not watched too. Not for one that was
+   *  Done when the backend first saw it. Returns an unsubscribe function. */
   onDone(listener: (session: Session) => void): () => void;
   /** Name a session; `null`: unnamed. */
   rename(id: string, name: string | null): Promise<Session>;
@@ -442,7 +440,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       move: record === null ? null : moveOf(record),
     }, watched);
     const session = entries.get(id)?.session;
-    if (becameDone && watched && session !== undefined) for (const listener of doneListeners) listener(session);
+    if (becameDone && session !== undefined) for (const listener of doneListeners) listener(session);
   };
 
   const flush = (): void => {
@@ -741,12 +739,6 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       if (!transcriptsOf.has(id)) pull();
       flush();
       return entries.get(id)?.session.kind ?? null;
-    },
-
-    isWatched(id) {
-      if (!transcriptsOf.has(id)) pull();
-      const summary = latest(id);
-      return summary !== null && watchedNow(summary);
     },
 
     counts() {

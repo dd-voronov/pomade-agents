@@ -17,7 +17,8 @@ settings, kept in `Apps/pomade-agents/settings.yaml` in your workspace, so they 
   while it is open in Pomade, runs, or has crashed and waits for you.
 
 The number beside each choice says how many sessions it lists. A session that is not watched leaves the list and the totals. Nothing is
-deleted: choose the other one and it is back as it was. The app makes no new [copies](sessions.md#copies-and-the-archive) of it meanwhile.
+deleted, and the app goes on [copying](sessions.md#copies-and-the-archive) it: choose the other one and it is back as it was, even if its agent
+has deleted its file.
 
 ## Transcript folders
 
