@@ -114,6 +114,8 @@
     "settings.addTranscriptFolder",
     "settings.removeTranscriptFolder",
     "settings.setArchive",
+    "settings.graph",
+    "settings.setGraphFolder",
     "provider.reportAgent",
     "provider.reportSessions",
     "provider.agents"

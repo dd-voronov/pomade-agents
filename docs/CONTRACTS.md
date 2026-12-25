@@ -210,7 +210,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -239,6 +239,8 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `settings.addTranscriptFolder` | `AddTranscriptFolderParams` `{ folder }` | `AddTranscriptFolderResult` (the app's own frames) |
 | `settings.removeTranscriptFolder` | `RemoveTranscriptFolderParams` `{ path }` | `SessionSettings` (the app's own frames) |
 | `settings.setArchive` | `SetArchiveParams` `{ on }` | `SessionSettings` (the app's own frames) |
+| `settings.graph` | — | `GraphSettings` (the app's own frames) |
+| `settings.setGraphFolder` | `SetGraphFolderParams` `{ folder: string \| null }` | `SetGraphFolderResult` (the app's own frames) |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, model?, effort?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -1826,6 +1828,28 @@ type AddTranscriptFolderResult = { ok: true; path: string; settings: SessionSett
 - **Change notice — `sessionSettings.changed`** `{ epoch, revision }`: a setting changed, through the app or by hand in the file, or a round
   of the archive did something. The counts move with the sessions: ask again on `sessions.changed` too.
 
+### The knowledge graph's folder
+
+Where the knowledge graph is (`src/shared/graph-settings.ts`). The graph's files and what is written into them: [the knowledge graph](KNOWLEDGE-GRAPH.md).
+
+```ts
+type GraphSettings = {
+  off: string | null;                          // why the folder cannot be changed now
+  folder: { path: string; shown: string } | null;   // absolute; workspace-relative, from ~, or absolute. null: settings.yaml names none that can be used
+  usual: boolean;                              // none is named: Knowledge/02-Graphs/Main
+  state: "ready" | "new" | "refused";          // new: no graph yet, the first thing written starts it
+  problem: string | null;                      // why it is refused
+  signals: number; entities: number; links: number;  // 0 when refused; entities: sessions included
+};
+type SetGraphFolderResult = { ok: true; settings: GraphSettings } | { ok: false; reason: string };
+```
+
+- **`settings.graph`** — reads the graph's files again when they changed. Nothing in the folder is changed, unless a write of the app's own was cut short there: that one is finished.
+- **`settings.setGraphFolder`** — `folder` is absolute, from `~`, or workspace-relative; `null` takes the key out of the file. The folder is checked first ("Which folder is a graph"
+  there); a refusal writes nothing. No graph is moved or copied, and no folder is made.
+- `invalid-params` for a malformed call, `not-ready` with `off`'s words, `io-error` when the file cannot be written.
+- There is no change notice: ask again when the page comes into view.
+
 ## Command
 
 `pomade-agents` (manifest `commands`; ARCHITECTURE §7), source `src/command/` — `main.ts` (the entry:
@@ -2066,7 +2090,8 @@ type AgentRunFinished = AgentRunStarted & {
     or too long reads as none; a model or a switch that is neither makes both keys unusable.
     `skillFolders`: the skill folders ("Skills" above). `watch` (`all`, `workspace`; absent: `all`), `transcriptFolders` (`[{ path, provider }]`, the
     path as `shown`) and `archive` (`true` alone turns it on): "Session settings" above; a value none of them
-    takes makes the three unusable, and then the archive is off and the other two stay as last read. All are written through the same document model,
+    takes makes the three unusable, and then the archive is off and the other two stay as last read. `graphFolder` (a path as `shown`; absent:
+    `Knowledge/02-Graphs/Main`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
     run waits for the first walk of the stores, writes a Finished record for every session found (no
@@ -2102,6 +2127,9 @@ type AgentRunFinished = AgentRunStarted & {
   memory (`agent-files.ts`).
   The backend reads the roster once before it connects, so Pomade's first `roster.list` is whole,
   then again on every profile change and every 2 s; each change publishes `roster.changed`.
+- **Knowledge graph** (`src/backend/analysis/graph/`) — `openKnowledgeGraph` (`graph.ts`) is the app's one way to the graph: `state`, `similar`, `write`, `node`, `entities`,
+  `sessionsBehind`. A hand-in that is wrong is answered `{ ok: false, problems }`; without a graph that can be used the calls fail (`GraphUnusableError`), and with another writer that does
+  not end too (`GraphBusyError`). Its index is `<stateDir>/graph-index.sqlite`. [The knowledge graph](KNOWLEDGE-GRAPH.md).
 - **Limits** (`src/backend/limits/`) — a round at start, every 5 minutes (looked for every 15 s, so a Mac
   that slept past one reads soon after it wakes) and on `limits.refresh`; Claude's
   and Codex's agents side by side, up to three programs of each at once; everything in memory only.

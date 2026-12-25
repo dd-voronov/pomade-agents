@@ -131,6 +131,8 @@ import {
   WATCH_CHOICES,
   isWatchChoice,
 } from "../../shared/session-settings.ts";
+import { SETTINGS_GRAPH_METHOD, SETTINGS_SET_GRAPH_FOLDER_METHOD } from "../../shared/graph-settings.ts";
+import type { GraphFolderSetting } from "../settings/graph-folder.ts";
 import type { SessionSettingsService } from "../settings/session-settings-view.ts";
 import type { SessionStore } from "../stores/session-store.ts";
 import { calendarIn, costSince, daysSpentSince, usageByDay, type Calendar } from "../stores/timeline.ts";
@@ -163,6 +165,8 @@ export interface ApiSources {
   models: Pick<Models, "choose" | "options" | "settings" | "setAccount" | "setLevelModel">;
   /** What is watched, the folders the user added and the archive (`session-settings-view.ts`). */
   sessionSettings: Pick<SessionSettingsService, "read" | "setWatch" | "addFolder" | "removeFolder" | "setArchive">;
+  /** The knowledge graph's folder (`graph-folder.ts`). */
+  graphFolder: Pick<GraphFolderSetting, "read" | "set">;
   /** What agent providers report, and what is kept of it (`reports.ts`). */
   reports: Pick<Reports, "reportAgent" | "reportSessions" | "agents">;
   /** Whether the connected Pomade takes a session an agent provider runs in `sessions.liveIn`'s answer. */
@@ -410,7 +414,7 @@ function typedFolder(params: Params, key: string): string {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, reports, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -623,6 +627,11 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
       const { on } = paramsOf(raw);
       if (typeof on !== "boolean") throw new HostError("invalid-params", '"on" must be true or false');
       return sessionSettings.setArchive(on);
+    },
+    [SETTINGS_GRAPH_METHOD]: () => graphFolder.read(),
+    [SETTINGS_SET_GRAPH_FOLDER_METHOD]: (raw) => {
+      const params = paramsOf(raw);
+      return graphFolder.set(params.folder === null ? null : typedFolder(params, "folder"));
     },
     // Whose report it is comes from the broker, never from a field.
     [PROVIDER_REPORT_AGENT_METHOD]: async (raw, { from }) => {

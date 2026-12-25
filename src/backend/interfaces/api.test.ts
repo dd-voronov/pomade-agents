@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
+import type { GraphSettings } from "../../shared/graph-settings.ts";
 import type { SessionSettings } from "../../shared/session-settings.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { parse } from "../stores/test-helpers.ts";
@@ -36,6 +37,7 @@ const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedA
 const REFUSED: ModelChoice = { chosen: false, code: "not-signed-in", resetsAt: null, reason: "Nobody." };
 const MODEL_SETTINGS: ModelSettings = { off: null, levels: STARTING_MAP, automatic: {}, now: { low: REFUSED, medium: REFUSED, high: REFUSED, premium: REFUSED }, limits: LIMITS };
 const SESSION_SETTINGS: SessionSettings = { off: null, indexing: false, watch: "all", sessions: { all: 2, workspace: 1 }, folders: [], archive: { on: false, afterDays: 3, oldEnough: 0, archived: 0, freedBytes: 0, left: [], waiting: null } };
+const GRAPH_SETTINGS: GraphSettings = { off: null, folder: { path: "/ws/Knowledge/02-Graphs/Main", shown: "Knowledge/02-Graphs/Main" }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -186,6 +188,12 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
       calls.push(["setArchive", on]);
       return Promise.resolve(SESSION_SETTINGS);
     },
+  }, graphFolder: {
+    read: () => Promise.resolve(GRAPH_SETTINGS),
+    set: (folder) => {
+      calls.push(["setGraphFolder", folder]);
+      return Promise.resolve({ ok: true, settings: GRAPH_SETTINGS });
+    },
   } }), calls };
 }
 
@@ -195,6 +203,18 @@ const call = (method: string, params: unknown): unknown => {
   if (!handler) throw new Error(`no ${method}`);
   return handler(params as never, { from: "pomade-agents" });
 };
+
+describe("the graph's folder", () => {
+  it("is answered, and set to a typed path or back to the usual one", async () => {
+    const { handlers, calls } = api();
+    const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, { from: "pomade-agents" });
+    await expect(run("settings.graph", {})).resolves.toBe(GRAPH_SETTINGS);
+    void run("settings.setGraphFolder", { folder: "~/graph" });
+    void run("settings.setGraphFolder", { folder: null });
+    expect(calls).toEqual([["setGraphFolder", "~/graph"], ["setGraphFolder", null]]);
+    for (const params of [{}, { folder: " " }, { folder: 1 }, []]) expect(() => run("settings.setGraphFolder", params), JSON.stringify(params)).toThrow(HostError);
+  });
+});
 
 describe("the API's params", () => {
   it("answers the limits as last read, and has them read when asked", () => {

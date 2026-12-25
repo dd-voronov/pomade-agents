@@ -17,6 +17,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
 | `stores` | reading the agents' session stores — Claude Code (built-in + folder agents) and Codex transcripts: parsing, watching, parse index, messages, tokens, context %, cost, price table; the app's own copies of the transcripts and putting them back; the archive of old originals | `src/backend/stores/`, `src/backend/copies/`, `src/backend/archive/` |
 | `sessions` | session records (names, statuses, notes, attribution, overrides), the moves of a status the app makes, kinds of sessions, crashes, the Sessions tab, the Live now panel, names = tab names, live state, what other apps report of the sessions they run | `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/records/` |
 | `roster` | `agent.yaml`, roster import, the Roster tab and cards, the agent detail page, modes and launch specs, creating agents and their aliases | `src/ui/roster/`, `src/backend/roster/` |
+| `analysis` | the knowledge graph ([its shape and its writer](../KNOWLEDGE-GRAPH.md)) | `src/backend/analysis/graph/` |
 | `interfaces` | the published API through Pomade's broker, events A/B/C, the `pomade-agents` command, the session-data format skill | `src/backend/interfaces/`, `src/command/`, `src/shared/`, `public/skills/` |
 
 ## Pages
