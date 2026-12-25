@@ -1,0 +1,142 @@
+.switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--active-bg);
+}
+
+.area {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.area:hover {
+  color: var(--text);
+}
+
+.area[aria-current="page"] {
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  cursor: default;
+}
+
+.area svg {
+  flex: none;
+}
+
+/* The chosen area opens in place and holds its pages. */
+.opened {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.opened .area {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  cursor: default;
+}
+
+.rule {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--border-strong);
+}
+
+.pages {
+  display: flex;
+  height: 24px;
+}
+
+.page {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.page:hover {
+  color: var(--text);
+}
+
+.page:focus-visible {
+  outline-offset: -3px;
+}
+
+.page[aria-current="page"] {
+  color: var(--badge-fg);
+  font-weight: var(--fw-semibold);
+  cursor: default;
+}
+
+/* The bold word's room is kept, so the row stays still when the page changes. */
+.word {
+  display: inline-grid;
+}
+
+.word::after {
+  height: 0;
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  content: attr(data-text);
+  visibility: hidden;
+}
+
+.count {
+  color: var(--text-faint);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A narrow tab: the areas keep their words and lose their icons, then the number goes too. */
+@container bar (max-width: 640px) {
+  .area {
+    padding: 0 9px;
+  }
+
+  .area > svg {
+    display: none;
+  }
+}
+
+@container bar (max-width: 520px) {
+  .area {
+    padding: 0 6px;
+  }
+
+  .page {
+    padding: 0 5px;
+  }
+
+  .count {
+    display: none;
+  }
+}

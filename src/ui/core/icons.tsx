@@ -356,3 +356,62 @@ export function FlaskIcon({ size = 16 }: IconProps): ReactElement {
     </Glyph>
   );
 }
+
+/** A line with its points — Analysis. */
+export function AnalysisIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M2.5 13.5h11M4.6 9l1.9-2.1M8.4 7l1.5 1.3M11.3 7.8l1.3-3" />
+      <circle cx="3.8" cy="9.9" r="1.2" />
+      <circle cx="7.4" cy="6" r="1.2" />
+      <circle cx="10.8" cy="9" r="1.2" />
+      <circle cx="13" cy="3.7" r="1.2" />
+    </Glyph>
+  );
+}
+
+/** A flag — marked as wrong. */
+export function FlagIcon({ size = 14 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M4 14V2.5M4 3h8l-1.8 2.75L12 8.5H4" />
+    </Glyph>
+  );
+}
+
+/** Two sheets — copy. */
+export function CopyIcon({ size = 14 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.2" />
+      <path d="M3.5 10.5h-.3c-.4 0-.7-.3-.7-.7V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v.3" />
+    </Glyph>
+  );
+}
+
+/** An arrow into a tray — drop a document here. */
+export function DropIcon({ size = 14 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M8 2.5v7M5.25 7L8 9.75 10.75 7M2.75 10.5v2c0 .55.45 1 1 1h8.5c.55 0 1-.45 1-1v-2" />
+    </Glyph>
+  );
+}
+
+/** An arrow to the right — what one thing becomes. */
+export function ArrowIcon({ size = 12 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M2.5 8h11M9.5 4l4 4-4 4" />
+    </Glyph>
+  );
+}
+
+/** A hash — a topic of the graph. */
+export function TopicIcon({ size = 12 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M6.5 2.5L5 13.5M11 2.5L9.5 13.5M2.75 6h11M2.25 10h11" />
+    </Glyph>
+  );
+}

@@ -9,10 +9,12 @@ import { useState, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { SkillFolder } from "../../shared/skills.ts";
+import { AnalysisSettings } from "../analysis/settings/AnalysisSettings.tsx";
+import { Button } from "../core/Button.tsx";
 import { useNow } from "../core/useNow.ts";
 import { FolderIcon, PlusIcon, TrashIcon, WarningIcon } from "../core/icons.tsx";
-import { Toast } from "../sessions/Toast.tsx";
-import { useToast } from "../sessions/useToast.ts";
+import { Toast } from "../core/Toast.tsx";
+import { useToast } from "../core/useToast.ts";
 import { addedText, dependText, failureOf, linksText, plural, refusedText, removedText } from "./settings-copy.ts";
 import { ModelChoice } from "./ModelChoice.tsx";
 import { SessionSettings } from "./SessionSettings.tsx";
@@ -141,13 +143,14 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
             onAutomatic={(account, automatic) => orSay(models.setAccount({ account, automatic }), "The account was not changed.")}
             onLevelModel={(level, model) => orSay(models.setLevelModel({ level, model }), "The model was not changed.")}
           />
+          <AnalysisSettings host={host} show={show} />
           <section data-testid="skill-folders">
             <div className={styles.secHead}>
               <h2>Skill folders</h2>
-              <button type="button" className={styles.btn} disabled={locked} data-testid="add-folder" onClick={() => void add()}>
+              <Button disabled={locked} data-testid="add-folder" onClick={() => void add()}>
                 <PlusIcon size={14} />
                 Add folder…
-              </button>
+              </Button>
             </div>
             <p className={styles.hint}>
               The folders the skills catalog reads: each agent’s Skills tab groups its links by them, and Add skill offers what they hold. Paths are relative to
@@ -215,9 +218,9 @@ function FolderRow({ folder, locked, confirming, onRemove, onConfirm, onCancel }
         <span className={styles.links} title={folder.agents.join(", ")} data-testid="folder-links">
           {linksText(folder)}
         </span>
-        <button type="button" className={styles.btn} disabled={locked || confirming} data-testid="remove-folder" onClick={onRemove}>
+        <Button disabled={locked || confirming} data-testid="remove-folder" onClick={onRemove}>
           Remove
-        </button>
+        </Button>
       </div>
       {confirming && (
         <div className={`${styles.notice} ${styles.confirm}`} data-testid="remove-warning">
@@ -226,13 +229,13 @@ function FolderRow({ folder, locked, confirming, onRemove, onConfirm, onCancel }
             <b>{dependText(folder)}</b> ({folder.agents.join(", ")}). They stay and keep working; Add skill stops offering its skills, and the Skills tab shows
             them as “not in Skill folders”.
             <div className={styles.actions}>
-              <button type="button" className={`${styles.btn} ${styles.danger}`} data-testid="confirm-remove" onClick={onConfirm}>
+              <Button kind="danger" data-testid="confirm-remove" onClick={onConfirm}>
                 <TrashIcon size={14} />
                 Remove from the list
-              </button>
-              <button type="button" className={styles.btn} data-testid="cancel-remove" onClick={onCancel}>
+              </Button>
+              <Button data-testid="cancel-remove" onClick={onCancel}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         </div>

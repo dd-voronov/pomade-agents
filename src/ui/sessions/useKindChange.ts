@@ -10,7 +10,7 @@ import type { SessionKind } from "../../shared/session-kinds.ts";
 import { SESSIONS_SET_KIND_METHOD, isSessionsUpdated, type Session, type SetKindParams } from "../../shared/sessions.ts";
 import { failureText, type ChangeKind } from "./detail-model.ts";
 import { changingKind, kindSetText, kindUndoCalls } from "./kind-model.ts";
-import type { Toasts } from "./useToast.ts";
+import type { Toasts } from "../core/useToast.ts";
 
 const ANSWER_TIMEOUT_MS = 5000;
 

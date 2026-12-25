@@ -151,7 +151,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   written.", `not-ready`, `not-found`, `app-absent`, `app-not-responding`, else "Something went
   wrong."); the backend's message is its hover text.
 - **Undo.** Every status change shows a toast for 4 s (`TOAST_MS`,
-  `src/ui/sessions/useToast.ts`) with Undo, which sets each session's earlier status back —
+  `src/ui/core/useToast.ts`) with Undo, which sets each session's earlier status back —
   one `sessions.setStatus` per earlier status. The toast leaves before the backend's 5 s window
   ("Published events", C) can close, so an Undo lands inside it and `session.statusChanged` is
   never published for the change taken back.

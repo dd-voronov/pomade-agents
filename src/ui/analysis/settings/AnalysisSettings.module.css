@@ -1,0 +1,20 @@
+/* Settings › Analysis, in the page's own blocks and rows. */
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: 6px var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+.row[data-off] {
+  opacity: 0.5;
+}
+
+.why {
+  border-radius: 0;
+}

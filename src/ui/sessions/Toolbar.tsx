@@ -7,7 +7,8 @@
 
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 
-import { CaretIcon, CloseIcon, FolderIcon, SearchIcon } from "../core/icons.tsx";
+import { FilterButton } from "../core/FilterButton.tsx";
+import { CloseIcon, FolderIcon, SearchIcon } from "../core/icons.tsx";
 import { matchCount, type FilterKind } from "./search-model.ts";
 import styles from "./Toolbar.module.css";
 
@@ -54,23 +55,15 @@ export function Toolbar({ searchRef, query, onQuery, onLeaveDown, workspace, lab
   const filter = (kind: FilterKind, icon?: ReactNode): ReactElement => {
     const label = labels[kind];
     return (
-      <button
-        type="button"
-        className={styles.button}
+      <FilterButton
+        name={FILTER_NAMES[kind]}
+        value={label}
         title={label === null ? FILTER_TOOLTIPS[kind] : kind === "startedBy" ? label : `${FILTER_NAMES[kind]}: ${label}`}
-        aria-haspopup="menu"
-        aria-expanded={openFilter === kind}
-        data-on={label === null ? undefined : ""}
-        data-kind={kind}
-        data-testid={`filter-${kind}`}
-        onClick={(event) => onOpenFilter(kind, event.currentTarget.getBoundingClientRect())}
-      >
-        {icon}
-        <span className={styles.buttonLabel}>{label ?? FILTER_NAMES[kind]}</span>
-        <span className={styles.caret}>
-          <CaretIcon size={12} />
-        </span>
-      </button>
+        icon={icon}
+        open={openFilter === kind}
+        id={kind}
+        onOpen={(anchor) => onOpenFilter(kind, anchor)}
+      />
     );
   };
 

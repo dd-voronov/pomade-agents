@@ -25,7 +25,7 @@ import {
   type UnclaimedFolder,
 } from "../../../shared/roster.ts";
 import { sessionsFilterRoute, type SessionsPreset } from "../../core/routes.ts";
-import type { ShowToast } from "../../sessions/useToast.ts";
+import type { ShowToast } from "../../core/useToast.ts";
 import { useOpenFile } from "../agent-page/open-file.ts";
 import type { WorkspaceRoots } from "../agent-page/agent-model.ts";
 import { hiddenText, refusedText, relinkedText, relinkUndoneText, removedText } from "./commands-model.ts";

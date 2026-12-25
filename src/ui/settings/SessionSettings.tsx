@@ -8,11 +8,12 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import { ARCHIVE_AFTER_DAYS, WATCH_CHOICES, type ArchiveState, type LeftSession, type SessionSettings as Settings, type TranscriptFolder, type WatchChoice } from "../../shared/session-settings.ts";
 import { FolderIcon, LockIcon, PlusIcon, TrashIcon, WarningIcon } from "../core/icons.tsx";
+import { Button } from "../core/Button.tsx";
 import { sessionsRoute } from "../core/routes.ts";
 import { Switch } from "../core/Switch.tsx";
 import { rowName } from "../sessions/table-model.ts";
 import { useSessions } from "../sessions/useSessions.ts";
-import type { ShowToast } from "../sessions/useToast.ts";
+import type { ShowToast } from "../core/useToast.ts";
 import { WATCH_TEXTS, archivedText, askArchiveText, holdsText, sessionsText } from "./session-settings-copy.ts";
 import { failureOf } from "./settings-copy.ts";
 import page from "./SettingsPage.module.css";
@@ -135,10 +136,10 @@ function Folders({ settings, locked, waiting, state, attempt, show }: SectionPro
     <section className={styles.section} data-testid="transcript-folders">
       <div className={page.secHead}>
         <h2>Transcript folders</h2>
-        <button type="button" className={page.btn} disabled={locked || adding} data-testid="add-transcripts" onClick={() => setAdding(true)}>
+        <Button disabled={locked || adding} data-testid="add-transcripts" onClick={() => setAdding(true)}>
           <PlusIcon size={14} />
           Add folder…
-        </button>
+        </Button>
       </div>
       <p className={page.hint}>
         The app finds sessions by reading the agents’ transcripts. The agents’ own folders are always read. Add a folder if you keep transcripts in another
@@ -201,9 +202,9 @@ function FolderRow({ folder, locked, confirming, onRemove, onConfirm, onCancel }
             Always read
           </span>
         ) : (
-          <button type="button" className={page.btn} disabled={locked || confirming} data-testid="remove-transcripts" onClick={onRemove}>
+          <Button disabled={locked || confirming} data-testid="remove-transcripts" onClick={onRemove}>
             Remove
-          </button>
+          </Button>
         )}
       </div>
       {confirming && (
@@ -211,13 +212,13 @@ function FolderRow({ folder, locked, confirming, onRemove, onConfirm, onCancel }
           <b>{folder.sessions === 0 ? "No session is read from it now." : `${sessionsText(folder.sessions)} will leave the list.`}</b>{" "}
           {gone ? "The folder is not there now, so you can add it again only once it is back." : "The folder and its files stay on disk."}
           <div className={page.actions}>
-            <button type="button" className={`${page.btn} ${page.danger}`} disabled={locked} data-testid="confirm-transcripts" onClick={onConfirm}>
+            <Button kind="danger" disabled={locked} data-testid="confirm-transcripts" onClick={onConfirm}>
               <TrashIcon size={14} />
               Remove from the list
-            </button>
-            <button type="button" className={page.btn} onClick={onCancel}>
+            </Button>
+            <Button onClick={onCancel}>
               Cancel
-            </button>
+            </Button>
           </div>
         </Confirm>
       )}
@@ -286,12 +287,12 @@ function AddFolder({ off, addFolder, onAdded, onClose }: AddFolderProps): ReactE
           onClose();
         }}
       />
-      <button type="submit" className={page.btn} disabled={checking || off !== null || path.trim() === ""} data-testid="transcripts-submit">
+      <Button type="submit" disabled={checking || off !== null || path.trim() === ""} data-testid="transcripts-submit">
         {checking ? "Checking…" : "Add"}
-      </button>
-      <button type="button" className={page.btn} onClick={onClose}>
+      </Button>
+      <Button onClick={onClose}>
         Cancel
-      </button>
+      </Button>
       <p id="transcripts-tip" className={refused === null ? styles.tip : styles.refused} role={refused === null ? undefined : "alert"} data-testid="transcripts-tip">
         {refused ?? "A full path, one from ~, or one inside the workspace. It must hold transcripts of Claude Code or Codex."}
       </p>
@@ -354,12 +355,12 @@ function AskArchive({ archive, indexing, locked, onYes, onNo }: { archive: Archi
       <b>{lead}</b> {rest}
       {indexing && " The app is still reading the sessions, so there may be more."}
       <div className={page.actions}>
-        <button type="button" className={page.btn} disabled={locked} data-testid="archive-yes" onClick={onYes}>
+        <Button disabled={locked} data-testid="archive-yes" onClick={onYes}>
           Turn on
-        </button>
-        <button type="button" className={page.btn} autoFocus data-testid="archive-no" onClick={onNo}>
+        </Button>
+        <Button autoFocus data-testid="archive-no" onClick={onNo}>
           Cancel
-        </button>
+        </Button>
       </div>
     </Confirm>
   );
@@ -409,9 +410,9 @@ function Left({ host, left, show }: { host: HostClient; left: readonly LeftSessi
         ))}
       </ul>
       {left.length > LEFT_SHOWN && (
-        <button type="button" className={page.btn} aria-expanded={all} data-testid="archive-left-all" onClick={() => setAll(!all)}>
+        <Button aria-expanded={all} data-testid="archive-left-all" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${left.length}`}
-        </button>
+        </Button>
       )}
     </div>
   );

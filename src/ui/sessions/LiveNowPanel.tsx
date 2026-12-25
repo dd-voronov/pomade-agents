@@ -5,8 +5,8 @@
 // its × takes it off the list. A group header's click brings its project to
 // the front and focuses no tab. On top, in sections of their own, the sessions agent providers reported
 // for a group: a row says the group and how many of the sessions it started are working, and its click
-// opens the page the provider reported, or says that it did not open. The two buttons open or focus the app's wide tab at
-// Sessions and at the Roster. The rows are the backend's (`liveNow.list`); so is the icon's badge.
+// opens the page the provider reported, or says that it did not open. The buttons open or focus the app's wide tab at
+// Sessions, at the Roster and at the Analysis. The rows are the backend's (`liveNow.list`); so is the icon's badge.
 // Under the list, the accounts' limits and the Background line.
 
 import { useRef, type ReactElement } from "react";
@@ -18,12 +18,12 @@ import type { LiveCrashedRow, LiveGroupRow, LiveRunRow, LiveTabRow } from "../..
 import { liveRowKey } from "../../shared/live-now.ts";
 import { SESSIONS_DISMISS_CRASH_METHOD, SESSIONS_OPEN_METHOD } from "../../shared/sessions.ts";
 import { BackendStatus } from "../core/BackendStatus.tsx";
-import { CloseIcon, RosterIcon, SessionsIcon, TimerIcon } from "../core/icons.tsx";
+import { AnalysisIcon, CloseIcon, RosterIcon, SessionsIcon, TimerIcon } from "../core/icons.tsx";
 import { LIVE_LABELS } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import { openTab } from "../core/openTab.ts";
 import { ProviderIcon } from "../core/ProviderIcon.tsx";
-import { ROSTER_ROUTE, SESSIONS_ROUTE, sessionsRoute } from "../core/routes.ts";
+import { ROSTER_ROUTE, SESSIONS_ROUTE, analysisRoute, sessionsRoute } from "../core/routes.ts";
 import { useActiveProject } from "../core/useActiveProject.ts";
 import { useNow } from "../core/useNow.ts";
 import { useProjects } from "../core/useProjects.ts";
@@ -47,7 +47,7 @@ import styles from "./LiveNowPanel.module.css";
 import { formatAgo } from "./table-model.ts";
 import { useGroupNames } from "./useGroupNames.ts";
 import { useLiveNow } from "./useLiveNow.ts";
-import { useToast } from "./useToast.ts";
+import { useToast } from "../core/useToast.ts";
 
 /** "Since when" is renewed this often. */
 const CLOCK_MS = 30_000;
@@ -218,6 +218,10 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
         <button type="button" className={styles.action} data-testid="open-roster" onClick={() => openTab(host, ROSTER_ROUTE)}>
           <RosterIcon size={14} />
           Roster
+        </button>
+        <button type="button" className={styles.action} data-testid="open-analysis" onClick={() => openTab(host, analysisRoute("suggestions"))}>
+          <AnalysisIcon size={14} />
+          Analysis
         </button>
       </nav>
       <div className={styles.body} data-testid="live-now-list">

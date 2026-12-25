@@ -1,12 +1,14 @@
 // The detail panel (ARCHITECTURE §2.7 "List with the detail panel"): one session's name — renamed in
 // place — its live state and since when (Closed: when it was last active; crashed: when, with Dismiss), Open tab / Resume — or the page its provider named — (with its hint), Rename and Move to project (not for a group's), what its provider
 // reported with a link to the session that started it, its marker notes, its status as five buttons with why the app moved it and the one-line note under them, the
-// facts with its kind, a button that opens the Kind menu, the sessions it started, and its first message, last message and last agent answer. A refused change says so
+// facts with its kind, a button that opens the Kind menu, what the analysis found in it (`SessionResults`), the sessions it started, and its first message, last message and last agent answer. A refused change says so
 // under the note.
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { SESSION_STATUSES, type SessionStatus } from "pomade-kit/protocol";
+import type { HostClient } from "pomade-kit/sdk";
 
+import { SessionResults } from "../analysis/results/SessionResults.tsx";
 import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
 import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
@@ -38,6 +40,7 @@ import { ContextMeter, Unknown } from "./Values.tsx";
 import styles from "./DetailPanel.module.css";
 
 export interface DetailPanelProps {
+  host: HostClient;
   session: Session;
   now: Date;
   /** Project names by id. */
@@ -52,6 +55,9 @@ export interface DetailPanelProps {
   /** Show a session this tab may not list: the one that started this one, or one it started. */
   onFollow: (id: string) => void;
   onClose: () => void;
+  /** What the analysis found in the session is open, as the tab's route says. */
+  results: boolean;
+  onResults: (open: boolean) => void;
   /** Set the session's status (a toast with Undo follows). */
   onSetStatus: (session: string, status: SessionStatus) => void;
   /** Save the session's note — `null` removes it; resolves `false` when it was refused. */
@@ -479,6 +485,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
         <section className={styles.section}>
           <Facts {...props} />
         </section>
+        <SessionResults host={props.host} session={session} open={props.results} onOpen={props.onResults} />
         <StartedSessions session={session} byId={byId} onFollow={onFollow} now={now} />
         <Messages session={session} />
       </div>

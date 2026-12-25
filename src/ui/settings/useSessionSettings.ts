@@ -18,7 +18,7 @@ import {
   type WatchChoice,
 } from "../../shared/session-settings.ts";
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
-import { callOwn, useAnswer, type Asked } from "./useAnswer.ts";
+import { callOwn, useAnswer, type Asked } from "../core/useAnswer.ts";
 
 /** A folder is looked through before it is added. */
 const ADD_TIMEOUT_MS = 30_000;

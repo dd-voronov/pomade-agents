@@ -26,13 +26,15 @@ import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type ProjectInfo, type SessionS
 import type { HostClient } from "pomade-kit/sdk";
 
 import { SearchIcon, SessionsIcon } from "../core/icons.tsx";
-import { sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
+import { sessionOf, sessionResultsRoute, sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
 import { Menu, type MenuAnchor, type MenuEntry } from "../core/Menu.tsx";
 import { StatePage } from "../core/StatePage.tsx";
 import { useBackendInfo } from "../core/useBackendInfo.ts";
 import { useNow } from "../core/useNow.ts";
 import { useProjectList } from "../core/useProjects.ts";
 import { useProviderAgents } from "../core/useProviderAgents.ts";
+import { ALL_PROJECTS } from "../core/useScopeName.ts";
+import { useToast } from "../core/useToast.ts";
 import { isSessionKind, type SessionKind } from "../../shared/session-kinds.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { BulkBar } from "./BulkBar.tsx";
@@ -53,7 +55,7 @@ import { SessionsTable } from "./SessionsTable.tsx";
 import { NO_FILTERS, STARTED_BY_ME, anyFilter, filterMenu, folderLabel, folderOf, isFiltering, kindMenu, matches, searchPattern, startedByMenu, type Criteria, type FilterKind, type Filters } from "./search-model.ts";
 import { formatHeaderSum, groupByStatus, inScope, isListed, statusOf, statusOfKey, workCost, workSessions } from "./table-model.ts";
 import { Toolbar } from "./Toolbar.tsx";
-import { Toast } from "./Toast.tsx";
+import { Toast } from "../core/Toast.tsx";
 import styles from "./SessionsTab.module.css";
 import { useSelection } from "./useSelection.ts";
 import { useDaysActive } from "./useDaysActive.ts";
@@ -64,7 +66,6 @@ import { useSessions } from "./useSessions.ts";
 import { useStatusChange } from "./useStatusChange.ts";
 import { useStatusDrag } from "./useStatusDrag.ts";
 import { useStatusMoves } from "./useStatusMoves.ts";
-import { useToast } from "./useToast.ts";
 
 /** Relative times ("5m") are renewed this often. */
 const CLOCK_MS = 30_000;
@@ -123,7 +124,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const now = useNow(CLOCK_MS);
   const scope = host.welcome.project;
   const workspace = scope.id === WORKSPACE_PROJECT_ID;
-  const scopeName = workspace ? "Workspace · all projects" : (names.get(scope.id) ?? scope.name);
+  const scopeName = workspace ? ALL_PROJECTS : (names.get(scope.id) ?? scope.name);
 
   const [selectedId, select] = useSelection(route, navigate);
   const [lastSelected, setLastSelected] = useState<string | null>(null);
@@ -515,6 +516,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
         />
         <DetailPanel
           key={selected.id}
+          host={host}
           session={selected}
           now={now}
           names={names}
@@ -527,6 +529,8 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           onSelect={onSelect}
           onFollow={follow}
           onClose={close}
+          results={sessionOf(route)?.results ?? false}
+          onResults={(open) => navigate(open ? sessionResultsRoute(selected.id) : sessionsRoute(selected.id))}
           onSetStatus={(id, status) => void move([id], status, "panel")}
           saveNote={async (id, note) => {
             const session = copy.byId.get(id);
