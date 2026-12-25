@@ -29,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below); publishes `analysis.changed` and subscribes to `pomade-agents:analysis.changed` (its own, for its UI frames; "Analysis runs" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -1966,9 +1966,34 @@ type Piece = {
 - **Errors:** `not-found` — no such session; `not-ready` — it has no copy, or a damaged one, or no workspace is open; `invalid-params` — also a `from` past the last line.
 
 **Analysis database** — `<workspace>/Apps/pomade-agents/analysis.sqlite`, SQLite, 0600, kept out of git by a line in the folder's `.gitignore`. `application_id` `0x506f6d41`,
-`user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`), `facts_tries` (sessions whose counting did not come to an end),
-`language_finds`, `suggestions`, `progress` (per session or document and stream: the last line read, state, attempts, the last failure). Only the backend writes it. A file that is
+`user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`),
+`language_finds`, `suggestions` (`new`, `accepted`, `applied`, `refused`, each with its date; `project` NULL: everywhere), `meta` (`since`), `progress` (per source and stream: the last line read, state, attempts, the last failure),
+`pieces`, `runs`, `run_sources`, `work` (a step given to an agent), `finds` (every find of the knowledge stream with what became of it), `marks` (what the user found wrong). Only the backend writes it. A file that is
 damaged, another program's or of a newer version is never written.
+
+### Analysis runs
+
+How agents get the work of the analysis and hand in what they found, and what there is to see of it (`src/shared/analysis-runs.ts`, which has every shape; how it works, and the
+JSON of each step: [runs](modules/analysis/runs.md)).
+
+| Method | Params → answer |
+|---|---|
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting }`. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, source, piece }` or `null`. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
+| `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
+| `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
+| `analysis.fail` · `analysis.end` | `{ work, reason }` → `{ final }`: not tried again by itself · `{ run }` → `{}` |
+| `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why }[] }`; `why`: nothing is to be done for it |
+| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, items, since }`. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
+| `analysis.results` | a source → `{ item, facts, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens |
+| `analysis.mark` | `{ kind: "knowledge" \| "language" \| "signal", id, wrong, note? }` → `{ mark, signal, status }`; `status`: the signal's in the graph now |
+| `analysis.contradictions` · `analysis.settle` | → `{ pairs }`, both sides still active · `{ holds, gives }` → `{ wrote }` |
+| `analysis.job` | `{ write? }` → `{ text, path, state }`; `state`: `shown`, `written`, `there` (a file of that name stays as it is), `no-runner` |
+
+- **Change notice — `analysis.changed`** `{ epoch, revision }`: `list` or `results` answers differently.
+- **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
+  database or the graph cannot be used.
+- **`spent`** (`{ tokens, costUsd }`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
 
 ## Command
 
@@ -1976,13 +2001,21 @@ damaged, another program's or of a newer version is never written.
 the kit's `connectSocket` as role `command`, `resolveWorkspace`), `cli.ts` (arguments, sub-commands,
 failures), `session-text.ts` (the text form); built by `vite.command.config.ts` into
 `dist/cli/pomade-agents.mjs`, one self-contained module. Pomade's shim runs it (HOST-API §2
-"Commands"). It reads no file: every answer is the backend's, through the broker (`apps.call` to
+"Commands"). It reads no file of the app's: every answer is the backend's, through the broker (`apps.call` to
 the app itself).
 
 ```
 pomade-agents show [--session <id>] [--json]
 pomade-agents analysis facts --session <id> [--json]
 pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--json]
+pomade-agents analysis start [--limit <n>] [--stream <s>]… [--session <id>]… [--document <name>]… [--project <id>]… [--set <k>=<v>]…
+pomade-agents analysis next --run <n> · end --run <n>
+pomade-agents analysis work --id <n> [--out <folder>]
+pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] · fail --work <n> --reason <text>
+pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
+pomade-agents analysis ask|retry --session <id>… [--stream <s>]…
+pomade-agents analysis mark --find <n>|--language-find <n>|--signal <id> [--note <text>] [--undo]
+pomade-agents analysis contradictions · settle --holds <signal> --gives <signal> · job [--write]
 pomade-agents --help · pomade-agents <command> --help
 ```
 
@@ -1999,6 +2032,9 @@ pomade-agents --help · pomade-agents <command> --help
 - **`analysis`:** `--json` prints the answer of `analysis.facts` or `analysis.text` ("Analysis" above), with only the piece `--piece` names. Without it, the facts as
   `label  value` lines (not a contract), or the text: `# session …`, then per piece `### piece <n> of <m> · lines <a>–<b> · about <t> tokens[ · read before]`
   and its text. The backend has 60 s.
+- **`analysis`, the runs:** each prints the method's answer ("Analysis runs" above) as one JSON document; only `job` prints the job, or where it was written. `work --out` writes `work.json`
+  and the texts into the folder and prints their names. `hand-in` reads the result from the file or standard input. `start` names the agent's session (`CLAUDE_CODE_SESSION_ID`,
+  `CODEX_THREAD_ID`), else its tab. `next` asks again by itself on `again`.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on
   stdout, and an exit status per case (`EXIT` in `cli.ts`):
 
@@ -2012,6 +2048,8 @@ pomade-agents --help · pomade-agents <command> --help
 | 5 | no `--session`, and no `POMADE_TAB_ID` |
 | 6 | the tab has no session: `agentTab: false`, or an agent tab with `session: null` |
 | 7 | `--session` names no session `sessions.get` knows (`not-found`) |
+| 8 | `analysis hand-in`: the result is not right; every problem on a line of its own, and nothing was kept |
+| 9 | `analysis hand-in`: the work is not this agent's any more; nothing was kept |
 
 - **Sub-commands** are a table in `cli.ts` (`SUB_COMMANDS`); each parses its own options and
   resolves its target with `targetOf` / `sessionOf`.

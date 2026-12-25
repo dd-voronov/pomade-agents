@@ -45,12 +45,15 @@ export function shimEnv(sandbox: Sandbox, appId: string, pomadeHome: string, ter
   };
 }
 
-/** Run the built command `entry` with `args` in `env`; resolves when it exits (killed after 20 s). */
-export function runCommand(entry: string, args: readonly string[], env: Readonly<Record<string, string | undefined>>): Promise<CommandRun> {
+/** Run the built command `entry` with `args` in `env`, `stdin` on its standard input; resolves when it exits (killed after 20 s). */
+export function runCommand(entry: string, args: readonly string[], env: Readonly<Record<string, string | undefined>>, stdin = ""): Promise<CommandRun> {
   return new Promise((resolve) => {
-    execFile(process.execPath, [entry, ...args], { env: env as NodeJS.ProcessEnv, timeout: 20_000, encoding: "utf8" }, (err, stdout, stderr) => {
+    const child = execFile(process.execPath, [entry, ...args], { env: env as NodeJS.ProcessEnv, timeout: 20_000, encoding: "utf8" }, (err, stdout, stderr) => {
       const code = err === null ? 0 : typeof err.code === "number" ? err.code : null;
       resolve({ code, stdout, stderr });
     });
+    // A command that does not read it may be gone before it is written.
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(stdin);
   });
 }

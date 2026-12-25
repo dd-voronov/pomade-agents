@@ -105,8 +105,8 @@ export async function readFolder(folder: string): Promise<FolderRead> {
 
 /** What a write is about to do, as the note beside its files tells it. */
 interface WriteNote {
-  /** The nodes added or changed: with every one of them there, and its sources, the nodes are in place. */
-  nodes: { id: string; sources: string[] }[];
+  /** The nodes added or changed: with every one of them there, its sources and its status, the nodes are in place. */
+  nodes: { id: string; sources: string[]; status?: string }[];
   /** The lines added to the edges. */
   edges: string[];
 }
@@ -159,7 +159,7 @@ export async function writeChange(folder: string, stamp: string, change: Change,
     }
     await put(join(aside, NODES_FILE), texts.nodes, await modeOf(join(folder, NODES_FILE)));
     await put(join(aside, EDGES_FILE), texts.edges, await modeOf(join(folder, EDGES_FILE)));
-    const note: WriteNote = { nodes: change.nodes.map((node) => ({ id: node.id, sources: node.class === "signal" ? node.sources : [] })), edges: [...change.addedEdges] };
+    const note: WriteNote = { nodes: change.nodes.map((node) => ({ id: node.id, sources: node.class === "signal" ? node.sources : [], ...(node.class === "signal" ? { status: node.status } : {}) })), edges: [...change.addedEdges] };
     await put(join(aside, `${NOTE_FILE}.tmp`), JSON.stringify(note));
     // From here to the end nothing waits: no other reader of this process sees one file without the other.
     if (folderStamp(folder) !== stamp || !lock.holds()) {
@@ -184,16 +184,19 @@ const isWriteCutShort = (folder: string): boolean => existsSync(join(folder, WRI
 async function finishWrite(folder: string): Promise<void> {
   const aside = join(folder, WRITE_FOLDER);
   const note = JSON.parse(await readFile(join(aside, NOTE_FILE), "utf8")) as WriteNote;
-  const there = new Map<string, string[]>();
+  const there = new Map<string, { sources: string[]; status: unknown }>();
   for (const line of ((await textOf(join(folder, NODES_FILE))) ?? "").split("\n")) {
     try {
       const node: unknown = JSON.parse(line);
-      if (isObject(node) && typeof node.id === "string") there.set(node.id, Array.isArray(node.sources) ? (node.sources as string[]) : []);
+      if (isObject(node) && typeof node.id === "string") there.set(node.id, { sources: Array.isArray(node.sources) ? (node.sources as string[]) : [], status: node.status });
     } catch {
       // A line changed by hand meanwhile: reading the graph tells of it.
     }
   }
-  if (note.nodes.every(({ id, sources }) => sources.every((source) => there.get(id)?.includes(source)) && there.has(id))) {
+  if (note.nodes.every(({ id, sources, status }) => {
+    const node = there.get(id);
+    return node !== undefined && sources.every((source) => node.sources.includes(source)) && (status === undefined || node.status === status);
+  })) {
     const path = join(folder, EDGES_FILE);
     const text = (await textOf(path)) ?? "";
     const lines = text.split("\n");

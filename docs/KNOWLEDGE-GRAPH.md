@@ -80,7 +80,7 @@ does not name are taken and kept.
 - Every signal comes from somewhere: it has an `extracted_from`, or a `supersedes` when it was put together of others, whose sessions are then its own.
 - `evidence` may name a signal that is gone, and a link may be there twice: neither is refused. The app adds neither.
 
-**Nothing is taken out.** Knowledge that no longer holds is replaced by a new signal and stays as `superseded`.
+**Nothing is taken out.** Knowledge that no longer holds is replaced by a new signal and stays as `superseded`. What the user marked as wrong stays as `disputed`; `active` is all the rest.
 
 ## Which folder is a graph
 
@@ -142,15 +142,23 @@ A find is **named** as `sources` has it: `7b5c3451-s01:s1`. A target is the id o
 `similar(pieces)` gives, for each find, up to 12 signals of the graph with a likeness from 0 to 1 and the entities both name; the signal with the very same text apart (`exact`);
 finds of the same hand-in much like it; why it must be answered (`mustAnswer`); and the entities the finds name that nobody knows.
 
+A signal that is `disputed` is in neither list. When it is like the find it is told apart, under `disputed`, and much like it makes the find one that must be answered: what the user
+found wrong does not come in again unnoticed.
+
 The search goes by the stems of words (SQLite FTS5, BM25), raised by shared entities. It uses no embeddings. Its index is `graph-index.sqlite` in the app's machine-local state: made from the
 graph, made again when it is of another one, damaged or gone.
+
+## What the user says of it
+
+- **Contradictions:** the pairs linked by `contradicts`, in either direction, of which both are `active`. Settling one adds a `supersedes` from the signal that holds, and the other becomes `superseded`.
+- **Disputed:** an `active` signal becomes `disputed`, and `active` again when the mark is taken back. Nothing else of it changes.
 
 ## How the app writes
 
 - **One writer.** It holds a `flock` on `.index/merge.lock`, as other tools that write such a graph must, waits up to 15 seconds for another holder and then gives up, saying who holds it. macOS only.
 - **Both files or neither.** The new files are made aside, a note says what is coming, and both are put in place. A write that was killed in between is finished by the next read of the app.
   Another reader may meanwhile see new signals without their links, never a link without its node.
-- **Every line it does not touch stays byte for byte.** New lines are added at the end; a line changes only when its signal is repeated or replaced.
+- **Every line it does not touch stays byte for byte.** New lines are added at the end; a line changes only when its signal is repeated, replaced or disputed.
 - **An edit made meanwhile by hand is not written over:** the write starts from the new files.
 
 **What the app does not keep up.** Any other file in the folder is left as it is. So with the app's writes these fall behind:

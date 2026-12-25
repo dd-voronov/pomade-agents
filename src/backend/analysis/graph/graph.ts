@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { readHandIn, readPieces, type Checked, type HandIn } from "./hand-in.ts";
 import { folderStamp, mendFolder, newFolderProblem, readFolder, textsAfter, writeChange, type Change, type FolderRead } from "./folder.ts";
 import { lockGraph } from "./lock.ts";
-import { nearestEntities, placeFinds, planHandIn, queryOf, whyAnswer, type Planned } from "./plan.ts";
+import { openContradictions, planDispute, planSettling } from "./judged.ts";
+import { freeRun, nearestEntities, placeFinds, planHandIn, queryOf, whyAnswer, type Planned } from "./plan.ts";
 import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, linksFrom, linksTo, readGraph, type EntityNode, type Graph, type GraphNode, type SignalNode } from "./shape.ts";
 import { openSimilarIndex, type Similar } from "./similar.ts";
 
@@ -34,12 +35,14 @@ export interface SimilarAnswer {
     find: string;
     /** The signal that has it already: it needs no verdict. */
     already: string | null;
-    /** The signal that says the same, word for word. */
+    /** The signal that says the same, word for word; a disputed one is in `disputed`. */
     exact: string | null;
     /** Why it must have a verdict; `null`: without one it is new. */
     mustAnswer: string | null;
     /** At most 12, the most alike first; what they say is in `signals`. */
     similar: Similar[];
+    /** Signals like it that the user marked as wrong: it must not come in anew as if nobody had. */
+    disputed: Similar[];
     /** Other finds handed in that are much like it. */
     among: { find: string; likeness: number }[];
   }[];
@@ -60,6 +63,12 @@ export interface NodeAnswer {
   node: GraphNode;
   /** `out`: from the node; `in`: to it. In the file's order. */
   links: { direction: "out" | "in"; rel: string; evidence: string | null; other: GraphNode }[];
+}
+
+/** A signal as the user sees it. */
+export interface SignalTold extends SignalNode {
+  entities: Pick<EntityNode, "id" | "name" | "entity_type">[];
+  sessions: Pick<EntityNode, "id" | "name" | "date">[];
 }
 
 export interface SessionBehind {
@@ -84,6 +93,14 @@ export interface KnowledgeGraph {
   entities(): Promise<EntityNode[]>;
   /** The sessions what is known of an entity comes from; `null`: there is no such entity. */
   sessionsBehind(entity: string): Promise<SessionBehind[] | null>;
+  /** The first run over a piece of a session whose finds the graph has none of. */
+  freeRun(session: string, piece: number): Promise<number>;
+  /** The pairs that contradict each other while both hold. */
+  contradictions(): Promise<[SignalTold, SignalTold][]>;
+  /** Of two that contradict each other `holds` stays, and `gives` is replaced by it; `wrote`: false when it was so already. */
+  settle(holds: string, gives: string): Promise<Checked<{ wrote: boolean }>>;
+  /** Mark a signal as wrong, or take that back (`disputed`: false). `status`: what it is then; one that was replaced stays so. */
+  dispute(id: string, disputed: boolean): Promise<Checked<{ wrote: boolean; status: string }>>;
   stop(): void;
 }
 
@@ -173,6 +190,35 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
   const plan = (graph: Graph, handIn: HandIn): Checked<Planned> => planHandIn(graph, handIn, (queries) => index.search(graph, queries));
   const told = ({ change: _change, ...planned }: Planned, before: Graph, after: Graph, wrote: boolean): Checked<Written> => ({ ok: true, value: { ...planned, wrote, before: countsOf(before), after: countsOf(after) } });
 
+  type Done = { wrote: boolean; before: Graph; after: Graph };
+  /** Write what `make` changes in the graph as it is under the lock; `null` changes nothing. */
+  const commit = async (path: string, make: (graph: Graph) => Checked<Change | null>): Promise<Checked<Done>> => {
+    await mkdir(path, { recursive: true });
+    const lock = await lockGraph(path, waitMs);
+    try {
+      for (let tries = 0; tries < TRIES; tries += 1) {
+        await mendFolder(path, waitMs, lock);
+        const now = await at(path);
+        const made = make(now.graph);
+        if (!made.ok) return made;
+        if (made.value === null) return { ok: true, value: { wrote: false, before: now.graph, after: now.graph } };
+        const after = graphAfter(made.value);
+        if (await writeChange(path, now.stamp, made.value, lock)) return { ok: true, value: { wrote: true, before: now.graph, after } };
+      }
+    } finally {
+      lock.release();
+    }
+    throw new Error("The graph keeps being changed by someone else; nothing was written.");
+  };
+  /** What the user says of signals that are there: a folder without a graph is none to write into. */
+  const judge = async (make: (graph: Graph) => Checked<Change | null>): Promise<Checked<Done>> => {
+    const path = pathNow();
+    const { graph } = await at(path);
+    const first = make(graph);
+    if (!first.ok) return first;
+    return first.value === null ? { ok: true, value: { wrote: false, before: graph, after: graph } } : commit(path, make);
+  };
+
   return {
     stateOf,
     async state() {
@@ -208,8 +254,8 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
           finds: finds.map((placed) => {
             const i = pending.indexOf(placed);
             const like = likeness[i];
-            if (like === undefined) return { find: placed.name, already: placed.already?.id ?? null, exact: null, mustAnswer: null, similar: [], among: [] };
-            for (const { id } of like.similar) show(id);
+            if (like === undefined) return { find: placed.name, already: placed.already?.id ?? null, exact: null, mustAnswer: null, similar: [], disputed: [], among: [] };
+            for (const { id } of [...like.similar, ...like.disputed]) show(id);
             if (placed.find.resembles !== undefined) show(placed.find.resembles);
             return {
               find: placed.name,
@@ -217,6 +263,7 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
               exact: like.exact,
               mustAnswer: whyAnswer(graph, pending, i, like),
               similar: like.similar,
+              disputed: like.disputed,
               among: like.among.flatMap(({ at: other, likeness: much }) => (pending[other] === undefined ? [] : [{ find: pending[other].name, likeness: much }])),
             };
           }),
@@ -236,24 +283,44 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
       if (first.value.change === null) return told(first.value, graph, graph, false);
       if (dryRun) return told(first.value, graph, graphAfter(first.value.change), false);
 
-      await mkdir(path, { recursive: true });
-      const lock = await lockGraph(path, waitMs);
-      try {
-        for (let tries = 0; tries < TRIES; tries += 1) {
-          await mendFolder(path, waitMs, lock);
-          const now = await at(path);
-          const planned = now.graph === graph ? first : plan(now.graph, handIn.value);
-          if (!planned.ok) return planned;
-          const { change } = planned.value;
-          if (change === null) return told(planned.value, now.graph, now.graph, false);
-          const after = graphAfter(change);
-          if (!(await writeChange(path, now.stamp, change, lock))) continue;
-          return told(planned.value, now.graph, after, true);
-        }
-      } finally {
-        lock.release();
-      }
-      throw new Error("The graph keeps being changed by someone else; nothing was written.");
+      let last = first.value;
+      const done = await commit(path, (now) => {
+        const planned = now === graph ? first : plan(now, handIn.value);
+        if (!planned.ok) return planned;
+        last = planned.value;
+        return { ok: true, value: last.change };
+      });
+      return done.ok ? told(last, done.value.before, done.value.after, done.value.wrote) : done;
+    },
+
+    async freeRun(session, piece) {
+      return freeRun(await current(), session, piece);
+    },
+
+    async contradictions() {
+      const graph = await current();
+      const named = (ids: Iterable<string>): EntityNode[] => [...ids].flatMap((id) => {
+        const node = graph.nodes.get(id);
+        return node?.class === "entity" ? [node] : [];
+      });
+      const tell = (signal: SignalNode): SignalTold => ({
+        ...signal,
+        entities: named(entitiesOf(graph, signal.id)).map(({ id, name, entity_type }) => ({ id, name, entity_type })),
+        sessions: named(sessionsOfSignal(graph, signal.id)).map(({ id, name, date }) => ({ id, name, ...(date === undefined ? {} : { date }) })),
+      });
+      return openContradictions(graph).map(([a, b]) => [tell(a), tell(b)]);
+    },
+
+    async settle(holds, gives) {
+      const done = await judge((graph) => planSettling(graph, holds, gives));
+      return done.ok ? { ok: true, value: { wrote: done.value.wrote } } : done;
+    },
+
+    async dispute(id, disputed) {
+      const done = await judge((graph) => planDispute(graph, id, disputed));
+      if (!done.ok) return done;
+      const node = done.value.after.nodes.get(id);
+      return { ok: true, value: { wrote: done.value.wrote, status: node?.class === "signal" ? node.status : "" } };
     },
 
     async node(id) {

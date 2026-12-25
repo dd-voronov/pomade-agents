@@ -8,77 +8,10 @@ import type { JsonValue } from "pomade-kit/protocol";
 
 import { SESSIONS_GET_METHOD, SESSIONS_OF_TAB_METHOD, isSessionsGetResult, isSessionsOfTabResult, type Session } from "../shared/sessions.ts";
 import { ANALYSIS_FACTS_METHOD, ANALYSIS_TEXT_METHOD, STREAMS, isPreparedText, isSessionFacts, isStream, type PreparedTextParams, type Stream } from "../shared/analysis.ts";
+import { runsCommand, RUNS_COMMANDS } from "./analysis-runs.ts";
+import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, RECORDS_FOLDER, call, connected, unexpected, unknownSession, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
 import { factsText, preparedText } from "./analysis-text.ts";
 import { sessionText } from "./session-text.ts";
-
-export const COMMAND = "pomade-agents";
-
-/** Where the session records are, under the workspace (ARCHITECTURE §4). */
-export const RECORDS_FOLDER = "Apps/pomade-agents/sessions";
-
-/** Exit statuses, one per way the command can fail; scripts branch on them. */
-export const EXIT = {
-  ok: 0,
-  /** Anything else: Pomade refused the command, the command was not started by Pomade's shim, an
-   *  answer that makes no sense. */
-  failed: 1,
-  usage: 2,
-  pomadeClosed: 3,
-  backendDown: 4,
-  /** No `--session`, and not in a Pomade terminal (no `POMADE_TAB_ID`). */
-  noTab: 5,
-  /** The tab runs no agent session: a plain terminal, or an agent not prompted yet. */
-  noSessionInTab: 6,
-  unknownSession: 7,
-} as const;
-
-/** How long the backend has to answer one call. */
-const CALL_TIMEOUT_MS = 5000;
-/** And one that reads a whole session, the longest the broker waits. */
-const ANALYSIS_TIMEOUT_MS = 60_000;
-
-/** A call to the app's API failed: the broker's or the backend's error code and its words. */
-export interface CallFailure {
-  code: string;
-  message: string;
-}
-
-/** The connection to Pomade, or why there is none. */
-export type Link =
-  | {
-      status: "connected";
-      /** Calls a method of the app's own API through the broker; rejects with a `CallFailure`. */
-      call(method: string, params: JsonValue, timeoutMs: number): Promise<unknown>;
-      /** Project id → name, as Pomade names them now; empty when Pomade does not say. */
-      projectNames(): Promise<ReadonlyMap<string, string>>;
-      close(): void;
-    }
-  | { status: "not-running" }
-  /** Pomade refused the hello: the key, or a version mismatch. */
-  | { status: "refused"; reason: string }
-  /** The command has no app identity to connect with: it was not started through Pomade's shim. */
-  | { status: "no-identity"; reason: string };
-
-export interface CommandDeps {
-  out(text: string): void;
-  err(text: string): void;
-  /** The tab the command runs in (`POMADE_TAB_ID`); `null` outside Pomade's terminals. */
-  tabId: string | null;
-  /** The workspace root, with Pomade open or closed; `null` when none is recorded. */
-  workspace(): string | null;
-  connect(): Promise<Link>;
-}
-
-class Failure extends Error {
-  readonly exit: number;
-
-  constructor(exit: number, message: string) {
-    super(message);
-    this.exit = exit;
-  }
-}
-
-const usageFailure = (problem: string, help: string): Failure => new Failure(EXIT.usage, `${problem}. Run "${COMMAND} ${help}--help" for usage.`);
 
 export const SHOW_USAGE = `Usage: ${COMMAND} show [--session <id>] [--json]
 
@@ -105,6 +38,9 @@ Commands:
   analysis facts|text --session <id>
                                    print what the app counted in a session, or its text
                                    prepared for reading
+  analysis start|next|work|hand-in|…
+                                   analyse sessions: get pieces of work, hand in what was
+                                   found, see what came of it ("analysis start --help")
 
 Run "${COMMAND} <command> --help" for a command's options. The session records themselves are
 files in <workspace>/${RECORDS_FOLDER}/; the pomade-agents-sessions skill describes them.
@@ -132,6 +68,8 @@ Print what the app makes of a session by rules, without AI, from its copy of the
                      answers
   --help             print this help
 
+Analysing sessions with agents: "${COMMAND} analysis start --help".
+
 Exit status: as "${COMMAND} show".
 `;
 
@@ -158,49 +96,6 @@ export function parseShow(args: readonly string[]): ShowOptions {
   return options;
 }
 
-type Connected = Extract<Link, { status: "connected" }>;
-
-async function connected(deps: CommandDeps): Promise<Connected> {
-  const link = await deps.connect();
-  switch (link.status) {
-    case "connected":
-      return link;
-    case "not-running": {
-      const workspace = deps.workspace();
-      const folder = workspace === null ? `<workspace>/${RECORDS_FOLDER}/` : `${workspace}/${RECORDS_FOLDER}/`;
-      throw new Failure(EXIT.pomadeClosed, `Pomade is not running — open Pomade and run it again. The session records are files in ${folder} (the pomade-agents-sessions skill describes them).`);
-    }
-    case "refused":
-      throw new Failure(EXIT.failed, `Pomade refused the command (${link.reason}) — install the Agents app again, or update Pomade.`);
-    case "no-identity":
-      throw new Failure(EXIT.failed, `not started through Pomade's command folder (${link.reason}) — run it in a Pomade terminal, or with Pomade's commands on PATH.`);
-  }
-}
-
-const isCallFailure = (err: unknown): err is CallFailure =>
-  typeof err === "object" && err !== null && typeof (err as CallFailure).code === "string" && typeof (err as CallFailure).message === "string";
-
-/** A call's failure as the command says it: the broker's two "no backend" codes, else the backend's own words. */
-function callFailure(err: unknown): Failure {
-  if (!isCallFailure(err)) return new Failure(EXIT.failed, `the call failed: ${err instanceof Error ? err.message : String(err)}`);
-  if (err.code === "app-absent" || err.code === "app-not-responding") {
-    return new Failure(EXIT.backendDown, `the Agents app's background part is not answering (${err.code}: ${err.message}) — it runs while Pomade runs; Pomade restarts it, so try again in a moment.`);
-  }
-  return new Failure(EXIT.failed, `the Agents app refused the call (${err.code}: ${err.message}).`);
-}
-
-/** Calls the app's API; a failure becomes the command's — `notFound` words a `not-found` refusal. */
-async function call(link: Connected, method: string, params: JsonValue, notFound?: () => Failure, timeoutMs = CALL_TIMEOUT_MS): Promise<unknown> {
-  try {
-    return await link.call(method, params, timeoutMs);
-  } catch (err) {
-    if (notFound !== undefined && isCallFailure(err) && err.code === "not-found") throw notFound();
-    throw callFailure(err);
-  }
-}
-
-const unexpected = (method: string): Failure => new Failure(EXIT.failed, `the Agents app answered ${method} with something this command does not read — the app and the command are out of step; install the app again.`);
-
 /** Which session a command acts on: the one `--session` names, or the one bound to the calling terminal's tab. */
 type Target = { id: string } | { tabId: string };
 
@@ -209,8 +104,6 @@ function targetOf(session: string | null, tabId: string | null): Target {
   if (tabId === null) throw new Failure(EXIT.noTab, "not in a Pomade terminal (POMADE_TAB_ID is not set) — name the session with --session <id>.");
   return { tabId };
 }
-
-const unknownSession = (id: string): Failure => new Failure(EXIT.unknownSession, `no session ${JSON.stringify(id)} — the app knows no transcript with this id.`);
 
 async function sessionOf(link: Connected, target: Target): Promise<Session> {
   if ("id" in target) {
@@ -258,7 +151,7 @@ export function parseAnalysis(args: readonly string[]): AnalysisOptions | null {
   const help = "analysis ";
   if (args.includes("--help") || args.includes("-h")) return null;
   const [what, ...rest] = args;
-  if (what !== "facts" && what !== "text") throw usageFailure(what === undefined || what.startsWith("-") ? "analysis needs facts or text" : `analysis knows facts and text (got "${what}")`, help);
+  if (what !== "facts" && what !== "text") throw usageFailure(what === undefined || what.startsWith("-") ? `analysis needs facts, text, ${RUNS_COMMANDS.join(", ")}` : `analysis knows facts, text, ${RUNS_COMMANDS.join(", ")} (got "${what}")`, help);
   const given = new Map<string, string>();
   let json = false;
   for (let i = 0; i < rest.length; i++) {
@@ -290,6 +183,7 @@ export function parseAnalysis(args: readonly string[]): AnalysisOptions | null {
 }
 
 async function analysis(args: readonly string[], deps: CommandDeps): Promise<number> {
+  if (RUNS_COMMANDS.includes(args[0] ?? "")) return runsCommand(args, deps);
   const options = parseAnalysis(args);
   if (options === null) {
     deps.out(ANALYSIS_USAGE);

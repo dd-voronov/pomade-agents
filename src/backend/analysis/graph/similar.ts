@@ -19,6 +19,8 @@ export const SIMILAR_MAX = 12;
 /** Finds of the same hand-in told beside them. */
 const AMONG_MAX = 3;
 export const STRONG = 0.35;
+/** Below it a disputed signal shares an entity or a common word, and is not worth a warning. */
+const WARN = 0.1;
 const ENTITY_WEIGHT = 0.15;
 /** Words of a find that are searched for. */
 const WORDS_MAX = 100;
@@ -40,10 +42,12 @@ export interface Similar {
 }
 
 export interface Likeness {
-  /** The signal with the very same text; `null`: none. */
+  /** The signal with the very same text; `null`: none. A disputed one is only in `disputed`. */
   exact: string | null;
-  /** The most alike first; the exact one, when there is one, before all. */
+  /** The most alike first; the exact one, when there is one, before all. None of them is disputed. */
   similar: Similar[];
+  /** The disputed signals that would else be among `similar`: what the user found wrong must not come in anew unnoticed. */
+  disputed: Similar[];
   /** The other queries much like this one, by their place in the list; the most alike first. */
   among: { at: number; likeness: number; exact: boolean }[];
 }
@@ -65,8 +69,9 @@ export const sameText = (text: string): string =>
 
 interface Facts {
   signals: SignalNode[];
-  /** The first signal with a text. */
+  /** The first signal with a text, one that is not disputed before one that is. */
   byText: Map<string, string>;
+  disputed: Set<string>;
   entitiesOf: Map<string, Set<string>>;
   weightOf: (entity: string) => number;
   hash: string;
@@ -82,15 +87,17 @@ function factsOf(graph: Graph): Facts {
   const byText = new Map<string, string>();
   const entitiesOf = new Map<string, Set<string>>();
   const counts = new Map<string, number>();
+  const disputed = new Set(signals.flatMap(({ id, status }) => (status === "disputed" ? [id] : [])));
   for (const { id, value } of signals) {
     hash.update(`\0${id}\0${value}`);
     const text = sameText(value);
-    if (!byText.has(text)) byText.set(text, id);
+    const other = byText.get(text);
+    if (other === undefined || (disputed.has(other) && !disputed.has(id))) byText.set(text, id);
     const entities = new Set(linksFrom(graph, id).flatMap(({ rel, to }) => (ENTITY_RELS.includes(rel) ? [to] : [])));
     entitiesOf.set(id, entities);
     for (const entity of entities) counts.set(entity, (counts.get(entity) ?? 0) + 1);
   }
-  const facts: Facts = { signals, byText, entitiesOf, weightOf: (entity) => Math.log(1 + signals.length / (1 + (counts.get(entity) ?? 0))), hash: hash.digest("hex") };
+  const facts: Facts = { signals, byText, disputed, entitiesOf, weightOf: (entity) => Math.log(1 + signals.length / (1 + (counts.get(entity) ?? 0))), hash: hash.digest("hex") };
   known.set(graph, facts);
   return facts;
 }
@@ -141,7 +148,7 @@ export function openSimilarIndex(path: string): SimilarIndex {
         const rows = words.length === 0 ? [] : (match.all(words.map((word) => `"${word}"`).join(" OR ")) as { row: number; score: number }[]);
         const own = rows.find(({ row }) => row === FINDS_FROM + at)?.score ?? 0;
         const likeness = (score: number): number => (own > 0 ? Math.min(1, score / own) : 0);
-        const exact = facts.byText.get(texts[at] ?? "") ?? null;
+        const same = facts.byText.get(texts[at] ?? "") ?? null;
         const similar: (Similar & { order: number })[] = [];
         const among: Likeness["among"] = [];
         for (const { row, score } of rows) {
@@ -156,13 +163,16 @@ export function openSimilarIndex(path: string): SimilarIndex {
           similar.push({ id, likeness: likeness(score), shared, order: score * (1 + ENTITY_WEIGHT * shared.reduce((sum, entity) => sum + facts.weightOf(entity), 0)) });
         }
         // A text without a word to search for is found by being the same.
-        if (exact !== null && !similar.some(({ id }) => id === exact)) similar.push({ id: exact, likeness: 1, shared: [], order: 0 });
-        similar.sort((a, b) => Number(b.id === exact) - Number(a.id === exact) || b.order - a.order || (a.id < b.id ? -1 : 1));
+        if (same !== null && !similar.some(({ id }) => id === same)) similar.push({ id: same, likeness: 1, shared: [], order: 0 });
+        similar.sort((a, b) => Number(b.id === same) - Number(a.id === same) || b.order - a.order || (a.id < b.id ? -1 : 1));
         among.sort((a, b) => Number(b.exact) - Number(a.exact) || b.likeness - a.likeness || a.at - b.at);
+        const told = ({ id, likeness: like, shared }: Similar): Similar => ({ id, likeness: like, shared });
+        const isDisputed = ({ id }: Similar): boolean => facts.disputed.has(id);
         return {
-          exact,
-          similar: similar.slice(0, SIMILAR_MAX).map(({ id, likeness: like, shared }) => ({ id, likeness: like, shared })),
-          among: among.filter(({ likeness: like, exact: same }) => same || like >= STRONG).slice(0, AMONG_MAX),
+          exact: same !== null && facts.disputed.has(same) ? null : same,
+          similar: similar.filter((one) => !isDisputed(one)).slice(0, SIMILAR_MAX).map(told),
+          disputed: similar.slice(0, SIMILAR_MAX).filter((one) => isDisputed(one) && one.likeness >= WARN).map(told),
+          among: among.filter(({ likeness: like, exact: twin }) => twin || like >= STRONG).slice(0, AMONG_MAX),
         };
       });
     } finally {

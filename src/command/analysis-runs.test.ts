@@ -1,0 +1,122 @@
+// `pomade-agents analysis start | next | work | hand-in | …`: what each asks the backend for, what it prints and writes, and how it exits.
+
+import { describe, expect, it } from "vitest";
+
+import type { JsonValue } from "pomade-kit/protocol";
+
+import { RUNS_COMMANDS, RUNS_USAGE } from "./analysis-runs.ts";
+import { EXIT, type CommandDeps } from "./calls.ts";
+import { runCli } from "./cli.ts";
+
+async function run(args: string[], answers: unknown[] = [{}], { stdin = null, sessionId = null }: { stdin?: string | null; sessionId?: string | null } = {}) {
+  const result = { code: -1, out: "", err: "", calls: [] as [string, JsonValue][], connected: false, wrote: {} as Record<string, unknown> };
+  const deps: CommandDeps = {
+    out: (text) => (result.out += text),
+    err: (text) => (result.err += text),
+    tabId: "tab-1",
+    sessionId,
+    workspace: () => "/ws",
+    read: (path) => (path === null ? Promise.resolve(stdin) : path === "r.json" ? Promise.resolve('{"finds": []}') : Promise.reject(new Error("ENOENT"))),
+    write: (folder, files) => {
+      result.wrote[folder] = files;
+      return Promise.resolve();
+    },
+    connect: () => {
+      result.connected = true;
+      return Promise.resolve({
+        status: "connected",
+        call: (method, params) => {
+          result.calls.push([method, params]);
+          return Promise.resolve(answers.shift());
+        },
+        projectNames: () => Promise.resolve(new Map()),
+        close: () => undefined,
+      });
+    },
+  };
+  result.code = await runCli(["analysis", ...args], deps);
+  return result;
+}
+
+describe("pomade-agents analysis, the runs", () => {
+  it.each<[string[], string, JsonValue]>([
+    [["start"], "analysis.start", { tabId: "tab-1" }],
+    [["start", "--limit", "3", "--session", "s1", "--session=s2", "--stream", "knowledge", "--set", "optimiseFor=tokens"], "analysis.start", { limit: 3, sources: [{ kind: "session", id: "s1" }, { kind: "session", id: "s2" }], streams: ["knowledge"], options: { optimiseFor: "tokens" }, tabId: "tab-1" }],
+    [["fail", "--work", "4", "--reason", "too long"], "analysis.fail", { work: 4, reason: "too long" }],
+    [["end", "--run", "2"], "analysis.end", { run: 2 }],
+    [["ask", "--session", "s1", "--document", "a.md"], "analysis.ask", { sources: [{ kind: "session", id: "s1" }, { kind: "document", id: "a.md" }] }],
+    [["retry", "--project", "quizlab", "--stream", "work"], "analysis.retry", { sources: [{ kind: "project", id: "quizlab" }], streams: ["work"] }],
+    [["list", "--state", "failed", "--limit", "5"], "analysis.list", { states: ["failed"], limit: 5 }],
+    [["results", "--session", "s1"], "analysis.results", { kind: "session", id: "s1" }],
+    [["mark", "--find", "7", "--note", "- no"], "analysis.mark", { kind: "knowledge", id: 7, wrong: true, note: "- no" }],
+    [["mark", "--signal", "sig-000001", "--undo"], "analysis.mark", { kind: "signal", id: "sig-000001", wrong: false }],
+    [["contradictions"], "analysis.contradictions", {}],
+    [["settle", "--holds", "sig-000001", "--gives", "sig-000002"], "analysis.settle", { holds: "sig-000001", gives: "sig-000002" }],
+  ])("%j asks %s", async (args, method, params) => {
+    expect(await run(args, [{ a: 1 }])).toMatchObject({ code: 0, err: "", out: '{\n  "a": 1\n}\n', calls: [[method, params]] });
+  });
+
+  it("names the session of the agent it runs in before its tab", async () => {
+    expect((await run(["start"], [{}], { sessionId: "s9" })).calls).toEqual([["analysis.start", { session: "s9" }]]);
+  });
+
+  it("asks again by itself while there is more to look through", async () => {
+    const r = await run(["next", "--run", "1"], [{ then: "again" }, { then: "again" }, { then: "end" }]);
+    expect([r.calls.length, JSON.parse(r.out)]).toEqual([3, { then: "end" }]);
+  });
+
+  it("writes what a step needs into files, and none the app should not name", async () => {
+    const answer = { assignment: { work: 5 }, options: {}, material: { look: "all" }, files: { "text.txt": "L1", "../x.txt": "no", "entities.tsv": "" } };
+    const r = await run(["work", "--id", "5", "--out", "/tmp/w"], [answer]);
+    expect(JSON.parse(r.out)).toEqual({ assignment: { work: 5 }, folder: "/tmp/w", files: ["work.json", "text.txt", "entities.tsv"] });
+    const { "work.json": work, ...texts } = r.wrote["/tmp/w"] as Record<string, string>;
+    expect(JSON.parse(work ?? "")).toEqual({ assignment: { work: 5 }, options: {}, material: { look: "all" } });
+    expect(texts).toEqual({ "text.txt": "L1", "entities.tsv": "" });
+    expect(JSON.parse((await run(["work", "--id", "5"], [answer])).out)).toMatchObject({ files: { "text.txt": "L1" } });
+  });
+
+  it("hands in a file or its standard input, and tells what is wrong with it", async () => {
+    expect((await run(["hand-in", "--work", "5", "--file", "r.json", "--skill", "v1"], [{ ok: true, told: {} }])).calls).toEqual([["analysis.handIn", { work: 5, result: { finds: [] }, skill: "v1" }]]);
+    expect((await run(["hand-in", "--work", "5"], [{ ok: true, told: {} }], { stdin: "[1]" })).calls).toEqual([["analysis.handIn", { work: 5, result: [1] }]]);
+    expect(await run(["hand-in", "--work", "5", "--file", "r.json"], [{ ok: false, problems: ["one", "two"] }])).toMatchObject({ code: EXIT.refused, out: "", err: "pomade-agents: the result is not right, and nothing was kept. Mend it and hand it in again:\n- one\n- two\n" });
+    expect(await run(["hand-in", "--work", "5", "--file", "r.json"], [{ ok: false, gone: "Not yours." }])).toMatchObject({ code: EXIT.gone, err: "pomade-agents: Not yours.\n" });
+    expect(await run(["hand-in", "--work", "5"], [], { stdin: "{" })).toMatchObject({ code: EXIT.refused, calls: [] });
+    expect(await run(["hand-in", "--work", "5", "--file", "gone.json"])).toMatchObject({ code: EXIT.failed, calls: [] });
+    expect((await run(["hand-in", "--work", "5"])).code).toBe(EXIT.usage);
+  });
+
+  it.each([
+    ["shown", 0, "---\n", ""],
+    ["written", 0, "Written to jobs/x.md, switched off. Look it through in Runner and switch it on there.\n", ""],
+    ["there", 1, "", "jobs/x.md is there already"],
+    ["no-runner", 1, "", "Runner has no folder in this workspace"],
+  ])("tells of a job that is %s", async (state, code, out, err) => {
+    const r = await run(["job", ...(state === "shown" ? [] : ["--write"])], [{ text: "---\n", path: "jobs/x.md", state }]);
+    expect([r.code, r.out]).toEqual([code, out]);
+    expect(r.err).toContain(err);
+  });
+
+  it.each([
+    [["next"], "analysis next needs --run <n>"],
+    [["next", "--run", "0"], "--run needs a number from 1"],
+    [["start", "--limit", "101"], "--limit needs a number from 1 to 100"],
+    [["start", "--stream", "facts"], "--stream is one of knowledge, language, work"],
+    [["start", "--set", "x"], "--set needs <key>=<value>"],
+    [["work", "--id", "1", "--id", "2"], "--id is given twice"],
+    [["work", "--id", "--out"], "--id needs a value"],
+    [["list", "--state", "done"], "--state is one of running, failed, waiting, analysed, skipped"],
+    [["results"], "analysis results needs one of --session, --document and --project"],
+    [["mark", "--find", "1", "--signal", "x"], "analysis mark needs one of --find, --language-find and --signal"],
+    [["ask"], "analysis ask needs --session <id>, --document <name> or --project <id>"],
+    [["end", "now"], 'analysis end takes no argument (got "now")'],
+    [["end", "--now"], "unknown option --now"],
+  ])("refuses %j as usage, before it connects", async (args, problem) => {
+    expect(await run(args)).toMatchObject({ code: EXIT.usage, out: "", connected: false, err: `pomade-agents: ${problem}. Run "pomade-agents analysis start --help" for usage.\n` });
+  });
+
+  it("has every command in its help, within a terminal's width", async () => {
+    for (const command of RUNS_COMMANDS) expect(await run([command, "--help"])).toMatchObject({ code: 0, out: RUNS_USAGE, connected: false });
+    for (const command of RUNS_COMMANDS) expect(RUNS_USAGE).toContain(`\n  ${command} `);
+    for (const line of RUNS_USAGE.split("\n")) expect(line.length).toBeLessThanOrEqual(100);
+  });
+});

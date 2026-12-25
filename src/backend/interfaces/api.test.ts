@@ -61,6 +61,8 @@ const ANALYSIS: Analysis = {
     if ((params.from ?? 0) > 10) return Promise.reject(new AnalysisError("bad-from", "Only 10 lines."));
     return Promise.resolve({ ...params } as unknown as PreparedText);
   },
+  unread: () => Promise.reject(new Error("not called")),
+  spentOnWork: () => Promise.reject(new Error("not called")),
 };
 
 function api(entries: string[] = [], profilesOff: string | null = null, analysis: Analysis | null = ANALYSIS) {
@@ -154,7 +156,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
   }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
     calls.push(["dismiss", id]);
     return Promise.resolve();
-  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, counting: null, now: () => new Date("2026-11-18T12:00:00.000Z"), gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, counting: null, now: () => new Date("2026-11-18T12:00:00.000Z"), gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {

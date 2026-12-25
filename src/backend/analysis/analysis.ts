@@ -5,16 +5,18 @@
 
 import { createHash } from "node:crypto";
 
-import type { PreparedText, PreparedTextParams, SessionFacts } from "../../shared/analysis.ts";
+import type { Piece, PreparedText, PreparedTextParams, SessionFacts, Stream } from "../../shared/analysis.ts";
+import type { Spent } from "../../shared/usage-by-day.ts";
 import { DamagedCopyError } from "../copies/copy-file.ts";
 import type { TranscriptCopy } from "../copies/copy-store.ts";
 import { oneAtATime } from "../core/one-at-a-time.ts";
 import { authorshipOf, type StartedBy } from "./authorship.ts";
-import { readCopied, readSubAgents, type AnalysisCopies, type CopiedSession } from "./copied-session.ts";
+import { readCopied, readSubAgents, searchSubAgents, type AnalysisCopies, type CopiedSession } from "./copied-session.ts";
 import type { AnalysisDatabase } from "./database.ts";
-import { factsOf } from "./facts.ts";
+import { factsOf, wordsIn } from "./facts.ts";
 import { factsStore } from "./facts-store.ts";
-import { prepare } from "./prepared.ts";
+import { entriesOf, prepare } from "./prepared.ts";
+import { spentOf, wholeUsage } from "../stores/timeline.ts";
 
 /** Which rules make the text. Raise it when the same transcript gives another text. */
 export const TEXT_RULES = 1;
@@ -37,7 +39,31 @@ export class AnalysisError extends Error {
 export interface Analysis {
   facts(id: string): Promise<SessionFacts>;
   text(params: PreparedTextParams): Promise<PreparedText>;
+  unread(params: UnreadParams): Promise<Unread>;
+  /** What each sub-agent of a session spent that ran the command for exactly one of the works `ids`, by that id. */
+  spentOnWork(id: string, ids: readonly number[]): Promise<Map<number, Spent>>;
 }
+
+export interface UnreadParams {
+  id: string;
+  stream: Stream;
+  /** The last line read before. */
+  from: number;
+  /** The text as it was when the transcript had this many lines; absent: as it is. */
+  through?: number;
+}
+
+/** What a stream has not read of a session. */
+export interface Unread {
+  rules: number;
+  through: number;
+  pieces: Piece[];
+  /** Words the user typed, pasted or chose there. */
+  userWords: number;
+}
+
+/** An agent names the work it does in each of its calls. */
+const WORK_CALL = /\banalysis (?:work|hand-in|fail)\b[^\n]{0,400}?--(?:id|work)[= ](\d+)\b/g;
 
 export interface AnalysisOptions {
   copies: AnalysisCopies;
@@ -101,6 +127,29 @@ export function createAnalysis({ copies, database, startedBy, now, log }: Analys
 
   return {
     facts,
+    unread: ({ id, stream, from, through }) =>
+      reading(id, async (copy) => {
+        const session = await read(copy);
+        if (session === null) return null;
+        const { reading: found } = session;
+        const lines = through ?? session.lines;
+        if (from > session.lines || lines > session.lines) throw new AnalysisError("bad-from", `The copy of session ${id} has only ${session.lines} lines, and ${Math.max(from, lines)} were read of it before`);
+        const said = entriesOf(found, from, lines).filter(({ author, read: before, kind }) => author === "user" && before !== true && (kind === "message" || kind === "refusal"));
+        const userWords = said.reduce((sum, { parts = [] }) => sum + parts.reduce((words, { text }) => words + wordsIn(text), 0), 0);
+        return { rules: TEXT_RULES, through: lines, pieces: prepare(found, lines, stream, from).filter((piece) => !piece.read), userWords };
+      }),
+    spentOnWork: (id, ids) =>
+      reading(id, async (copy) => {
+        const calls = await searchSubAgents(copies, copy, (text) => [...new Set([...text.matchAll(WORK_CALL)].map(([, work]) => Number(work)))]);
+        const session = calls.size === 0 ? null : await read(copy);
+        const spent = new Map<number, Spent>();
+        if (session === null) return spent;
+        for (const { path, state } of await readSubAgents(copies, copy, session)) {
+          const [work, ...more] = calls.get(path) ?? [];
+          if (work !== undefined && more.length === 0 && ids.includes(work)) spent.set(work, spentOf(wholeUsage(state.timeline)));
+        }
+        return spent;
+      }),
     text: ({ id, stream = "knowledge", from = 0 }) =>
       reading(id, async (copy) => {
         const session = await read(copy);

@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 59 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves 73 methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -37,7 +37,8 @@ what.
   | `projects` (`ProjectReads`) | Pomade, through this connection (`project.list`, `project.getAgents`) | `roster.projectsFor`, `agentsFor`, `connections`, `options` |
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
-  | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.*` |
+  | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.facts`, `analysis.text` |
+  | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` | the other `analysis.*` |
   | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
@@ -227,6 +228,8 @@ without is kept and listed nowhere.
 |---|---|---|
 | `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../CONTRACTS.md#analysis)) | the command |
 | `analysis.text` | its prepared text, in pieces | the command |
+| `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
+| `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command |
 
 ## Session of a tab
 
@@ -273,6 +276,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
 | `numbers.ts` | `sessions.numbers`, its periods and shapes, guard |
 | `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
+| `analysis-runs.ts` | the methods of the runs, `analysis.changed`, their shapes, `RUN_LIMIT`, `SOURCE_KINDS`, `SOURCE_STATES` |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |

@@ -32,6 +32,22 @@ export async function readCopied(copies: AnalysisCopies, copy: TranscriptCopy, a
   return session;
 }
 
+/** The files of `copy` other than its session's transcript of which `find` finds something in the text; by their paths in the copy. */
+export async function searchSubAgents<T>(copies: AnalysisCopies, copy: TranscriptCopy, find: (text: string) => T[]): Promise<Map<string, T[]>> {
+  const found = new Map<string, T[]>();
+  await copies.read(
+    copy.id,
+    async ({ path }, content) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of content) chunks.push(chunk);
+      const some = find(Buffer.concat(chunks).toString("utf8"));
+      if (some.length > 0) found.set(path, some);
+    },
+    new Set(copy.files.flatMap(({ path }) => (path === copy.transcript ? [] : [path]))),
+  );
+  return found;
+}
+
 /** How often a sub-agent's transcript is read again because another one turned out to count what it repeats. */
 const ROUNDS = 5;
 
@@ -57,7 +73,7 @@ export async function readSubAgents(copies: AnalysisCopies, copy: TranscriptCopy
         const { state } = await parseCopied(copy.provider, watched(content, watch), mtimeMs, { subAgent: file.sessionFolder !== null, elsewhere: (reading, key) => families.countedElsewhere(file, reading, key) });
         const others = families.set(file, state);
         for (const other of others ?? [file.path]) again.add(other.slice(copy.folder.length + 1));
-        read.set(path, { id: state.id ?? file.fileId.replace(/^agent-/, ""), state, work: watch.done() });
+        read.set(path, { id: state.id ?? file.fileId.replace(/^agent-/, ""), path, state, work: watch.done() });
       },
       wanted,
     );

@@ -7,7 +7,7 @@ kind: reference
 
 # interfaces
 
-The app's surface towards the platform, other apps, its own UI frames and agents: 59 API methods
+The app's surface towards the platform, other apps, its own UI frames and agents: 73 API methods
 served through Pomade's broker, 13 published and 20 subscribed events, one command and one skill.
 Shapes, params, errors and semantics are in [CONTRACTS](../../CONTRACTS.md); these pages say where
 each lives in code, who reads it and the rules that are easy to break. The manifest
@@ -26,7 +26,7 @@ agent and sessions to this one: [ARCHITECTURE §2.10](../../ARCHITECTURE.md#210-
 | Page | What it covers |
 |---|---|
 | [api](api.md) | Every method with who reads it; the API layer: the three lists that must agree, the sources `createApi` reads, validation and error codes, the callers (no method is reserved to its caller; a provider's report is the caller's own); the three agent-provider methods; the session-of-a-tab read; what Pomade itself reads; the shared types in `src/shared/`; tests |
-| [events](events.md) | The eight change notices, `roster.creating`, `provider.ready` and events A, B and C the app publishes (for its own frames, for agent providers, for other apps), the events it subscribes to from Pomade, Runner and itself, who subscribes to which, the timing of B and C, the capabilities behind them |
+| [events](events.md) | The nine change notices, `roster.creating`, `provider.ready` and events A, B and C the app publishes (for its own frames, for agent providers, for other apps), the events it subscribes to from Pomade, Runner and itself, who subscribes to which, the timing of B and C, the capabilities behind them |
 | [command](command.md) | The `pomade-agents` command: `show` and `analysis` (target, output, exit statuses, no write path), the `pomade-agents-sessions` format skill and the tests that hold it to the code, the build check that makes `dist/` installable |
 
 ## Rules that hold across the pages
@@ -43,7 +43,7 @@ agent and sessions to this one: [ARCHITECTURE §2.10](../../ARCHITECTURE.md#210-
   answer what `pomade-kit/protocol`'s checks accept, unchanged; their shapes are the platform's,
   not this app's.
 - **Notices carry no data.** `sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed` and `provider.changed` carry
+  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed` and `analysis.changed` carry
   `{ epoch, revision }`; a frame asks the read again.
 - **The command and the skill answer from the backend and the code.** The command opens no file; the
   skill's tables equal the code's (`skill.test.ts`).

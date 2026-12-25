@@ -7,7 +7,7 @@ import type { SessionProvider } from "../../shared/sessions.ts";
 import { applyChunk } from "./parser.ts";
 import { summarize, type SessionState } from "./session-state.ts";
 import { fixture, parse, summaryOf } from "./test-helpers.ts";
-import { calendarIn, costSince, daysSpentSince, usageByDay as byCalendar, type Timeline } from "./timeline.ts";
+import { calendarIn, costSince, daysSpentSince, spentBetween, usageByDay as byCalendar, type Timeline } from "./timeline.ts";
 
 const line = (record: unknown): string => `${JSON.stringify(record)}\n`;
 
@@ -162,5 +162,16 @@ describe("the days anything was spent on, from a time on", () => {
     expect(since(turn("2026-12-21T10:00:00.000Z", 9, "mystery-1") + prompt("2026-12-22T10:00:00.000Z"), from, "UTC")).toEqual(["2026-12-21"]);
     expect(since(turn(undefined, 9), from, "UTC")).toEqual([]);
     expect(since("", from, "UTC", { [Date.parse("2026-12-23T00:00:00.000Z") / 900_000]: 1, undated: 2 })).toEqual(["2026-12-23"]);
+  });
+});
+
+describe("what was spent between two times", () => {
+  it("counts the quarters both fall in whole, and nothing without a time", () => {
+    const text = turn("2026-12-01T09:59:00.000Z", 1) + turn("2026-12-01T10:01:00.000Z", 2) + turn("2026-12-01T10:44:00.000Z", 4) + turn("2026-12-01T10:45:00.000Z", 8);
+    const turns = parse("claude-code", turn(undefined, 16) + text).timeline;
+    const quarter = Object.keys(turns).find((key) => Number(key) >= Number(Object.keys(parse("claude-code", turn("2026-12-01T10:01:00.000Z", 1)).timeline)[0])) ?? "";
+    const spent = spentBetween({ turns, beyond: { [quarter]: 3 } }, Date.parse("2026-12-01T10:10:00.000Z"), Date.parse("2026-12-01T10:31:00.000Z"));
+    expect(spent.tokens.output).toBe(6);
+    expect(spent.costUsd).toBeGreaterThan(3);
   });
 });

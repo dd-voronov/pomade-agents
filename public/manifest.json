@@ -33,7 +33,8 @@
       "models.changed",
       "sessionSettings.changed",
       "provider.changed",
-      "provider.ready"
+      "provider.ready",
+      "analysis.changed"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -55,7 +56,8 @@
       "pomade-agents:limits.changed",
       "pomade-agents:models.changed",
       "pomade-agents:sessionSettings.changed",
-      "pomade-agents:provider.changed"
+      "pomade-agents:provider.changed",
+      "pomade-agents:analysis.changed"
     ]
   },
   "backend": {
@@ -121,7 +123,21 @@
     "provider.reportSessions",
     "provider.agents",
     "analysis.facts",
-    "analysis.text"
+    "analysis.text",
+    "analysis.start",
+    "analysis.next",
+    "analysis.work",
+    "analysis.handIn",
+    "analysis.fail",
+    "analysis.end",
+    "analysis.ask",
+    "analysis.retry",
+    "analysis.list",
+    "analysis.results",
+    "analysis.mark",
+    "analysis.contradictions",
+    "analysis.settle",
+    "analysis.job"
   ],
   "commands": [
     {

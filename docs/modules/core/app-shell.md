@@ -93,7 +93,7 @@ on `SIGTERM`/`SIGINT`. `startBackend` wires the parts in this order and returns 
 4. Build the live state, the crashes, bound tabs, the providers of this launch and their reports
    (`sessions/provider-starts.ts`, `reports.ts`), session data, the copying, the archive, Live now, badge, session events, the status moves,
    Runner runs and tab titles. The `onChange` hooks publish `sessions.changed`, `roster.changed`,
-   `liveNow.changed`, `provider.changed`, `sessionSettings.changed`, `skills.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
+   `liveNow.changed`, `provider.changed`, `sessionSettings.changed`, `skills.changed`, `analysis.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
    notice is dropped (a UI frame lives only inside a running Pomade and reads everything when it
    loads). Start the model settings, the limits and the model choice ([limits](limits.md)), which
    publish `limits.changed` and `models.changed`; the first round of reads starts here, and nothing

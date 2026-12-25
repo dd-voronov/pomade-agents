@@ -80,10 +80,10 @@ test.describe("through a symlinked workspace", () => {
   });
 });
 
-test("the backend stops cleanly on SIGTERM and writes only its state folder (run record, parse index) and its data folder (settings, session records, agent profiles, copies of the transcripts, the analysis database)", async ({ backend, pomade, sandbox, manifest }) => {
+test("the backend stops cleanly on SIGTERM and writes only its state folder (run record, parse index) and its data folder (settings, session records, agent profiles, analysis database, copies of the transcripts)", async ({ backend, pomade, sandbox, manifest }) => {
   const stateDir = `${sandbox.userData}/app-state/${manifest.id}`;
   const dataFiles = [
-    ...[".gitignore", "analysis.sqlite"].map((file) => `workspace/Apps/${manifest.id}/${file}`),
+    ...["settings.yaml", "analysis.sqlite", ".gitignore"].map((file) => `workspace/Apps/${manifest.id}/${file}`),
     ...Object.keys(SEEDED_TRANSCRIPTS).map((path) => `workspace/Apps/${manifest.id}/sessions/${sessionIdOf(path)}.yaml`),
     ...FIXTURE_AGENTS.map((id) => `workspace/Apps/${manifest.id}/agents/${id}/agent.yaml`),
     ...Object.keys(SEEDED_TRANSCRIPTS).flatMap((path) => [".gitignore", `${sessionIdOf(path)}.json`, `${sessionIdOf(path)}.tar.gz`].map((file) => `workspace/Apps/${manifest.id}/sessions/${agentOf(path)}/${file}`)),
@@ -96,11 +96,11 @@ test("the backend stops cleanly on SIGTERM and writes only its state folder (run
   await expect.poll(() => sandbox.snapshot(stateDir).then((files) => Object.keys(files).sort())).toEqual(["backend.json", INDEX_FILE]);
   await expect
     .poll(() => sandbox.snapshot(`${sandbox.workspace}/Apps/${manifest.id}`).then((files) => Object.keys(files).sort()))
-    .toEqual(["settings.yaml", ...dataFiles.map((path) => path.slice(`workspace/Apps/${manifest.id}/`.length))].sort());
+    .toEqual(dataFiles.map((path) => path.slice(`workspace/Apps/${manifest.id}/`.length)).sort());
   const fixtures = await fixtureSnapshots();
   const inSandbox = (folder: string, files: Record<string, string>): Record<string, string> =>
     Object.fromEntries(Object.entries(files).map(([path, hash]) => [`${folder}/${path}`, hash]));
-  const appData = Object.fromEntries([`workspace/Apps/${manifest.id}/settings.yaml`, ...dataFiles].map((path) => [path, expect.any(String)]));
+  const appData = Object.fromEntries(dataFiles.map((path) => [path, expect.any(String)]));
   expect(await sandbox.snapshot(sandbox.root)).toEqual({
     ...inSandbox("home", fixtures.home),
     ...inSandbox("workspace", fixtures.workspace),
