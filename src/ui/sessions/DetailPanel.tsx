@@ -10,6 +10,7 @@ import { SESSION_STATUSES, type SessionStatus } from "pomade-kit/protocol";
 import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
 import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
+import { withoutPasteTags } from "../../shared/session-title.ts";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
 import { ClampedText } from "./ClampedText.tsx";
 import { openHint, openKind, openLabel, openRefusal, openTooltip } from "./open-model.ts";
@@ -411,7 +412,7 @@ function Messages({ session }: { session: Session }): ReactElement {
     <>
       <section className={styles.section}>
         <h3 className={styles.label}>First message</h3>
-        {firstMessage === null ? none("No message from you yet.", "first-message") : <ClampedText text={firstMessage.text} lines={CLAMP_LINES.user} from="user" testId="first-message" />}
+        {firstMessage === null ? none("No message from you yet.", "first-message") : <ClampedText text={withoutPasteTags(firstMessage.text)} lines={CLAMP_LINES.user} from="user" testId="first-message" />}
       </section>
       <section className={styles.section}>
         <h3 className={styles.label}>Last message</h3>
@@ -419,7 +420,7 @@ function Messages({ session }: { session: Session }): ReactElement {
           ? none("Same as the first — the session has one message from you.", "last-message")
           : lastMessage === null
             ? none("No message from you yet.", "last-message")
-            : <ClampedText text={lastMessage.text} lines={CLAMP_LINES.user} from="user" testId="last-message" />}
+            : <ClampedText text={withoutPasteTags(lastMessage.text)} lines={CLAMP_LINES.user} from="user" testId="last-message" />}
       </section>
       <section className={styles.section}>
         <h3 className={styles.label}>Last agent answer</h3>

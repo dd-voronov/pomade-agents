@@ -11,6 +11,7 @@ import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Aske
 import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
 import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
+import { titleFrom } from "../../../shared/session-title.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
@@ -111,7 +112,7 @@ const told = ({ id, signal_type, value, said, quote, recurrence, entities, sessi
 
 const TITLE_MAX = 200;
 /** What to call a session: its name, else its first message. */
-export const titleOf = ({ record, summary }: Session): string | null => record?.name ?? summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null;
+export const titleOf = ({ record, summary }: Session): string | null => record?.name ?? titleFrom(summary.firstMessage?.text)?.slice(0, TITLE_MAX) ?? null;
 /** The project it belongs to; `null`: none. */
 export const projectOf = ({ record, attribution }: Session): string | null => record?.project ?? attribution.projects[0] ?? null;
 

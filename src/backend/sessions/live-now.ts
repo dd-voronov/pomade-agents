@@ -23,6 +23,7 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { LiveNowAnswer, LiveNowChanged, LiveRow, LiveRowState, StartedRole } from "../../shared/live-now.ts";
 import { countRows, liveRowKey } from "../../shared/live-now.ts";
 import { worksForGroup, type SessionReport } from "../../shared/providers.ts";
+import { titleFrom } from "../../shared/session-title.ts";
 import type { Session } from "../../shared/sessions.ts";
 import type { Roster } from "../roster/roster.ts";
 import type { Crashes } from "./crashes.ts";
@@ -47,16 +48,13 @@ export interface LiveNow {
   stop(): void;
 }
 
-/** A first message as one line. */
-const oneLine = (text: string): string | null => text.replace(/\s+/g, " ").trim() || null;
-
 const stateOf = ({ state, waiting }: LiveEntry): LiveRowState => (waiting ? "waiting" : state);
 
-/** What a row shows of a session: its name and its first message. */
-const textsOf = (session: Session | undefined): { name: string | null; firstMessage: string | null } => {
-  const first = session?.summary.firstMessage?.text;
-  return { name: session?.record?.name ?? null, firstMessage: first === undefined ? null : oneLine(first) };
-};
+/** What a row shows of a session: its name and its first message as a title. */
+const textsOf = (session: Session | undefined): { name: string | null; firstMessage: string | null } => ({
+  name: session?.record?.name ?? null,
+  firstMessage: titleFrom(session?.summary.firstMessage?.text),
+});
 
 /** Who is at work in a reported session: the same over that one's sessions. */
 const memberKey = ({ app, member }: Pick<SessionReport, "app" | "member">): string => JSON.stringify([app, member]);

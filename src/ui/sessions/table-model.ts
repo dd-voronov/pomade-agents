@@ -4,6 +4,7 @@
 
 import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type SessionStatus } from "pomade-kit/protocol";
 
+import { titleFrom } from "../../shared/session-title.ts";
 import { contextPercent, type Session } from "../../shared/sessions.ts";
 import { LIVE_LABELS, shownLive } from "../core/live.ts";
 
@@ -273,8 +274,7 @@ export function liveTitle(session: Session, now: Date): string | null {
 export function rowName(session: Session): { text: string; unnamed: boolean } {
   const name = session.record?.name;
   if (name !== undefined) return { text: name, unnamed: false };
-  const first = session.summary.firstMessage?.text.replace(/\s+/g, " ").trim();
-  return { text: first || "No message yet", unnamed: true };
+  return { text: titleFrom(session.summary.firstMessage?.text) ?? "No message yet", unnamed: true };
 }
 
 /** The projects a session shows in, by name, for the Workspace's Project column; "Workspace" for the
