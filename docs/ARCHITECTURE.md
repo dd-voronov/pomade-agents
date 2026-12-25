@@ -87,6 +87,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/copies/` | the app's own copies of the transcripts: made, put back, taken in from a Harvester store (§4) | `stores` |
 | `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
+| `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals ([the knowledge graph](KNOWLEDGE-GRAPH.md)) | `analysis` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
@@ -101,6 +102,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 | Doc | Holds |
 |---|---|
 | [CONTRACTS](CONTRACTS.md) | the interfaces this app offers and the ones its parts share — manifest, surfaces and routes, published API, published events, backend, test harness |
+| [the knowledge graph](KNOWLEDGE-GRAPH.md) | the shape of a graph's files, which folder is taken, what is handed in to be written |
 | [modules](modules/index.md) | the module map, and under it each module's pages (below) |
 | [user guide](user-guide/index.md) | how to use the app, task by task (below) |
 | `../Pomade/docs/PLATFORM.md` · `../Pomade/docs/HOST-API.md` | the platform and its rules · the protocol under the app's interfaces |
@@ -717,6 +719,8 @@ Sessions | Roster bar, kept in `settings.yaml` (§4).
 - **Transcript folders:** the agents' own, always read, and those the user adds by a path, inside the workspace or not. One is refused with
   the reason: no folder, not readable, no transcripts in it, read already (or inside or around one that is), or the app's own copies.
 - **Archive old sessions:** off from the start (§4). It is on only while `settings.yaml` can be read and says so.
+- **Knowledge graph:** the folder it is in, `Knowledge/02-Graphs/Main` from the start. Another is taken when it holds a graph that matches
+  [its shape](KNOWLEDGE-GRAPH.md) or is empty; else it is refused with the reason and left as it is. It is named in `settings.yaml` or through the API; the page has no control for it.
 
 ### 3.9 Limits
 
@@ -816,6 +820,8 @@ data (`app-state/pomade-agents/`).
 | copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/sessions/<agent>/<session-id>.tar.gz`, `.json`; `<agent>`: the roster id, `_other` when it is unknown or cannot name a folder | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
+| the knowledge graph (`graphFolder` in the settings) | `<workspace>/Knowledge/02-Graphs/Main/`, or the folder named | yes |
+| the index for its search, made from it | `<userData>/app-state/pomade-agents/graph-index.sqlite` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
@@ -1065,6 +1071,7 @@ Pomade").
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
 | Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |
+| The knowledge graph: writing it, and finding what is like a new piece of it | this app's backend; other tools may write it under the same lock |
 | `~/.zshrc` aliases, agent folders, provider config edits | this app's backend |
 | Launching agents, agent tabs, live pty state, session-id capture (`session-watcher`) | platform |
 | Project ↔ agent connection (stored as a project setting) | platform; this app edits it and answers others |
