@@ -229,6 +229,7 @@ pomade-agents analysis facts --session <id> [--json]
   `--stream language` leaves out everything but what the user and the agent said to each other.
 - `facts` prints its numbers: time, turns, tools, test runs, sub-agents, tokens, cost.
 - `--session` is needed. A session that was not copied yet has no answer (exit 1).
+- The other `analysis` commands give the work of studying sessions to agents and show what came of it: `pomade-agents analysis start --help`.
 
 ### Errors and exit status
 
@@ -244,6 +245,8 @@ Every error is one line on stderr, starting `pomade-agents:`.
 | 5 | not in a Pomade terminal (`$POMADE_TAB_ID` unset) and no `--session` |
 | 6 | the terminal's tab has no session: it is not an agent tab, or its agent has not been prompted yet |
 | 7 | no session with the `--session` id |
+| 8 | `analysis hand-in`: the result is not right; every problem is told and nothing was kept |
+| 9 | `analysis hand-in`: the work was given to another agent meanwhile; nothing was kept |
 
 ## Worked example — Done sessions with their names, from the files alone
 

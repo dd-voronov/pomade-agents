@@ -116,8 +116,9 @@ export const MIGRATIONS: readonly string[] = [
     tokens INTEGER NOT NULL,
     -- The step it waits for; NULL: all are done.
     step TEXT,
-    -- Which run over this piece the graph knows its finds by.
+    -- Of the knowledge stream: which run over this piece the graph knows its finds by, and the entities its finds name that the graph lacked.
     graph_run INTEGER,
+    entities TEXT CHECK (json_valid(entities)),
     -- As in progress, of the step it waits for. One that was stopped counts too, but failed_run is only of one given up.
     attempts INTEGER NOT NULL DEFAULT 0,
     failed_run INTEGER,
@@ -166,7 +167,7 @@ export const MIGRATIONS: readonly string[] = [
     given_at TEXT NOT NULL,
     ended_at TEXT,
     failure TEXT,
-    -- What later steps need of its result; while writing, what is to be written.
+    -- While writing: what is to be written.
     result TEXT CHECK (json_valid(result)),
     -- The version of the skill it was done by, as the agent says, and what its agent spent, once that is known.
     skill TEXT,

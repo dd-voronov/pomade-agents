@@ -37,6 +37,8 @@ pomade-agents --help
 - **What was said in a session, and its numbers:** `pomade-agents analysis text --session <id>` prints the conversation without tool
   output, `pomade-agents analysis facts --session <id>` counts time, turns, tools, test runs, tokens and cost. Both are made
   from the app's copy of the transcript, so they work after the original is gone. Known secrets are hidden.
+- **Agents can study your sessions** with `pomade-agents analysis …`: the app gives them the work and keeps what they find; see
+  [below](#let-agents-study-your-sessions).
 - **Outside a Pomade terminal** name the session with `--session <id>`; the command still needs Pomade
   running.
 - **There is no command that sets a status.** You set it in the Sessions tab. It also changes when you
@@ -56,6 +58,29 @@ The command prints one line on stderr when it cannot answer, and exits with:
 | 5 | not in a Pomade terminal and no `--session` |
 | 6 | the terminal's tab has no session: not an agent tab, or the agent has not been prompted yet |
 | 7 | no session with that id |
+| 8 | `analysis hand-in`: the result is not right, and nothing was kept; each problem is on a line |
+| 9 | `analysis hand-in`: the work was given to another agent meanwhile; nothing was kept |
+
+## Let agents study your sessions
+
+Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
+[knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself.
+
+```
+pomade-agents analysis list                                 # what waits, runs, is analysed, failed or was skipped, and why
+pomade-agents analysis ask --session <id>                   # analyse this one in the next run
+pomade-agents analysis results --session <id>               # all that came of one
+pomade-agents analysis retry --session <id>                 # try again what failed
+pomade-agents analysis mark --find <n> --note "Not so"      # this find is wrong; --undo takes it back
+pomade-agents analysis contradictions                       # pairs that cannot both be true
+pomade-agents analysis settle --holds <id> --gives <id>     # which of the two holds
+pomade-agents analysis start --help                         # and the commands for the agents
+```
+
+- **What is read by itself:** sessions you set to Done from now on, your own and those of agents that work for you. Not Done–skip, Failed, tests and jobs, nor a session with
+  fewer than 20 words of yours. An older one, or one that is not Done, is read when you ask for it.
+- **A mark** also sets the entry in the graph to `disputed`, so agents no longer take it for true.
+- **As a job:** `pomade-agents analysis job --write` puts a job into Pomade Runner, twice a day, switched off. Look it through there and switch it on. Without `--write` it only prints it.
 
 ## The record files
 

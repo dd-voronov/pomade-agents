@@ -89,7 +89,7 @@ export function whyAnswer(graph: Graph, finds: readonly PlacedFind[], at: number
     const node = graph.nodes.get(id);
     return node?.class === "signal" ? `${id}, “${excerpt(node.value)}”` : id;
   };
-  const [wrong] = like?.disputed ?? [];
+  const wrong = like?.disputed.find(({ likeness }) => likeness >= STRONG);
   if (wrong !== undefined) return `it is much like ${textOf(wrong.id)}, which is disputed: the user marked it as wrong`;
   if (like?.exact !== undefined && like.exact !== null) return `it says the same as ${textOf(like.exact)}`;
   const [strongest] = [...(like?.similar ?? [])].sort((a, b) => b.likeness - a.likeness);

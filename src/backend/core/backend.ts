@@ -11,13 +11,15 @@ import type { HostClient } from "pomade-kit/sdk";
 import { stayConnected } from "pomade-kit/node";
 
 import type { AppInfo } from "../../shared/api.ts";
-import { STATUS_WINDOW_MS } from "../../shared/session-events.ts";
+import { SESSION_CLOSED_EVENT, STATUS_WINDOW_MS } from "../../shared/session-events.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type RosterCreating } from "../../shared/roster.ts";
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
 import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
 import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
+import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
+import { createAnalysisService } from "../analysis/runs/service.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
 import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
@@ -173,7 +175,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => wantsCopy(id), now: options.now, log });
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
-    copying?.copyNow(id).catch((err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`));
+    copying?.copyNow(id).then(
+      () => analysisRuns?.sessionDone(id),
+      (err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`),
+    );
   });
   const archive =
     copies === null || copying === null
@@ -185,12 +190,13 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     await archive?.spare(id);
     await putBack(id);
   };
+  const database = locations.dataDir === null ? null : analysisDatabase(locations.dataDir);
   const analysis =
-    copies === null || locations.dataDir === null
+    copies === null || database === null
       ? null
       : createAnalysis({
           copies,
-          database: analysisDatabase(locations.dataDir),
+          database,
           startedBy: (id) => {
             const session = sessions.known(id);
             return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
@@ -228,6 +234,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     sessions: everySession,
     live,
     publish: async (name, payload) => {
+      if (name === SESSION_CLOSED_EVENT && typeof payload.sessionId === "string") analysisRuns?.sessionEnded(payload.sessionId);
       if (host === null) throw new Error("Pomade is not connected");
       await host.events.publish(name, payload);
     },
@@ -260,6 +267,31 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     stateOf: (folder) => graph.stateOf(folder),
   });
   const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
+  const analysisRuns =
+    analysis === null || database === null || copies === null || copying === null || locations.workspace === null
+      ? null
+      : createAnalysisService({
+          analysis,
+          database,
+          graph,
+          graphFolder: () => {
+            const named = graphFolder.folder();
+            return named.ok ? named.path : null;
+          },
+          sessions: { list: () => sessions.list(), known: (id) => sessions.known(id) },
+          copies,
+          copyNow: (id) => copying.copyNow(id),
+          spendingOf: (transcript) => store.spendingOf(transcript),
+          projectName: (id) => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null,
+          sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
+          workspace: locations.workspace,
+          now: options.now,
+          log,
+        });
+  analysisRuns?.onChange((changed) => {
+    host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
+  });
+  if (analysisRuns !== null) void store.indexed.then(() => analysisRuns.resume()).catch((err: unknown) => log(`analysis: what the last run of the app left is not gone on with: ${message(err)}`));
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
   const limitsFolder = join(locations.stateDir, NEUTRAL_FOLDER);
@@ -308,7 +340,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, analysisRuns, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -436,6 +468,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
 
   return {
     async stop() {
+      analysisRuns?.stop();
       settingsView.stop();
       await archive?.stop();
       unfollow?.();

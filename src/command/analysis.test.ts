@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
+import { RUNS_COMMANDS } from "./analysis-runs.ts";
 import type { Piece, PreparedText, SessionFacts } from "../shared/analysis.ts";
-import { ANALYSIS_USAGE, EXIT, runCli, type CommandDeps } from "./cli.ts";
+import { EXIT, type CommandDeps } from "./calls.ts";
+import { ANALYSIS_USAGE, runCli } from "./cli.ts";
 
 const piece = (number: number, patch: Partial<Piece> = {}): Piece => ({ number, read: false, from: number * 10, through: number * 10 + 9, tokens: 12_345, cut: "end", text: `L${number}0 USER: part ${number}\n`, ...patch });
 const TEXT: PreparedText = { id: "s1", provider: "claude-code", stream: "knowledge", rules: 1, through: 29, copiedAt: "2026-11-20T10:00:00.000Z", pieces: [piece(1, { read: true }), piece(2)] };
@@ -40,6 +42,9 @@ async function run(args: string[], answer: unknown = TEXT) {
     out: (text) => (result.out += text),
     err: (text) => (result.err += text),
     tabId: "tab-1",
+    sessionId: null,
+    read: () => Promise.resolve(null),
+    write: () => Promise.resolve(),
     workspace: () => "/ws",
     connect: () => {
       result.connected = true;
@@ -100,8 +105,8 @@ describe("pomade-agents analysis", () => {
   });
 
   it.each<[string[], string]>([
-    [[], "analysis needs facts or text"],
-    [["words"], 'analysis knows facts and text (got "words")'],
+    [[], `analysis needs facts, text, ${RUNS_COMMANDS.join(", ")}`],
+    [["words"], `analysis knows facts, text, ${RUNS_COMMANDS.join(", ")} (got "words")`],
     [["facts"], "analysis needs --session <id>"],
     [["facts", "--session"], "--session needs a value"],
     [["facts", "--session", "a", "--session=b"], "--session is given twice"],

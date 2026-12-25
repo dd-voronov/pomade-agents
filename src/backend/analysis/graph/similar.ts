@@ -18,8 +18,9 @@ import { ENTITY_RELS, linksFrom, type Graph, type SignalNode } from "./shape.ts"
 export const SIMILAR_MAX = 12;
 /** Finds of the same hand-in told beside them. */
 const AMONG_MAX = 3;
-const DISPUTED_MAX = 3;
 export const STRONG = 0.35;
+/** Below it a disputed signal shares an entity or a common word, and is not worth a warning. */
+const WARN = 0.1;
 const ENTITY_WEIGHT = 0.15;
 /** Words of a find that are searched for. */
 const WORDS_MAX = 100;
@@ -45,7 +46,7 @@ export interface Likeness {
   exact: string | null;
   /** The most alike first; the exact one, when there is one, before all. None of them is disputed. */
   similar: Similar[];
-  /** Disputed signals, but only those that say the same or are much like it: what the user found wrong must not come in anew. */
+  /** The disputed signals that would else be among `similar`: what the user found wrong must not come in anew unnoticed. */
   disputed: Similar[];
   /** The other queries much like this one, by their place in the list; the most alike first. */
   among: { at: number; likeness: number; exact: boolean }[];
@@ -170,7 +171,7 @@ export function openSimilarIndex(path: string): SimilarIndex {
         return {
           exact: same !== null && facts.disputed.has(same) ? null : same,
           similar: similar.filter((one) => !isDisputed(one)).slice(0, SIMILAR_MAX).map(told),
-          disputed: similar.filter((one) => isDisputed(one) && (one.id === same || one.likeness >= STRONG)).slice(0, DISPUTED_MAX).map(told),
+          disputed: similar.slice(0, SIMILAR_MAX).filter((one) => isDisputed(one) && one.likeness >= WARN).map(told),
           among: among.filter(({ likeness: like, exact: twin }) => twin || like >= STRONG).slice(0, AMONG_MAX),
         };
       });

@@ -13,14 +13,14 @@ const signalOf = (graph: Graph, id: string): SignalNode | null => {
   return node?.class === "signal" ? node : null;
 };
 
-/** The pairs that contradict each other and of which neither was replaced, each once; in the file's order. */
+/** The pairs that contradict each other while both hold, neither replaced nor disputed, each once; in the file's order. */
 export function openContradictions(graph: Graph): [SignalNode, SignalNode][] {
   const seen = new Set<string>();
   return graph.edges.flatMap(({ from, to, rel }): [SignalNode, SignalNode][] => {
     if (rel !== CONTRADICTS || from === to) return [];
     const key = [from, to].sort().join(" ");
     const [a, b] = [signalOf(graph, from), signalOf(graph, to)];
-    if (seen.has(key) || a === null || b === null || a.status === "superseded" || b.status === "superseded") return [];
+    if (seen.has(key) || a === null || b === null || a.status !== "active" || b.status !== "active") return [];
     seen.add(key);
     return [[a, b]];
   });

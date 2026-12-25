@@ -41,7 +41,7 @@ export interface SimilarAnswer {
     mustAnswer: string | null;
     /** At most 12, the most alike first; what they say is in `signals`. */
     similar: Similar[];
-    /** Signals the user marked as wrong that say the same or much the same: its text must not come in anew as if nobody had. */
+    /** Signals like it that the user marked as wrong: it must not come in anew as if nobody had. */
     disputed: Similar[];
     /** Other finds handed in that are much like it. */
     among: { find: string; likeness: number }[];
