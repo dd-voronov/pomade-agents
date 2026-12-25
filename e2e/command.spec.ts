@@ -26,11 +26,11 @@ test.use({
   },
 });
 
-/** The session as the backend answers it once its record is written (the first run adopts it) and its tab is bound. */
+/** The session as the backend answers it once its record is written (the first run adopts it), its tab is bound and the record says from which project it was launched. */
 async function recorded(pomade: FakePomade, id: string): Promise<Session> {
   const read = async (): Promise<Session | null> => {
     const answer = await pomade.fake.callApi(SESSIONS_GET_METHOD, { id }).catch(() => null);
-    return isSessionsGetResult(answer) && answer.session.record !== null && answer.session.tab !== null ? answer.session : null;
+    return isSessionsGetResult(answer) && answer.session.record?.launchedFrom !== undefined && answer.session.tab !== null ? answer.session : null;
   };
   await expect.poll(async () => (await read()) !== null, { timeout: 10_000 }).toBe(true);
   const session = await read();
