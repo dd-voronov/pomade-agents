@@ -1,0 +1,115 @@
+// How an analysis is started, over the built backend (T-090): the tab "Run now" opens and the kind its session has, Runner's job file as the
+// place of the schedule, and a session that is read once more.
+
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { BUILT_COMMAND } from "../harness/app.ts";
+import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
+import type { Sandbox } from "../harness/sandbox.ts";
+import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_RUN_METHOD, type AnalysisSchedule, type RunNowAnswer } from "../src/shared/analysis-starting.ts";
+import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
+import { apiServed, expect, test } from "./fixtures.ts";
+import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+
+const TALK = "0c090000-0000-4000-8000-0000000000f1";
+const LEAD = "0c090000-0000-4000-8000-0000000000f2";
+const AT = "2026-11-12T10:00:00.000Z";
+const SAID = "Every question of the quiz should be read aloud before the answers show, because Nora learns by ear and not by eye.";
+const FIND = { id: "s1", type: "preference", text: "The questions of a quiz are read aloud before the answers show.", confidence: "high", about: ["quizlab"], quote: "Every question of the quiz should be read aloud" };
+const JOB = "Apps/pomade-runner/jobs/session-analysis.md";
+
+const command = async (sandbox: Sandbox, appId: string, args: readonly string[], stdin?: string): Promise<CommandRun> =>
+  runCommand(BUILT_COMMAND, ["analysis", ...args], { ...shimEnv(sandbox, appId, await shimHome(sandbox), null), CLAUDE_CODE_SESSION_ID: LEAD }, stdin);
+async function told<T>(sandbox: Sandbox, appId: string, args: readonly string[], stdin?: string): Promise<T> {
+  const run = await command(sandbox, appId, args, stdin);
+  expect(run, args.join(" ")).toMatchObject({ code: 0, stderr: "" });
+  return JSON.parse(run.stdout) as T;
+}
+
+test.use({
+  seed: {
+    async into(sandbox) {
+      const cwd = projectFolder(sandbox, "alpha");
+      await claudeSession(sandbox, TALK, prompt(SAID, AT, cwd) + answer({ model: "claude-opus-5-6", input: 10, at: AT, cwd, text: "The app reads each question aloud now." }));
+      await mkdir(join(sandbox.workspace, "Knowledge"), { recursive: true });
+    },
+  },
+});
+
+test("Run now opens one agent tab whose session is a Job and never analysed; a session read once more keeps both readings", async ({ backend, pomade, sandbox, manifest }) => {
+  const as = <T>(args: readonly string[], stdin?: string): Promise<T> => told<T>(sandbox, manifest.id, args, stdin);
+  const list = async (): Promise<AnalysisList> => (await pomade.fake.callApi(ANALYSIS_LIST_METHOD, {})) as AnalysisList;
+  const get = (id: string): Promise<Session | null> => pomade.fake.callApi(SESSIONS_GET_METHOD, { id }).then((found) => (found as { session: Session }).session, () => null);
+  await apiServed(pomade, () => backend.output());
+  await expect.poll(async () => (await get(TALK))?.record?.status, { message: backend.output() }).toBe("finished");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analysed");
+  await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
+  await expect.poll(async () => (await list()).totals.waiting, { message: backend.output(), timeout: 15_000 }).toBe(1);
+
+  const { launch, tabId } = (await pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})) as RunNowAnswer;
+  expect(pomade.fake.openedAgentTabs).toEqual([expect.objectContaining({ kind: "agent", tabId, projectId: "__workspace__", agentId: "claude", mode: "normal", prompt: launch.prompt })]);
+  expect(launch.prompt).toContain("read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("begins its run in a moment");
+
+  // The session is the analysis' own from its first message on: before its run began, and with an answer of the user's in it.
+  const at = new Date().toISOString();
+  await claudeSession(sandbox, LEAD, prompt(launch.prompt, at, sandbox.workspaceReal));
+  await expect.poll(async () => (await get(LEAD))?.kind, { message: backend.output(), timeout: 15_000 }).toBe("job");
+  await claudeSession(sandbox, LEAD, prompt(`${SAID} Go on, please.`, at, sandbox.workspaceReal));
+  await expect.poll(async () => (await get(LEAD))?.summary.prompts, { message: backend.output(), timeout: 15_000 }).toBe(2);
+  expect((await get(LEAD))?.kind).toBe("job");
+  expect(await as<Asked>(["ask", "--session", LEAD])).toMatchObject({ sources: [{ asked: [] }] });
+
+  /** Do all that a run gives. */
+  const lead = async (args: readonly string[], verdicts: unknown[]): Promise<void> => {
+    const { run, limit } = await as<RunStarted>(args);
+    expect(limit).toBe(10);
+    await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow(`A run is on already: run ${run}`);
+    const results: Record<string, unknown> = { extract: { finds: [FIND], entities: [{ id: "quizlab", name: "QuizLab", type: "app" }] }, review: { decisions: [{ find: "s1", decision: "keep" }] }, merge: { verdicts } };
+    for (const [step, result] of Object.entries(results)) {
+      const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
+      expect(assignment).toMatchObject({ step });
+      await as(["hand-in", "--work", String(assignment?.work), "--skill", `v${run}`], JSON.stringify(result));
+    }
+    await as(["end", "--run", String(run)]);
+  };
+  await lead(["start"], []);
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analysed");
+
+  const again = await as<RunNowAnswer>(["run", "--session", TALK, "--again"]);
+  expect(again.launch.prompt).toContain(`pomade-agents analysis start --session ${TALK}`);
+  await lead(["start", "--session", TALK], [{ find: "s1", verdict: "repeat", target: "sig-000001", reason: "It says the same" }]);
+  const { readings, knowledge } = await as<AnalysisResults>(["results", "--session", TALK]);
+  expect(readings).toMatchObject([{ number: 1, askedAt: null, skills: { extract: ["v1"] } }, { number: 2, skills: { extract: ["v2"] } }]);
+  expect(knowledge.map(({ reading, verdict, signal }) => [reading, verdict, signal])).toEqual([[1, "new", "sig-000001"], [2, "repeat", "sig-000001"]]);
+});
+
+test("the schedule is what Runner's job file says, whoever wrote it, and all else in the file stays", async ({ backend, pomade, sandbox, manifest }) => {
+  const schedule = (...args: string[]): Promise<AnalysisSchedule> => told<AnalysisSchedule>(sandbox, manifest.id, ["schedule", ...args]);
+  const next = async (): Promise<string | null> => ((await pomade.fake.callApi(ANALYSIS_LIST_METHOD, {})) as AnalysisList).next.sessions;
+  const file = join(sandbox.workspace, JOB);
+  await apiServed(pomade, () => backend.output());
+  expect(await schedule()).toMatchObject({ noRunner: expect.stringContaining("install Runner"), sessions: { exists: false } });
+  expect(await command(sandbox, manifest.id, ["schedule", "--on"])).toMatchObject({ code: 1, stderr: expect.stringContaining("install Runner") });
+
+  await mkdir(join(sandbox.workspace, "Apps/pomade-runner"), { recursive: true });
+  expect(await schedule()).toMatchObject({ noRunner: null, sessions: { on: false, time: { every: "day", at: "03:00" }, next: null }, sessionsPerRun: 10 });
+  expect(await next()).toBeNull();
+  expect(await schedule("--on", "--limit", "20")).toMatchObject({ sessions: { exists: true, on: true }, sessionsPerRun: 20 });
+  expect(new Date((await next()) ?? "").getHours()).toBe(3);
+
+  // The user takes another schedule in Runner, and adds words of their own.
+  const theirs = (await readFile(file, "utf8")).replace(/ {2}daily:.*(\n {4}.*)*/, "  weekly: { days: [mon, wed], at: 6:30 } # after the backup").concat("\nBe brief.\n");
+  await writeFile(file, theirs);
+  expect(await schedule()).toMatchObject({ sessions: { on: true, time: null, words: "every Mon and Wed at 6:30" } });
+  expect(await schedule("--off")).toMatchObject({ sessions: { on: false, time: null } });
+  expect(await readFile(file, "utf8")).toBe(theirs.replace("enabled: true", "enabled: false"));
+  expect(await schedule("--daily", "02:30")).toMatchObject({ sessions: { on: false, time: { every: "day", at: "02:30" } } });
+  expect(await readFile(file, "utf8")).toContain("\nBe brief.\n");
+
+  await writeFile(file, "---\nkind: [\n---\n");
+  expect(await command(sandbox, manifest.id, ["schedule", "--on"])).toMatchObject({ code: 1, stderr: expect.stringContaining("cannot be used") });
+  expect(await readFile(file, "utf8")).toBe("---\nkind: [\n---\n");
+});
