@@ -48,8 +48,8 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
   model and effort, skill links) and creating an agent
   ([creating-agents](roster/creating-agents.md): the New agent page, the name check, Create's
   steps, the alias, Needs login and the setup prompt).
-- [analysis](analysis/index.md) — the prepared text (entries, authors, pieces, streams, secrets), the technical facts
-  and the analysis database.
+- [analysis](analysis/index.md) — the prepared text (entries, authors, pieces, streams, secrets), the technical facts,
+  the analysis database and the numbers over many sessions.
 - [interfaces](interfaces/index.md) — the published API ([api](interfaces/api.md): every method
   by family and who reads it, the three lists that must agree, validation, `sessions.ofTab`, what
   Pomade itself reads, the shared types), the events ([events](interfaces/events.md): published

@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 58 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves 59 methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -18,7 +18,7 @@ what.
   the keys `createApi` returns (`src/backend/interfaces/api.ts`) are the same list in the same order.
   `src/shared/manifest.test.ts` fails when they differ. A method is added in all three, with its
   name constant and shapes in `src/shared/` (one file per family: `api.ts`, `sessions.ts`,
-  `work-sessions.ts`, `usage-by-day.ts`, `live-now.ts`, `roster.ts`, `start-options.ts`, `skills.ts`,
+  `work-sessions.ts`, `usage-by-day.ts`, `numbers.ts`, `live-now.ts`, `roster.ts`, `start-options.ts`, `skills.ts`,
   `limits.ts`, `model-choice.ts`, `session-settings.ts`, `providers.ts`); the names and shapes of the two report calls are
   the kit's.
 - **Serving.** On every Pomade connection `startBackend` calls `connected.api.serve(createApi(...))`
@@ -29,7 +29,7 @@ what.
   |---|---|---|
   | `info` | the `AppInfo` built at start | `app.info`, `roster.checkAlias` (the workspace) |
   | `sessions` (`SessionData`) | memory | `sessions.*` |
-  | `usage` (`SessionStore`) | memory: what each transcript spent, and when | `sessions.agentCounts`, `sessions.usageByDay` |
+  | `usage` (`SessionStore`) | memory: what each transcript spent, and when | `sessions.agentCounts`, `sessions.usageByDay`, `sessions.numbers` |
   | `reports` (`Reports`) | memory, mirroring `reports/` and `providers/` in the data folder | `provider.*` |
   | `live` (`LiveState`), `liveNow`, `tabs` (`BoundTabs`) | memory | `sessions.liveIn`, `liveNow.list`, `sessions.ofTab` |
   | `realPath` | 30 s cache of resolved folders | `sessions.forRepo`, `liveIn`, `find` |
@@ -38,6 +38,7 @@ what.
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
   | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.*` |
+  | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
   | `graphFolder` (`GraphFolderSetting`) | `settings.yaml` and the graph in the folder it names | `settings.graph`, `setGraphFolder` |
@@ -82,6 +83,7 @@ what.
   | `settings.setLevelModel` | `level` one of the four; `model` one of `haiku`, `sonnet`, `opus`, `fable` |
   | `sessions.agentCounts` | `weekFrom` and `projectsFrom` ISO 8601 with a zone; `timeZone`, when given, an IANA name (without it `providers` is `[]`) |
   | `sessions.usageByDay` | `ids` a non-empty list of session ids, each taken once, unknown ones left out of the answer; `timeZone` an IANA name |
+  | `sessions.numbers` | `period` one of the four; `timeZone` an IANA name; `project`, when given, a non-empty string |
   | `settings.setSkillFolders` | `folders` a list of strings; the folder rules are the service's (refusals answer `{ ok: false }`) |
   | `settings.setWatch`, `settings.setArchive` | `watch` one of `all`, `workspace` · `on` a boolean |
   | `settings.setGraphFolder` | `folder` a path that is not blank, or `null` |
@@ -136,6 +138,7 @@ names who calls it today.
 | `sessions.ofTab` | the session bound to an agent tab ([Session of a tab](../../CONTRACTS.md#session-of-a-tab)) | the command (default target) |
 | `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows, and per agent provider the part it reported ([Agent counts](../../CONTRACTS.md#agent-counts)) | the Roster's frames |
 | `sessions.usageByDay` | what named sessions spent on each calendar day ([Usage by day](../../CONTRACTS.md#usage-by-day)) | the Sessions tab (**Days active** of a group's session), other apps |
+| `sessions.numbers` | what sessions of every kind and status cost and took in a period ([Numbers](../../CONTRACTS.md#numbers)) | no caller yet |
 
 ### Live now ([Live now](../../CONTRACTS.md#live-now))
 
@@ -268,6 +271,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `graph-settings.ts` | the graph folder's method names, its state and the answers' shapes, the usual folder |
 | `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `providerCounts`, `agentsWithSessions`, guards |
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
+| `numbers.ts` | `sessions.numbers`, its periods and shapes, guard |
 | `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |

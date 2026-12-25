@@ -210,7 +210,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/numbers.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/graph-settings.ts`, `src/shared/analysis.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -250,6 +250,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
 | `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom, timeZone? }` | `AgentCountsAnswer` (the app's own frames) |
 | `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps; the Sessions tab, for Days active) |
+| `sessions.numbers` | `NumbersParams` `{ period, timeZone, project? }` | `NumbersAnswer` ("Numbers" below; no caller yet) |
 | `skills.catalog` | — | `SkillsCatalog` (the app's own frames) |
 | `settings.setSkillFolders` | `SetSkillFoldersParams` `{ folders: string[] }` | `SetSkillFoldersResult` (the app's own frames) |
 | `roster.checkName` | `{ name }` | `NameVerdict` `{ name, problem, detail }` (the app's own frames) |
@@ -1684,6 +1685,65 @@ type Spent = {
   sessions changed; `sessions.list` carries no days.
 - Errors: `invalid-params` when `ids` is empty or holds no session ids, or `timeZone` names no time zone.
 
+### Numbers
+
+`sessions.numbers` — what the sessions cost and took in a period, beside the period before; shapes in `src/shared/numbers.ts`, how it comes about in
+[analysis "Numbers"](modules/analysis/numbers.md).
+
+```ts
+type NumbersParams = {
+  period: "this-week" | "last-week" | "30-days" | "all"; // weeks from Monday; 30 days: today and the 29 before
+  timeZone: string;                    // IANA name: the user's
+  project?: string;                    // a project's id, or "__workspace__" for the sessions of none; absent: every session
+};
+type Cost = {
+  tokens: TokenTotals;
+  costUsd: number | null;              // of the tokens that have a price; null: none of them has
+  unpricedTokens: number;              // how many have none: with any, the true cost is above costUsd
+};
+type Numbers = Cost & {
+  workMs: number;                      // the time agents worked: in each session, its own or any of its sub-agents
+  subAgentsMs: number;                 // the part of it in which only sub-agents did
+  messages: number; words: number;     // what the user wrote
+  sessions: number;                    // those in which any of this happened
+  uncounted: number;                   // those of them with their cost only
+};
+type NumbersAnswer = {
+  epoch: string; revision: number; indexing: boolean;           // as in SessionsAnswer
+  period: { from: string | null; to: string };                  // ISO 8601, `to` not included; from null: all
+  total: Numbers;
+  before: { from: string; to: string; total: Numbers } | null;  // null for `all`
+  undated: Numbers | null;                                      // no time is known for it: in `total` of `all` only
+  split: "project" | "kind";                                    // "kind" when `project` was asked for
+  weeks: { monday: string; parts: (Numbers & { key: string })[] }[]; // key: a project's id or a SessionKind
+  projects: (Numbers & { project: string })[];                  // [] when `project` was asked for
+  expensive: (Numbers & { id: string; whole: Spent; standsOut: StandsOut[] })[]; // at most ten
+  models: (Cost & { model: string | null })[];                  // null: money beyond turns
+  agents: (Numbers & { agent: string })[];
+  tools: { name: string; calls: number; failed: number; ms: number }[]; // the sub-agents' too
+  uncounted: { waiting: number; failed: number; withoutCopy: number; behind: number };
+};
+type StandsOut =
+  | { what: "sub-agents"; share: number; costUsd: number; count: number | null }
+  | { what: "model"; model: string; share: number; costUsd: number }
+  | { what: "tests" | "tools"; ms: number; workMs: number }
+  | { what: "compactions"; count: number };
+```
+
+- **Every session counts,** of any kind and status, so the sums are above those of the Sessions table, which leaves Done-skip/Failed out. Sessions that are not
+  watched are left out, as everywhere.
+- **Each part falls on its day:** cost and tokens as in "Usage by day", work time as it went, a message when it was written. So a session has a part in each
+  period in which something happened in it.
+- **`before`** has the same length: this week so far beside last week up to the same day and time, 30 days up to now beside the 30 days before
+  up to the same time. Between the two lies the rest of that last day or week.
+- **They add up:** `projects`, `agents` and the weeks' parts sum to `total` in all but `undated`. A session in a folder several projects share is in the first project's
+  row only; asked for by `project`, each of these projects has it.
+- **Lists** begin with the most expensive; `tools` with the longest. A week without anything is left out.
+- **`standsOut`** is of the whole session (`whole`), the most telling first. The rules are in [analysis "Numbers"](modules/analysis/numbers.md#what-stands-out).
+- **`uncounted`:** work, words and tools come from the facts ("Analysis" below), which are counted in the background from the copies. `waiting` — not counted yet, ask
+  again; `failed` — the copy cannot be read; `withoutCopy` — of the kind Test, or no copies are kept; `behind` — counted, but the session went on since its copy, which is made hourly.
+- **Errors:** `invalid-params` — an unknown `period`, no such `timeZone`, an empty `project`. A project without sessions, or that does not exist, has zeros.
+
 ### Skills
 
 The skill folders and the skills catalog (ARCHITECTURE §3.4, §3.8), all shapes in
@@ -1899,13 +1959,14 @@ type Piece = {
 - **The same transcript gives the same text.** One that grew gives, with `from`, the pieces up to there as they were, and new ones; only a secret recognised later
   may be hidden in the old ones too.
 - **`SessionFacts`**: `rules`, `transcript` (`sha256`, `lines`, `copiedAt`), `startedAt`, `endedAt`, `time` (`spanMs`, `workedMs`, `waitedForUserMs`, `waitedForEventsMs`,
-  `dialogMs`), `tokens`, `costUsd`, `models`, `turns` (each with its line, who set it off, times, tools, tokens and ~$), `tools`, `testRuns`, `subAgents`, `compactions`,
+  `dialogMs`, `subAgentsMs`, `testsMs`, `toolsMs`), `tokens`, `costUsd`, `models`, `turns` (each with its line, who set it off, times, tools, tokens and ~$),
+  `activity` (by the quarter of an hour: work time, the user's messages and words, the tools, the sub-agents' too), `tools`, `testRuns`, `subAgents`, `compactions`,
   `clears`, `refusals`, `interruptions`, `failures`, `loaded` (what was put into the context, in estimated tokens), `user` (messages, words typed, words
   pasted, answers, comments). Tokens, ~$ and times are the summary's when the copy is as new as the transcript.
 - **Errors:** `not-found` — no such session; `not-ready` — it has no copy, or a damaged one, or no workspace is open; `invalid-params` — also a `from` past the last line.
 
 **Analysis database** — `<workspace>/Apps/pomade-agents/analysis.sqlite`, SQLite, 0600, kept out of git by a line in the folder's `.gitignore`. `application_id` `0x506f6d41`,
-`user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`),
+`user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`), `facts_tries` (sessions whose counting did not come to an end),
 `language_finds`, `suggestions`, `progress` (per session or document and stream: the last line read, state, attempts, the last failure). Only the backend writes it. A file that is
 damaged, another program's or of a newer version is never written.
 
