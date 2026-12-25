@@ -64,6 +64,8 @@ export interface Rig {
   logged: string[];
   /** What is said of each session besides its transcript; read each time. */
   says: Map<string, Partial<Session>>;
+  /** Those the user does not want watched: in no list. */
+  unwatched: Set<string>;
   /** `mayBeHeld`'s answer. */
   held: { is: boolean | null };
   clock: { at: number };
@@ -86,6 +88,7 @@ export async function openRig(root: string, { on = true, disk, connected = true,
   const clock = { at: NOW };
   const now = (): Date => new Date(clock.at);
   const held: Rig["held"] = { is: false };
+  const unwatched: Rig["unwatched"] = new Set();
   await mkdir(join(root, "ws"), { recursive: true });
   const copies = openCopyStore({ folder: join(root, "sessions"), now, log });
   const store = await startSessionStore({
@@ -100,7 +103,7 @@ export async function openRig(root: string, { on = true, disk, connected = true,
   const copying = startCopying({ sessions: store, copies, wanted: () => true, now, log });
   const list = (): Session[] => {
     const { summaries } = store.answer();
-    return [...new Set(summaries.map(({ id }) => id))].flatMap((id) => {
+    return [...new Set(summaries.map(({ id }) => id))].filter((id) => !unwatched.has(id)).flatMap((id) => {
       const summary = latestSummary(summaries.filter((one) => one.id === id));
       return summary === null ? [] : [testSession({ id, summary, record: doneRecord(id), kind: "job", kindFound: "job", ...says.get(id) })];
     });
@@ -141,6 +144,7 @@ export async function openRig(root: string, { on = true, disk, connected = true,
     archive,
     logged,
     says,
+    unwatched,
     held,
     clock,
     turn(next) {

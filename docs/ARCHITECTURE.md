@@ -183,8 +183,8 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
   folder takes them along, and its files, their records and copies stay. A session that is, or was, in its agent's own folder
   too is that one.
 - **Which sessions are watched** (§3.8): all that are found, or only those whose start folder, symlinks resolved, is the workspace
-  or below it. One that is not watched is in no list, number or round of copying; its record and its copy stay, and it is back
-  as it was when it is watched again. A session an agent tab holds, that runs now, or whose crash waits for the user (§2.8) is listed wherever it started, for as long as that lasts; its end is followed and told to other apps like any other.
+  or below it. One that is not watched is in no list or number. It is copied (§4) like any other and its record stays, so it is back
+  as it was when it is watched again, its original gone or not. A session an agent tab holds, that runs now, or whose crash waits for the user (§2.8) is listed wherever it started, for as long as that lasts; its end is followed and told to other apps like any other.
 - The backend watches each store. A file that appears or grows is re-parsed incrementally from
   its last offset.
 - The parse index lives in `<userData>/app-state/pomade-agents/` (machine-local, rebuildable).

@@ -168,7 +168,6 @@ describe("the session data", () => {
     expect(changes.removed.sort()).toEqual(["beside", "empty", "nowhere", "out"]);
     expect(d.list().map(({ id }) => id).sort()).toEqual(["in", "linked"]);
     expect(d.get("out")).toBeUndefined();
-    expect([d.isWatched("out"), d.isWatched("in")]).toEqual([false, true]);
     await expect(d.changeStatus(["out"], "active")).rejects.toMatchObject({ code: "not-found" });
     // Whatever its transcript does, its record stays; a new one there gets none.
     source.put(summary("out", { ...texts, cwd: outside, agent: "claude-libra", lastActiveAt: "2026-11-18T10:00:00.000Z" }), summary("new-out", { ...texts, cwd: outside, startedAt: "2026-11-18T00:00:00.000Z" }));
@@ -239,20 +238,23 @@ describe("the session data", () => {
 
   it("knows a session that is not watched, and tells when a new one came", async () => {
     const source = fakeSource();
-    source.put(summary("in"), summary("out", { cwd: "/elsewhere" }));
+    source.put(summary("in"), summary("out", { cwd: "/elsewhere" }), summary("trial", { cwd: "/private/tmp/quizlab" }));
     source.indexed();
     watch = "workspace";
     const d = await start(source, false);
     expect(d.list().map(({ id }) => id)).toEqual(["in"]);
     expect([d.get("out"), d.known("out")?.id, d.known("none")]).toEqual([undefined, "out", undefined]);
-    expect(d.allKnown().map(({ id }) => id).sort()).toEqual(["in", "out"]);
+    expect(d.allKnown().map(({ id }) => id).sort()).toEqual(["in", "out", "trial"]);
+    expect(["in", "out", "trial", "none"].map((id) => d.kindOf(id))).toEqual(["yours", "yours", "test", null]);
     const { epoch, revision } = d.answer();
     source.put(summary("new-out", { cwd: "/elsewhere" }));
     expect(d.answer({ epoch, revision })).toMatchObject({ full: false, revision: revision + 1, sessions: [], removed: [] });
     expect(d.known("new-out")).toBeDefined();
-    // Its growth is nobody's news.
+    // Its growth is nobody's news, nor is its original's end.
     source.put(summary("new-out", { cwd: "/elsewhere", lastActiveAt: "2026-11-18T10:00:00.000Z" }));
+    source.put(summary("new-out", { cwd: "/elsewhere", lastActiveAt: "2026-11-18T10:00:00.000Z", fromCopy: true }));
     expect(d.answer({ epoch, revision }).revision).toBe(revision + 1);
+    expect(d.known("new-out")?.summary.fromCopy).toBe(true);
   });
 
   it("says what may hold a session: its tab in any state, what runs it, and what runs in its place with no session known", async () => {
@@ -1021,5 +1023,21 @@ describe("the session data", () => {
     await d.changeStatus(["by-user"], "active");
     await d.changeStatus(["by-user"], "done");
     expect(became).toHaveLength(3);
+  });
+
+  it("tells that a session that is not watched became Done: its run's end, a hand edit", async () => {
+    await adopted();
+    for (const id of ["job", "by-hand"]) await recordFile(id, `status: active\n${id === "job" ? "startedByRunner:\n  job: Nightly\n" : ""}`);
+    const source = fakeSource();
+    source.put(...["job", "by-hand"].map((id) => summary(id, { cwd: "/elsewhere" })));
+    source.indexed();
+    watch = "workspace";
+    const d = await start(source);
+    const became: string[] = [];
+    d.onDone(({ id }) => became.push(id));
+    await d.happened("job", "run-ended");
+    await writeFile(fileOf("by-hand"), (await readFile(fileOf("by-hand"), "utf8")).replace("status: active", "status: done"));
+    await expect.poll(() => became, SOON).toEqual(["job", "by-hand"]);
+    expect(d.list()).toEqual([]);
   });
 });

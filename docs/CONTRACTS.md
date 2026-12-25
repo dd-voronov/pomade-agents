@@ -454,7 +454,7 @@ type SessionsOpenResult = {
   `turnAt` after `moved.at` is a new turn; for a record without `moved`, `turnAt` after the one the backend first saw
   with that status. The app looks for quiet and silent sessions once a minute, and only while every open tab is
   known: the tabs listed after `pomade.ready`.
-- **Done** — `SessionData.onDone(listener)` tells each session that became Done, whatever moved it there.
+- **Done** — `SessionData.onDone(listener)` tells each session that became Done, whatever moved it there, watched or not.
 
 **Attribution** (`src/backend/sessions/attribution.ts`), in order: Move to project (`override`;
 no project = the Workspace) → the place its agent provider reported (`reported`: a project, or, for
@@ -2165,7 +2165,7 @@ type AgentRunFinished = AgentRunStarted & {
     times differ from the copy's is copied again, whole (a file of the same size and another time is compared by its hash, once, and counts as changed
     only when that differs); one at a time, with a pause as long as the copy took (30 s at most).
     `Copying.copyNow(id)` copies one at once and answers `copied`, `unchanged`, `kept` (what is there is shorter), `not-wanted` or `no-original`.
-    `wanted`, given by the caller, says which sessions get a copy: all but those of kind Test (`keepsCopy`), as the kind is when
+    `wanted`, given by the caller, says which sessions get a copy: all but those of kind Test (`keepsCopy`), watched or not, as the kind is when
     a copy is due; a copy that exists stays. A session that becomes Done (`SessionData.onDone`) is copied at once; a failure
     there is logged and leaves the status, and the next round tries again.
   - **How** — each file up to the size it had when it was looked at; into a temporary file (`.pomade-agents-copy.<pid>.<random>.tmp`), brought to

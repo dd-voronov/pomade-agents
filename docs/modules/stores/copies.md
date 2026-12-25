@@ -63,7 +63,7 @@ The folder of an agent that has no copies any more stays, empty.
   read-only disk ends the round; any other failure is logged and tried again in the next one.
 - **At once** when a session becomes Done (`SessionData.onDone` → `copyNow`), and before the archive removes
   anything. A copy that fails leaves the status as it is.
-- **Which sessions** — the watched ones ([session settings](../core/session-settings.md#which-sessions-are-watched)) of every
+- **Which sessions** — every one the stores find, [watched](../core/session-settings.md#which-sessions-are-watched) or not, of every
   [kind](../sessions/status.md#kinds) but Test. `core/backend.ts` gives the rule as `wanted`. It is asked when a copy
   is due: a copy that exists stays, whatever the rule says later.
 - **Changed** means another size or another modified time. A file of the same size with another time is compared by
@@ -116,6 +116,6 @@ The agent is the one the session's record names. Without a record it is the one 
 `agent-folders.test.ts` (whose folder, moves, two copies, other processes; `killed-copying.ts` is the process that gets killed) and
 `src/backend/records/beside-copies.test.ts` (the records pass over the folders).
 End to end: `e2e/transcript-copies.spec.ts` (rounds, privacy, Done, Test, a kill in the middle of a copy, an agent that changes, deleted originals),
-`e2e/from-copies.spec.ts` (the list, resumes and a resume that cannot put back).
+`e2e/from-copies.spec.ts` (the list, resumes and a resume that cannot put back), `e2e/unwatched-copies.spec.ts` (a session that is not watched).
 
-Tickets: T-069, T-072, T-073, T-076, T-078.
+Tickets: T-069, T-072, T-073, T-076, T-078, T-079.

@@ -161,7 +161,12 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
   const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, watching: sessionSettings, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
-  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => sessions.isWatched(id) && keepsCopy(sessions.kindOf(id) ?? "yours"), now: options.now, log });
+  // Whether a session is watched makes no difference: one that is not would be lost with its original, and not be back when it is watched again.
+  const wantsCopy = (id: string): boolean => {
+    const kind = sessions.kindOf(id);
+    return kind !== null && keepsCopy(kind);
+  };
+  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => wantsCopy(id), now: options.now, log });
   // A failed copy leaves the status as it is; the next round tries again.
   sessions.onDone(({ id }) => {
     copying?.copyNow(id).catch((err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`));
