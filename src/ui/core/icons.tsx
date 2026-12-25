@@ -220,12 +220,12 @@ export function SearchIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
-/** A gear — the app's Settings. */
+/** A cog — the app's Settings. */
 export function GearIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <Glyph size={size}>
       <circle cx="8" cy="8" r="2" />
-      <path d="M8 1.75v2M8 12.25v2M1.75 8h2M12.25 8h2M3.6 3.6L5 5M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4" />
+      <path d="M6.86 3.24L6.93 1.59L9.07 1.59L9.14 3.24A4.9 4.9 0 0 1 10.56 3.82L11.77 2.71L13.29 4.23L12.18 5.44A4.9 4.9 0 0 1 12.76 6.86L14.41 6.93L14.41 9.07L12.76 9.14A4.9 4.9 0 0 1 12.18 10.56L13.29 11.77L11.77 13.29L10.56 12.18A4.9 4.9 0 0 1 9.14 12.76L9.07 14.41L6.93 14.41L6.86 12.76A4.9 4.9 0 0 1 5.44 12.18L4.23 13.29L2.71 11.77L3.82 10.56A4.9 4.9 0 0 1 3.24 9.14L1.59 9.07L1.59 6.93L3.24 6.86A4.9 4.9 0 0 1 3.82 5.44L2.71 4.23L4.23 2.71L5.44 3.82A4.9 4.9 0 0 1 6.86 3.24Z" />
     </Glyph>
   );
 }
