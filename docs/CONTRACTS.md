@@ -210,7 +210,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 
 Served by the backend through Pomade's broker (`api.serve`); callers use `apps.call`. The UI calls
 it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared/sessions.ts`,
-`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
+`src/shared/roster.ts`, `src/shared/skills.ts`, `src/shared/live-now.ts`, `src/shared/limits.ts`, `src/shared/model-choice.ts`, `src/shared/start-options.ts`, `src/shared/usage-by-day.ts`, `src/shared/providers.ts`, `src/shared/session-kinds.ts`, `src/shared/session-settings.ts`, `src/shared/analysis.ts` and `src/shared/work-sessions.ts`; the sessions contract's, `RosterAgent` and a provider's reports are `pomade-kit/protocol`'s.
 
 | Method | Params | Answer |
 |---|---|---|
@@ -268,6 +268,8 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `provider.reportAgent` | the kit's `ProviderAgent` | `{}` (agent providers) |
 | `provider.reportSessions` | the kit's `{ sessions: ProviderSession[] }`, at most 200 | the kit's `{ refused: { index, id?, message }[] }` (agent providers) |
 | `provider.agents` | — | `ProviderAgentsAnswer` `{ epoch, revision, agents: ReportedAgent[] }` (the app's own frames, other apps) |
+| `analysis.facts` | `{ id }` | `SessionFacts` (the command; "Analysis" below) |
+| `analysis.text` | `PreparedTextParams` `{ id, stream?, from? }` | `PreparedText` (the command) |
 
 ```ts
 interface AppInfo {
@@ -1826,6 +1828,63 @@ type AddTranscriptFolderResult = { ok: true; path: string; settings: SessionSett
 - **Change notice — `sessionSettings.changed`** `{ epoch, revision }`: a setting changed, through the app or by hand in the file, or a round
   of the archive did something. The counts move with the sessions: ask again on `sessions.changed` too.
 
+### Analysis
+
+`analysis.facts` and `analysis.text` — a session's numbers and its conversation prepared for reading, made by rules from the app's copy of it
+(`src/shared/analysis.ts`; how: [analysis](modules/analysis/index.md)).
+
+```ts
+type PreparedTextParams = {
+  id: string;
+  stream?: "knowledge" | "language" | "work"; // which entries, and how detailed the times; absent: knowledge
+  from?: number;                              // the last line read before: `through` of that answer
+};
+type PreparedText = {
+  id: string; provider: SessionProvider; stream: Stream;
+  rules: number;                              // which rules made it: another number may give another text
+  through: number;                            // the transcript's whole lines
+  copiedAt: string;
+  pieces: Piece[];
+};
+type Piece = {
+  number: number;                             // from 1
+  read: boolean;                              // all of it comes up to `from`, or is a fork's copy of its parent
+  from: number; through: number;              // lines of the transcript
+  tokens: number;                             // estimated; under 100,000 in truth
+  cut: "end" | "context" | "turn" | "entry" | "text"; // what ends it
+  text: string;
+};
+```
+
+- **The text:** `== YYYY-MM-DD (UTC) ==` where a day begins, then an entry per line: `L<line> HH:MM WHO: text` (`work`: `HH:MM:SS`, and `[after 5 min]`,
+  `[took 12 s]`). `L` is the entry's line in the transcript. Further lines of an entry begin with a space, so no text can pass for an entry. WHO:
+
+| Begins | Entry |
+|---|---|
+| `USER`, `USER (…)` | the user's message; in brackets how it came: `while the agent worked`, `answers the dialog`, `comments on an artifact`, `runs a command`, `runs in the shell`, `takes a suggested message` |
+| `USER refused:`, `USER stopped the agent` | a refusal, with `and said:` and their words; an interruption |
+| `APP <name>` | a text an app or a script wrote in the user's place |
+| `AGENT`, `AGENT (asks in a dialog)`, `AGENT (its plan)`, `AGENT (while working)` | replies; a remark between tools |
+| `AGENT did:` | tools |
+| `SUB-AGENT "<name>" reports:`, `SUB-AGENT "<name>":`, `SESSION "<name>":` | a report; a message |
+| `FAILED <what>:`, `SYSTEM:` | a failure; Claude Code's or Codex's own words |
+| `CONTEXT COMPACTED`, `CONTEXT CLEARED by the user`, `CONTEXT of an earlier conversation` | a compaction with its errors and fixes; `/clear`; the summary of a conversation that is not here |
+
+- **Parts of a message:** typed words have no label; `[pasted]`, `[chosen]` (from what was offered), `[as said at L12]` and `[like L12, changed]` (an agent said it at
+  that line) stand before the others. `(not certain: …)` after WHO: the author is a guess, with the reason. `<hidden: kind>` stands for a secret.
+- **The same transcript gives the same text.** One that grew gives, with `from`, the pieces up to there as they were, and new ones; only a secret recognised later
+  may be hidden in the old ones too.
+- **`SessionFacts`**: `rules`, `transcript` (`sha256`, `lines`, `copiedAt`), `startedAt`, `endedAt`, `time` (`spanMs`, `workedMs`, `waitedForUserMs`, `waitedForEventsMs`,
+  `dialogMs`), `tokens`, `costUsd`, `models`, `turns` (each with its line, who set it off, times, tools, tokens and ~$), `tools`, `testRuns`, `subAgents`, `compactions`,
+  `clears`, `refusals`, `interruptions`, `failures`, `loaded` (what was put into the context, in estimated tokens), `user` (messages, words typed, words
+  pasted, answers, comments). Tokens, ~$ and times are the summary's when the copy is as new as the transcript.
+- **Errors:** `not-found` — no such session; `not-ready` — it has no copy, or a damaged one, or no workspace is open; `invalid-params` — also a `from` past the last line.
+
+**Analysis database** — `<workspace>/Apps/pomade-agents/analysis.sqlite`, SQLite, 0600, kept out of git by a line in the folder's `.gitignore`. `application_id` `0x506f6d41`,
+`user_version` the version of its tables (`src/backend/analysis/schema.ts`), 1: `session_facts` (a row per session: columns for sums, `details` the `SessionFacts`),
+`language_finds`, `suggestions`, `progress` (per session or document and stream: the last line read, state, attempts, the last failure). Only the backend writes it. A file that is
+damaged, another program's or of a newer version is never written.
+
 ## Command
 
 `pomade-agents` (manifest `commands`; ARCHITECTURE §7), source `src/command/` — `main.ts` (the entry:
@@ -1837,7 +1896,9 @@ the app itself).
 
 ```
 pomade-agents show [--session <id>] [--json]
-pomade-agents --help · pomade-agents show --help
+pomade-agents analysis facts --session <id> [--json]
+pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--json]
+pomade-agents --help · pomade-agents <command> --help
 ```
 
 - **Target:** `--session <id>` (or `--session=<id>`) → `sessions.get`; otherwise the tab in
@@ -1850,6 +1911,9 @@ pomade-agents --help · pomade-agents show --help
   last message and last answer (one line, at most 100 characters), tokens, ~$ cost, context, Runner
   job, transcript (and that it is gone, when only the app's copy is left), id. Times in UTC; no colour or escape sequence. A line whose value is unknown is
   left out. For people: its layout is not a contract.
+- **`analysis`:** `--json` prints the answer of `analysis.facts` or `analysis.text` ("Analysis" above), with only the piece `--piece` names. Without it, the facts as
+  `label  value` lines (not a contract), or the text: `# session …`, then per piece `### piece <n> of <m> · lines <a>–<b> · about <t> tokens[ · read before]`
+  and its text. The backend has 60 s.
 - **Failures:** one line on stderr, `pomade-agents: <what happened> — <what to do>`, nothing on
   stdout, and an exit status per case (`EXIT` in `cli.ts`):
 

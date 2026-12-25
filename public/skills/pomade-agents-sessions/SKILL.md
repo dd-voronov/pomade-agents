@@ -217,6 +217,19 @@ The JSON document (the app's `Session`):
 
 Texts are trimmed and capped at 4000 characters. Times are ISO 8601.
 
+### What was said in a session: `pomade-agents analysis`
+
+```
+pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--json]
+pomade-agents analysis facts --session <id> [--json]
+```
+
+- `text` prints the conversation without tool output, made from the app's copy of the transcript: use it rather than read the
+  transcript itself. A long session comes in pieces of at most 100,000 tokens: take them one by one with `--piece`.
+  `--stream language` leaves out everything but what the user and the agent said to each other.
+- `facts` prints its numbers: time, turns, tools, test runs, sub-agents, tokens, cost.
+- `--session` is needed. A session that was not copied yet has no answer (exit 1).
+
 ### Errors and exit status
 
 Every error is one line on stderr, starting `pomade-agents:`.

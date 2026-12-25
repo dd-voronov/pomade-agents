@@ -86,6 +86,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/limits/` | the accounts' limits: the calls to `claude` and `codex`, their answers, the rounds of reads; the choice of a model (§3.10) | `core` |
 | `src/backend/copies/` | the app's own copies of the transcripts: made, put back, taken in from a Harvester store (§4) | `stores` |
 | `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
+| `src/backend/analysis/` | the prepared text and the facts of a session, and the analysis database (§4) | `analysis` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
@@ -814,6 +815,7 @@ data (`app-state/pomade-agents/`).
 | app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
 | copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/sessions/<agent>/<session-id>.tar.gz`, `.json`; `<agent>`: the roster id, `_other` when it is unknown or cannot name a folder | yes |
+| the analysis database: the facts of sessions, and room for language finds, suggestions and how far each stream has read ([analysis](modules/analysis/index.md)); never in git | `<workspace>/Apps/pomade-agents/analysis.sqlite` | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |
@@ -927,6 +929,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `skills.unlink({ agent, name })` | takes a symlink away from an agent's `skills/`; the catalog after the write | the agent page's Skills tab |
 | `provider.reportAgent(agent)` · `provider.reportSessions({ sessions })` | an agent provider's agent · its sessions, the answer naming the refused ones (§2.10); `provider.ready` says when to report | agent providers (Crew) |
 | `provider.agents()` | each provider's agent as last reported, whether it reported in this launch, whether the roster has its id; `provider.changed` says when they change | the app's own frames, other apps |
+| `analysis.facts({ id })`, `analysis.text({ id, stream?, from? })` | a session's numbers, and its conversation prepared for reading, from the app's copy | the command |
 
 **The sessions contract.** `sessions.forRepo` and `sessions.liveIn` are a contract shared with
 Pomade, fixed in `pomade-kit/protocol` (`agent-sessions.ts`). The app imports its types and
@@ -1026,10 +1029,12 @@ Linked into `~/.pomade/bin` (`pomade:E-028`):
 pomade-agents set-name [--session <id>] "<name>"
 pomade-agents set-note [--session <id>] "<note>"
 pomade-agents show     [--session <id>] [--json]
+pomade-agents analysis facts|text --session <id> [--json]
 ```
 
 - **Without `--session`,** the command acts on the session bound to the terminal tab it runs in.
   The tab is identified by an environment variable Pomade gives every terminal.
+- **`analysis`** always needs `--session`: it prints a session's facts, or its prepared text.
 - **There is no status command.** The user sets the status in the UI.
 - **The format skill**, `pomade-agents-sessions`, ships from this repo in the app's build. It
   teaches agents and scripts to read the session records (§4) and to use this command.
@@ -1063,6 +1068,7 @@ Pomade").
 |---|---|
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
+| The prepared text and the facts of a session, the analysis database | this app's backend |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
 | Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |
 | `~/.zshrc` aliases, agent folders, provider config edits | this app's backend |

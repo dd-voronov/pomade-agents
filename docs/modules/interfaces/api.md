@@ -7,7 +7,7 @@ kind: reference
 
 # The published API
 
-The backend serves 54 methods through Pomade's broker. Shapes, semantics and error codes per method
+The backend serves 56 methods through Pomade's broker. Shapes, semantics and error codes per method
 are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
@@ -37,6 +37,7 @@ what.
   | `projects` (`ProjectReads`) | Pomade, through this connection (`project.list`, `project.getAgents`) | `roster.projectsFor`, `agentsFor`, `connections`, `options` |
   | `open` | Pomade, through this connection (`agentTabs.focus`, `agentTabs.resume`, `tabs.openAttached`) | `sessions.open` |
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
+  | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.*` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
   | `skills` (`SkillsCatalogService`) | the disk, read on every call | `skills.catalog`, `settings.setSkillFolders`, `skills.link`, `skills.unlink` |
@@ -213,6 +214,13 @@ Pomade is `providers.json` in the state folder (`sessions/provider-starts.ts`). 
 no roster read. A reported session with a transcript says so in `Session.reported` in every read; one
 without is kept and listed nowhere.
 
+### Analysis
+
+| Method | What it answers | Reads |
+|---|---|---|
+| `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../CONTRACTS.md#analysis)) | the command |
+| `analysis.text` | its prepared text, in pieces | the command |
+
 ## Session of a tab
 
 `sessions.ofTab({ tabId })` answers `{ agentTab, session }`: the session bound to the agent tab
@@ -255,6 +263,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `session-settings.ts` | the session settings' method names, `sessionSettings.changed`, their shapes, `ARCHIVE_AFTER_DAYS`, `LEFT_REASONS`, guards |
 | `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `providerCounts`, `agentsWithSessions`, guards |
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
+| `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |

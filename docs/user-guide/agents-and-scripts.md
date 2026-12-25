@@ -34,6 +34,9 @@ pomade-agents --help
 - **A session another app runs** (for example one of Crew's "First mate") has `reported` in `--json`:
   that app's id, the role, the task, who started the session and where the app shows it. It is `null`
   for any other session. The text without `--json` leaves it out.
+- **What was said in a session, and its numbers:** `pomade-agents analysis text --session <id>` prints the conversation without tool
+  output, `pomade-agents analysis facts --session <id>` counts time, turns, tools, test runs, tokens and cost. Both are made
+  from the app's copy of the transcript, so they work after the original is gone. Known secrets are hidden.
 - **Outside a Pomade terminal** name the session with `--session <id>`; the command still needs Pomade
   running.
 - **There is no command that sets a status.** You set it in the Sessions tab. It also changes when you

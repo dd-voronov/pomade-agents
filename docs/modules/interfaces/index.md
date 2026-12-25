@@ -7,7 +7,7 @@ kind: reference
 
 # interfaces
 
-The app's surface towards the platform, other apps, its own UI frames and agents: 54 API methods
+The app's surface towards the platform, other apps, its own UI frames and agents: 56 API methods
 served through Pomade's broker, 13 published and 20 subscribed events, one command and one skill.
 Shapes, params, errors and semantics are in [CONTRACTS](../../CONTRACTS.md); these pages say where
 each lives in code, who reads it and the rules that are easy to break. The manifest
@@ -19,7 +19,7 @@ Code: `src/backend/interfaces/` (`api.ts` the handlers, `platform.ts` what the b
 Pomade), `src/shared/` (names, shapes, guards, events), `src/command/`, `public/` (manifest, icon,
 `skills/`), and the wiring in `src/backend/core/backend.ts`. The behaviour behind the methods is
 described in [roster](../roster/index.md), [sessions](../sessions/index.md) and
-[limits and model choice](../core/limits.md). Agent providers — apps that run agents and report their
+[limits and model choice](../core/limits.md) and [analysis](../analysis/index.md). Agent providers — apps that run agents and report their
 agent and sessions to this one: [ARCHITECTURE §2.10](../../ARCHITECTURE.md#210-agent-providers),
 [CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers).
 
@@ -27,7 +27,7 @@ agent and sessions to this one: [ARCHITECTURE §2.10](../../ARCHITECTURE.md#210-
 |---|---|
 | [api](api.md) | Every method with who reads it; the API layer: the three lists that must agree, the sources `createApi` reads, validation and error codes, the callers (no method is reserved to its caller; a provider's report is the caller's own); the three agent-provider methods; the session-of-a-tab read; what Pomade itself reads; the shared types in `src/shared/`; tests |
 | [events](events.md) | The eight change notices, `roster.creating`, `provider.ready` and events A, B and C the app publishes (for its own frames, for agent providers, for other apps), the events it subscribes to from Pomade, Runner and itself, who subscribes to which, the timing of B and C, the capabilities behind them |
-| [command](command.md) | The `pomade-agents show` command (target, output, exit statuses, no write path), the `pomade-agents-sessions` format skill and the tests that hold it to the code, the build check that makes `dist/` installable |
+| [command](command.md) | The `pomade-agents` command: `show` and `analysis` (target, output, exit statuses, no write path), the `pomade-agents-sessions` format skill and the tests that hold it to the code, the build check that makes `dist/` installable |
 
 ## Rules that hold across the pages
 
