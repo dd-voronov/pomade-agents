@@ -31,8 +31,18 @@ const SAYS_SO = "[pomade-agents] context (not the user): an analysis of sessions
 /** The first message of an agent the app or its Runner job starts to lead a run: the words by which its session is known. */
 export const startingMessage = (task: string): string => `${SAYS_SO}\n\n${task}`;
 
-/** Whether a session's first message is one of those: the session is then the analysis' own, from its first line on. */
-export const startsAnalysis = (firstMessage: string | null | undefined): boolean => firstMessage?.trimStart().startsWith(SAYS_SO) === true;
+/** Pomade hands the message to an agent in a tab as one paste, and Claude Code records a paste of four lines or more, or of more than 800
+ *  characters, in tags. */
+const PASTE_OPENS_RE = /^<pasted_content(?: id="[^"]*")?>\s*/;
+const MORE_AFTER_PASTE_RE = /<\/pasted_content[^>]*>\s*\S/;
+
+/** Whether a session's first message is one of those, typed, given at the start or pasted whole: the session is then the analysis' own, from its
+ *  first line on. */
+export function startsAnalysis(firstMessage: string | null | undefined): boolean {
+  const text = firstMessage?.trimStart() ?? "";
+  const pasted = text.replace(PASTE_OPENS_RE, "");
+  return pasted.startsWith(SAYS_SO) && (pasted === text || !MORE_AFTER_PASTE_RE.test(pasted));
+}
 
 // ── Now ──
 

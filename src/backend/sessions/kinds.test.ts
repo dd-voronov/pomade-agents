@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { startingMessage } from "../../shared/analysis-starting.ts";
 import { findKind, isTestPlace, type KindFacts } from "./kinds.ts";
 
+/** A long paste as Claude Code records it, its message trimmed. */
+const pasted = (text: string): string => `<pasted_content id="d113">\n${text}\n</pasted_content id="d113">`;
+
 const facts = (patch: Partial<KindFacts> & { prompts?: number; unattended?: boolean; first?: string } = {}): KindFacts => ({
   summary: { prompts: patch.prompts ?? 1, unattended: patch.unattended ?? false, firstMessage: patch.first === undefined ? null : { text: patch.first, at: null } },
   testPlace: patch.testPlace ?? false,
@@ -23,6 +26,9 @@ describe("the kind the app finds", () => {
     ["one that leads an analysis", { first: startingMessage("Analyse") }, "job"],
     ["one that leads an analysis and has an answer of the user's", { first: startingMessage("Analyse"), prompts: 4, startedByRunner: true }, "job"],
     ["one of the user's that speaks of such a message", { first: `Why is there "${startingMessage("Analyse")}"?` }, "yours"],
+    ["one that got that message from Pomade, as a paste", { first: pasted(startingMessage("Analyse")) }, "job"],
+    ["the same, cut before the paste ends", { first: pasted(startingMessage("Analyse")).slice(0, 100) }, "job"],
+    ["one of the user's that pastes such a message and asks about it", { first: `${pasted(startingMessage("Analyse"))}\nWhat is this?` }, "yours"],
     ["any in a test place", { testPlace: true, startedByApp: true, startedByRunner: true, unattended: true }, "test"],
   ])("%s", (_name, patch, kind) => {
     expect(findKind(facts(patch))).toBe(kind);
