@@ -45,6 +45,7 @@ Where they lie close:
 - **A repeat, or new?** A repeat adds only its source: the find's words are thrown away. That is right for a rule said again. If something would be lost, a reason, a limit or an exception that the known one lacks, it is `new`, with
   `supports` naming the known one: both hold, side by side. It is no `replaces`: what is replaced counts as no longer true.
 - **Another scope is no repeat and no contradiction.** "QuizLab uses a local file" and "PhotoBox uses a cloud store" are both true. So is a wish for one project beside a rule for all, unless it was said to lift the rule.
+- **A `remark` on another session is no repeat,** though the user says the same of both: each tells of its own session. It is `new`, with `supports` naming the earlier one.
 - **True at its own time is no contradiction.** "The app had 200 users in May" and "It has 900 in July" are two.
 - **A replacement, or a contradiction?** `replaces` needs a sign of the change: the user says so ("from now on", "not any more"), or the find is a later decision on the very same question. A different wish without such a sign is a contradiction: the user will settle it. In doubt take
   `contradicts`: both stay.
