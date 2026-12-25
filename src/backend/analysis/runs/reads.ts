@@ -40,7 +40,7 @@ export interface ReadsOptions {
 }
 
 export interface AnalysisReads {
-  list(params: AnalysisListParams): Promise<AnalysisList>;
+  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes">>;
   results(source: SourceRef): Promise<AnalysisResults>;
 }
 
@@ -156,7 +156,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
   return {
     async list({ states, limit = LIST_MAX }) {
       const due = await dueNow();
-      return database.use((db): AnalysisList => {
+      return database.use((db): Omit<AnalysisList, "skillNotes"> => {
         const known = look(db, due, null);
         const sources = new Map<string, SourceRef>();
         const progress = bySource(known.progress);

@@ -2,14 +2,18 @@
 // written switched off, and a file that is there is never written over: when and whether it runs is the user's, in Runner.
 
 import { mkdir, open, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import type { JobAnswer } from "../../../shared/analysis-runs.ts";
 
 const RUNNER_FOLDER = "Apps/pomade-runner";
 export const JOB_FILE = `${RUNNER_FOLDER}/jobs/session-analysis.md`;
 
-export const JOB_TEXT = `---
+/** What the agent that leads a run follows. */
+export const LEAD_SKILL = "analysis-run";
+
+/** `skill`: the `SKILL.md`; an agent need not have the skill among its own. */
+export const jobText = (skill: string): string => `---
 kind: agent
 name: Session analysis
 description: Reads the sessions that became Done and keeps what they teach
@@ -23,12 +27,15 @@ schedule:
 missed: run-on-wake
 ---
 
-Analyse the sessions that are due, with the skill \`analysis-run\`: start a run with \`pomade-agents analysis start\`, give each piece of
+Analyse the sessions that are due, with the skill \`${LEAD_SKILL}\`: read \`${skill}\` and follow it. It says how to start a run with \`pomade-agents analysis start\`, give each piece of
 work it hands out to a fresh sub-agent, and end the run when nothing is left.
 `;
 
-export async function jobFor(workspace: string, write: boolean): Promise<JobAnswer> {
-  const answer = (state: JobAnswer["state"]): JobAnswer => ({ text: JOB_TEXT, path: JOB_FILE, state });
+/** `skill`: the lead's `SKILL.md`, absolute; `null`: the app has none, and the job names it only. */
+export async function jobFor(workspace: string, skill: string | null, write: boolean): Promise<JobAnswer> {
+  const inside = skill === null ? `${LEAD_SKILL}/SKILL.md` : relative(workspace, skill);
+  const text = jobText(skill !== null && inside.startsWith("..") ? skill : inside);
+  const answer = (state: JobAnswer["state"]): JobAnswer => ({ text, path: JOB_FILE, state });
   if (!write) return answer("shown");
   const isFolder = await stat(join(workspace, RUNNER_FOLDER)).then((found) => found.isDirectory(), () => false);
   if (!isFolder) return answer("no-runner");
@@ -37,7 +44,7 @@ export async function jobFor(workspace: string, write: boolean): Promise<JobAnsw
   try {
     const file = await open(path, "wx");
     try {
-      await file.writeFile(JOB_TEXT);
+      await file.writeFile(text);
     } finally {
       await file.close();
     }
