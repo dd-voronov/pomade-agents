@@ -813,7 +813,7 @@ data (`app-state/pomade-agents/`).
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
 | app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
-| copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/transcripts/<session-id>.tar.gz`, `.json` | yes |
+| copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/sessions/<agent>/<session-id>.tar.gz`, `.json`; `<agent>`: the roster id, `_other` when it is unknown or cannot name a folder | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |

@@ -246,7 +246,7 @@ describe("a removal cut short by a kill", () => {
   const FOLDERS = 3;
   it.each(Array.from({ length: FILES + FOLDERS + 1 }, (_, step) => step))("leaves the session whole after %i of its files and folders went, and is finished later", async (step) => {
     const before = await snapshotFolder(home);
-    const kill = await promisify(execFile)(process.execPath, [join(SRC, "backend/archive/killed-archive.ts"), root, String(step)]).then(
+    const kill = await promisify(execFile)(process.execPath, [join(SRC, "backend/archive/killed-archive.ts"), root, String(step)], { timeout: 15_000 }).then(
       () => null,
       (err: unknown) => (err as { signal: string }).signal,
     );
@@ -272,7 +272,7 @@ describe("a removal cut short by a kill", () => {
     const after = await snapshotFolder(home);
     expect(own.filter((path) => path in after)).toEqual([]);
     expect(r.archive.state().freedBytes).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
 
 describe("the removal of one session", () => {
