@@ -3,7 +3,10 @@
 
 import { randomUUID } from "node:crypto";
 
+import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
+
 import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
@@ -11,6 +14,8 @@ import type { PlacedSkills } from "../../skills/placed-skills.ts";
 import type { Analysis } from "../analysis.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
+import { howWeWork } from "../work/how-we-work.ts";
+import { suggestionStore } from "../work/suggestions.ts";
 import { startFactsStream } from "./facts-stream.ts";
 import { LEAD_SKILL, jobFor } from "./job.ts";
 import { knowledgeStream } from "./knowledge.ts";
@@ -42,7 +47,7 @@ export interface AnalysisServiceOptions {
   log: (line: string) => void;
 }
 
-export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask">, AnalysisReads {
+export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask">, Pick<AnalysisReads, "results"> {
   start(params: StartRunParams): Promise<RunStarted>;
   list(params: AnalysisListParams): Promise<AnalysisList>;
   retry(params: AskParams): Promise<Asked>;
@@ -50,6 +55,13 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   contradictions(): Promise<Contradictions>;
   settle(params: SettleParams): Promise<Settled>;
   job(write: boolean): Promise<JobAnswer>;
+  suggestions(params: SuggestionsParams): Promise<Suggestions>;
+  suggestion(id: number): Suggestion;
+  accept(params: AcceptParams): Suggestion;
+  refuse(params: RefuseParams): Suggestion;
+  apply(id: number): Suggestion;
+  takeBack(id: number): Suggestion;
+  forAgent(project: string | null): ForAgent;
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
   /** Go on with what the last backend left, and count the facts it missed. */
   resume(): Promise<void>;
@@ -96,6 +108,25 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     since,
     leaders: () => new Set(database.use((db) => rows(db, "SELECT DISTINCT session FROM runs WHERE session IS NOT NULL")).map((r) => String(r.session))),
   });
+  const title = (session: Session): string | null => session.record?.name ?? session.summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null;
+  const nameOf = (project: string): string => (project === WORKSPACE_PROJECT_ID ? "Workspace" : (projectName(project) ?? project));
+  const work = howWeWork({
+    database,
+    analysis,
+    graph,
+    graphFolder,
+    sessions: source,
+    projectOf: (id) => {
+      const session = sessions.known(id);
+      return (session === undefined ? null : projectOf(session)) ?? WORKSPACE_PROJECT_ID;
+    },
+    projectName: nameOf,
+    about: (id) => {
+      const session = sessions.known(id);
+      return { name: session === undefined ? null : title(session), agent: session?.summary.agent ?? null, began: session?.summary.startedAt ?? null };
+    },
+    now,
+  });
   const streams = [
     knowledgeStream({
       graph,
@@ -109,6 +140,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
         return { agent: summary.agent, date: (summary.startedAt ?? summary.lastActiveAt ?? now().toISOString()).slice(0, 10), project: project === null ? null : (projectName(project) ?? project), look: readsOf(session).user ? "all" : "findings" };
       },
     }),
+    work.stream,
   ];
   const runs = createAnalysisRuns({
     database,
@@ -128,7 +160,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     about: ({ kind, id }) => {
       const session = kind === "session" ? sessions.known(id) : undefined;
       if (session === undefined) return { title: kind === "session" ? null : id, project: kind === "project" ? id : null };
-      return { title: session.record?.name ?? session.summary.firstMessage?.text.slice(0, TITLE_MAX) ?? null, project: projectOf(session) };
+      return { title: title(session), project: projectOf(session) };
     },
     spentBetween: (id, from, to) => {
       const session = sessions.known(id);
@@ -136,6 +168,16 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       return spending === null ? null : spentBetween(spending, Date.parse(from), Date.parse(to));
     },
     since,
+    now,
+  });
+  const suggested = suggestionStore({
+    database,
+    projectName: nameOf,
+    sessionName: (id) => {
+      const session = sessions.known(id);
+      return session === undefined ? null : title(session);
+    },
+    changed: () => runs.changed(),
     now,
   });
   const mark = createMarks({ database, graph, graphFolder, now });
@@ -175,6 +217,15 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       runs.changed();
       return done.value;
     },
+    async suggestions(params) {
+      return { ...suggested.list(params), waiting: await work.waiting(), ...reads.runsOf("work") };
+    },
+    suggestion: suggested.get,
+    accept: suggested.accept,
+    refuse: suggested.refuse,
+    apply: suggested.apply,
+    takeBack: suggested.takeBack,
+    forAgent: suggested.forAgent,
     job: (write) => jobFor(workspace, skills.pathOf(LEAD_SKILL), write),
 
     onChange(listener) {

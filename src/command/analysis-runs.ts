@@ -4,7 +4,7 @@
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { STREAMS, isStream, type Stream } from "../shared/analysis.ts";
+import { STREAMS } from "../shared/analysis.ts";
 import {
   ANALYSIS_ASK_METHOD,
   ANALYSIS_CONTRADICTIONS_METHOD,
@@ -26,9 +26,11 @@ import {
   type HandInAnswer,
   type JobAnswer,
   type NextAnswer,
-  type SourceRef,
   type WorkAnswer,
 } from "../shared/analysis-runs.ts";
+import { AIMS, AIM_OPTION, SUGGESTION_STATES } from "../shared/suggestions.ts";
+import { HELP, SOURCE_OPTIONS, asking, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing } from "./analysis-options.ts";
+import { SUGGESTION_COMMANDS } from "./analysis-suggestions.ts";
 import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, call, connected, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
 
 export const RUNS_USAGE = `Usage: ${COMMAND} analysis <command> [options]
@@ -40,7 +42,10 @@ A run, by the agent that leads it:
         [--project <id>]… [--set <key>=<value>]…
                       begin a run over what is due, at most ${RUN_LIMIT} sources (up to ${RUN_LIMIT_MAX}), or
                       over the sources that are named, due or not; --set tells its steps
-                      something, as the skill of a stream says
+                      something, as the skill of a stream says.
+                      "How we work" runs apart, over all that became Done since its last run:
+                      start --stream work --set ${AIM_OPTION}=${AIMS.join("|")}
+                      [--project <id>]…
   next --run <n>      the next piece of work, for a fresh agent; "then" says what to do:
                       do it, wait until a work is handed in, or end the run
   end --run <n>       end the run
@@ -73,88 +78,26 @@ What came of it:
   job [--write]       the Runner job that analyses what is due; --write puts it into Runner's
                       folder of jobs, switched off
 
-Streams: ${STREAMS.join(", ")}. Each command prints JSON, but for job.
+Suggestions for how to work, which the stream work makes; none of this changes a document:
+  suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>]
+                      what was suggested, how many sessions wait to be looked at, the last run.
+                      States: ${SUGGESTION_STATES.join(", ")}
+  suggestion --id <n>    one with its proof and all that became of it
+  accept --id <n> [--text <text>]
+                      accept it, perhaps in your own wording
+  refuse --id <n> [--reason <text>] [--in-docs]
+                      refuse it: why, or that the documents say it already
+  apply --id <n>      an accepted one is in its document now
+  take-back --id <n>  undo the last of these steps
+  to-apply --project <id> | --everywhere
+                      the accepted ones with their proof, as one text for the agent that
+                      puts them into the documents
+
+Streams: ${STREAMS.join(", ")}. Each command prints JSON, but for job and to-apply.
 
 Exit status: as "${COMMAND} show", and: 8 the result is not right, nothing was kept · 9 the
 work was given to another agent meanwhile, leave it.
 `;
-
-const HELP = "analysis start ";
-
-interface Options {
-  one(name: string): string | undefined;
-  all(name: string): string[];
-  has(flag: string): boolean;
-  number(name: string, max?: number): number | undefined;
-}
-
-/** `names` take a value, `many` more than once, `flags` none. */
-function parse(what: string, args: readonly string[], names: readonly string[], many: readonly string[] = [], flags: readonly string[] = []): Options {
-  const given = new Map<string, string[]>();
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i] ?? "";
-    const [option = "", ...value] = arg.split("=");
-    if (flags.includes(arg)) {
-      given.set(arg, [""]);
-      continue;
-    }
-    if (!names.includes(option) && !many.includes(option)) throw usageFailure(arg.startsWith("-") ? `unknown option ${option}` : `analysis ${what} takes no argument (got "${arg}")`, HELP);
-    const held = given.get(option) ?? [];
-    if (held.length > 0 && !many.includes(option)) throw usageFailure(`${option} is given twice`, HELP);
-    const text = value.length > 0 ? value.join("=") : (args[(i += 1)] ?? "");
-    if (text === "" || (value.length === 0 && text.startsWith("--"))) throw usageFailure(`${option} needs a value`, HELP);
-    given.set(option, [...held, text]);
-  }
-  const one = (name: string): string | undefined => given.get(name)?.[0];
-  return {
-    one,
-    all: (name) => given.get(name) ?? [],
-    has: (flag) => given.has(flag),
-    number(name, max) {
-      const text = one(name);
-      if (text === undefined) return undefined;
-      const value = Number(text);
-      if (!/^\d+$/.test(text) || !Number.isSafeInteger(value) || value < 1 || (max !== undefined && value > max)) throw usageFailure(`${name} needs a number from 1${max === undefined ? "" : ` to ${max}`}`, HELP);
-      return value;
-    },
-  };
-}
-
-function needed<T>(value: T | undefined, what: string, option: string): T {
-  if (value === undefined) throw usageFailure(`analysis ${what} needs ${option}`, HELP);
-  return value;
-}
-
-const SOURCE_OPTIONS = ["--session", "--document", "--project"] as const;
-const sourcesIn = (options: Options): SourceRef[] => SOURCE_OPTIONS.flatMap((option) => options.all(option).map((id): SourceRef => ({ kind: option.slice(2) as SourceRef["kind"], id })));
-function streamsIn(options: Options): { streams?: Stream[] } {
-  const streams = options.all("--stream");
-  const known = streams.filter(isStream);
-  if (known.length < streams.length) throw usageFailure(`--stream is one of ${STREAMS.join(", ")}`, HELP);
-  return known.length === 0 ? {} : { streams: known };
-}
-function settingsIn(options: Options): { options?: Record<string, string> } {
-  const set = options.all("--set").map((text) => {
-    const at = text.indexOf("=");
-    if (at < 1) throw usageFailure("--set needs <key>=<value>", HELP);
-    return [text.slice(0, at), text.slice(at + 1)] as const;
-  });
-  return set.length === 0 ? {} : { options: Object.fromEntries(set) };
-}
-
-type Ask = <T>(method: string, params: JsonValue) => Promise<T>;
-/** What a command does once its options are right. */
-type Doing = (ask: Ask, deps: CommandDeps) => Promise<number>;
-
-const print = (deps: CommandDeps, value: unknown): number => {
-  deps.out(`${JSON.stringify(value, null, 2)}\n`);
-  return EXIT.ok;
-};
-/** Ask one thing and print the answer. */
-const printed =
-  (method: string, params: JsonValue): Doing =>
-  async (ask, deps) =>
-    print(deps, await ask(method, params));
 
 /** File names as the app gives them; nothing else is written. */
 const FILE_RE = /^[a-z][a-z0-9-]*\.[a-z]+$/;
@@ -267,14 +210,8 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
       return EXIT.ok;
     };
   },
+  ...SUGGESTION_COMMANDS,
 };
-
-function asking(what: string, method: string, args: readonly string[]): Doing {
-  const options = parse(what, args, [], ["--stream", ...SOURCE_OPTIONS]);
-  const sources = sourcesIn(options);
-  if (sources.length === 0) throw usageFailure(`analysis ${what} needs --session <id>, --document <name> or --project <id>`, HELP);
-  return printed(method, { sources, ...streamsIn(options) });
-}
 
 export const RUNS_COMMANDS: readonly string[] = Object.keys(COMMANDS);
 

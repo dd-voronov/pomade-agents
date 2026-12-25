@@ -7,6 +7,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 
 import type { SessionFacts, Stream } from "./analysis.ts";
 import type { SessionsChanged } from "./sessions.ts";
+import type { SuggestionTold } from "./suggestions.ts";
 import type { Spent } from "./usage-by-day.ts";
 
 // ── For the agents, through the command ──
@@ -39,13 +40,13 @@ export const RUN_LIMIT = 10;
 export const RUN_LIMIT_MAX = 100;
 
 export type StartRunParams = {
-  /** How many sources it takes at most; absent: `RUN_LIMIT`. */
+  /** How many sources it takes at most; absent: `RUN_LIMIT`, or `RUN_LIMIT_MAX` for a stream that runs apart. */
   limit?: number;
   /** Only these, whether they are due or not; absent: what is due. */
   sources?: SourceRef[];
   /** Absent: every stream that does not want a run of its own. */
   streams?: Stream[];
-  /** For the steps: what each stream takes is its own. */
+  /** For the steps: what each stream takes is its own (`optimiseFor` of the stream `work`). */
   options?: Record<string, string>;
   /** The session of the agent that leads the run, or the Pomade tab it is in. */
   session?: string;
@@ -220,15 +221,6 @@ export type LanguageFind = {
   finding: string;
   situation: string | null;
   mark: Mark | null;
-};
-export type SuggestionTold = {
-  id: number;
-  text: string;
-  /** `null`: everywhere. */
-  project: string | null;
-  optimisedFor: string;
-  state: string;
-  madeAt: string;
 };
 /** One go at a step. */
 export type StepTold = {

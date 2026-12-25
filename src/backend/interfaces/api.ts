@@ -109,6 +109,7 @@ import { SESSIONS_USAGE_BY_DAY_METHOD, type UsageByDayAnswer } from "../../share
 import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
 import { analysisHandlers } from "./analysis-api.ts";
+import { suggestionHandlers } from "./suggestions-api.ts";
 import type { RealPath } from "../core/real-paths.ts";
 import { ROSTER_OPTIONS_METHOD, type StartOptions } from "../../shared/start-options.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -683,5 +684,6 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
       return analysed(params.id, (from) => from.text(params));
     },
     ...analysisHandlers(analysisRuns),
+    ...suggestionHandlers(analysisRuns),
   };
 }

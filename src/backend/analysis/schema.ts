@@ -52,20 +52,54 @@ export const MIGRATIONS: readonly string[] = [
   -- Suggestions for how to work. Nothing is applied by itself: the user says what became of each.
   CREATE TABLE suggestions (
     id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    -- The rule, as it could stand in a document.
     text TEXT NOT NULL,
+    why TEXT NOT NULL,
     -- The project it is for; NULL: everywhere.
     project TEXT,
+    strength TEXT NOT NULL CHECK (strength IN ('strong', 'fair', 'weak')),
     optimised_for TEXT NOT NULL CHECK (optimised_for IN ('speed', 'effort', 'tokens')),
     -- A list of objects, each with the session it is from: quotes, numbers.
     proof TEXT NOT NULL CHECK (json_valid(proof)),
-    state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'applied', 'refused')),
+    -- Earlier suggestions much like it, each with what makes this one another.
+    unlike TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(unlike)),
+    -- Whose work it is: its run, its skill, what it cost.
+    work INTEGER REFERENCES work (id),
     made_at TEXT NOT NULL,
-    accepted_at TEXT,
-    applied_at TEXT,
-    refused_at TEXT,
-    refusal_reason TEXT
+    -- What the last step that was not taken back made of it.
+    state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'applied', 'refused'))
   ) STRICT;
   CREATE INDEX suggestions_by_state ON suggestions (state, made_at);
+
+  -- What the user made of a suggestion, one step after another. A step taken back stays, with its date.
+  CREATE TABLE suggestion_steps (
+    id INTEGER PRIMARY KEY,
+    suggestion INTEGER NOT NULL REFERENCES suggestions (id),
+    state TEXT NOT NULL CHECK (state IN ('accepted', 'applied', 'refused')),
+    -- With accepted: the user's own wording; NULL: the agent's.
+    text TEXT,
+    -- With refused.
+    reason TEXT,
+    in_docs INTEGER NOT NULL DEFAULT 0,
+    at TEXT NOT NULL,
+    taken_back_at TEXT
+  ) STRICT;
+  CREATE INDEX suggestion_steps_by_suggestion ON suggestion_steps (suggestion);
+
+  -- The sessions the stream work looked at or is about to, in the order they came to a project: line is what progress and pieces count.
+  -- One that became Done again with something new is there again.
+  CREATE TABLE looked_sessions (
+    project TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    session TEXT NOT NULL,
+    -- The copy's transcript, and when the session became Done, as they were then.
+    version TEXT NOT NULL,
+    done_at TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (project, line)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX looked_sessions_by_session ON looked_sessions (session);
 
   -- What the app keeps for itself: since when it analyses by itself (since).
   CREATE TABLE meta (

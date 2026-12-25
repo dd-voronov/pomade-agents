@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 const tables = (db: DatabaseSync): unknown[] => db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
-const TABLES = ["finds", "language_finds", "marks", "meta", "pieces", "progress", "run_sources", "runs", "session_facts", "suggestions", "work"];
+const TABLES = ["finds", "language_finds", "looked_sessions", "marks", "meta", "pieces", "progress", "run_sources", "runs", "session_facts", "suggestion_steps", "suggestions", "work"];
 /** Make the file as something other than this version of the app left it. */
 const direct = (sql: string): void => {
   const db = new DatabaseSync(path);
@@ -59,7 +59,7 @@ describe("the analysis database", () => {
 
   it("gets its tables when it is empty, and keeps its rows when it has them", async () => {
     await writeFile(path, "");
-    analysisDatabase(folder).use((db) => db.exec("INSERT INTO suggestions (text, optimised_for, proof, made_at) VALUES ('Run tests less', 'speed', '[]', 'now')"));
+    analysisDatabase(folder).use((db) => db.exec("INSERT INTO suggestions (title, why, strength, text, optimised_for, proof, made_at) VALUES ('t', 'w', 'fair', 'Run tests less', 'speed', '[]', 'now')"));
     expect(analysisDatabase(folder).use((db) => db.prepare("SELECT text FROM suggestions").all())).toEqual([{ text: "Run tests less" }]);
   });
 
@@ -80,7 +80,7 @@ describe("the analysis database", () => {
     ["of another app", () => direct("CREATE TABLE notes (text TEXT)"), /not a database of this app/],
     ["that is no database", () => writeFile(path, "Dear diary, ".repeat(100)), /is damaged/],
     ["damaged inside", async () => {
-      analysisDatabase(folder).use((db) => { db.exec("BEGIN"); for (let i = 0; i < 200; i += 1) db.exec(`INSERT INTO suggestions (text, optimised_for, proof, made_at) VALUES ('${"x".repeat(500)}', 'speed', '[]', 'now')`); db.exec("COMMIT"); });
+      analysisDatabase(folder).use((db) => { db.exec("BEGIN"); for (let i = 0; i < 200; i += 1) db.exec(`INSERT INTO suggestions (title, why, strength, text, optimised_for, proof, made_at) VALUES ('t', 'w', 'fair', '${"x".repeat(500)}', 'speed', '[]', 'now')`); db.exec("COMMIT"); });
       const bytes = await readFile(path);
       await writeFile(path, bytes.fill(0xff, bytes.length / 2));
     }, /is damaged/],
@@ -114,7 +114,7 @@ describe("the analysis database", () => {
 
   it("undoes a transaction that fails", () => {
     const database = analysisDatabase(folder);
-    const insert = "INSERT INTO suggestions (text, optimised_for, proof, made_at) VALUES ('x', 'speed', '[]', 'now')";
+    const insert = "INSERT INTO suggestions (title, why, strength, text, optimised_for, proof, made_at) VALUES ('t', 'w', 'fair', 'x', 'speed', '[]', 'now')";
     expect(() => database.use((db) => inTransaction(db, () => { db.exec(insert); throw new Error("no"); }))).toThrow("no");
     expect(database.use((db) => db.prepare("SELECT count(*) AS n FROM suggestions").get())).toEqual({ n: 0 });
   });
