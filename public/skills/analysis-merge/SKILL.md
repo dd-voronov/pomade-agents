@@ -36,13 +36,14 @@ further down, and a low likeness says little. Also compare the finds with each o
 | Verdict | When | Example |
 |---|---|---|
 | none | nothing known says the same or the opposite | most finds |
-| `repeat` | **both boil down to one statement.** Other words, more or fewer details do not matter | known: "QuizLab is released on Fridays." Find: "QuizLab ships at the end of the week, on Friday." |
+| `repeat` | **both boil down to one statement:** who knows the one learns nothing from the other. Other words do not matter | known: "QuizLab is released on Fridays." Find: "QuizLab ships at the end of the week, on Friday." |
 | `replaces` | the find is **later** and makes the known one no longer true: a changed mind, a changed world | known: "QuizLab is released on Fridays." Find, a month later: "QuizLab is released on Tuesdays, because support is away on weekends." |
 | `contradicts` | **both cannot be true, and nothing tells which one holds** | known: "Nora wants every question read aloud." Find: "Nora wants no sound in QuizLab." Nobody said that she changed her mind |
 
 Where they lie close:
 
-- **A repeat, or new?** Would anybody lose something if the find's words were thrown away? They are: a repeat adds only its source. If it brings a reason, a limit or an exception that the known one lacks, it is new; or `replaces`, when it says all that the known one says, and more, and is of a later time.
+- **A repeat, or new?** A repeat adds only its source: the find's words are thrown away. That is right for a rule said again. If something would be lost, a reason, a limit or an exception that the known one lacks, it is `new`, with
+  `supports` naming the known one: both hold, side by side. It is no `replaces`: what is replaced counts as no longer true.
 - **Another scope is no repeat and no contradiction.** "QuizLab uses a local file" and "PhotoBox uses a cloud store" are both true. So is a wish for one project beside a rule for all, unless it was said to lift the rule.
 - **True at its own time is no contradiction.** "The app had 200 users in May" and "It has 900 in July" are two.
 - **A replacement, or a contradiction?** `replaces` needs a sign of the change: the user says so ("from now on", "not any more"), or the find is a later decision on the very same question. A different wish without such a sign is a contradiction: the user will settle it. In doubt take

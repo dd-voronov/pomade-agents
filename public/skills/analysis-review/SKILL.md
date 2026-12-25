@@ -42,7 +42,7 @@ document, name it in `vaultRef` (its path in the workspace). Look only where a s
 
 **Remarks on how a session went, and rules said out loud, are wanted,** however small: another reader works with them. An idea nobody took up is wanted as an `idea`.
 
-As a measure: of finds like these, a careful reviewer drops or joins 5 to 10 in a hundred. Dropping none means that you looked at none; dropping a third, that you ask too much. A thin session may well end with nothing.
+As a measure, not a goal: a careful reviewer drops or joins 5 to 10 finds in a hundred. Who drops none of fifty did not look; who drops a third asks too much. Of a thin session nothing may be left.
 
 **When you are reminded.** If a find says, denies or changes what one of its `similar` pieces says, set `resembles` to that id in `changed`: the next step must then compare the two. Look at what they mean, not at shared words:
 "The release goes out on Fridays" and "We ship at the end of the week" belong together; "The release goes out on Fridays" and "The release notes are written by hand" do not. In doubt set it.

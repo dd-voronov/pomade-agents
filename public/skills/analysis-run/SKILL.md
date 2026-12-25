@@ -36,6 +36,7 @@ pomade-agents analysis next --run <run>
 | `again` | ask again at once |
 | `end` | go to step 3 |
 
+- **Waiting** is for the message or result with which a sub-agent ends, by whatever your tools have for it. If there is nothing of the kind, sleep a minute and look again. Do not end your own work while one is out.
 - **At most 4 sub-agents at a time,** or the number the user gave. With that many at work, wait for one to end before you ask again.
 - **Each work gets a new sub-agent** with an empty context: not a fork or a copy of you, and not one that did a work before. Its model is yours, unless the user named one.
 - Its whole task, with the two values from the `assignment`:
@@ -62,8 +63,8 @@ pomade-agents analysis list --limit 20
 
 End the run also when you must stop early: what was not handed in is then given out by the next run. Do not end it while sub-agents are at work.
 
-Tell the user, short: how many sessions were read to their end; how many pieces of knowledge were new, repeated, replaced an older one or contradict one (from your
-sub-agents' lines); what failed, with the reason; anything a sub-agent asked to have told; each of the `skillNotes`. If something contradicts, add that
+`list` tells which sources failed (`state`) and why (`reason`). Tell the user, short: how many sessions were read to their end; how many pieces of knowledge were new, repeated, replaced an older one or contradict one (from your
+sub-agents' lines); each contradiction in the words of its line; what failed, with the reason; a secret a sub-agent saw; each of the `skillNotes`. Where something contradicts, add that
 `pomade-agents analysis contradictions` shows the pairs. If nothing waited, one sentence is enough.
 
 ## When a command fails
