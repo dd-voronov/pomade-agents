@@ -14,7 +14,7 @@
 // - **Atomic.** A record is written to a temporary file beside it and renamed over it; a new
 //   record is linked into place, so it never replaces a file that appeared meanwhile.
 // - **One write at a time per file**, each starting from the file as it is on disk then: a change
-//   is applied to what the disk holds, never to an older copy, so a hand edit made before it stays.
+//   is applied to what the disk holds, never to an older copy, and once more when the file was edited by hand meanwhile.
 // - **Never over an unreadable file.** A record or profile that is not valid YAML or not of its
 //   kind is held as a problem and refused for writes until someone fixes or deletes it.
 // - **Re-read on change.** One recursive watch on the app's data folder re-reads a record, a
@@ -301,7 +301,8 @@ export function writeFailure(path: string, err: unknown): Error {
   return new Error(`${path} could not be written (${reason})`);
 }
 
-async function replace(path: string, text: string): Promise<void> {
+/** Replace the file that holds `was`. `false`: it holds something else by now, as after an edit by hand, and stays. */
+async function replaceWhile(was: string, path: string, text: string): Promise<boolean> {
   const tmp = tmpPathFor(path);
   try {
     await writeFile(tmp, text, "utf8");
@@ -309,7 +310,12 @@ async function replace(path: string, text: string): Promise<void> {
     throw writeFailure(path, err);
   }
   try {
+    if ((await readText(path)) !== was) {
+      await unlink(tmp);
+      return false;
+    }
     await rename(tmp, path);
+    return true;
   } catch (err) {
     await unlink(tmp).catch(() => undefined);
     throw writeFailure(path, err);
@@ -425,8 +431,8 @@ function openFileSet<T extends { id: string }>(kind: FileKind<T>, shared: Shared
     },
 
     update(id, change) {
-      return queue(keyOf(id), async () => {
-        const path = pathOf(id);
+      const path = pathOf(id);
+      const attempt = async (): Promise<T> => {
         const text = await readText(path);
         if (text === null) {
           if (take(id, null)) changed(id);
@@ -444,10 +450,11 @@ function openFileSet<T extends { id: string }>(kind: FileKind<T>, shared: Shared
         }
         const written = kind.stamp(next, now().toISOString());
         const nextText = kind.rewrite(text, written);
-        await replace(path, nextText);
+        if (!(await replaceWhile(text, path, nextText))) return attempt();
         if (take(id, nextText)) changed(id);
         return written;
-      });
+      };
+      return queue(keyOf(id), attempt);
     },
 
     remove(id) {
@@ -473,7 +480,10 @@ function openFileSet<T extends { id: string }>(kind: FileKind<T>, shared: Shared
         const parsed = kind.parse(id, text);
         if (!parsed.ok) throw new RecordError("unreadable", `The text to restore as ${path} cannot be used: ${parsed.problem}`);
         await mkdir(dirname(path), { recursive: true });
-        if (!(await writeNew(path, text)) && (await readText(path)) !== text) await replace(path, text);
+        while (!(await writeNew(path, text))) {
+          const there = await readText(path);
+          if (there === text || (there !== null && (await replaceWhile(there, path, text)))) break;
+        }
         if (take(id, text)) changed(id);
       });
     },
@@ -638,19 +648,28 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
 
   // ── Writing ──────────────────────────────────────────────────────────────
 
+  /** Change the settings from what the file holds then. */
+  const rewriteSettings = (rewrite: (text: string | null) => string): Promise<void> => {
+    const path = join(dataDir, SETTINGS_FILE);
+    const attempt = async (): Promise<void> => {
+      const text = await readText(path);
+      if (text !== null) {
+        const parsed = parseSettings(text);
+        if (!parsed.ok) throw new RecordError("unreadable", `${path} cannot be used: ${parsed.problem}. Fix or delete the file.`);
+      }
+      const next = rewrite(text);
+      if (next === text) return;
+      if (!(text === null ? await writeNew(path, next) : await replaceWhile(text, path, next))) await attempt();
+    };
+    return queue(SETTINGS_KEY, attempt).then(reloadSettings);
+  };
+
   /** Write one of the app's times into the settings, unless the file holds it already. */
   const writeTime = (key: keyof AppSettings, at: string): Promise<void> =>
-    queue(SETTINGS_KEY, async () => {
-      const path = join(dataDir, SETTINGS_FILE);
-      const text = await readText(path);
-      if (text === null) {
-        await writeNew(path, settingsWithTime(null, key, at));
-        return;
-      }
-      const parsed = parseSettings(text);
-      if (!parsed.ok) throw new Error(`${path} cannot be used: ${parsed.problem}`);
-      if (parsed.value[key] === null) await replace(path, settingsWithTime(text, key, at));
-    }).then(reloadSettings);
+    rewriteSettings((text) => {
+      const held = text === null ? null : parseSettings(text);
+      return text !== null && held?.ok === true && held.value[key] !== null ? text : settingsWithTime(text, key, at);
+    });
 
   return {
     get: records.get,
@@ -683,20 +702,6 @@ export async function openRecordStore(options: RecordStoreOptions): Promise<Reco
 
     settingsText: () => settingsText,
 
-    rewriteSettings(rewrite) {
-      return queue(SETTINGS_KEY, async () => {
-        const path = join(dataDir, SETTINGS_FILE);
-        const text = await readText(path);
-        if (text !== null) {
-          const parsed = parseSettings(text);
-          if (!parsed.ok) throw new RecordError("unreadable", `${path} cannot be used: ${parsed.problem}. Fix or delete the file.`);
-        }
-        const next = rewrite(text);
-        if (next === text) return;
-        if (text === null) {
-          if (!(await writeNew(path, next))) throw new Error(`${path} appeared while it was being written; try again`);
-        } else await replace(path, next);
-      }).then(reloadSettings);
-    },
+    rewriteSettings,
   };
 }
