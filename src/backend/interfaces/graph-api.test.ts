@@ -12,7 +12,8 @@ const call = async (method: string, params?: unknown, from: GraphReads = reads):
 const FULL = { text: "read aloud", topic: "quizlab", project: "quizlab", types: ["fact"], from: "2026-09-01", to: "2026-09-30", replaced: true, disputed: false, after: "50.0123456789ab", limit: 200 };
 it.each<[string, unknown, unknown[]]>([
   ["graph.lately", undefined, ["lately", {}]],
-  ["graph.lately", { limit: 50, after: "x", more: 1 }, ["lately", { limit: 50, after: "x" }]],
+  ["graph.lately", { limit: 200, after: "x", group: "quizlab", more: 1 }, ["lately", { group: "quizlab", limit: 200, after: "x" }]],
+  ["graph.lately", { by: "project", limit: 50 }, ["lately", { by: "project", limit: 50 }]],
   ["graph.search", undefined, ["search", {}]],
   ["graph.search", { text: "" }, ["search", { text: "" }]],
   ["graph.search", FULL, ["search", FULL]],
@@ -24,7 +25,10 @@ it.each<[string, unknown, unknown[]]>([
 it.each<[string, unknown]>([
   ["graph.lately", []],
   ["graph.lately", { limit: 0 }],
-  ["graph.lately", { limit: 51 }],
+  ["graph.lately", { limit: 201 }],
+  ["graph.lately", { by: "session", limit: 51 }],
+  ["graph.lately", { by: "topic" }],
+  ["graph.lately", { by: "project", group: "quizlab" }],
   ["graph.search", { text: 1 }],
   ["graph.search", { text: "a".repeat(501) }],
   ["graph.search", { types: [] }],

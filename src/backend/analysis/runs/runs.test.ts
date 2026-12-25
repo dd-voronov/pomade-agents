@@ -61,6 +61,23 @@ describe("what is due", () => {
     expect((await item(OTHER))?.state).toBe("analysed");
   });
 
+  it("is taken whole by a run over all, which ends though more becomes Done meanwhile", async () => {
+    const none = { extract: { finds: [] } };
+    await rig.settings.set({ sessionsPerRun: "all" });
+    const ids = Array.from({ length: 12 }, (_, i) => `0c080000-0000-4000-8000-0000000001${String(i + 10)}`);
+    for (const id of ids) await rig.put(id, TALK);
+    const started = await rig.service.start({});
+    expect(started).toMatchObject({ limit: "all", waiting: 12 });
+    await rig.put(OTHER, TALK);
+    expect(await doAll(rig.service, started.run, none)).toHaveLength(12);
+    rig.service.end(started.run);
+    expect((await rig.service.list({})).totals).toMatchObject({ analysed: 12, waiting: 1 });
+    // A run with a number takes what comes, up to it.
+    const { run } = await rig.service.start({ limit: 2 });
+    await rig.put(THIRD, TALK);
+    expect(await doAll(rig.service, run, none)).toEqual(["extract 2", "extract 3"]);
+  });
+
   it.each([
     ["job", {}, []],
     ["background", {}, []],
@@ -94,6 +111,40 @@ describe("what is due", () => {
     expect(new Set((await doAll(rig.service, run, { extract: { finds: [] } })).map((step) => step.slice(-1)))).toEqual(new Set(["1", "2"]));
     expect(await rig.service.ask({ sources: [session(ID)] })).toMatchObject({ sources: [{ asked: [], why: "knowledge: it was read to its end, and nothing is new since; language: it is switched off" }] });
     await expect(rig.service.start({ sources: [session("nobody")] })).rejects.toThrow("the app knows no such session");
+  });
+
+  it("reads one that still runs as far as it is written, and what came since when it is asked again or becomes Done", async () => {
+    const lines = async (run: number): Promise<number[]> => {
+      const { assignment } = await rig.service.next(run);
+      return [assignment?.piece.from ?? 0, assignment?.piece.through ?? 0];
+    };
+    const none = { extract: { finds: [] } };
+    await rig.put(ID, TALK, { status: "active" });
+    const first = await rig.service.start({ sources: [session(ID)] });
+    expect(await lines(first.run)).toEqual([1, 4]);
+    rig.service.end(first.run);
+    // It goes on while an agent has what was there: that stays its piece.
+    const more = [...TALK, typed("And the answers too: read them aloud."), says("They are read now.")];
+    await rig.put(ID, more, { status: "active" });
+    const { run } = await rig.service.start({ sources: [session(ID)] });
+    const { work } = await given(rig.service, run);
+    expect((await rig.service.work(work)).files["text.txt"]).not.toContain("the answers too");
+    expect(await rig.service.handIn({ work, result: none.extract })).toMatchObject({ ok: true });
+    expect(await rig.service.next(run)).toMatchObject({ assignment: null, then: "end" });
+    rig.service.end(run);
+    expect(await item()).toMatchObject({ state: "analysed" });
+    expect((await rig.service.start({})).waiting).toBe(0);
+
+    const second = await rig.service.start({ sources: [session(ID)] });
+    expect(await lines(second.run)).toEqual([5, 6]);
+    rig.service.end(second.run);
+    expect(await wholeRun(rig.service, none)).toEqual(["extract 1"]);
+    expect((await rig.service.ask({ sources: [session(ID)] })).sources[0]?.why).toContain("nothing is new since");
+    await rig.put(ID, [...more, typed("Good, that is all for today.")]);
+    const third = await rig.service.start({});
+    expect([third.waiting, await rig.service.next(third.run)]).toMatchObject([1, { then: "end" }]);
+    // Few words are new, so by itself nothing is read of them.
+    expect(await item()).toMatchObject({ state: "skipped" });
   });
 
   it("is never a session of the analysis itself, whatever kind it became", async () => {

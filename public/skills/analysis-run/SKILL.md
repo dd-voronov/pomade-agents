@@ -20,7 +20,7 @@ pomade-agents analysis start
 
 - If your task gives the whole command to start with, take that one as it stands.
 - Sessions the user named: `--session <id>` for each. To read them once more from their beginning, first `pomade-agents analysis again --session <id>`. The app knows how many sessions a run takes; `--limit <n>` only when the user
-  named a number. Only one stream: `--stream <stream>`.
+  named a number, `--limit all` when they want all that wait. Only one stream: `--stream <stream>`.
 - **Only when you are asked how the work goes** and what rules would help, which is a run of its own over projects with sessions finished since the last one: `pomade-agents analysis start --stream work`. If you
   were told what to optimise for, add `--set optimiseFor=<aim>`, `speed`, `effort` or `tokens`; without one leave `--set` out, and the app takes the user's setting. One project: `--project <id>`. The steps below are the same.
 - The answer has `run`, your run's number, and `waiting`, how many sources wait. `left` names each stream that cannot run now, and why; the others go on. Keep `left` and `skillNotes` for your last message.

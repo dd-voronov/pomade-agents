@@ -1,6 +1,6 @@
 // What a run of the analysis takes unless it is started with something else, in `settings.yaml` (ARCHITECTURE §4):
 //
-//     analysisSessions: 20      # sources per run, sessions and documents alike; absent: 10
+//     analysisSessions: 20      # sources per run, sessions and documents alike, or all; absent: 10
 //     workAim: tokens           # what "how we work" optimises for; absent: speed
 //
 // Kept here and not in the text of the Runner jobs, which is the user's to edit. A value that cannot be used counts as absent, and is told.
@@ -8,7 +8,7 @@
 import { HostError } from "pomade-kit/sdk";
 import { isMap, parseDocument, type Document } from "yaml";
 
-import { RUN_LIMIT, RUN_LIMIT_MAX } from "../../shared/analysis-runs.ts";
+import { RUN_LIMIT, RUN_LIMIT_SAID, isRunLimit, type RunLimit } from "../../shared/analysis-runs.ts";
 import { AIMS, FIRST_AIM, isAim, type Aim } from "../../shared/analysis-starting.ts";
 import type { RecordStore } from "../records/record-store.ts";
 
@@ -16,14 +16,12 @@ const SESSIONS_KEY = "analysisSessions";
 const AIM_KEY = "workAim";
 
 export interface AnalysisKeys {
-  sessionsPerRun: number;
+  sessionsPerRun: RunLimit;
   aim: Aim;
 }
 
-const isLimit = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 1 && v <= RUN_LIMIT_MAX;
-
 export function readAnalysisKeys(text: string | null): AnalysisKeys & { problem: string | null } {
-  const first = { sessionsPerRun: RUN_LIMIT, aim: FIRST_AIM };
+  const first: AnalysisKeys = { sessionsPerRun: RUN_LIMIT, aim: FIRST_AIM };
   const doc = parseDocument(text ?? "");
   const [error] = doc.errors;
   if (error !== undefined) return { ...first, problem: `it is not valid YAML (${error.message.split("\n")[0] ?? ""})` };
@@ -31,10 +29,10 @@ export function readAnalysisKeys(text: string | null): AnalysisKeys & { problem:
   if (!isMap(doc.contents)) return { ...first, problem: "it is not a mapping of keys to values" };
   const { [SESSIONS_KEY]: sessions, [AIM_KEY]: aim } = doc.toJS() as Record<string, unknown>;
   const problems = [
-    ...(sessions === undefined || sessions === null || isLimit(sessions) ? [] : [`its ${SESSIONS_KEY} is not a whole number from 1 to ${RUN_LIMIT_MAX}`]),
+    ...(sessions === undefined || sessions === null || isRunLimit(sessions) ? [] : [`its ${SESSIONS_KEY} is not ${RUN_LIMIT_SAID}`]),
     ...(aim === undefined || aim === null || isAim(aim) ? [] : [`its ${AIM_KEY} is none of ${AIMS.join(", ")}`]),
   ];
-  return { sessionsPerRun: isLimit(sessions) ? sessions : RUN_LIMIT, aim: isAim(aim) ? aim : FIRST_AIM, problem: problems.length === 0 ? null : problems.join("; ") };
+  return { sessionsPerRun: isRunLimit(sessions) ? sessions : RUN_LIMIT, aim: isAim(aim) ? aim : FIRST_AIM, problem: problems.length === 0 ? null : problems.join("; ") };
 }
 
 export function withAnalysisKeys(text: string | null, { sessionsPerRun, aim }: Partial<AnalysisKeys>): string {

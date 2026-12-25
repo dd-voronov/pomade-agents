@@ -7,10 +7,10 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GraphFound, GraphSearchParams } from "../../../shared/graph-page.ts";
+import type { GraphFound, GraphLately, GraphLatelyParams, GraphSearchParams } from "../../../shared/graph-page.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "./graph.ts";
-import { LATELY_SIGNALS, PageMarkError, createGraphReads, type GraphReads, type SessionKnown } from "./page.ts";
+import { LATELY_PIECES, LATELY_SIGNALS, PageMarkError, createGraphReads, type GraphReads, type SessionKnown } from "./page.ts";
 import { edge, putGraph, signal } from "./test-rig.ts";
 import { watchGraph } from "./watch.ts";
 
@@ -64,6 +64,10 @@ const known: Record<string, SessionKnown> = {
   [OLD]: { name: null, agent: "claude", startedAt: null, project: null, listed: false },
 };
 const ids = (rows: { id: string }[]): string[] => rows.map(({ id }) => id);
+type By<K> = Extract<GraphLately, { by: K }>;
+const bySession = async (params: GraphLatelyParams = {}): Promise<By<"session">> => (await reads.lately({ by: "session", ...params })) as By<"session">;
+const byProject = async (params: GraphLatelyParams = {}): Promise<By<"project">> => (await reads.lately({ by: "project", ...params })) as By<"project">;
+const oneList = async (params: GraphLatelyParams = {}): Promise<By<null>> => (await reads.lately(params)) as By<null>;
 const search = (params: GraphSearchParams): Promise<GraphFound> => reads.search(params);
 
 beforeEach(async () => {
@@ -91,9 +95,9 @@ function keep(session: string, at: string, finds: [signal: string, verdict: stri
   });
 }
 
-describe("added lately", () => {
+describe("added lately, by session", () => {
   it("goes by session, newest first, with the days sessions have and none where there is none", async () => {
-    const answer = await reads.lately({});
+    const answer = await bySession({});
     expect(answer).toMatchObject({ folder: { path: folder, shown: "graph" }, state: "ready", problem: null, signals: 7, entities: 7, total: 4, next: null, startedOver: false, databaseProblem: null });
     expect(answer.sessions.map(({ session, addedAt, signals }) => [session?.name, session?.date, session?.agent, session?.inApp, addedAt, ids(signals)])).toEqual([
       ["Reading aloud", "2026-10-05", "claude", true, null, ["sig-000005", "sig-000006", "sig-000001"]],
@@ -107,34 +111,130 @@ describe("added lately", () => {
   it("says what became of each find the database knows, and orders by when it was added", async () => {
     keep(OLD, "2026-12-01T03:00:00.000Z", [["sig-000001", "repeat"], ["sig-000001", "new"], ["sig-000003", "contradicts", "11111111-s01:s9"]]);
     keep(NAMED, "2026-12-02T03:00:00.000Z", [["sig-000002", "replaces", "sig-000003"]]);
-    const { sessions } = await reads.lately({});
+    const { sessions } = await bySession({});
     expect(sessions.map(({ session, addedAt }) => [session?.id, addedAt])).toEqual([[NAMED, "2026-12-02T03:00:00.000Z"], [OLD, "2026-12-01T03:00:00.000Z"], [KNOWN, null], [BARE, null]]);
     expect(sessions.slice(0, 2).map(({ signals }) => signals.map(({ outcome }) => outcome))).toEqual([[{ verdict: "replaces", target: "sig-000003" }], [{ verdict: "new", target: null }, { verdict: "contradicts", target: null }, null]]);
   });
 
   it("goes on page by page, and starts over when the list became another one", async () => {
-    const first = await reads.lately({ limit: 3 });
-    const last = await reads.lately({ limit: 3, after: first.next ?? "" });
+    const first = await bySession({ limit: 3 });
+    const last = await bySession({ limit: 3, after: first.next ?? "" });
     expect([first.sessions.length, last.sessions.map(({ session }) => session?.id), last.next, last.startedOver]).toEqual([3, [BARE], null, false]);
     await writeFile(join(folder, "nodes.jsonl"), `${await readFile(join(folder, "nodes.jsonl"), "utf8")}${JSON.stringify(entity("s-new", "session", "New", { date: "2026-12-24" }))}\n${JSON.stringify(signal("sig-000008", "Something new."))}\n`);
     await writeFile(join(folder, "edges.jsonl"), `${await readFile(join(folder, "edges.jsonl"), "utf8")}${from("sig-000008", "s-new", "nora").map((one) => `${JSON.stringify(one)}\n`).join("")}`);
-    expect(await reads.lately({ limit: 3, after: first.next ?? "" })).toMatchObject({ startedOver: true, total: 5, sessions: [{ session: { id: "s-new" } }, {}, {}] });
-    await expect(reads.lately({ after: "3" })).rejects.toThrow(PageMarkError);
+    expect(await bySession({ limit: 3, after: first.next ?? "" })).toMatchObject({ startedOver: true, total: 5, sessions: [{ session: { id: "s-new" } }, {}, {}] });
+    await expect(bySession({ after: "3" })).rejects.toThrow(PageMarkError);
   });
 
   it("bounds the signals of one session and counts the rest", async () => {
     const many = Array.from({ length: LATELY_SIGNALS + 5 }, (_, i) => `sig-${String(i + 1).padStart(6, "0")}`);
     await putGraph(folder, [entity("nora", "persona", "Nora"), entity(BARE, "session", "A talk"), ...many.map((id) => signal(id, `Text ${id}`))], many.flatMap((id) => from(id, BARE, "nora")));
-    const { sessions } = await reads.lately({});
+    const { sessions } = await bySession({});
     expect([sessions[0]?.signals.length, sessions[0]?.more]).toEqual([LATELY_SIGNALS, 5]);
     expect((await search({ topic: BARE })).total).toBe(LATELY_SIGNALS + 5);
   });
 
   it("does without the database when it cannot be used, and says so", async () => {
     await writeFile(join(root, "data/analysis.sqlite"), "no database at all, but long enough to be looked at".repeat(40));
-    const answer = await reads.lately({});
+    const answer = await bySession({});
     expect([answer.sessions.length, answer.databaseProblem]).toEqual([4, expect.stringContaining("is damaged")]);
     expect(await reads.node({ id: "sig-000001" })).toMatchObject({ node: { id: "sig-000001", mark: null }, databaseProblem: expect.stringContaining("is damaged") });
+  });
+});
+
+describe("added or changed lately", () => {
+  const changes = (answer: By<null>): unknown[] => answer.pieces.map(({ id, outcome, change: { what, at, atFrom, session, by } }) => [id, what, at, atFrom, session?.id ?? null, by?.id ?? null, outcome?.verdict ?? null]);
+
+  it("goes by the session's day where nothing else is known, and says so; what has no day comes last", async () => {
+    const answer = await oneList();
+    expect(answer).toMatchObject({ by: null, state: "ready", total: 7, next: null, startedOver: false, databaseProblem: null });
+    expect(changes(answer)).toEqual([
+      ["sig-000001", "repeated", "2026-10-05", "session", KNOWN, null, null],
+      ["sig-000006", "added", "2026-10-05", "session", KNOWN, null, null],
+      ["sig-000005", "added", "2026-10-05", "session", KNOWN, null, null],
+      ["sig-000002", "added", "2026-09-02", "session", NAMED, null, null],
+      ["sig-000003", "replaced", "2026-09-02", "session", NAMED, "sig-000002", null],
+      ["sig-000007", "added", "2026-08-20", "session", OLD, null, null],
+      ["sig-000004", "added", null, null, BARE, null, null],
+    ]);
+  });
+
+  it("goes by when the app wrote each find, and by the user's marks", async () => {
+    keep(OLD, "2026-12-01T03:00:00.000Z", [["sig-000001", "repeat"], ["sig-000001", "new"]]);
+    keep(NAMED, "2026-12-02T03:00:00.000Z", [["sig-000002", "replaces", "sig-000003"]]);
+    keep(KNOWN, "2026-12-03T03:00:00.000Z", [["sig-000001", "repeat"], ["sig-000005", "contradicts", "sig-000001"]]);
+    const marked = (id: string, at: string, of = folder): unknown => database.use((db) => db.prepare("INSERT INTO marks (kind, id, graph, marked_at) VALUES ('signal', ?, ?, ?)").run(id, of, at));
+    marked("sig-000005", "2026-12-04T09:00:00.000Z");
+    marked("sig-000006", "2026-12-04T09:00:00.000Z", "/another/graph");
+    const answer = await oneList();
+    expect(changes(answer)).toEqual([
+      ["sig-000005", "marked", "2026-12-04T09:00:00.000Z", "app", null, null, null],
+      ["sig-000001", "repeated", "2026-12-03T03:00:00.000Z", "app", KNOWN, null, "repeat"],
+      ["sig-000002", "added", "2026-12-02T03:00:00.000Z", "app", NAMED, null, "replaces"],
+      ["sig-000003", "replaced", "2026-12-02T03:00:00.000Z", "app", NAMED, "sig-000002", null],
+      ["sig-000006", "added", "2026-10-05", "session", KNOWN, null, null],
+      ["sig-000007", "added", "2026-08-20", "session", OLD, null, null],
+      ["sig-000004", "added", null, null, BARE, null, null],
+    ]);
+    // The row's own session stays the first one it comes from.
+    expect(answer.pieces[1]).toMatchObject({ session: { id: OLD }, sessionCount: 2, change: { session: { name: "Reading aloud" } } });
+    expect(answer.pieces[2]).toMatchObject({ outcome: { verdict: "replaces", target: "sig-000003" }, projects: [{ id: "quizlab" }, { id: "gone-project" }] });
+  });
+
+  it("takes the app's time for what the app added, also where the session's day is a later one, as east of Greenwich", async () => {
+    keep(KNOWN, "2026-10-04T22:30:00.000Z", [["sig-000006", "new"]]);
+    expect((await oneList()).pieces.find(({ id }) => id === "sig-000006")?.change).toMatchObject({ what: "added", at: "2026-10-04T22:30:00.000Z", atFrom: "app" });
+  });
+
+  it("does not guess when a contradiction was settled", async () => {
+    expect(await graph.settle("sig-000006", "sig-000001")).toMatchObject({ ok: true });
+    expect((await oneList()).pieces.find(({ id }) => id === "sig-000001")).toMatchObject({ status: "superseded", change: { what: "repeated", at: "2026-10-05", by: null } });
+  });
+
+  it("tells a piece the app read again in an old session as repeated, and what it once replaced as of that session", async () => {
+    keep(NAMED, "2026-12-02T03:00:00.000Z", [["sig-000002", "repeat"]]);
+    const answer = await oneList();
+    expect(changes(answer).slice(0, 1)).toEqual([["sig-000002", "repeated", "2026-12-02T03:00:00.000Z", "app", NAMED, null, "repeat"]]);
+    expect(answer.pieces.find(({ id }) => id === "sig-000003")?.change).toMatchObject({ what: "replaced", at: "2026-09-02", atFrom: "session", by: { id: "sig-000002" } });
+  });
+
+  it("goes on page by page, and starts over when anything changed", async () => {
+    const first = await oneList({ limit: 4 });
+    const last = await oneList({ limit: 4, after: first.next ?? "" });
+    expect([...ids(first.pieces), ...ids(last.pieces)]).toEqual(ids((await oneList()).pieces));
+    expect(last.next).toBeNull();
+    keep(BARE, "2026-12-02T03:00:00.000Z", [["sig-000004", "new"]]);
+    expect(await oneList({ limit: 4, after: first.next ?? "" })).toMatchObject({ startedOver: true, pieces: [{ id: "sig-000004" }, {}, {}, {}] });
+  });
+
+  it("goes by project, a piece in each it holds for, and each group can be paged through", async () => {
+    const answer = await byProject();
+    expect(answer.projects.map(({ project, group, pieces, more }) => [project === null || typeof project === "string" ? project : project.id, group, ids(pieces), more])).toEqual([
+      ["quizlab", "quizlab", ["sig-000001", "sig-000002", "sig-000003", "sig-000007"], 0],
+      ["p-1", "p-1", ["sig-000006", "sig-000005"], 0],
+      ["gone-project", "gone-project", ["sig-000002"], 0],
+      ["everywhere", "for all", ["sig-000004"], 0],
+    ]);
+    expect(answer).toMatchObject({ by: "project", total: 4 });
+    expect((await byProject({ limit: 1 })).next).not.toBeNull();
+    for (const { group, pieces } of answer.projects) expect(ids((await oneList({ group })).pieces)).toEqual(ids(pieces));
+    expect(await oneList({ group: "nothing" })).toMatchObject({ pieces: [], total: 0 });
+
+    const many = Array.from({ length: LATELY_PIECES + 5 }, (_, i) => `sig-${String(i + 1).padStart(6, "0")}`);
+    await putGraph(folder, [entity("nora", "persona", "Nora"), entity(BARE, "session", "A talk"), ...many.map((id) => signal(id, `Text ${id}`))], many.flatMap((id) => from(id, BARE, "nora")));
+    const [only] = (await byProject()).projects;
+    expect([only?.project, only?.pieces.length, only?.more]).toEqual([null, LATELY_PIECES, 5]);
+    expect((await oneList({ group: only?.group ?? "" })).total).toBe(LATELY_PIECES + 5);
+  });
+
+  it("goes by the days alone while the database cannot be used, and says so", async () => {
+    await writeFile(join(root, "data/analysis.sqlite"), "no database at all, but long enough to be looked at".repeat(40));
+    expect(await oneList()).toMatchObject({ total: 7, databaseProblem: expect.stringContaining("is damaged"), pieces: [{ change: { atFrom: "session" } }, {}, {}, {}, {}, {}, {}] });
+  });
+
+  it("has an empty list of the kind that was asked for when there is no graph", async () => {
+    await rm(folder, { recursive: true });
+    expect([await oneList(), await byProject(), await bySession()]).toMatchObject([{ by: null, pieces: [], total: 0 }, { by: "project", projects: [] }, { by: "session", sessions: [] }]);
   });
 });
 
@@ -286,7 +386,7 @@ it("answers of a new graph and of a refused one with their state and nothing els
   for (const [put, state] of [[(): Promise<void> => rm(folder, { recursive: true }), { state: "new", problem: null }], [async (): Promise<void> => { await mkdir(folder); await writeFile(join(folder, "letter.txt"), "x"); }, { state: "refused", problem: expect.stringContaining("no graph in it") }]] as const) {
     await put();
     const seen = { ...state, folder: { path: folder, shown: "graph" }, signals: 0, entities: 0, links: 0 };
-    expect(await reads.lately({})).toMatchObject({ ...seen, sessions: [], total: 0 });
+    expect(await reads.lately({})).toMatchObject({ ...seen, pieces: [], total: 0 });
     expect(await reads.search({ text: "read" })).toMatchObject({ ...seen, items: [], total: 0 });
     expect(await reads.node({ id: "nora" })).toMatchObject({ ...seen, node: null });
   }

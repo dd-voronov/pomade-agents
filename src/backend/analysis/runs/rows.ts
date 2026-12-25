@@ -36,7 +36,8 @@ export interface RunRow {
   streams: Stream[];
   options: Record<string, string>;
   only: SourceRef[] | null;
-  most: number;
+  /** `null`: all of `only`. */
+  most: number | null;
   startedAt: string;
   heardAt: string;
   endedAt: string | null;
@@ -91,7 +92,7 @@ export const runOf = (r: Row): RunRow => ({
   streams: parsed<Stream[]>(r.streams) ?? [],
   options: parsed<Record<string, string>>(r.options) ?? {},
   only: parsed<SourceRef[]>(r.only_sources),
-  most: Number(r.most),
+  most: r.most === null ? null : Number(r.most),
   startedAt: String(r.started_at),
   heardAt: String(r.heard_at),
   endedAt: text(r.ended_at),

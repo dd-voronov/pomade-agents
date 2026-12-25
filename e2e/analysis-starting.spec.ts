@@ -99,7 +99,7 @@ test("Run now for how we work goes from the tab to a suggestion, by the set aim,
   await expect.poll(async () => (await as<Suggestions>(["suggestions"])).waiting, { message: backend.output(), timeout: 15_000 }).toEqual([{ project: "alpha", sessions: 1 }]);
 
   await mkdir(join(sandbox.workspace, "Apps/pomade-runner"), { recursive: true });
-  expect(await as<AnalysisSchedule>(["schedule", "--for", "work", "--on", "--weekly", "fri@18:00", "--aim", "effort"])).toMatchObject({ sessions: { exists: false }, work: { exists: true, on: true, time: { every: "week", day: "fri", at: "18:00" } }, aim: "effort" });
+  expect(await as<AnalysisSchedule>(["schedule", "--for", "work", "--on", "--weekly", "fri@18:00", "--aim", "effort"])).toMatchObject({ sessions: { exists: false }, work: { exists: true, on: true, schedule: { weekly: { days: ["fri"], at: "18:00" } } }, aim: "effort" });
   const job = await readFile(join(sandbox.workspace, "Apps/pomade-runner/jobs/how-we-work.md"), "utf8");
   expect(job).toContain("enabled: true");
   expect(job).toContain("pomade-agents analysis start --stream work\n");
@@ -139,7 +139,7 @@ test("the schedule is what Runner's job file says, whoever wrote it, and all els
   expect(await command(sandbox, manifest.id, ["schedule", "--on"])).toMatchObject({ code: 1, stderr: expect.stringContaining("install Runner") });
 
   await mkdir(join(sandbox.workspace, "Apps/pomade-runner"), { recursive: true });
-  expect(await schedule()).toMatchObject({ noRunner: null, sessions: { on: false, time: { every: "day", at: "03:00" }, next: null }, sessionsPerRun: 10 });
+  expect(await schedule()).toMatchObject({ noRunner: null, sessions: { on: false, schedule: { daily: { at: "3:00" } }, next: null }, sessionsPerRun: 10 });
   expect(await next()).toBeNull();
   expect(await schedule("--on", "--limit", "20")).toMatchObject({ sessions: { exists: true, on: true }, sessionsPerRun: 20 });
   expect(new Date((await next()) ?? "").getHours()).toBe(3);
@@ -147,13 +147,45 @@ test("the schedule is what Runner's job file says, whoever wrote it, and all els
   // The user takes another schedule in Runner, and adds words of their own.
   const theirs = (await readFile(file, "utf8")).replace(/ {2}daily:.*(\n {4}.*)*/, "  weekly: { days: [mon, wed], at: 6:30 } # after the backup").concat("\nBe brief.\n");
   await writeFile(file, theirs);
-  expect(await schedule()).toMatchObject({ sessions: { on: true, time: null, words: "every Mon and Wed at 6:30" } });
-  expect(await schedule("--off")).toMatchObject({ sessions: { on: false, time: null } });
+  expect(await schedule()).toMatchObject({ sessions: { on: true, schedule: { weekly: { days: ["mon", "wed"], at: "6:30" } }, words: "every Mon and Wed at 6:30" } });
+  expect(await schedule("--off")).toMatchObject({ sessions: { on: false } });
   expect(await readFile(file, "utf8")).toBe(theirs.replace("enabled: true", "enabled: false"));
-  expect(await schedule("--daily", "02:30")).toMatchObject({ sessions: { on: false, time: { every: "day", at: "02:30" } } });
+  expect(await schedule("--daily", "02:30")).toMatchObject({ sessions: { on: false, schedule: { daily: { at: "2:30" } } } });
+  expect(await schedule("--monthly", "1,first-mon@9:00,18:00", "--limit", "all")).toMatchObject({ sessions: { schedule: { monthly: { days: [1, "first mon"], at: ["9:00", "18:00"] } }, words: "monthly on the 1st and the first Monday at 9:00 and 18:00" }, sessionsPerRun: "all" });
   expect(await readFile(file, "utf8")).toContain("\nBe brief.\n");
 
   await writeFile(file, "---\nkind: [\n---\n");
   expect(await command(sandbox, manifest.id, ["schedule", "--on"])).toMatchObject({ code: 1, stderr: expect.stringContaining("cannot be used") });
   expect(await readFile(file, "utf8")).toBe("---\nkind: [\n---\n");
+});
+
+test("a session that is not Done and still being written is read as far as its whole lines go, and the rest when it is asked again", async ({ backend, pomade, sandbox, manifest }) => {
+  const as = <T>(args: readonly string[], stdin?: string): Promise<T> => told<T>(sandbox, manifest.id, args, stdin);
+  const get = (): Promise<Session | null> => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then((found) => (found as { session: Session }).session, () => null);
+  await apiServed(pomade, () => backend.output());
+  await expect.poll(async () => (await get())?.record?.status, { message: backend.output() }).toBe("finished");
+  await pomade.fake.callApi(SETTINGS_SET_LANGUAGE_METHOD, { project: "alpha", on: false });
+  await expect.poll(() => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "active" }).then(() => true, () => false)).toBe(true);
+  const cwd = projectFolder(sandbox, "alpha");
+  const line = prompt("And the answers are read aloud too.", AT, cwd).trimEnd();
+  const half = Math.floor(line.length / 2);
+  await claudeSession(sandbox, TALK, line.slice(0, half));
+
+  /** What a run over the named session reads, found empty. */
+  const read = async (): Promise<{ from: number; through: number; text: string }> => {
+    const { run } = await as<RunStarted>(["start", "--session", TALK]);
+    const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
+    const { files } = await as<WorkAnswer>(["work", "--id", String(assignment?.work)]);
+    await as(["hand-in", "--work", String(assignment?.work)], JSON.stringify({ finds: [] }));
+    await as(["end", "--run", String(run)]);
+    return { from: assignment?.piece.from ?? 0, through: assignment?.piece.through ?? 0, text: files["text.txt"] ?? "" };
+  };
+  const first = await read();
+  expect(first).toMatchObject({ from: 1, text: expect.stringContaining(SAID) });
+  expect(first.text).not.toContain("And the answers");
+  await claudeSession(sandbox, TALK, `${line.slice(half)}\n`);
+  const second = await read();
+  expect(second).toMatchObject({ from: first.through + 1, through: first.through + 1, text: expect.stringContaining("And the answers are read aloud too.") });
+  expect((await as<AnalysisList>(["list"])).totals).toMatchObject({ waiting: 0, analysed: 1 });
+  expect((await get())?.record?.status).toBe("active");
 });

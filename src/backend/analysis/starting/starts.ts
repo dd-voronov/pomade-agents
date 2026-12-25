@@ -6,11 +6,12 @@
 
 import { isAbsolute, relative } from "node:path";
 
-import { formatSchedule, parseSchedule } from "pomade-kit/schedule";
+import { formatSchedule, formatScheduleError, type Schedule } from "pomade-kit/schedule";
 
 import type { Stream } from "../../../shared/analysis.ts";
-import type { SourceRef } from "../../../shared/analysis-runs.ts";
-import { AIM_OPTION, startingMessage, type Aim, type ScheduleTime, type StartKind } from "../../../shared/analysis-starting.ts";
+import type { RunLimit, SourceRef } from "../../../shared/analysis-runs.ts";
+import { AIM_OPTION, readRepeating, startingMessage, type Aim, type ScheduleFields, type StartKind } from "../../../shared/analysis-starting.ts";
+import { RunError } from "../runs/runs.ts";
 
 export const RUNNER_FOLDER = "Apps/pomade-runner";
 export const JOBS_FOLDER = `${RUNNER_FOLDER}/jobs`;
@@ -32,9 +33,15 @@ export interface Start {
   skill: string;
   /** Only these; absent: every stream that does not want a run of its own. */
   streams?: readonly Stream[];
-  /** The time it begins with, and which kinds of times the app can show for it. */
-  time: ScheduleTime;
-  every: readonly ScheduleTime["every"][];
+  /** The one it begins with. */
+  schedule: Schedule;
+}
+
+/** Fails when it is none that can be set here, and says where. */
+export function scheduleOf(fields: ScheduleFields): Schedule {
+  const read = readRepeating(fields);
+  if (!read.ok) throw new RunError("invalid", read.errors.map((error) => formatScheduleError("schedule", error)).join("; "));
+  return read.schedule;
 }
 
 export const STARTS: Readonly<Record<StartKind, Start>> = {
@@ -44,8 +51,7 @@ export const STARTS: Readonly<Record<StartKind, Start>> = {
     description: "Reads the sessions that became Done and keeps what they teach",
     task: "Analyse the sessions that are due",
     skill: LEAD_SKILL,
-    time: { every: "day", at: "03:00" },
-    every: ["day"],
+    schedule: scheduleOf({ daily: { at: "3:00" } }),
   },
   work: {
     file: `${JOBS_FOLDER}/how-we-work.md`,
@@ -54,8 +60,7 @@ export const STARTS: Readonly<Record<StartKind, Start>> = {
     task: "Find out how the work in the sessions could go better",
     skill: LEAD_SKILL,
     streams: ["work"],
-    time: { every: "week", day: "sun", at: "04:00" },
-    every: ["day", "week"],
+    schedule: scheduleOf({ weekly: { days: ["sun"], at: "4:00" } }),
   },
 };
 
@@ -65,11 +70,12 @@ const quoted = (word: string): string => (/^[\w.:/@-]+$/.test(word) ? word : `'$
 export interface RunOptions {
   sources?: readonly SourceRef[];
   aim?: Aim;
+  limit?: RunLimit;
 }
 
 /** The command that begins the run. */
-export function startCommand({ streams = [] }: Start, { sources = [], aim }: RunOptions = {}): string {
-  const words = [...streams.flatMap((stream) => ["--stream", stream]), ...sources.flatMap(({ kind, id }) => [`--${kind}`, quoted(id)]), ...(aim === undefined ? [] : ["--set", `${AIM_OPTION}=${aim}`])];
+export function startCommand({ streams = [] }: Start, { sources = [], aim, limit }: RunOptions = {}): string {
+  const words = [...(limit === undefined ? [] : ["--limit", String(limit)]), ...streams.flatMap((stream) => ["--stream", stream]), ...sources.flatMap(({ kind, id }) => [`--${kind}`, quoted(id)]), ...(aim === undefined ? [] : ["--set", `${AIM_OPTION}=${aim}`])];
   return ["pomade-agents analysis start", ...words].join(" ");
 }
 
@@ -87,23 +93,19 @@ export function messageFor(start: Start, skill: string | null, options: RunOptio
   );
 }
 
-/** A time as the `schedule` of a job, in the form Runner writes. */
-export function scheduleLines(time: ScheduleTime): string {
-  const parsed = parseSchedule(time.every === "day" ? { daily: { at: time.at } } : { weekly: { days: [time.day], at: time.at } }, { resolution: "time" });
-  if (!parsed.ok) throw new Error(`${JSON.stringify(time)} is no schedule: ${parsed.errors.map(({ message }) => message).join("; ")}`);
-  return formatSchedule("schedule", parsed.schedule).trimEnd();
-}
+/** The `schedule` of a job, in the form Runner writes. */
+export const scheduleLines = (schedule: Schedule): string => formatSchedule("schedule", schedule);
 
-/** A new job, a Markdown file of Runner's. */
-export const jobText = (start: Start, skill: string | null, { on = false, time = start.time }: { on?: boolean; time?: ScheduleTime } = {}): string => `---
+/** A new job, a Markdown file of Runner's, switched off. */
+export const jobText = (start: Start, skill: string | null): string => `---
 kind: agent
 name: ${start.name}
 description: ${start.description}
-enabled: ${on}
+enabled: false
 folder: .
 agent: ${FIRST_AGENT}
 mode: ${FIRST_MODE}
-${scheduleLines(time)}
+${scheduleLines(start.schedule)}
 missed: run-on-wake
 ---
 

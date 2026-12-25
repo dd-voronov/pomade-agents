@@ -58,7 +58,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
     return { agentId, mode: FIRST_MODE };
   };
 
-  const open = async (what: StartKind, { sources, again = false, aim, agent, background }: RunNowParams, slot: Opened): Promise<RunNowAnswer> => {
+  const open = async (what: StartKind, { sources, limit, again = false, aim, agent, background }: RunNowParams, slot: Opened): Promise<RunNowAnswer> => {
     const start = STARTS[what];
     const { streams, left, waiting, running, last } = await service.outlook(start.streams);
     slot.after = last;
@@ -79,7 +79,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
     const params = {
       ...lead,
       projectId: WORKSPACE_PROJECT_ID,
-      prompt: messageFor(start, schedules.skillFor(what), { ...(sources === undefined ? {} : { sources: taken }), ...(aim === undefined ? {} : { aim }) }),
+      prompt: messageFor(start, schedules.skillFor(what), { ...(sources === undefined ? {} : { sources: taken }), ...(aim === undefined ? {} : { aim }), ...(limit === undefined ? {} : { limit }) }),
       ...(background === true ? { background } : {}),
     };
     slot.at = now().getTime();
@@ -92,7 +92,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
     async run({ what = "sessions", ...params }) {
       if (params.aim !== undefined && what !== "work") throw new RunError("invalid", "Only how we work has something to optimise for");
       if (params.again === true && params.sources === undefined) throw new RunError("invalid", "Which ones are to be read once more must be named");
-      if ((params.sources?.length ?? 0) > RUN_LIMIT_MAX) throw new RunError("invalid", `A run takes at most ${RUN_LIMIT_MAX} sources`);
+      if ((params.sources?.length ?? 0) > RUN_LIMIT_MAX) throw new RunError("invalid", `At most ${RUN_LIMIT_MAX} sources can be named, for the first message of the agent names each`);
       const before = opened.get(what);
       if (before !== undefined) {
         const begun = before.tabId !== null && (await service.outlook(STARTS[what].streams)).last > before.after;

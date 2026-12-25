@@ -48,7 +48,7 @@ it("tells that there is no Runner, and makes nothing", async () => {
 
 it("makes the file when it is switched on, and tells the next run", async () => {
   await withRunner();
-  expect(await schedules.read()).toMatchObject({ noRunner: null, sessions: { path: FILE, exists: false, problem: null, on: false, time: { every: "day", at: "03:00" }, next: null }, work: { exists: false, time: { every: "week", day: "sun", at: "04:00" } }, off: null });
+  expect(await schedules.read()).toMatchObject({ noRunner: null, sessions: { path: FILE, exists: false, problem: null, on: false, schedule: { daily: { at: "3:00" } }, next: null }, work: { exists: false, schedule: { weekly: { days: ["sun"], at: "4:00" } } }, off: null });
   const set = await schedules.set({ what: "sessions", on: true });
   const next = new Date(NOW);
   next.setDate(next.getDate() + (next.getHours() >= 3 ? 1 : 0));
@@ -57,17 +57,19 @@ it("makes the file when it is switched on, and tells the next run", async () => 
   expect(await schedules.next()).toEqual({ sessions: next.toISOString(), work: null });
   expect(await readdir(at("Apps/pomade-runner/jobs"))).toEqual(["session-analysis.md"]);
   expect(await schedules.definition(true)).toMatchObject({ state: "there" });
-  expect((await schedules.set({ what: "work", on: true, time: { every: "day", at: "05:00" }, aim: "tokens" }))).toMatchObject({ work: { on: true, time: { every: "day", at: "05:00" } }, aim: "tokens" });
-  await expect(schedules.set({ what: "sessions", time: { every: "week", day: "mon", at: "05:00" } })).rejects.toThrow("every day");
+  expect((await schedules.set({ what: "work", on: true, schedule: { every: { hours: 6 } }, aim: "tokens" }))).toMatchObject({ work: { on: true, schedule: { every: { hours: 6 } }, words: "every 6 hours" }, aim: "tokens" });
+  await expect(schedules.set({ what: "sessions", schedule: { weekly: { days: ["mon"] } }, sessionsPerRun: 5 })).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("schedule.weekly.at: required") });
+  expect((await schedules.read()).sessionsPerRun).toBe(10);
+  expect(await schedules.set({ what: "sessions", sessionsPerRun: "all" })).toMatchObject({ sessionsPerRun: "all" });
   expect(await readFile(at("Apps/pomade-agents/settings.yaml"), "utf8")).toContain("workAim: tokens");
 });
 
-it("follows the file as the user changed it in Runner, and leaves a schedule it cannot show until a time is set", async () => {
+it("follows the file as the user changed it in Runner, and leaves one that cannot be set here until another is set", async () => {
   await withRunner();
   const heard = vi.fn();
   schedules.onChange(heard);
   await schedules.set({ what: "sessions", on: true });
-  const theirs = (await readFile(at(FILE), "utf8")).replace(/ {2}daily:.*(\n {4}.*)*/, "  weekly: { days: [mon, wed], at: 6:30 }").replace("agent: claude", "agent: claude-pm");
+  const theirs = (await readFile(at(FILE), "utf8")).replace(/ {2}daily:.*(\n {4}.*)*/, "  weekly: { every: 2, days: [mon, wed], at: 6:30 }\n  start: 2026-11-02").replace("agent: claude", "agent: claude-pm");
   await vi.waitFor(() => expect(heard).toHaveBeenCalled());
   heard.mockClear();
   // A watcher that has only just begun may miss the first write.
@@ -78,16 +80,16 @@ it("follows the file as the user changed it in Runner, and leaves a schedule it 
     },
     { timeout: 10_000, interval: 20 },
   );
-  expect((await schedules.read()).sessions).toMatchObject({ on: true, time: null, words: "every Mon and Wed at 6:30", agent: "claude-pm", next: expect.any(String) });
+  expect((await schedules.read()).sessions).toMatchObject({ on: true, schedule: null, words: expect.stringContaining("Mon and Wed"), agent: "claude-pm", next: expect.any(String) });
   await schedules.set({ what: "sessions", on: false });
   expect(await readFile(at(FILE), "utf8")).toBe(theirs.replace("enabled: true", "enabled: false"));
-  expect((await schedules.set({ what: "sessions", time: { every: "day", at: "02:00" } })).sessions).toMatchObject({ on: false, time: { every: "day", at: "02:00" }, agent: "claude-pm" });
+  expect((await schedules.set({ what: "sessions", schedule: { daily: { at: "2:00" } } })).sessions).toMatchObject({ on: false, schedule: { daily: { at: "2:00" } }, agent: "claude-pm" });
 });
 
 it("tells of a file it cannot read, and does not touch it nor the settings", async () => {
   await withRunner();
   await writeFile(at(FILE), "---\nkind: [\n---\n");
-  expect((await schedules.read()).sessions).toMatchObject({ exists: true, on: false, time: null, next: null, problem: expect.stringContaining(`${FILE} cannot be used: its fields are not valid YAML`) });
+  expect((await schedules.read()).sessions).toMatchObject({ exists: true, on: false, schedule: null, next: null, problem: expect.stringContaining(`${FILE} cannot be used: its fields are not valid YAML`) });
   await expect(schedules.set({ what: "sessions", on: true, sessionsPerRun: 5 })).rejects.toThrow("cannot be used");
   expect(await readFile(at(FILE), "utf8")).toBe("---\nkind: [\n---\n");
   expect((await schedules.read()).sessionsPerRun).toBe(10);

@@ -7,11 +7,12 @@ describe("what a run takes by itself", () => {
     [null, 10, "speed", null],
     ["# nothing\n", 10, "speed", null],
     ["analysisSessions: 20\nworkAim: tokens\n", 20, "tokens", null],
-    ["analysisSessions: 0\nworkAim: effort\n", 10, "effort", /analysisSessions is not a whole number from 1 to 100/],
+    ["analysisSessions: all\n", "all", "speed", null],
+    ["analysisSessions: 0\nworkAim: effort\n", 10, "effort", /analysisSessions is not a whole number from 1 to 100, or all/],
     ["workAim: money\n", 10, "speed", /workAim is none of speed, effort, tokens/],
     ["- a\n", 10, "speed", /not a mapping/],
     ["a: [\n", 10, "speed", /not valid YAML/],
-  ])("reads %j", (text, sessionsPerRun, aim, problem) => {
+  ] as const)("reads %j", (text, sessionsPerRun, aim, problem) => {
     const read = readAnalysisKeys(text);
     expect(read).toMatchObject({ sessionsPerRun, aim });
     if (problem === null) expect(read.problem).toBeNull();

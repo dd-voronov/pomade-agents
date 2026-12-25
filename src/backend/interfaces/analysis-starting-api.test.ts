@@ -14,8 +14,10 @@ it.each<[string, unknown, unknown[]]>([
   ["analysis.run", undefined, ["run", {}]],
   ["analysis.run", { what: "work", sources: [{ kind: "project", id: "p" }], again: true, aim: "tokens", agent: "claude", background: true, more: 1 }, ["run", { what: "work", sources: [{ kind: "project", id: "p" }], again: true, aim: "tokens", agent: "claude", background: true }]],
   ["analysis.schedule", undefined, ["read"]],
-  ["analysis.setSchedule", { what: "sessions", on: false, time: { every: "day", at: "03:00", more: 1 }, sessionsPerRun: 100 }, ["set", { what: "sessions", on: false, time: { every: "day", at: "03:00" }, sessionsPerRun: 100 }]],
-  ["analysis.setSchedule", { what: "work", time: { every: "week", day: "sun", at: "23:59" }, aim: "effort" }, ["set", { what: "work", time: { every: "week", day: "sun", at: "23:59" }, aim: "effort" }]],
+  ["analysis.setSchedule", { what: "sessions", on: false, schedule: { daily: { at: "3:00" } }, sessionsPerRun: 100, more: 1 }, ["set", { what: "sessions", on: false, schedule: { daily: { at: "3:00" } }, sessionsPerRun: 100 }]],
+  ["analysis.setSchedule", { what: "sessions", sessionsPerRun: "all" }, ["set", { what: "sessions", sessionsPerRun: "all" }]],
+  ["analysis.setSchedule", { what: "work", schedule: { every: { minutes: 30 } }, aim: "effort" }, ["set", { what: "work", schedule: { every: { minutes: 30 } }, aim: "effort" }]],
+  ["analysis.run", { limit: "all" }, ["run", { limit: "all" }]],
 ])("%s takes %j", async (method, params, expected) => {
   expect(await call(method, params)).toEqual(expected);
 });
@@ -27,9 +29,11 @@ it.each<[string, unknown]>([
   ["analysis.run", { sources: [] }],
   ["analysis.setSchedule", { on: true }],
   ["analysis.setSchedule", { what: "sessions" }],
-  ["analysis.setSchedule", { what: "sessions", time: { every: "day", at: "24:00" } }],
-  ["analysis.setSchedule", { what: "work", time: { every: "week", at: "03:00" } }],
+  ["analysis.setSchedule", { what: "sessions", schedule: "daily" }],
+  ["analysis.setSchedule", { what: "work", schedule: ["daily"] }],
   ["analysis.setSchedule", { what: "sessions", sessionsPerRun: 101 }],
+  ["analysis.setSchedule", { what: "sessions", sessionsPerRun: "every" }],
+  ["analysis.run", { limit: 0 }],
   ["analysis.setSchedule", { what: "work", sessionsPerRun: 5 }],
   ["analysis.setSchedule", { what: "sessions", aim: "speed" }],
   ["analysis.setSchedule", { what: "work", aim: "money" }],

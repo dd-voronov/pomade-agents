@@ -4,14 +4,15 @@
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
-import { GRAPH_LATELY_METHOD, GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, type GraphLatelyParams, type GraphNodeParams, type GraphSearchParams } from "../../shared/graph-page.ts";
+import { GRAPH_LATELY_METHOD, GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, LATELY_GROUPS, type GraphLatelyParams, type GraphNodeParams, type GraphSearchParams, type LatelyGroups } from "../../shared/graph-page.ts";
 import { PageMarkError, type GraphReads } from "../analysis/graph/page.ts";
 import { isDate } from "../analysis/graph/shape.ts";
 
 type Params = Record<string, unknown>;
 
 const TEXT_MAX = 500;
-const LATELY_MAX = 50;
+const LATELY_MAX = 200;
+const LATELY_GROUPS_MAX = 50;
 const SEARCH_MAX = 200;
 const NEIGHBOURS_MAX = 50;
 
@@ -33,6 +34,7 @@ const isText = (v: unknown): v is string => typeof v === "string" && v.trim() !=
 const isAnyText = (v: unknown): v is string => typeof v === "string" && v.length <= TEXT_MAX;
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every(isText);
 const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
+const isGroups = (v: unknown): v is LatelyGroups => (LATELY_GROUPS as readonly unknown[]).includes(v);
 const isDay = (v: unknown): v is string => isDate(v) && v.length === 10;
 
 const textIn = <K extends string>(params: Params, key: K): Partial<Record<K, string>> => given(params, key, isText, `a text of at most ${TEXT_MAX} characters`);
@@ -43,7 +45,9 @@ const limitIn = (params: Params, max: number): { limit?: number } =>
 
 function latelyParams(raw: unknown): GraphLatelyParams {
   const params = paramsOf(raw ?? {});
-  return { ...textIn(params, "after"), ...limitIn(params, LATELY_MAX) };
+  const { by } = given(params, "by", isGroups, `one of ${LATELY_GROUPS.join(", ")}`);
+  if (by !== undefined && params.group !== undefined) throw wrong('"group" goes without "by"');
+  return { ...(by === undefined ? {} : { by }), ...textIn(params, "group"), ...textIn(params, "after"), ...limitIn(params, by === undefined ? LATELY_MAX : LATELY_GROUPS_MAX) };
 }
 function searchParams(raw: unknown): GraphSearchParams {
   const params = paramsOf(raw ?? {});

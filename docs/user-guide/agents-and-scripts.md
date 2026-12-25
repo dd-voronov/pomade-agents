@@ -83,7 +83,7 @@ pomade-agents analysis mark --find <n> --note "Not so"      # this find is wrong
 pomade-agents analysis contradictions                       # pairs that cannot both be true
 pomade-agents analysis settle --holds <id> --gives <id>     # which of the two holds
 pomade-agents analysis settle --both <id> --both <id>       # both do; --undo takes it back
-pomade-agents graph lately                                  # what was added to the graph last
+pomade-agents graph lately                                  # what was added or changed last; --by project or session
 pomade-agents graph search read aloud                       # what is known of something: words, or a topic's name
 pomade-agents graph show <id>                               # one entry or topic, with its neighbours
 pomade-agents analysis start --help                         # and the commands for the agents
@@ -96,14 +96,15 @@ pomade-agents analysis start --help                         # and the commands f
   `for: Nora, a friend` and `situation: an invitation`, each on a line. `pomade-agents analysis documents` says what was read, and why something was not. The folder is not in git.
 - **Not for this project:** list its id under `languageOff` in [settings.yaml](settings.md#when-the-page-cannot-change-anything), and how you write there is not studied; `__workspace__` stands for sessions without a project.
 - **What is read by itself:** sessions you set to Done from now on, your own and those of agents that work for you. Not Done–skip, Failed, tests and jobs, nor a session with
-  fewer than 20 words of yours. An older one, or one that is not Done, is read when you ask for it.
+  fewer than 20 words of yours. An older one, or one that is not Done, is read when you ask for it. Of one that still runs, what is there by then is read; ask again for the rest, or set it to Done.
 - **A mark** also sets the entry in the graph to `disputed`, so agents no longer take it for true.
 - **What the agents go by** are the skills `analysis-…`, which the app puts into `Knowledge/_skills/apps/pomade-agents/` when it starts and keeps up to date. You may change them: the app leaves a
   changed one as it is, and agents follow yours. When the app has a newer one, `analysis list` says so under `skillNotes`, and so does the agent that leads a run. To take the newer one, move your
   folder away and start the app again. Without a `Knowledge` folder nothing is put anywhere, and the agents read the skills in the app: `pomade-agents analysis job` names the path.
-- **By itself, every night:** `pomade-agents analysis schedule --on` puts a job into Pomade Runner, at 3:00, and switches it on. `--off` stops it, `--daily 02:30` sets another time, and `--limit 20` how many sessions and documents
-  one run takes, each counted as one (10 at first). Runner must be installed and opened once. You can change the job in Runner too: another agent, other words, any schedule. The app shows what stands there, and leaves a schedule of yours as it is until you
-  set a time here. `pomade-agents analysis job --write` puts the job there switched off, to look through first.
+- **By itself, every night:** `pomade-agents analysis schedule --on` puts a job into Pomade Runner, at 3:00, and switches it on. `--off` stops it, `--daily 2:30` sets another time, and `--limit 20` how many sessions and documents
+  one run takes, each counted as one (10 at first); `--limit all` takes all that wait when it begins. Other schedules: `--daily 9:00,21:00`, `--every 2h@9:00-19:00 --only weekdays`, `--weekly mon,thu@9:00`,
+  `--monthly 1,last,first-mon@9:00`. Runner must be installed and opened once. You can change the job in Runner too: another agent, other words, any schedule. The app shows what stands there, and leaves a schedule of yours as it is until you
+  set one here. `pomade-agents analysis job --write` puts the job there switched off, to look through first.
 - **Once more:** what a session gave before stays, and `analysis results` tells the readings apart by when they were and which version of the skills did them. That is for comparing after a skill has changed. The language finds and their
   rates go by the last reading. A document of yours can be read once more too: `--document <name>`.
 - **The agent's own session** is of kind Job. It is never studied itself.

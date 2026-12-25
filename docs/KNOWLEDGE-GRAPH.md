@@ -157,8 +157,8 @@ graph, made again when it is of another one, damaged or gone.
 
 ## What the user sees of it
 
-The app shows what was added lately, by session, searches by words and by topic, and shows one node with its neighbours
-([CONTRACTS "Looking through the knowledge graph"](CONTRACTS.md#looking-through-the-knowledge-graph)). A key that is missing is shown as missing. The words' index for that is in memory only.
+The app shows what was added or changed lately, as one list, by project or by session, searches by words and by topic, and shows one node with its neighbours
+([CONTRACTS "Looking through the knowledge graph"](CONTRACTS.md#looking-through-the-knowledge-graph)). A key that is missing is shown as missing. The graph has no times: for what another tool wrote, the app goes by the session's day. The words' index for that is in memory only.
 Beside the signals linked to one, those that share a topic with it and are alike by their words count as its neighbours: in most graphs few signals are linked to each other.
 
 ## How the app writes

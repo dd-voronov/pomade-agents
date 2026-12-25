@@ -55,7 +55,7 @@ it("opens one tab in the workspace for all that waits, and no second one until i
   const { run } = await rig.service.start({});
   await expect(now.run({})).rejects.toThrow(`A run is on already: run ${run}`);
   rig.service.end(run);
-  expect(await now.run({ background: true, agent: "claude-pm" })).toMatchObject({ tabId: "t2", launch: { agentId: "claude-pm", background: true } });
+  expect(await now.run({ background: true, agent: "claude-pm", limit: "all" })).toMatchObject({ tabId: "t2", launch: { agentId: "claude-pm", background: true, prompt: expect.stringContaining("pomade-agents analysis start --limit all\n") } });
 });
 
 it("may be tried again when the tab closed, could not be opened, or began nothing for long", async () => {
@@ -148,4 +148,6 @@ it("a run takes as many as the settings say, or all that are named", async () =>
   expect(await rig.service.start({ streams: ["work"] })).toMatchObject({ limit: 100, options: { optimiseFor: "effort" } });
   expect(await rig.service.start({ streams: ["work"], limit: 3, options: { optimiseFor: "tokens" } })).toMatchObject({ limit: 3, options: { optimiseFor: "tokens" } });
   expect([(await rig.service.start({})).limit, (await rig.service.start({ sources: [session(ID), session(OTHER)] })).limit, (await rig.service.start({ limit: 7 })).limit]).toEqual([1, 2, 7]);
+  await rig.settings.set({ sessionsPerRun: "all" });
+  expect([(await rig.service.start({})).limit, (await rig.service.start({ limit: 1 })).limit]).toEqual(["all", 1]);
 });
