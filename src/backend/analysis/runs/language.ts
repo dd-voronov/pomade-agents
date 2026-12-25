@@ -18,7 +18,8 @@ export const FINDS_MAX = 40;
 const ALSO_MAX = 20;
 const HABITS_TOLD = 100;
 const MAX = { quote: 1000, finding: 1000, situation: 300, habit: 80, draft: 1000 } as const;
-const KEYS = ["type", "language", "quote", "line", "finding", "situation", "habit", "also", "draft", "change"];
+/** What a find may have. */
+export const FIND_KEYS = ["type", "language", "quote", "line", "finding", "situation", "habit", "also", "draft", "change"];
 
 export interface LanguageOptions {
   sources: readonly SourceDef[];
@@ -43,6 +44,13 @@ interface Found {
 
 const shown = (value: unknown): string => (value === undefined ? "none" : JSON.stringify(value).slice(0, 100));
 
+/** The agents' texts from before a piece that the user changed in it, as they were: without them nobody could tell what was changed. */
+function draftsBefore(entries: readonly Entry[], from: number): Record<string, string> {
+  const lines = new Set(entries.flatMap(({ line, parts }) => (line < from ? [] : (parts ?? []).flatMap(({ like }) => (like?.how === "changed" && like.line < from ? [like.line] : [])))));
+  const drafts = entries.filter(({ line, author }) => lines.has(line) && author !== "user").map(({ line, text }) => `L${line} AGENT: ${text.replaceAll("\n", "\n ")}\n`);
+  return drafts.length === 0 ? {} : { "drafts.txt": drafts.join("") };
+}
+
 export function languageStream({ sources, said, about }: LanguageOptions): StreamDef {
   return {
     stream: "language",
@@ -56,7 +64,7 @@ export function languageStream({ sources, said, about }: LanguageOptions): Strea
           const habits = context.database.use((db) => rows(db, "SELECT habit, type, count(*) AS finds FROM language_finds WHERE habit IS NOT NULL GROUP BY habit, type ORDER BY finds DESC, habit LIMIT ?", HABITS_TOLD));
           return {
             material: { ...(await about(context.piece)), atMost: FINDS_MAX, habits: habits.map(({ habit, type, finds }) => ({ habit: String(habit), type: String(type), finds: Number(finds) })) },
-            files: { "text.txt": await context.text() },
+            files: { "text.txt": await context.text(), ...draftsBefore(await said(context.piece), context.piece.from) },
           };
         },
 
@@ -90,7 +98,7 @@ export function languageStream({ sources, said, about }: LanguageOptions): Strea
               wrong("is not an object");
               continue;
             }
-            for (const key of Object.keys(value)) if (!KEYS.includes(key)) wrong(`has an unknown key ${JSON.stringify(key)}; it takes ${KEYS.join(", ")}`);
+            for (const key of Object.keys(value)) if (!FIND_KEYS.includes(key)) wrong(`has an unknown key ${JSON.stringify(key)}; it takes ${FIND_KEYS.join(", ")}`);
             const text = (key: keyof typeof MAX, need: string | null): string | null => {
               const given = value[key];
               if (given === undefined || given === null || (typeof given === "string" && given.trim() === "")) {

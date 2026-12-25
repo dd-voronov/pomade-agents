@@ -1,5 +1,6 @@
 // The language stream over sessions and documents, from a session that is Done to the finds others read.
 
+import { readFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,9 +9,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
+import { skillProblems } from "../../../../scripts/build-folder.ts";
 import type { HandInAnswer } from "../../../shared/analysis-runs.ts";
-import type { LanguageFindsParams } from "../../../shared/language.ts";
+import { LANGUAGE_TYPES, type LanguageFindsParams } from "../../../shared/language.ts";
 import { claude } from "../test-transcripts.ts";
+import { FIND_KEYS } from "./language.ts";
 import { ID, OTHER, openRig, session, type Rig } from "./test-rig.ts";
 
 const { typed, says } = claude;
@@ -60,6 +63,19 @@ describe("the language step", () => {
     // The next agent uses the same names for the same habits.
     await rig.put(OTHER, TALK);
     expect((await rig.service.work(await work())).material.habits).toEqual([{ habit: "third person s", type: "mistake", finds: 1 }, { habit: "to be with a verb", type: "mistake", finds: 1 }]);
+  });
+
+  it("gives an agent's draft from before the piece when the user changes it there", async () => {
+    const draft = "Dear Nora, I would be delighted to discuss the schedule of the quiz with you. Kind regards, Sam";
+    const before = [...TALK, says(draft)];
+    await rig.put(ID, before);
+    const { run } = await rig.service.start({ streams: ["language"] });
+    await rig.service.handIn({ work: (await rig.service.next(run)).assignment?.work ?? 0, result: { finds: [] } });
+    rig.service.end(run);
+    await rig.put(ID, [...before, typed(draft.replace("I would be delighted", "I'm glad")), typed("Send it to her today, and tell me what she answers to you about the quiz, please, I am curious about it.")]);
+    const { files } = await rig.service.work(await work());
+    expect(files["drafts.txt"]).toBe(`L4 AGENT: ${draft}\n`);
+    expect(files["text.txt"]).toContain("[like L4, changed] Dear Nora, I'm glad");
   });
 
   it("tells every problem of a result at once and keeps nothing of it", async () => {
@@ -130,5 +146,17 @@ describe("the finds for others", () => {
     await rig.service.mark({ kind: "language", id, wrong: true, note: "On purpose" });
     expect(await rig.service.languageFinds({})).toMatchObject({ total: { finds: 1 }, finds: [{ quote: LEARN.quote }] });
     expect((await rig.service.languageFinds({ wrong: true })).finds.find(({ mark }) => mark !== null)).toMatchObject({ quote: AGREE.quote, mark: { note: "On purpose" } });
+  });
+});
+
+describe("the skill of the step", () => {
+  const text = readFileSync(new URL("../../../../public/skills/analysis-language/SKILL.md", import.meta.url), "utf8");
+
+  it("can be shipped, has a version, and names every type and key the app takes", () => {
+    expect(skillProblems("analysis-language", text)).toEqual([]);
+    const version = /^version: (\d+)$/m.exec(text)?.[1];
+    expect(text).toContain(`--file <folder>/result.json --skill ${version ?? "?"}\n`);
+    for (const type of LANGUAGE_TYPES) expect(text).toContain(`| \`${type}\` |`);
+    for (const key of FIND_KEYS) expect(text).toContain(`"${key}": `);
   });
 });
