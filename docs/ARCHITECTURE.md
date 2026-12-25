@@ -89,6 +89,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/analysis/` | the prepared text and the facts of a session, and the analysis database (§4) | `analysis` |
 | `src/backend/analysis/runs/` | the work of the analysis: given to agents, checked, kept; what is due; the reads for the UI ([runs](modules/analysis/runs.md)) | `analysis` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
+| `src/backend/analysis/documents/` | the folder of the user's own texts, how each kind is read, and the source they are for the runs ([documents](modules/analysis/runs.md#documents)) | `analysis` |
 | `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals ([the knowledge graph](KNOWLEDGE-GRAPH.md)) | `analysis` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
@@ -817,10 +818,11 @@ data (`app-state/pomade-agents/`).
 |---|---|---|
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
-| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10) | yes |
+| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10; `languageOff`: the projects whose sessions the language stream leaves out) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
 | copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/sessions/<agent>/<session-id>.tar.gz`, `.json`; `<agent>`: the roster id, `_other` when it is unknown or cannot name a folder | yes |
-| the analysis database: the facts of sessions, how far each stream has read, the runs and their works, every find, the user's marks, and room for language finds and suggestions ([analysis](modules/analysis/index.md)); never in git | `<workspace>/Apps/pomade-agents/analysis.sqlite` | yes |
+| the analysis database: the facts of sessions, how far each stream has read, the runs and their works, every find, the user's marks, the texts of the documents, and room for suggestions ([analysis](modules/analysis/index.md)); never in git | `<workspace>/Apps/pomade-agents/analysis.sqlite` | yes |
+| the user's own texts for the language stream, each with an optional `<file>.about.yaml`; never in git | `<workspace>/Apps/pomade-agents/documents/` | yes |
 | which providers reported in this launch of Pomade | `<userData>/app-state/pomade-agents/providers.json` | no |
 | what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
 | the knowledge graph (`graphFolder` in the settings) | `<workspace>/Knowledge/02-Graphs/Main/`, or the folder named | yes |
@@ -939,6 +941,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `analysis.facts({ id })`, `analysis.text({ id, stream?, from? })` | a session's numbers, and its conversation prepared for reading, from the app's copy | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | give the work of the analysis to agents and take in their results ([runs](modules/analysis/runs.md)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what is waiting, running, analysed, failed or skipped, and all that came of one; what the user asks for, marks as wrong and settles; the Runner job. `analysis.changed` says when they change | the command |
+| `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the command, but for the switch |
 
 **The sessions contract.** `sessions.forRepo` and `sessions.liveIn` are a contract shared with
 Pomade, fixed in `pomade-kit/protocol` (`agent-sessions.ts`). The app imports its types and
@@ -1041,6 +1044,7 @@ pomade-agents show     [--session <id>] [--json]
 pomade-agents analysis facts|text --session <id> [--json]
 pomade-agents analysis start|next|work|hand-in|fail|end …
 pomade-agents analysis list|results|ask|retry|mark|contradictions|settle|job …
+pomade-agents analysis language|documents|add-document|about-document …
 ```
 
 - **Without `--session`,** the command acts on the session bound to the terminal tab it runs in.

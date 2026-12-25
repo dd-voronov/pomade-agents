@@ -40,7 +40,7 @@ Only what the user wrote counts. `AGENT`, `APP`, `SESSION` and `SYSTEM` entries 
 
 A quote, an error message, a log or somebody else's letter inside the user's own message is not theirs either.
 
-**A change to a draft** is worth a find: it shows taste. Give `draft`, the agent's words that stood there, and `change`: are the user's words `better`, `worse` or `neither`? What the user does with drafts each time is their style ("cuts the polite
+**A change to a draft** is worth a find: it shows taste. One find for each change. Give `draft`, the agent's words that stood there, and `change`: are the user's words `better`, `worse` or `neither`? What the user does with drafts each time is their style ("cuts the polite
 opening"); a change that brought in an error is that error's type.
 
 ## 3. What to find
@@ -56,12 +56,13 @@ opening"); a change that brought in an error is that error's type.
 
 The first five are for English. `style` is for every language.
 
-- **A habit is worth more than a slip.** Look for what comes back, and give it once: the clearest place as `quote`, the others in `also`, a short name in `habit` ("article left out"). Use a name from `habits` if one fits, letter for letter.
+- **A habit is worth more than a slip.** Look for what comes back, and give it once: the clearest place as `quote`, **every other place** in `also` (they are counted, 20 at most), a short name in `habit` ("article left out"). Use a name from `habits` if one fits, letter for letter.
 - **Slips count too**: hand them in without a `habit`.
 - **Hasty typing in a chat with an agent is not judged as a letter.** Leave out small or missing capitals, commas and full stops, doubled spaces, keys that were hit wrong, words cut short, sentences without a subject ("looks good, go on"). A word spelt wrong
   the same way twice is a mistake. In a document, or a text meant for others, all of it counts.
 - **Sure or not at all.** If a careful native speaker could have written it, it is no mistake. Names, commands, technical words and jokes are none.
-- **Style needs a pattern**, not a sentence: two places or more, unless one says it all. Take what tells this user from others, not what anybody does. A few good ones are enough.
+- **Style needs a pattern**: two places or more. In a short text one place is enough if nobody else would have put it so. Take what tells this user from others, not what anybody does. A few good ones are enough.
+- **One find for each error.** Two in one sentence are two finds, each with a quote no longer than it needs.
 - **At most `atMost` finds, the most telling first**: habits, then style, then what would strike a native speaker, then slips. Most pieces have far fewer. **None is a good answer.**
 
 ## 4. How to write them
@@ -75,7 +76,7 @@ The first five are for English. `style` is for every language.
 ```
 
 - **`quote`: the user's words, copied letter for letter** with their errors, from one message: enough to understand it, at most a sentence or two; `…` where you leave something out. `line` is the entry's number.
-- **`finding`**: the better wording of the quote, as the user could have written it, a reason after it only if it is not plain. For `structure`, what to do instead. For `style`, the pattern in one sentence.
+- **`finding`**: the better wording of the quote, as the user could have written it, with what else is wrong in the quote put right too; a reason after it only if it is not plain. For `structure`, what to do instead. For `style`, the pattern in one sentence.
 - **`situation`**: needed for `style`: whom it is for, in what relation, to what purpose. "To an agent, giving a task" is one; a message the user writes in the chat for somebody else has that person's. Say it for others where it matters.
 - **`language`** of the quote: `en`, `ru`, `de`. Write `finding`, `situation` and `habit` in English, but words of the user's in their language.
 - `habit`, `also`, `draft`, `change` and `own` only where there is something to say. No other keys.
@@ -95,4 +96,4 @@ pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill
 - **You cannot do it** (the text cannot be read, or a fourth try is refused): `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete the folder. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`.
+Delete `<folder>`. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`.
