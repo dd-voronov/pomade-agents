@@ -123,6 +123,20 @@ export type TurnFacts = {
   costUsd: number | null;
 };
 
+/** What happened in a quarter of an hour: the days of any time zone are sums of whole ones. */
+export type ActivityFacts = {
+  /** When it begins; `null`: what no time is known for. */
+  at: string | null;
+  /** As in `SessionFacts.time`. */
+  workedMs: number;
+  subAgentsMs: number;
+  /** As in `SessionFacts.user`. */
+  messages: number;
+  words: number;
+  /** The tools called then, by the session's agent and its sub-agents; `ms`: until their results, whenever those came. */
+  tools: { name: string; calls: number; failed: number; ms: number }[];
+};
+
 export type ToolFacts = {
   name: string;
   calls: number;
@@ -178,15 +192,19 @@ export type SessionFacts = {
   transcript: { sha256: string; lines: number; copiedAt: string };
   startedAt: string | null;
   endedAt: string | null;
-  /** `workedMs`, `waitedForUserMs` and `waitedForEventsMs` are sums over the turns: a wait counts for who ended it. `dialogMs`: the agent waited for
-   *  the answer to a dialog. */
-  time: { spanMs: number; workedMs: number; waitedForUserMs: number; waitedForEventsMs: number; dialogMs: number };
+  /** `workedMs`, `waitedForUserMs` and `waitedForEventsMs` are over the turns: a wait counts for who ended it. `subAgentsMs`: only sub-agents worked,
+   *  the session's agent having ended its turn. `dialogMs`: the agent waited for the answer to a dialog. `testsMs`: tests ran, the sub-agents'
+   *  too, those that ran at once counted once. `toolsMs`: the agent stood still for tools, tests, sub-agents and dialogs not among them. */
+  time: { spanMs: number; workedMs: number; subAgentsMs: number; waitedForUserMs: number; waitedForEventsMs: number; dialogMs: number; testsMs: number; toolsMs: number };
   /** The sub-agents' included, as in the session's summary. */
   tokens: TokenTotals;
   costUsd: number | null;
   /** By the model it ran on, the sub-agents' included. */
   models: ({ model: string } & Spent)[];
   turns: TurnFacts[];
+  /** The quarters of an hour in which something happened, earliest first, `at: null` last. */
+  activity: ActivityFacts[];
+  /** Those of the session's own agent. */
   tools: ToolFacts[];
   testRuns: TestRunFacts[];
   subAgents: SubAgentFacts[];
@@ -215,7 +233,7 @@ export function isPreparedText(v: unknown): v is PreparedText {
   );
 }
 
-const FACT_LISTS = ["models", "turns", "tools", "testRuns", "subAgents", "compactions", "loaded"] as const;
+const FACT_LISTS = ["models", "turns", "activity", "tools", "testRuns", "subAgents", "compactions", "loaded"] as const;
 
 /** True for a well-formed `analysis.facts` answer. */
 export function isSessionFacts(v: unknown): v is SessionFacts {

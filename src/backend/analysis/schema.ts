@@ -28,6 +28,14 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX session_facts_by_time ON session_facts (started_at);
 
+  -- Sessions whose facts were begun to be counted and did not come to an end: what from, by which rules, how often in a row.
+  CREATE TABLE facts_tries (
+    session TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    rules INTEGER NOT NULL,
+    tries INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+
   -- What the language stream found, in a session or in a document of the user's.
   CREATE TABLE language_finds (
     id INTEGER PRIMARY KEY,

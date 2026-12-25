@@ -17,6 +17,8 @@ export type SaidEntry = Entry & { kind: Exclude<Entry["kind"], "tools"> };
 /** One tool the agent used. */
 export interface ToolCall {
   kind: "call";
+  /** The provider's id of it; absent: it has none. */
+  id?: string;
   line: number;
   at: string | null;
   /** The tool's name, as the provider has it. */

@@ -19,6 +19,8 @@ import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
+import type { StartedBy } from "../analysis/authorship.ts";
+import { endingWith, startCounting } from "../analysis/counting.ts";
 import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
@@ -185,17 +187,25 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     await archive?.spare(id);
     await putBack(id);
   };
-  const analysis =
-    copies === null || locations.dataDir === null
+  const startedBy = (id: string): StartedBy => {
+    const session = sessions.known(id);
+    return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
+  };
+  const analysing = new AbortController();
+  const database = locations.dataDir === null ? null : analysisDatabase(locations.dataDir);
+  const analysis = copies === null || database === null ? null : createAnalysis({ copies: endingWith(copies, analysing.signal), database, startedBy, now: options.now, log });
+  const counting =
+    copies === null || database === null || analysis === null
       ? null
-      : createAnalysis({
+      : startCounting({
+          analysis,
           copies,
-          database: analysisDatabase(locations.dataDir),
-          startedBy: (id) => {
-            const session = sessions.known(id);
-            return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
-          },
-          now: options.now,
+          database,
+          startedBy,
+          onSessions: (listener) => sessions.onChange(listener),
+          lastActive: (id) => sessions.known(id)?.summary.lastActiveAt ?? null,
+          ready: store.filled,
+          signal: analysing.signal,
           log,
         });
   const liveNow = startLiveNow({ live, crashes, sessions, roster, reports });
@@ -308,7 +318,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, reports, analysis, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -437,6 +447,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   return {
     async stop() {
       settingsView.stop();
+      analysing.abort();
+      await counting?.ended;
       await archive?.stop();
       unfollow?.();
       models.stop();

@@ -86,6 +86,7 @@
     "sessions.ofTab",
     "sessions.agentCounts",
     "sessions.usageByDay",
+    "sessions.numbers",
     "skills.catalog",
     "settings.setSkillFolders",
     "roster.checkName",

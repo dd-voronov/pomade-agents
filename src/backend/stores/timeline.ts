@@ -14,7 +14,7 @@ import type { SessionUsage, Spent } from "../../shared/usage-by-day.ts";
 import type { PriceTier } from "./prices.ts";
 import { addUsage, costOf, knownCostOf, mergeUsage, totalsOf, type Tokens, type Usage } from "./usage.ts";
 
-const QUARTER_MS = 15 * 60_000;
+export const QUARTER_MS = 15 * 60_000;
 
 /** The key of usage no time is known for: a record without one, before any record with one. */
 export const UNDATED = "undated";
