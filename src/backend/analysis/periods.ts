@@ -1,7 +1,7 @@
 // The periods the numbers are asked for, as quarters of an hour (`../stores/timeline.ts`) in the user's calendar. A day begins at the
 // first quarter that has its date, so a day of 23 or 25 hours is whole.
 
-import type { BarUnit, NumbersPeriod } from "../../shared/numbers.ts";
+import type { NumbersPeriod, WeekInPeriod } from "../../shared/numbers.ts";
 import { QUARTER_MS, quarterOf, type Calendar } from "../stores/timeline.ts";
 
 /** From the quarter `from` on, before the quarter `to`. */
@@ -16,7 +16,7 @@ export const isIn = ({ from, to }: QuarterSpan, quarter: number): boolean => qua
 const DAY_QUARTERS = 96;
 const DAY_MS = DAY_QUARTERS * QUARTER_MS;
 
-const DAYS: Record<BarUnit, number> = { day: 1, week: 7 };
+const WEEKS_SHOWN = 12;
 
 const dayAfter = (date: string, days: number): string => new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);
 /** The Monday of the week `date` is in. */
@@ -55,36 +55,36 @@ export function periodAt(period: NumbersPeriod, now: number, dateOf: Calendar): 
   return { period: { from: begins(first), to }, before: { from: begins(dayAfter(first, -length)), to: until } };
 }
 
-/** What a bar of a period stands for. */
-export const unitOf = (period: NumbersPeriod): BarUnit => (period === "this-week" || period === "last-week" ? "day" : "week");
-
-/** The day, or the Monday of the week, that a quarter is in; quick for quarters that come in order of time. */
-export function barsIn(unit: BarUnit, dateOf: Calendar): (quarter: number) => string {
-  const days = DAYS[unit];
-  const known: (QuarterSpan & { start: string })[] = [];
+/** Tells the Monday of the week a quarter is in; quick for quarters that come in order of time. */
+export function weeksIn(dateOf: Calendar): (quarter: number) => string {
+  const known: (QuarterSpan & { monday: string })[] = [];
   let last: (typeof known)[number] | undefined;
   return (quarter) => {
-    if (last !== undefined && isIn(last, quarter)) return last.start;
-    last = known.find((bar) => isIn(bar, quarter));
+    if (last !== undefined && isIn(last, quarter)) return last.monday;
+    last = known.find((week) => isIn(week, quarter));
     if (last === undefined) {
-      const date = dateOf(quarter);
-      const start = unit === "day" ? date : mondayOf(date);
-      last = { start, from: startOf(start, dateOf), to: startOf(dayAfter(start, days), dateOf) };
+      const monday = mondayOf(dateOf(quarter));
+      last = { monday, ...weekFrom(monday, dateOf) };
       known.push(last);
     }
-    return last.start;
+    return last.monday;
   };
 }
 
-/** Where each bar of a period begins: of a week all its seven days, else every week from the first of `filled` to the last. */
-export function barStarts(period: NumbersPeriod, now: number, dateOf: Calendar, filled: readonly string[]): string[] {
-  if (unitOf(period) === "day") {
-    const monday = dayAfter(mondayOf(dateOf(quarterOf(now))), period === "this-week" ? 0 : -7);
-    return Array.from({ length: 7 }, (_, i) => dayAfter(monday, i));
-  }
-  const sorted = [...filled].sort();
-  const starts: string[] = [];
-  const last = sorted.at(-1) ?? "";
-  for (let start = sorted[0]; start !== undefined && start <= last; start = dayAfter(start, 7)) starts.push(start);
-  return starts;
+const weekFrom = (monday: string, dateOf: Calendar): QuarterSpan => ({ from: startOf(monday, dateOf), to: startOf(dayAfter(monday, 7), dateOf) });
+
+/** The Mondays of the calendar weeks up to that of `now`: the last twelve, or all since `first`. */
+export function mondaysTo(now: number, dateOf: Calendar, first?: string): string[] {
+  const last = mondayOf(dateOf(quarterOf(now)));
+  const mondays: string[] = [];
+  for (let monday = first ?? dayAfter(last, -7 * (WEEKS_SHOWN - 1)); monday <= last; monday = dayAfter(monday, 7)) mondays.push(monday);
+  return mondays;
+}
+
+/** How much of a week, as far as it has gone by `now`, is in `period`. */
+export function partIn(period: QuarterSpan, monday: string, now: number, dateOf: Calendar): WeekInPeriod {
+  const week = weekFrom(monday, dateOf);
+  const to = Math.min(week.to, quarterOf(now) + 1);
+  if (to <= period.from || week.from >= period.to) return "none";
+  return week.from >= period.from && to <= period.to ? "whole" : "part";
 }

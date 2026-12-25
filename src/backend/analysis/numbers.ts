@@ -7,11 +7,11 @@ import type { Cost, ExpensiveSession, Numbers, NumbersAnswer, NumbersPeriod, Num
 import { keepsCopy } from "../../shared/session-kinds.ts";
 import type { Session, SessionsAnswer } from "../../shared/sessions.ts";
 import { ratesFor, resolveModel } from "../stores/prices.ts";
-import { QUARTER_MS, UNDATED, keyAt, type Calendar, type Spending } from "../stores/timeline.ts";
+import { QUARTER_MS, UNDATED, keyAt, quarterOf, type Calendar, type Spending } from "../stores/timeline.ts";
 import { costOf, totalsOf, type Usage } from "../stores/usage.ts";
 import type { Counting } from "./counting.ts";
 import type { Counted } from "./facts-store.ts";
-import { barStarts, barsIn, isIn, periodAt, unitOf, type QuarterSpan } from "./periods.ts";
+import { isIn, mondaysTo, partIn, periodAt, weeksIn, type QuarterSpan } from "./periods.ts";
 
 const EXPENSIVE = 10;
 
@@ -123,12 +123,14 @@ export interface NumbersSource {
 
 export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource, { period: name, project }: { period: NumbersPeriod; project?: string }, dateOf: Calendar): NumbersAnswer {
   const { period, before } = periodAt(name, now.getTime(), dateOf);
-  const barAt = barsIn(unitOf(name), dateOf);
+  const mondayAt = weeksIn(dateOf);
   const split = project === undefined ? "project" : "kind";
   const total = newSum();
   const totalBefore = newSum();
   const undated = newSum();
-  const bars = new Map<string, Map<string, Sum>>();
+  const lastMonday = mondayAt(quarterOf(now.getTime()));
+  /** All but `all` have the weeks they show from the start; what is outside the period counts there too. */
+  const weeks = new Map<string, Map<string, Sum>>((name === "all" ? [lastMonday] : mondaysTo(now.getTime(), dateOf)).map((monday) => [monday, new Map<string, Sum>()]));
   const projects = new Map<string, Sum>();
   const agents = new Map<string, Sum>();
   const models = new Map<string | null, Cost & { costUsd: number }>();
@@ -149,13 +151,12 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
     /** The sums that what happened in `quarter` counts to. */
     const sumsAt = (quarter: number | null): Sum[] => {
       if (quarter === null) return name === "all" ? [undated, ...inPeriod] : [undated];
-      if (isIn(period, quarter)) {
-        const start = barAt(quarter);
-        let parts = bars.get(start);
-        if (parts === undefined) bars.set(start, (parts = new Map<string, Sum>()));
-        return [...inPeriod, sumAt(parts, split === "project" ? first : kind)];
-      }
-      return before !== null && isIn(before, quarter) ? [totalBefore] : [];
+      const monday = mondayAt(quarter);
+      let parts = weeks.get(monday);
+      if (parts === undefined && name === "all") weeks.set(monday, (parts = new Map<string, Sum>()));
+      const week = parts === undefined ? [] : [sumAt(parts, split === "project" ? first : kind)];
+      if (isIn(period, quarter)) return [...inPeriod, ...week];
+      return before !== null && isIn(before, quarter) ? [totalBefore, ...week] : week;
     };
     const count = (sums: readonly Sum[], add: (numbers: Sum["numbers"]) => void): void => {
       for (const sum of sums) {
@@ -204,8 +205,8 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
   const timeOf = (quarter: number): string => new Date(quarter * QUARTER_MS).toISOString();
   const spanOf = ({ from, to }: QuarterSpan): NumbersSpan => ({ from: from === -Infinity ? null : timeOf(from), to: to === Infinity ? now.toISOString() : timeOf(to) });
   const active = (sums: Map<string, Sum>): [string, Numbers][] => ranked(sums).filter(([, { sessions: any }]) => any > 0);
-  // Tools alone make a bar without anything in it.
-  const filled = [...bars].flatMap(([start, parts]) => ([...parts.values()].some(({ last }) => last !== null) ? [start] : []));
+  /** The first week in which anything happened: tools alone do not count. */
+  const first = [...weeks].flatMap(([monday, parts]) => ([...parts.values()].some(({ last }) => last !== null) ? [monday] : [])).sort()[0];
   return {
     epoch: sessions.epoch,
     revision: sessions.revision,
@@ -215,10 +216,11 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
     before: before === null ? null : { ...spanOf(before), total: told(totalBefore.numbers) },
     undated: undated.last === null ? null : told(undated.numbers),
     split,
-    bars: {
-      unit: unitOf(name),
-      each: barStarts(name, now.getTime(), dateOf, filled).map((start) => ({ start, parts: active(bars.get(start) ?? new Map<string, Sum>()).map(([key, numbers]) => ({ key, ...numbers })) })),
-    },
+    weeks: mondaysTo(now.getTime(), dateOf, name === "all" ? (first ?? lastMonday) : undefined).map((monday) => ({
+      monday,
+      inPeriod: partIn(period, monday, now.getTime(), dateOf),
+      parts: active(weeks.get(monday) ?? new Map<string, Sum>()).map(([key, numbers]) => ({ key, ...numbers })),
+    })),
     projects: active(projects).map(([id, numbers]) => ({ project: id, ...numbers })),
     expensive: each
       .filter(({ sum }) => sum.numbers.costUsd > 0)

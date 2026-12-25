@@ -86,12 +86,11 @@ export type NumbersAnswer = {
   before: (NumbersSpan & { total: Numbers }) | null;
   /** What the transcripts give no time for: in `total` for `all`, else nowhere. `null`: nothing. */
   undated: Numbers | null;
-  /** By what the bars are split: by project, or by kind when `project` was asked for. */
+  /** By what the weeks are split: by project, or by kind when `project` was asked for. */
   split: "project" | "kind";
-  /** The period over time, earliest first. By day for `this-week` and `last-week`: all seven, empty ones and those to come too. By week for
-   *  `30-days` and `all`: from the first in which something happened to the last, empty ones between them too; the first of `30-days` counts only
-   *  as far as it is in the period. */
-  bars: { unit: BarUnit; each: NumbersBar[] };
+  /** The last twelve calendar weeks, this one included, earliest first; for `all` every week since the first in which something happened. Empty
+   *  ones too. Each has all of its week, also what is outside the period, so they do not add up to `total`. */
+  weeks: NumbersWeek[];
   /** By project, the most expensive first; `"__workspace__"`: sessions of none. A session in a folder several projects share is in the
    *  first one's alone, so that they add up to `total`. Empty when `project` was asked for. */
   projects: (Numbers & { project: string })[];
@@ -116,11 +115,13 @@ export type NumbersAnswer = {
   };
 };
 
-export type BarUnit = "day" | "week";
+/** How much of a week is in the period; of this week, as far as it has gone. */
+export type WeekInPeriod = "whole" | "part" | "none";
 
-export type NumbersBar = {
-  /** The day, or the Monday of the week, `YYYY-MM-DD`. */
-  start: string;
+export type NumbersWeek = {
+  /** Its Monday, `YYYY-MM-DD`. */
+  monday: string;
+  inPeriod: WeekInPeriod;
   /** `key`: a project's id (`"__workspace__"`: none) or a `SessionKind`, as `split` says; the most expensive first; `[]`: nothing happened. */
   parts: (Numbers & { key: string | SessionKind })[];
 };
@@ -145,9 +146,7 @@ export function isNumbersAnswer(v: unknown): v is NumbersAnswer {
     (v.before === null || (isObject(v.before) && isNumbers(v.before.total))) &&
     (v.undated === null || isNumbers(v.undated)) &&
     (v.split === "project" || v.split === "kind") &&
-    isObject(v.bars) &&
-    (v.bars.unit === "day" || v.bars.unit === "week") &&
-    all(v.bars.each, (bar) => isObject(bar) && typeof bar.start === "string" && all(bar.parts, (part) => isNumbers(part) && typeof part.key === "string")) &&
+    all(v.weeks, (week) => isObject(week) && typeof week.monday === "string" && typeof week.inPeriod === "string" && all(week.parts, (part) => isNumbers(part) && typeof part.key === "string")) &&
     all(v.projects, (row) => isNumbers(row) && typeof row.project === "string") &&
     all(v.expensive, (row) => isNumbers(row) && typeof row.id === "string" && isObject(row.whole) && all(row.standsOut, (one) => isObject(one) && typeof one.what === "string")) &&
     all(v.models, (row) => isCost(row) && (row.model === null || typeof row.model === "string")) &&
