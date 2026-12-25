@@ -70,7 +70,7 @@ test("a finished session becomes a suggestion with checked proof, which the user
   await finish(TALK);
   // No usual run takes it along, and it has to be told what for.
   expect(await told<RunStarted>(["start"])).toMatchObject({ streams: ["knowledge"] });
-  expect(await command(["start", "--stream", "work"])).toMatchObject({ code: 1, stderr: expect.stringContaining("optimiseFor is one of speed, effort, tokens") as string });
+  expect(await command(["start", "--stream", "work"])).toMatchObject({ code: 1, stderr: expect.stringContaining("optimiseFor is one of speed, effort, tokens") });
 
   // An agent that is gone leaves it to the next one.
   const lost = await told<RunStarted>(START, undefined, GONE);
