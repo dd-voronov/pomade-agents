@@ -52,7 +52,7 @@ test.use({
 
 test("a graph is looked through, marked, settled and followed when another program changes it", async ({ backend, pomade, sandbox, manifest }) => {
   const ask = async <T>(method: string, params: object = {}): Promise<T> => (await pomade.fake.callApi(method, params as never)) as T;
-  const changes = (): number => pomade.fake.published.filter(({ name }) => name === `${manifest.id}:${GRAPH_CHANGED_EVENT}`).length;
+  const changes = (): number => pomade.fake.published.filter(({ name }) => name === GRAPH_CHANGED_EVENT).length;
   await apiServed(pomade, () => backend.output());
   await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then(() => true, () => false), { message: backend.output(), timeout: 15_000 }).toBe(true);
 
