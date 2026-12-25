@@ -98,6 +98,29 @@ describe("the language step", () => {
   });
 });
 
+describe("a session read once more", () => {
+  it("keeps the finds of both readings, and counts those and the words of the last one only", async () => {
+    await rig.put(ID, TALK);
+    await handIn([AGREE, LEARN, STYLE]);
+    rig.service.end(1);
+    const before = await rig.service.languageFinds({});
+    expect(before.finds.map(({ reading }) => reading)).toEqual([1, 1, 1]);
+    const asked = await rig.service.again({ sources: [session(ID)], streams: ["language"] });
+    expect(asked).toEqual({ sources: [{ source: session(ID), asked: ["language"], why: null }] });
+    // Until the new reading has begun, the one before is the last.
+    expect(await rig.service.languageFinds({})).toEqual(before);
+    await handIn([AGREE]);
+    const { language, item, readings } = await rig.service.results(session(ID));
+    expect(language.map(({ reading, quote }) => [reading, quote])).toEqual([[1, AGREE.quote], [1, LEARN.quote], [1, STYLE.quote], [2, AGREE.quote]]);
+    expect(readings).toMatchObject([{ stream: "language", number: 1, skills: { language: ["1"] } }, { stream: "language", number: 2, skills: { language: ["1"] }, graphs: [] }]);
+    expect(item.streams.find(({ stream }) => stream === "language")).toMatchObject({ state: "analysed", counts: { finds: 1 } });
+    const now = await rig.service.languageFinds({});
+    expect(now).toMatchObject({ finds: [{ reading: 2, quote: AGREE.quote }], total: { finds: 1, times: 1 }, habits: [{ habit: AGREE.habit, finds: 1 }] });
+    expect(before.words.all).toBeGreaterThan(0);
+    expect(now.words).toEqual(before.words);
+  });
+});
+
 describe("the switch of a project", () => {
   it("leaves the session out of the stream only, and says why when it is asked for", async () => {
     rig.language.off = "it is switched off for the project quizlab (Settings)";

@@ -20,6 +20,7 @@ import {
 import type { TokenTotals } from "../../../shared/sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { READING, readingsOf } from "./again.ts";
 import { languageFindOf, markOf, parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
 import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
 import type { Counts, PieceRow } from "./streams.ts";
@@ -38,7 +39,7 @@ export interface ReadsOptions {
 }
 
 export interface AnalysisReads {
-  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes">>;
+  list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes" | "next">>;
   results(source: SourceRef): Promise<AnalysisResults>;
 }
 
@@ -155,7 +156,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
   return {
     async list({ states, limit = LIST_MAX }) {
       const due = await dueNow();
-      return database.use((db): Omit<AnalysisList, "skillNotes"> => {
+      return database.use((db): Omit<AnalysisList, "skillNotes" | "next"> => {
         const known = look(db, due, null);
         const sources = new Map<string, SourceRef>();
         const progress = bySource(known.progress);
@@ -191,9 +192,10 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
         return {
           item: item ?? { source, ...about(source), state: "analysed", asked: false, at: null, streams: [], spent: null },
           facts,
+          readings: readingsOf(db, source),
           knowledge: rows(
             db,
-            `SELECT f.*, p.number, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
+            `SELECT f.*, p.number, ${READING} AS reading, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
              LEFT JOIN marks m ON (m.kind = 'knowledge' AND m.id = CAST(f.id AS TEXT)) OR (m.kind = 'signal' AND m.id = f.signal AND m.graph = f.graph)
              WHERE p.source_kind = ? AND p.source_id = ? ORDER BY p.number, f.id`,
             source.kind,
@@ -202,6 +204,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
             (r): KnowledgeFind => ({
               id: Number(r.id),
               piece: Number(r.number),
+              reading: Number(r.reading),
               find: String(r.find),
               type: String(r.type),
               text: String(r.text),
@@ -218,7 +221,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
               mark: markOf(r.note, r.marked_at),
             }),
           ),
-          language: rows(db, "SELECT l.*, m.note, m.marked_at FROM language_finds l LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY l.line, l.id", source.kind, source.id).map(
+          language: rows(db, `SELECT l.*, ${READING} AS reading, m.note, m.marked_at FROM language_finds l JOIN pieces p ON p.id = l.piece LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY reading, l.line, l.id`, source.kind, source.id).map(
             languageFindOf,
           ),
           suggestions:

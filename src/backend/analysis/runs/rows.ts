@@ -115,9 +115,10 @@ export const progressOf = (r: Row): ProgressRow => ({
 
 export const markOf = (note: unknown, markedAt: unknown): Mark | null => (markedAt === null ? null : { note: text(note), markedAt: String(markedAt) });
 
-/** A row of `language_finds` with its mark's `note` and `marked_at`. */
+/** A row of `language_finds` with its `reading` (`again.ts`) and its mark's `note` and `marked_at`. */
 export const languageFindOf = (r: Row): LanguageFind => ({
   id: Number(r.id),
+  reading: Number(r.reading),
   type: r.type as LanguageType,
   language: String(r.language),
   line: r.line === null ? null : Number(r.line),

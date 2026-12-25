@@ -272,7 +272,7 @@ hand, which moves no status: the new kind's rules hold from the next event on.
 |---|---|
 | **Test** | started in a temporary folder or a test workspace (a folder named `pomade-test…`), the open workspace aside; its transcript is not copied |
 | **Crew** | is an agent provider's (§2.10) |
-| **Job** | was started by a Runner job's run, whose prompt is the only message in it; with one of the user's own it is Yours |
+| **Job** | begins with the app's own message that starts an analysis of sessions, whoever writes in it later; or was started by a Runner job's run, whose prompt is the only message in it; with one of the user's own that one is Yours |
 | **Background** | was run only by a script (`claude -p`), with nobody watching |
 | **Yours** | is any other |
 
@@ -818,7 +818,7 @@ data (`app-state/pomade-agents/`).
 |---|---|---|
 | agent profiles | `<workspace>/Apps/pomade-agents/agents/<id>/agent.yaml` | yes |
 | session records | `<workspace>/Apps/pomade-agents/sessions/<session-id>.yaml` | yes |
-| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10; `languageOff`: the projects whose sessions the language stream leaves out) | yes |
+| app settings | `<workspace>/Apps/pomade-agents/settings.yaml` (`adoptedAt`: the first run; `finishedSince`: the once-only move into Finished, §2.4; the skill folders, which sessions are watched, the added transcript folders and the archive's switch, §3.8; the accounts and the models by difficulty, §3.10; how many sessions and documents a run of the analysis takes, and what "how we work" optimises for; `languageOff`: the projects whose sessions the language stream leaves out) | yes |
 | what agent providers reported (§2.10) | `<workspace>/Apps/pomade-agents/reports/<session-id>.yaml`, `providers/<app-id>.yaml` | yes |
 | copies of the transcripts: every session's but a Test one's (§2.4), hourly and at once when it becomes Done, with its sub-agents', compressed; never in git | `<workspace>/Apps/pomade-agents/sessions/<agent>/<session-id>.tar.gz`, `.json`; `<agent>`: the roster id, `_other` when it is unknown or cannot name a folder | yes |
 | the analysis database: the facts of sessions, how far each stream has read, the runs and their works, every find, the user's marks, the texts of the documents, and room for suggestions ([analysis](modules/analysis/index.md)); never in git | `<workspace>/Apps/pomade-agents/analysis.sqlite` | yes |
@@ -942,6 +942,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `analysis.facts({ id })`, `analysis.text({ id, stream?, from? })` | a session's numbers, and its conversation prepared for reading, from the app's copy | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | give the work of the analysis to agents and take in their results ([runs](modules/analysis/runs.md)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what is waiting, running, analysed, failed or skipped, and all that came of one; what the user asks for, marks as wrong and settles; the Runner job. `analysis.changed` says when they change | the command |
+| `analysis.run`, `again`, `schedule`, `setSchedule` | open an agent tab that leads a run now, have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their time ([starting a run](modules/analysis/runs.md#starting-a-run)) | the command |
 | `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the command, but for the switch |
 | `graph.lately`, `search`, `node` | the knowledge graph looked through: added lately by session, by words and topics, one node with its neighbours; `graph.changed` says when it changed, by whomever | the command |
 
@@ -1045,7 +1046,8 @@ pomade-agents set-note [--session <id>] "<note>"
 pomade-agents show     [--session <id>] [--json]
 pomade-agents analysis facts|text --session <id> [--json]
 pomade-agents analysis start|next|work|hand-in|fail|end …
-pomade-agents analysis list|results|ask|retry|mark|contradictions|settle|job …
+pomade-agents analysis run|schedule …
+pomade-agents analysis list|results|ask|again|retry|mark|contradictions|settle|job …
 pomade-agents analysis language|documents|add-document|about-document …
 pomade-agents graph lately|search|show …
 ```
@@ -1090,7 +1092,7 @@ Pomade").
 | Sessions tab, Live now panel, Roster tab, detail page, create agent | this app |
 | Session data: stores, attribution, names, statuses, notes, overrides, stats, last message, lookups, "live here" | this app (single owner) |
 | The prepared text and the facts of a session, the numbers over many, the analysis database | this app's backend |
-| The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, and a Runner job may start them. The skills they follow are the app's, copied into the workspace's Knowledge |
+| The analysis of sessions: what is due, giving out the work, checking and keeping the results | this app's backend; the reading is done by agents, started from the app or by a Runner job; when a job runs is Runner's. The skills they follow are the app's, copied into the workspace's Knowledge |
 | Roster data: profiles, modes, launch specs | this app; the platform's folder scan is the fallback |
 | Copies of the transcripts, putting a session's files back into its agent's folder before a resume, and removing those of old sessions (§4) | this app's backend |
 | The knowledge graph: writing it, looking through it, and finding what is like a new piece of it | this app's backend; other tools may write it under the same lock |

@@ -1,11 +1,12 @@
 // The finds of the language stream for others: by type, habit, situation, project and days, with the number of the user's own words that were
-// read there, so that a rate can be made. What a session's project or a document's situation is, is what it is now.
+// read there, so that a rate can be made. Of a source that was read more than once, only the last reading counts, or its finds and words would be there twice. What a session's project or a document's situation is, is what it is now.
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { SourceRef } from "../../../shared/analysis-runs.ts";
 import { LANGUAGE_TYPES, type LanguageCount, type LanguageFinds, type LanguageFindsParams, type LanguageFindTold, type LanguageType } from "../../../shared/language.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { IN_LAST_READING, READING } from "./again.ts";
 import { languageFindOf, rows, sourceKey } from "./rows.ts";
 
 const FINDS_LIMIT = 200;
@@ -41,7 +42,7 @@ export function languageFinds({ database, about, documents }: LanguageFindsOptio
       const days = "(?1 IS NULL OR substr(day, 1, 10) >= ?1) AND (?2 IS NULL OR substr(day, 1, 10) <= ?2)";
       const found = rows(
         db,
-        `SELECT * FROM (SELECT l.*, l.said_at AS day, m.note, m.marked_at FROM language_finds l LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT)) WHERE ${days} ORDER BY said_at DESC, id DESC`,
+        `SELECT * FROM (SELECT l.*, l.said_at AS day, ${READING} AS reading, m.note, m.marked_at FROM language_finds l JOIN pieces p ON p.id = l.piece AND ${IN_LAST_READING} LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT)) WHERE ${days} ORDER BY said_at DESC, id DESC`,
         from ?? null,
         to ?? null,
       ).flatMap((r): LanguageFindTold[] => {
@@ -69,7 +70,7 @@ export function languageFinds({ database, about, documents }: LanguageFindsOptio
       }
 
       const words = { all: 0, latin: 0, cyrillic: 0, other: 0 };
-      for (const r of rows(db, `SELECT p.source_kind, p.source_id, w.script, sum(w.words) AS n FROM language_words w JOIN pieces p ON p.id = w.piece WHERE ${days} GROUP BY 1, 2, 3`, from ?? null, to ?? null)) {
+      for (const r of rows(db, `SELECT p.source_kind, p.source_id, w.script, sum(w.words) AS n FROM language_words w JOIN pieces p ON p.id = w.piece AND ${IN_LAST_READING} WHERE ${days} GROUP BY 1, 2, 3`, from ?? null, to ?? null)) {
         if (!isIn(refOf(r))) continue;
         words[r.script as "latin" | "cyrillic" | "other"] += Number(r.n);
         words.all += Number(r.n);

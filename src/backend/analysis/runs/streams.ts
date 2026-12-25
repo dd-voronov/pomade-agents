@@ -40,8 +40,8 @@ export interface SourceDef {
   readonly whole?: true;
   /** Every source there is for `stream`, ready or not, the one that waits longest first. */
   candidates(stream: Stream): Promise<Candidate[]>;
-  /** Bring one up to date that the user asks for; why it cannot be read by `stream`, or `null`. */
-  ask(id: string, stream: Stream): Promise<string | null>;
+  /** Bring one up to date that the user asks for; why it cannot be read by `stream`, or `null`. `again`: that it was read is no reason. */
+  ask(id: string, stream: Stream, again?: boolean): Promise<string | null>;
   /** `version`: the one that was offered (`Candidate`); `through`: as it was when that was its last line. */
   text(id: string, stream: Stream, from: number, as: { version: string; through?: number }): Promise<Text>;
 }

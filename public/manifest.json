@@ -146,6 +146,10 @@
     "analysis.documents",
     "analysis.addDocument",
     "analysis.setDocument",
+    "analysis.again",
+    "analysis.run",
+    "analysis.schedule",
+    "analysis.setSchedule",
     "graph.lately",
     "graph.search",
     "graph.node"

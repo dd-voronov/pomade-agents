@@ -6,6 +6,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import type { SessionFacts, Stream } from "./analysis.ts";
+import type { NextRuns, ReadingTold } from "./analysis-starting.ts";
 import type { DraftChange, LanguageType } from "./language.ts";
 import type { SessionsChanged } from "./sessions.ts";
 import type { Spent } from "./usage-by-day.ts";
@@ -40,7 +41,7 @@ export const RUN_LIMIT = 10;
 export const RUN_LIMIT_MAX = 100;
 
 export type StartRunParams = {
-  /** How many sources it takes at most; absent: `RUN_LIMIT`. */
+  /** How many sources it takes at most; absent: as many as the settings say, or as are named when those are more. */
   limit?: number;
   /** Only these, whether they are due or not; absent: what is due. */
   sources?: SourceRef[];
@@ -181,6 +182,8 @@ export type AnalysisList = {
   /** The last one started, and those that go on, the newest first. */
   lastRun: RunTold | null;
   running: RunTold[];
+  /** By the schedules of the Runner jobs. */
+  next: NextRuns;
   /** Running first, then failed, waiting, analysed, skipped; within each, what is next or was last. */
   items: ListItem[];
   /** Since when sessions that become Done are analysed, ISO 8601. */
@@ -195,6 +198,8 @@ export type Mark = { note: string | null; markedAt: string };
 export type KnowledgeFind = {
   id: number;
   piece: number;
+  /** Which reading of the source it is from (`AnalysisResults.readings`). */
+  reading: number;
   find: string;
   type: string;
   text: string;
@@ -214,6 +219,8 @@ export type KnowledgeFind = {
 /** A find of the language stream. */
 export type LanguageFind = {
   id: number;
+  /** Which reading of the source it is from (`AnalysisResults.readings`). */
+  reading: number;
   type: LanguageType;
   /** Of the quote: `en`. */
   language: string;
@@ -264,6 +271,8 @@ export type AnalysisResults = {
   item: ListItem;
   /** Of a session, once they are counted. */
   facts: SessionFacts | null;
+  /** How often it was read from its beginning by each stream, and by which skills. */
+  readings: ReadingTold[];
   knowledge: KnowledgeFind[];
   language: LanguageFind[];
   /** Those with a proof from this session. */

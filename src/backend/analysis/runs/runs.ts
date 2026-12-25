@@ -16,6 +16,7 @@ import type { Stream } from "../../../shared/analysis.ts";
 import { RUN_LIMIT, type AskParams, type Asked, type Assignment, type Failed, type HandInAnswer, type HandInParams, type NextAnswer, type RunStarted, type SourceRef, type StartRunParams, type WorkAnswer } from "../../../shared/analysis-runs.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import { inTransaction, type AnalysisDatabase } from "../database.ts";
+import { IN_LAST_READING } from "./again.ts";
 import { NO_FAILURE, pieceOf, progressIn, progressOf, row, rows, run as execute, runOf, setProgress, sourceKey, workOf, type ProgressRow, type RunRow, type WorkRow } from "./rows.ts";
 import type { Accepted, Candidate, PieceRow, SourceDef, StepContext, StepDef, StreamDef } from "./streams.ts";
 
@@ -50,9 +51,25 @@ export interface AnalysisRunsOptions {
   log: (line: string) => void;
 }
 
+/** What a run over some streams would find now. */
+export interface Outlook {
+  /** Those it would take. */
+  streams: Stream[];
+  /** Those that cannot run now. */
+  left: RunStarted["left"];
+  /** Sources it could take. */
+  waiting: number;
+  /** Runs that go on and take the same streams. */
+  running: { run: number; startedAt: string }[];
+  /** The last run that took any of them; 0: none. */
+  last: number;
+}
+
 export interface AnalysisRuns {
   readonly streams: readonly StreamDef[];
   start(params: Omit<StartRunParams, "tabId">): Promise<Omit<RunStarted, "skillNotes">>;
+  /** `named`: as in `start`, and it fails as that does when none can run. */
+  outlook(named?: readonly Stream[]): Promise<Outlook>;
   next(run: number): Promise<NextAnswer>;
   work(work: number): Promise<WorkAnswer>;
   handIn(params: HandInParams): Promise<HandInAnswer>;
@@ -383,7 +400,7 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     const step = accepted.over === true ? null : (steps[steps.findIndex((one) => one.step === work.step) + 1]?.step ?? null);
     execute(db, "UPDATE pieces SET step = ?, attempts = 0, failed_run = NULL, failure = NULL, failed = 0, done_at = ? WHERE id = ?", step, step === null ? at.toISOString() : null, piece.id);
     const { kind, id: source } = piece.source;
-    const all = row(db, "SELECT count(step) AS n, max(read_through) AS through FROM pieces WHERE source_kind = ? AND source_id = ? AND stream = ?", kind, source, piece.stream);
+    const all = row(db, `SELECT count(p.step) AS n, max(p.read_through) AS through FROM pieces p WHERE p.source_kind = ? AND p.source_id = ? AND p.stream = ? AND ${IN_LAST_READING}`, kind, source, piece.stream);
     if (step === null && all?.n === 0) setProgress(db, piece.source, piece.stream, { ...NO_FAILURE, state: "read", read_through: Number(all.through), read_at: at.toISOString(), asked_at: null }, at);
   };
 
@@ -517,26 +534,43 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     return { sources: answer };
   };
 
+  const defsFor = (named: readonly Stream[] | undefined): StreamDef[] => (named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf));
+
+  /** The streams a run over `named` can take now, and those that cannot run. One that was named is wanted, not only whatever can run. */
+  const ready = async (named: readonly Stream[] | undefined): Promise<{ defs: StreamDef[]; left: RunStarted["left"] }> => {
+    const defs: StreamDef[] = [];
+    const left: RunStarted["left"] = [];
+    for (const def of defsFor(named)) {
+      const why = (await def.blocked?.()) ?? null;
+      if (why === null) defs.push(def);
+      else left.push({ stream: def.stream, why });
+    }
+    const [first] = left;
+    if (first !== undefined && (named !== undefined || defs.length === 0)) throw new RunError("not-now", first.why);
+    return { defs, left };
+  };
+
   return {
     streams,
     due,
+
+    async outlook(named) {
+      const { defs, left } = await ready(named);
+      endSilent();
+      const its = defs.map(({ stream }) => stream);
+      const wanted = defsFor(named).map(({ stream }) => stream);
+      const same = database.use((db) => rows(db, "SELECT * FROM runs ORDER BY id DESC").map(runOf)).filter((run) => run.streams.some((stream) => wanted.includes(stream)));
+      // As a run that is not there yet would find it.
+      const run: RunRow = { id: 0, session: null, streams: its, options: {}, only: null, most: 1, startedAt: "", heardAt: "", endedAt: null };
+      return { streams: its, left, waiting: pick(run, await waitingFor(run)).length, running: same.filter(({ endedAt }) => endedAt === null).map(({ id, startedAt }) => ({ run: id, startedAt })), last: same[0]?.id ?? 0 };
+    },
     changed,
     ask,
     next: (id) => inTurn(() => next(id)),
     handIn,
 
     async start({ limit = RUN_LIMIT, sources, streams: named, options = {}, session }) {
-      const wanted = named === undefined ? streams.filter((def) => def.alone !== true) : [...new Set(named)].map(defOf);
-      const defs: StreamDef[] = [];
-      const left: RunStarted["left"] = [];
-      for (const def of wanted) {
-        const why = (await def.blocked?.()) ?? null;
-        if (why === null) defs.push(def);
-        else left.push({ stream: def.stream, why });
-      }
-      // A stream that was named is wanted, not only whatever can run.
-      const [first] = left;
-      if (first !== undefined && (named !== undefined || defs.length === 0)) throw new RunError("not-now", first.why);
+      const { defs, left } = await ready(named);
       if (sources !== undefined) {
         const { sources: asked } = await ask({ sources, streams: defs.map(({ stream }) => stream) });
         if (asked.every(({ why }) => why !== null)) throw new RunError("not-now", asked.map(({ source, why }) => `${source.kind} ${source.id}: ${why ?? ""}`).join("\n"));

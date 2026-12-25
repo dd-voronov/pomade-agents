@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/analysis/runs.md
 audience: engineers
-holds: how the analysis gives its work to agents and takes in what they hand in — streams, steps, runs, tries; the JSON of each step; what is due; marks, contradictions; the Runner job; how to add a step
+holds: how the analysis gives its work to agents and takes in what they hand in — streams, steps, runs, tries; the JSON of each step; what is due; marks, contradictions; how a run is started: now, by Runner's schedule, once more; how to add a step
 kind: reference
 ---
 
@@ -9,7 +9,7 @@ kind: reference
 
 Agents read sessions, and the app keeps what they find. The app says what is to be read, gives each step of it to one agent, checks what comes back and
 writes it down. The agents reach it only through `pomade-agents analysis …`. Shapes, methods and exit statuses: [CONTRACTS "Analysis runs"](../../CONTRACTS.md#analysis-runs).
-What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs/`, `src/shared/analysis-runs.ts`, `src/command/analysis-runs.ts`.
+What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs/`, `src/backend/analysis/starting/`, `src/shared/analysis-runs.ts`, `src/command/analysis-runs.ts`.
 
 ## Words
 
@@ -20,7 +20,8 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 | **Piece** | what one agent reads at one go of a source ([pieces](index.md#pieces)) |
 | **Step** | what is done with a piece, one after another: `extract`, `review`, `merge`; `language` |
 | **Work** | a step of a piece given to one agent: it has a number |
-| **Run** | one go of an agent at the sources that wait: at most 10 of them, up to 100 when it says so |
+| **Run** | one go of an agent at the sources that wait: at most as many as the settings say (10 at first), up to 100 when it says so |
+| **Reading** | one go through a source from its beginning, and on as it grows. The user asks for another with `again` |
 
 ## How a run goes
 
@@ -55,8 +56,8 @@ new since the last line read.
 - **Switched off:** the language stream leaves out the sessions of a project that is switched off for it (`languageOff` in `settings.yaml`); a session without a project counts as the Workspace's.
   While the file cannot be used, it reads no session.
 - **By hand:** `ask --session <id>` puts one first in the next run, `start --session <id>` begins a run with only that. It need not be Done, nor new, nor have many words.
-  One read to its end is not read again until it grows.
-- **A session of the analysis itself** (it led a run, and Runner or a script started it) is never read. Its facts are counted, and tell what the analysis costs.
+  One read to its end is not read again until it grows, or until the user asks for it [once more](#once-more).
+- **A session of the analysis itself** (its first message is the app's own, or it led a run and Runner or a script started it) is never read, whatever kind the user gives it. Its facts are counted, and tell what the analysis costs.
 - **Facts** are counted by the app of every session it has a copy of, Done or not, a job's too, and first of one that became Done ([counting](numbers.md#counting-in-the-background)).
   Only a failure shows in the list: after three starts of the app without success. `retry` puts it first in the line and does not wait for it.
 
@@ -159,10 +160,51 @@ The app judges no progress: it keeps the finds, and others read them with [`anal
   A find not merged yet is disputed once it is. A signal without a find here is marked by its id. `--undo` puts all back.
 - **Contradictions** are pairs of signals linked by `contradicts` of which both are `active` and which the user did not say both to hold. `settle` adds a `supersedes`, and the other becomes `superseded`.
 
-## The Runner job
+## Starting a run
 
-`pomade-agents analysis job` prints a job for Runner: daily at 13:00 and 20:00, agent `claude`, `enabled: false`; it names the leading skill by its path. `--write` puts it into
-`<workspace>/Apps/pomade-runner/jobs/session-analysis.md`, where Runner reads it; never over a file that is there. The user switches it on in Runner.
+`STARTS` (`starting/starts.ts`) has what can be started: `sessions`, all that waits, and `work`, how we work. Each has its leading skill, its streams, its job file and its first time; one more is one more entry.
+Shapes: [CONTRACTS "Starting an analysis"](../../CONTRACTS.md#starting-an-analysis).
+
+**The first message** is the same from the app and from Runner: a fixed line, `[pomade-agents] context (not the user): an analysis of sessions`, then the skill by its path and the command to begin with.
+By that line the session is known (`startsAnalysis`): its kind is Job as soon as the transcript has its first message, before the run began, after a restart and without the database, and also when the user writes in
+it. A user who takes the line out of the job's text gets a session known only by Runner's word and by the run it led.
+
+### Now
+
+`analysis.run` opens an agent tab in the Workspace project (`starting/run-now.ts`). The backend opens it, so two windows get one tab.
+
+- **Who leads:** the agent named, else the one of the Runner job with its mode, else `claude`, else the first other Claude agent of the roster; mode `normal`. The account is the one that agent is signed in to.
+- **Refused** while a run over one of the same streams is on, while Runner runs that job, while a tab opened for it has not begun its run (until it closes, Pomade goes, or 10 minutes pass), when nothing waits, and for
+  sources of which none can be read.
+- **A stream that cannot run now** (the graph is refused) is left out and told in `left`, as by `start`: the others run. Only when none can, or `work` cannot, is there no tab.
+- **Named sources** are asked for first, for the streams that can run, and the command in the message names them.
+
+### By Runner's schedule
+
+| | File in `Apps/pomade-runner/jobs/` | At first |
+|---|---|---|
+| `sessions` | `session-analysis.md` | off, daily at 3:00; every day |
+| `work` | `how-we-work.md` | off, Sundays at 4:00; every day or once a week |
+
+- **The file is the truth** (`starting/schedules.ts`): it is read at each question, and nothing of it is kept elsewhere. A change of it is told by `analysis.changed`.
+- **A change** touches `enabled` and the trigger only (`starting/job-file.ts`). A schedule of another form is told in words with `time: null`, and stays until a time is set; the switch leaves it.
+- **Written** through a file beside it that takes its place, only while it still says what was read. Runner has no lock to share, so it is looked at again 200 ms later and the change made once more if Runner's write took it back.
+- **The file is made** by the first switch or time set, or by `analysis job --write`. Without `Apps/pomade-runner` nothing is made. One that cannot be understood is told of and stays.
+- **How many sources a run takes** (`analysisSessions`; `sessionsPerRun` in the answers) counts every session and every document as one, however many streams read it and however long it is; in a run of `work`, every project.
+  Sessions and documents share the number: with 10, two documents that wait leave room for 8 sessions. What was asked for by hand comes first, then what was begun, then what waits longest.
+- **That number, and what "how we work" optimises for,** are in the app's `settings.yaml` (`analysisSessions`, `workAim`), not in the job: Runner refuses fields it does not know, and the text is the
+  user's to edit. The app adds them when a run begins without `--limit` or `--set optimiseFor=…`, so they hold for every run; one that gives them in the job's text goes by that text.
+
+### Once more
+
+`analysis again --session <id>`, or `--document <name>`, has the next run read it from its beginning (`runs/again.ts`). It is for what was read; what failed is for `retry`. No run does it by itself.
+
+- **What came before stays.** Pieces are numbered on, and the table `rereads` says after which number a reading begins. `results` tells the `readings` with their times, skill versions and graphs, and each find its `reading`.
+- **In the graph** the finds of a reading are new sources: what the graph has already is a `repeat`, which raises its recurrence; in another graph they are new.
+- **A document** is read as it is now and whole: no paragraph is marked as read before. What an older version gave stays with the readings before. A renamed one takes its readings along.
+- **Of a session** each stream that read it to its end reads it again; one that did not is named in `left`. `--stream` takes one only.
+- **The counts in the list**, and the finds, habits and words of `analysis.language`, are those of the last reading that has a piece: a rate would else count the same words twice. `results` has all.
+- **A mark** on a language find is of that find. A new reading that finds the same has it unmarked; a mark on knowledge is the signal's, and holds.
 
 ## Adding a step or a stream
 

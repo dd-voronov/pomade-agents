@@ -19,6 +19,8 @@ import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../graph/graph.ts";
 import type { StartedBy } from "../authorship.ts";
 import { NOBODY, claude, jsonl, type Rec } from "../test-transcripts.ts";
+import { createAnalysisSettings, type AnalysisSettings } from "../../settings/analysis-keys.ts";
+import { createSchedules, type Schedules } from "../starting/schedules.ts";
 import { createAnalysisService, type AnalysisService } from "./service.ts";
 
 export const ID = "0c080000-0000-4000-8000-000000000001";
@@ -55,6 +57,9 @@ export interface Rig {
   clock: { now: Date };
   /** Put a session's transcript into its copy, and the session as it is. */
   put(id: string, records: readonly Rec[], session?: Partial<Session> & { status?: SessionRecord["status"]; doneAt?: string; subAgents?: Record<string, readonly Rec[]> }): Promise<void>;
+  /** `settings.yaml`, as the runs take it. */
+  settings: AnalysisSettings;
+  schedules: Schedules;
   /** Count the facts of all there is a copy of, and from then on of each copy that is written; until then none is counted. */
   countFacts(): Promise<void>;
   /** Another backend over the same files. */
@@ -78,6 +83,14 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
   const copies = openCopyStore({ folder: join(data, "sessions"), now, log });
   const database = analysisDatabase(data);
   const graph = openKnowledgeGraph({ folder: () => ({ ok: true, path: graphFolder }), workspace: join(root, "workspace"), stateDir: join(root, "state"), waitMs: 300 });
+  let text: string | null = null;
+  const settings = createAnalysisSettings({
+    store: { settings: () => ({ ok: true, value: { adoptedAt: null, finishedSince: null } }), settingsText: () => text, rewriteSettings: (rewrite) => Promise.resolve(void (text = rewrite(text))), onChange: () => () => undefined },
+    off: "No workspace.",
+    settingsPath: "Apps/pomade-agents/settings.yaml",
+  });
+  const skillPath = (name: string): string => join(root, "workspace/Knowledge/skills", name, "SKILL.md");
+  const schedules = createSchedules({ workspace: join(root, "workspace"), settings, skillPath, now, log });
   const startedBy = (): StartedBy => NOBODY;
   const analysis = createAnalysis({ copies, database, startedBy, now, log });
   let begin = (): void => undefined;
@@ -96,6 +109,8 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
     spendingOf: () => null,
     projectName: (id) => id,
     sessionOfTab: (tab) => (tab === "tab-1" ? LEADER : null),
+    settings,
+    schedules,
     languageOff: () => language.off,
     workspace: join(root, "workspace"),
     dataDir: data,
@@ -104,7 +119,7 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
     log,
   });
   return {
-    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder, language,
+    root, data, service, database, graph, copies, logged, sessions, clock, graphFolder, settings, schedules, language,
     countFacts() {
       begin();
       return counting.idle();

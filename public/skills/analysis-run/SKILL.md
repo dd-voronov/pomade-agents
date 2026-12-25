@@ -18,7 +18,9 @@ checks count on readers who know nothing of each other. What sub-agents report i
 pomade-agents analysis start
 ```
 
-- Sessions the user named: `--session <id>` for each. Another number of sessions than 10: `--limit <n>`. Only one stream: `--stream <stream>`.
+- If your task gives the whole command to start with, take that one as it stands.
+- Sessions the user named: `--session <id>` for each. To read them once more from their beginning, first `pomade-agents analysis again --session <id>`. The app knows how many sessions a run takes; `--limit <n>` only when the user
+  named a number. Only one stream: `--stream <stream>`.
 - The answer has `run`, your run's number, and `waiting`, how many sources wait. `left` names each stream that cannot run now, and why; the others go on. Keep `left` and `skillNotes` for your last message.
 
 ## 2. Give out the work

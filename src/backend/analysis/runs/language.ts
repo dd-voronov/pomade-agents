@@ -8,6 +8,7 @@ import type { Entry } from "../../../shared/analysis.ts";
 import type { SourceKind } from "../../../shared/analysis-runs.ts";
 import { DRAFT_CHANGES, LANGUAGE_TYPES, type DraftChange, type LanguageType } from "../../../shared/language.ts";
 import { isObject } from "../graph/shape.ts";
+import { IN_LAST_READING } from "./again.ts";
 import { ownWords, type OwnPlace } from "./own-words.ts";
 import { plain } from "./quotes.ts";
 import { rows, run as execute } from "./rows.ts";
@@ -167,7 +168,7 @@ export function languageStream({ sources, said, about }: LanguageOptions): Strea
       },
     ],
     counts(db: DatabaseSync, kind: SourceKind): Counts {
-      const found = rows(db, "SELECT source_id AS id, count(*) AS finds FROM language_finds WHERE source_kind = ? GROUP BY source_id", kind);
+      const found = rows(db, `SELECT l.source_id AS id, count(*) AS finds FROM language_finds l JOIN pieces p ON p.id = l.piece AND ${IN_LAST_READING} WHERE l.source_kind = ? GROUP BY l.source_id`, kind);
       return new Map(found.map(({ id, finds }) => [String(id), { finds: Number(finds) }]));
     },
   };

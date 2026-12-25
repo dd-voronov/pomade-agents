@@ -448,6 +448,7 @@ describe("what takes files away", () => {
         "backend/analysis/documents/folder.ts",
         "backend/analysis/graph/folder.ts",
         "backend/analysis/graph/similar.ts",
+        "backend/analysis/starting/job-file.ts",
         "backend/archive/killed-archive.ts",
         "backend/archive/ledger.ts",
         "backend/archive/removal.ts",

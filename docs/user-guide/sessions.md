@@ -85,7 +85,7 @@ means. Your own sessions have no icon.
 |---|---|
 | **Yours** | You work in it. Also a Runner job's session once you write into it |
 | **Crew** (a ship's wheel) | An app that runs agents, such as Crew, runs it |
-| **Job** (a stopwatch) | A run of a Runner job, with nobody in it |
+| **Job** (a stopwatch) | A run of a Runner job, with nobody in it, or an agent that [studies your sessions](agents-and-scripts.md#let-agents-study-your-sessions) |
 | **Background** (code brackets) | A script started it |
 | **Test** (a flask) | A try-out, started in a temporary or test folder. The app makes no copy of it. A copy made before you marked the session as Test stays, and gets no updates |
 

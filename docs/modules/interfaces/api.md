@@ -39,6 +39,7 @@ what.
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
   | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.facts`, `analysis.text` |
   | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` | the other `analysis.*` |
+  | `analysisStarting` (`AnalysisStarting`) | Runner's job files, `settings.yaml` and Pomade (`agentTabs.launch`); params in `analysis-starting-api.ts` | `analysis.run`, `again`, `schedule`, `setSchedule` |
   | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
   | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.*` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |

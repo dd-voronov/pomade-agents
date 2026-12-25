@@ -72,7 +72,8 @@ is never dated before it (`changeTime`).
 Yours · Crew · Job · Background · Test. `findKind` takes the first that holds, in the order Test, Crew, Job, Background, Yours, each time the
 session is built. The found kind is not stored.
 
-- **Job** needs a Runner run and no message of the user's beside the job's prompt. With a second message the session is Yours.
+- **Job** is a session whose first message is the app's own for an analysis ([starting a run](../analysis/runs.md#starting-a-run)), however many follow. Any other needs a Runner run and no message of the user's beside the
+  job's prompt; with a second message it is Yours. A Job in an agent tab becomes Finished when the tab closes; one Runner ran becomes Done.
 - **Test** goes by the start folder: a temporary one, or one with a folder named `pomade-test` or `pomade-test-…` in its path. The open workspace is
   never such a place.
 - **By hand** (`sessions.setKind`): the record's `kind` wins over the found one. Setting it moves no status; the new kind's

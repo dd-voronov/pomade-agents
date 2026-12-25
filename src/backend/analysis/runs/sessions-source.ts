@@ -4,6 +4,7 @@
 // only when the user asks. It is read from the app's copy, and the copy's transcript says whether anything is new.
 
 import type { Stream } from "../../../shared/analysis.ts";
+import { startsAnalysis } from "../../../shared/analysis-starting.ts";
 import type { SessionKind } from "../../../shared/session-kinds.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { Analysis } from "../analysis.ts";
@@ -63,7 +64,7 @@ export interface SessionsSourceOptions {
 
 export function sessionsSource({ sessions, session, copies, copyNow, analysis, since, languageOff, leaders }: SessionsSourceOptions): SourceDef {
   /** The app started it to analyse others: it holds nothing of the user's, even after they answered a question in it. */
-  const isOwn = (one: Session, led: ReadonlySet<string>): boolean => led.has(one.id) && (one.record?.startedByRunner !== undefined || one.summary.unattended);
+  const isOwn = (one: Session, led: ReadonlySet<string>): boolean => startsAnalysis(one.summary.firstMessage?.text) || (led.has(one.id) && (one.record?.startedByRunner !== undefined || one.summary.unattended));
   /** Why a stream never reads it; `null`: it does. */
   const never = (one: Session, stream: Stream, led: ReadonlySet<string>): string | null => {
     if (isOwn(one, led)) return "it is a session of the analysis itself";

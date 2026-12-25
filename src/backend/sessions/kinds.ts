@@ -4,7 +4,8 @@
 //   open workspace is no such place, wherever it lies: a try-out workspace shows its own sessions by what
 //   they are.
 // - **Crew** — it is an agent provider's.
-// - **Job** — a Runner job's run started it, and the user sent no message into it: the run's prompt is the
+// - **Job** — its first message is the one that starts an analysis of sessions (`startsAnalysis`), whatever the user wrote after it;
+//   or a Runner job's run started it, and the user sent no message into it: the run's prompt is the
 //   only one. Runner types the exit command besides, which is no message. With one of the user's own it is Yours.
 // - **Background** — a script started it (`claude -p`), and no person took it up since.
 // - **Yours** — any other.
@@ -14,6 +15,7 @@
 import { tmpdir } from "node:os";
 import { sep } from "node:path";
 
+import { startsAnalysis } from "../../shared/analysis-starting.ts";
 import type { SessionKind } from "../../shared/session-kinds.ts";
 import type { SessionSummary } from "../../shared/sessions.ts";
 
@@ -32,7 +34,7 @@ export function isTestPlace(folder: string, workspaces: readonly string[], tempo
 
 /** What the kind is found from. */
 export interface KindFacts {
-  summary: Pick<SessionSummary, "prompts" | "unattended">;
+  summary: Pick<SessionSummary, "prompts" | "unattended" | "firstMessage">;
   testPlace: boolean;
   /** It is an agent provider's session. */
   startedByApp: boolean;
@@ -43,6 +45,7 @@ export interface KindFacts {
 export function findKind({ summary, testPlace, startedByApp, startedByRunner }: KindFacts): SessionKind {
   if (testPlace) return "test";
   if (startedByApp) return "crew";
+  if (startsAnalysis(summary.firstMessage?.text)) return "job";
   if (startedByRunner) return summary.prompts > 1 ? "yours" : "job";
   return summary.unattended ? "background" : "yours";
 }

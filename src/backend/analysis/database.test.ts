@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 const tables = (db: DatabaseSync): unknown[] => db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
-const TABLES = ["documents", "finds", "language_finds", "language_words", "marks", "meta", "pieces", "progress", "run_sources", "runs", "session_facts", "suggestions", "work"];
+const TABLES = ["documents", "finds", "language_finds", "language_words", "marks", "meta", "pieces", "progress", "rereads", "run_sources", "runs", "session_facts", "suggestions", "work"];
 /** Make the file as something other than this version of the app left it. */
 const direct = (sql: string): void => {
   const db = new DatabaseSync(path);

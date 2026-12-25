@@ -5,6 +5,7 @@
 // - **A renamed file keeps its history:** when a known version stands under a new name and the old name is gone, everything of the document
 //   goes over to the new name. While both are there, the new one is a copy, and is not read.
 // - **A new version** is read from its beginning, but paragraphs that an earlier one had are marked as read: what is in them was found before.
+// - **Once more** (`runs/again.ts`) its words of now are read whole: nothing of it is marked as read by what earlier readings had.
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -13,6 +14,7 @@ import type { AddDocumentResult, DocumentTold, SetDocumentParams } from "../../.
 import { inTransaction, type AnalysisDatabase } from "../database.ts";
 import { wordsIn } from "../facts.ts";
 import { piecesOf, type Block } from "../pieces.ts";
+import { lastReadingAfter } from "../runs/again.ts";
 import { plain } from "../runs/quotes.ts";
 import { progressIn, row, rows, run as execute } from "../runs/rows.ts";
 import type { Candidate, PieceRow, SourceDef } from "../runs/streams.ts";
@@ -22,7 +24,7 @@ import { nameOf, type About, type DocumentsFolder, type FoundDocument, type NewD
 /** Which rules cut a document into paragraphs and pieces. */
 const DOCUMENT_RULES = 1;
 const STREAM = "language";
-const TABLES = ["progress", "pieces", "run_sources", "language_finds"] as const;
+const TABLES = ["progress", "pieces", "rereads", "run_sources", "language_finds"] as const;
 
 export interface Documents {
   source: SourceDef;
@@ -57,13 +59,14 @@ function paragraphsOf(text: string): Paragraph[] {
 }
 
 export function documentsSource({ folder, database, now }: { folder: DocumentsFolder; database: AnalysisDatabase; now: () => Date }): Documents {
-  /** The paragraphs of a version; `read`: an earlier version of the document had it, and was given to an agent. */
+  /** The paragraphs of a version; `read`: an earlier version of the document had it, and was given to an agent in the same reading. */
   const paragraphs = (name: string, version: string): (Paragraph & { read: boolean; writtenAt: string })[] =>
     database.use((db) => {
       const own = row(db, "SELECT text, written_at FROM documents WHERE version = ?", version);
       if (own === undefined) throw new Error(`the version of ${name} that was offered is not kept`);
-      const first = row(db, "SELECT min(id) AS id FROM pieces WHERE source_kind = 'document' AND source_id = ? AND version = ?", name, version)?.id ?? null;
-      const earlier = rows(db, "SELECT DISTINCT d.text FROM documents d JOIN pieces p ON p.source_kind = 'document' AND p.version = d.version WHERE p.source_id = ? AND d.version <> ? AND (? IS NULL OR p.id < ?)", name, version, first as number | null, first as number | null);
+      const after = lastReadingAfter(db, { kind: "document", id: name }, STREAM);
+      const first = row(db, "SELECT min(id) AS id FROM pieces WHERE source_kind = 'document' AND source_id = ? AND version = ? AND number > ?", name, version, after)?.id ?? null;
+      const earlier = rows(db, "SELECT DISTINCT d.text FROM documents d JOIN pieces p ON p.source_kind = 'document' AND p.version = d.version WHERE p.source_id = ? AND p.number > ? AND d.version <> ? AND (? IS NULL OR p.id < ?)", name, after, version, first as number | null, first as number | null);
       const before = new Set(earlier.flatMap((r) => paragraphsOf(String(r.text)).map(({ text }) => plain(text))));
       return paragraphsOf(String(own.text)).map((one) => ({ ...one, read: before.has(plain(one.text)), writtenAt: String(own.written_at) }));
     });
@@ -114,7 +117,8 @@ export function documentsSource({ folder, database, now }: { folder: DocumentsFo
         if (holder !== one.name) return { ...one, version: null, reason: there.has(holder) ? `it says the same as ${holder}` : `its words were read before, as ${holder}`, seenAt, done: false };
         const progress = progressIn(db, { kind: "document", id: one.name }, STREAM);
         const pieces = row(db, "SELECT count(*) AS n, count(step) AS open FROM pieces WHERE source_kind = 'document' AND source_id = ? AND stream = ? AND version = ?", one.name, STREAM, version);
-        const done = (progress?.version === version && progress.state === "read") || (Number(pieces?.n) > 0 && pieces?.open === 0);
+        // It has none while it is to be read once more.
+        const done = progress !== null && progress.version !== null && ((progress.version === version && progress.state === "read") || (Number(pieces?.n) > 0 && pieces?.open === 0));
         return { ...one, version, reason: null, seenAt, done };
       });
     });
@@ -146,10 +150,10 @@ export function documentsSource({ folder, database, now }: { folder: DocumentsFo
           .sort((a, b) => ((a.readyAt ?? "") < (b.readyAt ?? "") ? -1 : 1));
       },
 
-      async ask(id) {
+      async ask(id, _stream, again) {
         const found = (await look()).find(({ name }) => name === id);
         if (found === undefined) return `there is no ${id} in the documents’ folder (${folder.path})`;
-        return found.version === null ? found.reason : found.done ? "it was read, and nothing is new in it" : null;
+        return found.version === null ? found.reason : found.done && again !== true ? "it was read, and nothing is new in it" : null;
       },
 
       text(id, _stream, from, { version }) {

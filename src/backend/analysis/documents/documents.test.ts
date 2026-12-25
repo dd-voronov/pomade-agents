@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { DocumentTold } from "../../../shared/language.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
+import { readAgain, readingsOf } from "../runs/again.ts";
 import { languageStream } from "../runs/language.ts";
 import { rows } from "../runs/rows.ts";
 import { createAnalysisRuns, type AnalysisRuns } from "../runs/runs.ts";
@@ -90,6 +91,29 @@ describe("a document", () => {
     await put("letter.md", LETTER);
     expect((await find("letter.md"))?.state).toBe("analysed");
     expect((await read()).texts).toEqual([]);
+  });
+
+  it("read once more is read whole, its words of now and nothing marked as read, once", async () => {
+    const again = (): Promise<unknown> => readAgain({ database, streams: runs.streams, now: () => OLD }, { sources: [{ kind: "document", id: "letter.md" }] });
+    await put("letter.md", LETTER);
+    expect(await again()).toMatchObject({ sources: [{ asked: [], why: "language: it was not read yet" }] });
+    await read([HE_GO]);
+    await put("letter.md", LETTER.replace("Dear Nora", "Dear all"));
+    await read();
+    expect(await again()).toMatchObject({ sources: [{ asked: ["language"], why: null }] });
+    expect((await find("letter.md"))?.state).toBe("waiting");
+    // What stands for a reading goes with the document to a new name.
+    await rename(at("letter.md"), at("invitation.md"));
+    expect((await find("invitation.md"))?.state).toBe("waiting");
+    const { texts, answers } = await read([HE_GO]);
+    expect(texts).toEqual(["L1 Dear all,\nL3 I write you because of the quiz.\nL5 He go home every day.\n"]);
+    expect(answers).toEqual([{ ok: true, told: { finds: 1 } }]);
+    expect((await find("invitation.md"))?.state).toBe("analysed");
+    expect((await read()).texts).toEqual([]);
+    expect(database.use((db) => readingsOf(db, { kind: "document", id: "invitation.md" }))).toMatchObject([{ number: 1, pieces: { from: 1, through: 2 } }, { number: 2, pieces: { from: 3, through: 3 } }]);
+    // A change after it is judged by itself again.
+    await put("invitation.md", LETTER.replace("Dear Nora", "Dear both"));
+    expect((await read()).texts).toEqual(["L1 Dear both,\nL3 [read before] I write you because of the quiz.\nL5 [read before] He go home every day.\n"]);
   });
 
   it("under a new name is the same one with all that came of it, and a copy of one is not read", async () => {
