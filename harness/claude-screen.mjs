@@ -15,6 +15,11 @@
 //   crash        the agent ends with status 1
 //   crash-shell  the shell of its tab dies, and the agent with it
 //   say <text>   the text is submitted as if typed
+//   sh <command> a shell command of the agent's, run in its terminal's environment and, as Claude Code runs one, with
+//                `CLAUDE_CODE_SESSION_ID`; what came of it is in `<session>.told`: `{ code, stdout, stderr }`
+//
+// A paste is one piece in the composer, and is recorded as Claude Code 2.1.358 records it: with four lines or more, or over 800
+// characters, in `<pasted_content>` tags. A first message given as an argument stands as it is. `--session-id <id>` names the session.
 //
 // With `$STAND_IN_PACE_MS` a turn needs no order: that long after its message, or after the answer to its dialog, it
 // does what the message says — `question`, `permission`, `crash`, `long` (works on until Esc, or for ten minutes) — and
@@ -22,8 +27,9 @@
 //
 // `--resume <id>` of a session with no transcript where Claude Code looks fails, as Claude Code does.
 
-import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const cwd = process.cwd();
@@ -32,6 +38,10 @@ const orders = process.env.STAND_IN_ORDERS;
 
 const args = process.argv.slice(2);
 const resumed = args.includes("--resume") ? args[args.indexOf("--resume") + 1] : null;
+const named = args.includes("--session-id") ? args[args.indexOf("--session-id") + 1] : null;
+/** The arguments that are followed by a value. */
+const TAKES = ["--resume", "--session-id", "--model", "--effort"];
+const given = args.find((arg, i) => !arg.startsWith("--") && !TAKES.includes(args[i - 1])) ?? null;
 const pace = Number(process.env.STAND_IN_PACE_MS ?? 0);
 const LONG_MS = 10 * 60_000;
 let session = resumed;
@@ -39,6 +49,8 @@ let session = resumed;
 let screen = "composer";
 let working = false;
 let draft = "";
+/** What the marks of long pastes in the draft stand for. */
+const pastes = new Map();
 const said = [];
 /** What a turn at its own pace does next. */
 let next = null;
@@ -57,6 +69,16 @@ const command = (name) => {
   record({ type: "user", message: { role: "user", content: "<local-command-stdout></local-command-stdout>" } });
 };
 
+/** A paste as the composer takes it: short, it is text; long, a mark. */
+function paste(text) {
+  const breaks = text.split("\n").length - 1;
+  if (breaks < 3 && text.length <= 800) return text;
+  const mark = `[Pasted text #${pastes.size + 1} +${breaks} lines]`;
+  const id = randomBytes(2).toString("hex");
+  pastes.set(mark, `\n\n<pasted_content id="${id}">\n${text}\n</pasted_content id="${id}">\n`);
+  return mark;
+}
+
 const RULE = "─".repeat(60);
 const HELP = ["A stand-in, not Claude Code. Type one of these words and press Enter:", "question · permission · crash · long · /clear · /exit", "Any other message gets an answer after some seconds. Esc stops a turn.", ""];
 
@@ -64,7 +86,7 @@ function draw() {
   const rows = [...(pace > 0 ? HELP : []), ...said.slice(-6)];
   if (screen === "permission") rows.push(RULE, " Bash command", "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend");
   else if (screen === "question") rows.push(RULE, " ☐ Season", "", " Which season first?", "", " ❯ 1. Spring", "   2. Autumn", "", " Enter to select · ↑/↓ to navigate · Esc to cancel");
-  else rows.push(pace > 0 && working ? "✻ Working…" : "", RULE, `❯ ${draft === "" ? '\x1b[2mTry "fix lint errors"\x1b[22m' : draft}`, RULE, "  ? for shortcuts");
+  else rows.push(pace > 0 && working ? "✻ Working…" : "", RULE, `❯ ${draft === "" ? '\x1b[2mTry "fix lint errors"\x1b[22m' : draft.replaceAll("\n", "\r\n  ")}`, RULE, "  ? for shortcuts");
   process.stdout.write(`\x1b]0;${working && screen === "composer" ? "◐" : "✳"} Claude\x07\x1b[2J\x1b[H${rows.join("\r\n")}`);
   // For a person the cursor is in the composer.
   if (pace > 0 && screen === "composer") process.stdout.write(`\x1b[2A\r\x1b[${2 + draft.length}C`);
@@ -114,12 +136,15 @@ function submit() {
     return;
   }
   if (session === null) {
-    session = randomUUID();
+    session = named ?? randomUUID();
     write({ type: "mode", mode: "normal" });
   }
-  said.push(`> ${message}`);
+  said.push(`> ${message.replaceAll("\n", "\r\n  ")}`);
   working = true;
-  record({ type: "user", origin: { kind: "human" }, promptSource: "typed", message: { role: "user", content: message } });
+  let content = message;
+  for (const [mark, text] of pastes) content = content.replace(mark, () => text);
+  pastes.clear();
+  record({ type: "user", origin: { kind: "human" }, promptSource: "typed", message: { role: "user", content } });
   const word = message.toLowerCase();
   if (["question", "permission", "crash"].includes(word)) goOn(word, pace);
   else goOn("done", word === "long" ? LONG_MS : pace);
@@ -138,13 +163,22 @@ function key(k) {
   else if (k >= " ") draft += k;
 }
 
+function run(line) {
+  const told = join(orders, `${session}.told`);
+  execFile("/bin/zsh", ["-c", line], { cwd, env: { ...process.env, CLAUDE_CODE_SESSION_ID: session }, maxBuffer: 1 << 26 }, (err, stdout, stderr) => {
+    writeFileSync(`${told}.tmp`, JSON.stringify({ code: err === null ? 0 : (err.code ?? 1), stdout, stderr }));
+    renameSync(`${told}.tmp`, told);
+  });
+}
+
 function obey(order) {
   if (order === "done") endTurn("Done.");
   else if (order === "permission" || order === "question") screen = order;
   else if (order.startsWith("say ")) {
     draft = order.slice(4);
     submit();
-  } else if (order === "crash") leave(1);
+  } else if (order.startsWith("sh ")) run(order.slice(3));
+  else if (order === "crash") leave(1);
   else if (order === "crash-shell") process.kill(process.ppid, "SIGKILL");
   else throw new Error(`unknown order: ${order}`);
 }
@@ -157,14 +191,34 @@ if (resumed !== null) said.push(`RESUMED ${resumed}`);
 
 process.stdin.setRawMode(true);
 process.stdin.setEncoding("utf8");
+const PASTE_RE = /\x1b\[200~([\s\S]*?)\x1b\[201~/;
+/** The keys that are not taken yet: a paste may come in several parts. */
+let coming = "";
+function take(keys) {
+  // Arrow keys and the like are sequences, no Esc of the user's.
+  for (const k of keys.replace(/\x1b\[[0-9;?]*[A-Za-z~]/g, "")) key(k);
+}
 process.stdin.on("data", (data) => {
-  // Arrow keys and the marks around a paste are sequences, no Esc of the user's.
-  for (const k of data.replace(/\x1b\[[0-9;?]*[A-Za-z~]/g, "")) key(k);
+  coming += data;
+  for (let found = PASTE_RE.exec(coming); found !== null; found = PASTE_RE.exec(coming)) {
+    take(coming.slice(0, found.index));
+    if (screen === "composer") draft += paste(found[1].replace(/\r\n?/g, "\n"));
+    coming = coming.slice(found.index + found[0].length);
+  }
+  if (!coming.includes("\x1b[200~")) {
+    take(coming);
+    coming = "";
+  }
   draw();
 });
 process.on("SIGHUP", () => process.exit(129));
 process.stdout.write("\x1b[?2004h");
 draw();
+if (given !== null) {
+  draft = given;
+  submit();
+  draw();
+}
 
 setInterval(() => {
   if (session === null) return;
