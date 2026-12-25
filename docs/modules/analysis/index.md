@@ -8,7 +8,7 @@ kind: reference
 # analysis
 
 What the app makes of a session for whoever studies it: the **prepared text**, the conversation as an agent can read it, and the **facts**,
-its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
+its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), by [the skills](skills.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
 says how they come about. Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
 
 ## From a copy to an answer

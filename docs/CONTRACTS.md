@@ -33,7 +33,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
-| `skills` | one, `skills/pomade-agents-sessions` — the session-data format skill ("Command" below) |
+| `skills` | one, `skills/pomade-agents-sessions` — the session-data format skill ("Command" below). The `skills/analysis-*` of the build are not declared: the backend places them ("Analysis runs" below) |
 | `outsideWorkspace` | `~/.claude/`, `~/.codex/`, `~/.zshrc` — the paths outside the workspace the backend uses (`~/.zshrc`: a new agent's alias is appended there, "Creating an agent" below); Pomade shows them at install (HOST-API §1). A folder of transcripts the user adds in Settings may be anywhere and is only read ("Session settings" below) |
 
 ## Surfaces and routes
@@ -1917,18 +1917,21 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 
 | Method | Params → answer |
 |---|---|
-| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting }`. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
-| `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, source, piece }` or `null`. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
+| `analysis.start` | `{ limit?, sources?, streams?, options?, session?, tabId? }` → `{ run, streams, limit, waiting, skillNotes }`. `limit` 10, at most 100. `sources` (`{ kind: "session" \| "document" \| "project", id }`): only these, due or not |
+| `analysis.next` | `{ run }` → `{ assignment, running, then }`. `assignment`: `{ work, stream, step, skill, skillPath, source, piece }` or `null`; `skillPath`: the `SKILL.md` to follow, absolute, `null` when the app has none of that name. `then`: `do`, `wait` (until a work is handed in), `again` (at once), `end` |
 | `analysis.work` | `{ work }` → `{ assignment, options, material, files }` |
 | `analysis.handIn` | `{ work, result, skill? }` → `{ ok: true, told, already? }`, `{ ok: false, problems }` (nothing kept, the work is still the agent's) or `{ ok: false, gone }` (it is not) |
 | `analysis.fail` · `analysis.end` | `{ work, reason }` → `{ final }`: not tried again by itself · `{ run }` → `{}` |
 | `analysis.ask` · `analysis.retry` | `{ sources, streams? }` → `{ sources: { source, asked, why }[] }`; `why`: nothing is to be done for it |
-| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, items, since }`. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
+| `analysis.list` | `{ states?, limit? }` → `{ totals, lastRun, running, items, since, skillNotes }`. An item: a source with its `state` (`running`, `failed`, `waiting`, `analysed`, `skipped`), `title`, `project`, `spent` and per stream the state, step, piece, reason, attempts and counts. 200 items, at most 5000; `totals` count all |
 | `analysis.results` | a source → `{ item, facts, knowledge, language, suggestions, steps }`: all that came of it, and each go at a step with its times, skill and tokens |
 | `analysis.mark` | `{ kind: "knowledge" \| "language" \| "signal", id, wrong, note? }` → `{ mark, signal, status }`; `status`: the signal's in the graph now |
 | `analysis.contradictions` · `analysis.settle` | → `{ pairs }`, both sides still active · `{ holds, gives }` → `{ wrote }` |
 | `analysis.job` | `{ write? }` → `{ text, path, state }`; `state`: `shown`, `written`, `there` (a file of that name stays as it is), `no-runner` |
 
+- **The skills in the workspace** — `Knowledge/_skills/apps/pomade-agents/<name>/`, a copy of each `skills/analysis-*` of the build, made at the backend's start (`src/backend/skills/placed-skills.ts`).
+  `.placed.json` in it: `{ version, files: { <path>: <sha256> } }`, as it was put there. Only a copy that still matches it is replaced, and not by an older version; anything else stays.
+  `skillNotes`: sentences for the user on what stayed or could not be placed. Without `Knowledge` nothing is made and `skillPath` is in the installed app ([skills](modules/analysis/skills.md)).
 - **Change notice — `analysis.changed`** `{ epoch, revision }`: `list` or `results` answers differently.
 - **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
   database or the graph cannot be used.
