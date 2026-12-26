@@ -40,7 +40,7 @@ const SAID = [
 const find = (n: number, type: string, text: string, quote: string): object => ({ id: `s${n}`, type, text, confidence: "high", about: ["atlas"], quote });
 const FINDS = [
   find(1, "decision", "Map tiles are stored on the device under their zoom level and place, never under the full web address.", "So store them by zoom and place"),
-  find(2, "decision", "Old tiles are removed after 60 days without use, or when the store grows over 400 MB, whichever comes first.", "Sixty days, and not more than four hundred megabytes"),
+  { ...find(2, "decision", "Old tiles are removed after 60 days without use, or when the store grows over 400 MB, whichever comes first.", "Sixty days, and not more than four hundred megabytes"), why: "The phones have little room.", refused: ["30 days: a trip is planned longer ahead"] },
   find(3, "correction", "Every offline fix is tried with the network switched off on a real phone before it counts as done.", "Always try it on a phone with no network first"),
   find(4, "preference", "Nothing is deleted or cleared without asking first, every time.", "Ask me before you clear anything, I said it already"),
   find(5, "preference", "When a tile is missing, show the lower zoom level stretched and blurred, not an empty grey square.", "Blurry is fine. Grey looks broken"),
@@ -182,6 +182,8 @@ test("the results of a session are one line, open to all that was found, and eac
   await expect(pieces.nth(0)).toContainText("The other one: Try offline behavior in the browser");
   await expect(pieces.nth(1)).toContainText(`The older one: ${OLD}`);
   await expect(pieces.nth(1).locator("blockquote")).toHaveText(`“${quote}”`);
+  await expect(box.getByTestId("grounds")).toHaveCount(1);
+  await expect(pieces.nth(1).getByTestId("grounds").locator("p")).toHaveText(["Why: The phones have little room.", "Refused: 30 days: a trip is planned longer ahead"]);
   await shoot(page, tab, "open");
   // The rest is read in the Graph, in a tab of its own.
   await expect(box.getByTestId("group-knowledge")).toContainText("Open full list in a new tab6 pieces");

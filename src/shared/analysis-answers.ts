@@ -43,7 +43,7 @@ export const isAnalysisResults = (v: unknown): v is AnalysisResults =>
     facts: or(isObject),
     readings: all(has({ stream: isText, number: isNumber })),
     shown: each(isNumber),
-    knowledge: all((find) => isFind(find) && has({ graph: or(has({ recurrence: isNumber, status: isText, other: or(has({ id: isText, text: isText })), open: isFlag })) })(find)),
+    knowledge: all((find) => isFind(find) && has({ refused: all(isText), graph: or(has({ recurrence: isNumber, status: isText, other: or(has({ id: isText, text: isText })), open: isFlag })) })(find)),
     language: all(isFind),
     suggestions: all(isTold),
     steps: all(has({ work: isNumber, stream: isText, step: isText, state: isText })),
@@ -74,7 +74,7 @@ export const isForAgent = (v: unknown): v is ForAgent => has({ project: or(isTex
 
 const isSeen = has({ folder: or(has({ path: isText, shown: isText })), state: isText, problem: or(isText), signals: isNumber, entities: isNumber, links: isNumber });
 const isPage = has({ next: or(isText), startedOver: isFlag });
-const isRow = has({ id: isText, type: isText, text: isText, status: isText, projects: or(all(isObject)), session: or(isObject), topics: all(isObject), contradicts: isFlag });
+const isRow = has({ id: isText, type: isText, text: isText, refused: all(isText), status: isText, projects: or(all(isObject)), session: or(isObject), topics: all(isObject), contradicts: isFlag });
 const isPiece: Check = (v) => isRow(v) && has({ change: isObject })(v);
 
 export const isGraphLately = (v: unknown): v is GraphLately =>
@@ -107,7 +107,7 @@ export const isGraphFound = (v: unknown): v is GraphFound =>
 
 const isGroup = has({ items: all(isObject), more: isNumber });
 export const isGraphNodeAnswer = (v: unknown): v is GraphNodeAnswer =>
-  isSeen(v) && has({ node: or(has({ id: isText, kind: isText })), neighbours: or(has({ linked: isGroup, topics: isGroup, alike: isGroup, latest: isGroup, links: all(isObject) })) })(v);
+  isSeen(v) && has({ node: or((node) => has({ id: isText, kind: isText })(node) && (!isObject(node) || node.kind !== "signal" || isRow(node))), neighbours: or(has({ linked: isGroup, topics: isGroup, alike: isGroup, latest: isGroup, links: all(isObject) })) })(v);
 
 export const isLanguageSettings = (v: unknown): v is LanguageSettings => has({ off: or(isText), switchedOff: all(isText) })(v);
 

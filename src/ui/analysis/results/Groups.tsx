@@ -17,6 +17,7 @@ import detail from "../../sessions/DetailPanel.module.css";
 import { useLanguageSettings } from "../data/useAnalysisSettings.ts";
 import type { MarkIt } from "../data/useMarking.ts";
 import { costText, countText, durationText, numberText, typeText } from "../parts/format.ts";
+import { GroundsText } from "../parts/GroundsText.tsx";
 import { languageOf } from "../parts/item.ts";
 import { LanguageItem, type LanguageItemProps } from "../parts/LanguageItem.tsx";
 import { Steps } from "../parts/Steps.tsx";
@@ -196,6 +197,7 @@ function Knowledge({ find, fate, onMark }: { find: KnowledgeFind; fate: Fate; on
           {find.text}
         </button>
       )}
+      <GroundsText of={find} />
       {find.quote === "" ? <p className={styles.noQuote}>No quote</p> : <blockquote className={styles.quote}>“{find.quote}”</blockquote>}
       {other !== null && (fate.kind === "replaced" || fate.kind === "contradicts") && (
         <p className={styles.other}>

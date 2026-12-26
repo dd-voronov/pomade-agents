@@ -71,7 +71,7 @@ describe("words", () => {
   });
 
   it("sum up a topic's pieces in one order, unknown types last", () => {
-    expect(piecesText([{ type: "habit", signals: 2 }, { type: "technical", signals: 3 }, { type: "preference", signals: 1 }])).toBe("6 pieces: 1 preference, 3 technical, 2 habits");
+    expect(piecesText([{ type: "habit", signals: 2 }, { type: "technical", signals: 3 }, { type: "question", signals: 2 }, { type: "preference", signals: 1 }])).toBe("8 pieces: 1 preference, 3 technical, 2 questions, 2 habits");
     expect(piecesText([])).toBe("0 pieces");
   });
 

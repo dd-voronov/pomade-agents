@@ -7,8 +7,9 @@
 /** The version of the shape this app reads and writes. A folder without `graph.json` holds version 1. */
 export const SHAPE_VERSION = 1;
 
-/** The types of signal a find may have; a graph may hold others. `remark`: what was said about how a session went. */
-export const SIGNAL_TYPES = ["preference", "decision", "correction", "fact", "insight", "pattern", "friction", "idea", "connection", "technical", "remark"] as const;
+/** The types of signal a find may have; a graph may hold others. `question`: open when its session ended. `remark`: what was said about how a session
+ *  went. */
+export const SIGNAL_TYPES = ["preference", "decision", "correction", "fact", "insight", "pattern", "friction", "idea", "connection", "technical", "question", "remark"] as const;
 export type SignalType = (typeof SIGNAL_TYPES)[number];
 
 /** The types a new entity may have. `session` nodes are made by the writer. */
@@ -34,6 +35,17 @@ export interface SignalNode {
   said?: string;
   quote?: string;
   projects?: string[];
+  /** The reason that was told. */
+  why?: string | null;
+  /** What was turned down or replaced. */
+  refused?: string[] | null;
+  /** Said for one occasion only: no rule. */
+  once?: boolean | null;
+}
+
+/** The reason of a signal, what was refused with it and whether it was said for one occasion, each only where the signal has it. */
+export function groundsOf({ why, refused, once }: Pick<SignalNode, "why" | "refused" | "once">): { why?: string; refused?: string[]; once?: true } {
+  return { ...(typeof why === "string" ? { why } : {}), ...(refused == null || refused.length === 0 ? {} : { refused }), ...(once === true ? { once } : {}) };
 }
 
 export interface EntityNode {
@@ -131,6 +143,9 @@ function nodeProblem(node: Shape): string | null {
   if (node.said !== undefined && !isDate(node.said)) return `the said of ${id} is not a date`;
   if (node.quote !== undefined && !isText(node.quote)) return `the quote of ${id} is not a text`;
   if (node.projects !== undefined && !isTexts(node.projects)) return `the projects of ${id} are not a list of ids`;
+  if (!isMissing(node.why) && !isText(node.why)) return `the why of ${id} is not a text`;
+  if (!isMissing(node.refused) && !isTexts(node.refused)) return `the refused of ${id} is not a list of texts`;
+  if (!isMissing(node.once) && typeof node.once !== "boolean") return `the once of ${id} is not true`;
   return null;
 }
 

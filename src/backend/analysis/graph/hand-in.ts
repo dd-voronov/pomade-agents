@@ -11,6 +11,12 @@ export interface Find {
   id: string;
   type: SignalType;
   text: string;
+  /** The reason, when one was told. */
+  why?: string;
+  /** What was turned down or replaced, each with its reason if one was told. */
+  refused?: string[];
+  /** Said for one occasion only: no rule. */
+  once?: true;
   confidence: "high" | "med" | "low";
   /** Ids of entities: what it is about, and who or what else takes part. */
   about: string[];
@@ -174,11 +180,27 @@ class Reader {
     }
     return [...new Set(list)];
   }
+
+  /** The three that are left out when they were not told: nobody should make one up to have the key filled. */
+  grounds(): Pick<Find, "why" | "refused" | "once"> {
+    const { why, once } = this.value;
+    const isEmpty = typeof why === "string" && why.trim() === "";
+    if (isEmpty) this.say("has an empty why: leave it out when no reason was told");
+    const refused = [...new Set(this.texts("refused").map((text) => text.trim()))];
+    const long = refused.find((text) => text.length > TEXT_MAX);
+    if (long !== undefined) this.say(`has a text of ${long.length} characters in refused; it takes ${TEXT_MAX}`);
+    if (this.has("once") && once !== true) this.say(`has once that is ${shown(once)}: it is true, or left out`);
+    return {
+      ...(this.has("why") && !isEmpty ? { why: this.text("why", TEXT_MAX) } : {}),
+      ...(refused.length === 0 ? {} : { refused }),
+      ...(once === true ? { once } : {}),
+    };
+  }
 }
 
 function readFind(value: unknown, at: string, problems: string[]): Find {
   const name = isObject(value) && typeof value.id === "string" ? `${at} (${value.id})` : at;
-  const r = new Reader(value, name, ["id", "type", "text", "confidence", "about", "involves", "said", "quote", "projects", "vaultRef", "resembles"], problems);
+  const r = new Reader(value, name, ["id", "type", "text", "why", "refused", "once", "confidence", "about", "involves", "said", "quote", "projects", "vaultRef", "resembles"], problems);
   const about = r.texts("about");
   if (about.length === 0) r.say("needs about, the id of at least one entity");
   // The extraction's tables say medium, the graph med.
@@ -187,6 +209,7 @@ function readFind(value: unknown, at: string, problems: string[]): Find {
     id: r.match("id", FIND_ID_RE, "like s1"),
     type: r.oneOf("type", SIGNAL_TYPES),
     text: r.text("text", TEXT_MAX),
+    ...r.grounds(),
     confidence,
     about,
     involves: r.texts("involves").filter((id) => !about.includes(id)),

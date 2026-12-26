@@ -4,7 +4,7 @@
 // What a graph does not hold (a quote, a date, a project) is `null`, never an error, and so is a node that is gone. The shapes are type
 // aliases, so they are JSON values to the broker as they are.
 
-import type { KnowledgeFind, Mark } from "./analysis-runs.ts";
+import type { Grounds, KnowledgeFind, Mark } from "./analysis-runs.ts";
 import type { SessionsChanged } from "./sessions.ts";
 
 /** Params `GraphLatelyParams`; answers `GraphLately`. */
@@ -59,7 +59,7 @@ export type SessionNamed = {
 export type TopicCounted = TopicNamed & { signals: number };
 export type SignalNamed = { id: string; type: string; text: string; status: string };
 
-export type SignalRow = SignalNamed & {
+export type SignalRow = SignalNamed & Grounds & {
   quote: string | null;
   /** When it was said, a day or a time; `dateFrom` `session`: only the day its session began is known. */
   date: string | null;

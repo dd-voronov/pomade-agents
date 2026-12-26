@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isDate, lineFor, readGraph, versionProblem } from "./shape.ts";
-import { EDGES, NODES, edge, signal, textOf } from "./test-rig.ts";
+import { EDGES, NODES, OLD_SESSION, edge, signal, textOf } from "./test-rig.ts";
 
 const problemOf = (nodes: string, edges: string): string | null => {
   const read = readGraph(nodes, edges);
@@ -27,6 +27,13 @@ describe("the shape of a graph", () => {
     expect(problemOf(textOf(nodes.map((node) => ("id" in node && node.id === "sig-000001" ? { ...node, status: "superseded" } : node))), textOf(edges))).toBeNull();
   });
 
+  it("takes the reason, what was refused and the mark of one occasion, and each of them empty", () => {
+    const links = [edge("sig-000006", "about", "quizlab"), edge("sig-000006", "extracted_from", OLD_SESSION)];
+    for (const more of [{ why: "It has to work on a train.", refused: ["a cloud database: it needs a network"], once: true }, { why: null, refused: [], once: false }, { refused: null, once: null }]) {
+      expect(problemOf(textOf([...NODES, signal("sig-000006", "New.", { signal_type: "question", ...more })]), textOf([...EDGES, ...links])), JSON.stringify(more)).toBeNull();
+    }
+  });
+
   it.each([
     ["{", /nodes\.jsonl line 8: it is not a JSON object$/],
     [lineFor(signal("sig-7", "Short id.")), /cannot be the id of a signal/],
@@ -36,6 +43,9 @@ describe("the shape of a graph", () => {
     [lineFor(signal("sig-000007", "A.", { status: "old" })), /status of sig-000007 is none of active, superseded, disputed/],
     [lineFor(signal("sig-000007", "A.", { said: "yesterday" })), /said of sig-000007 is not a date/],
     [lineFor(signal("sig-000007", "A.", { projects: "quizlab" })), /projects of sig-000007/],
+    [lineFor(signal("sig-000007", "A.", { why: 5 })), /why of sig-000007 is not a text/],
+    [lineFor(signal("sig-000007", "A.", { refused: "a cloud database" })), /refused of sig-000007 is not a list of texts/],
+    [lineFor(signal("sig-000007", "A.", { once: "yes" })), /once of sig-000007 is not true/],
     [lineFor(signal("sig-000007", "A.")), /sig-000007 is about nothing \(no edge about\) \(and 1 more\)/],
     ['{"id": "x", "class": "thing"}', /class of x is neither signal nor entity/],
     ['{"id": "x", "class": "entity", "entity_type": "app"}', /x has no name/],

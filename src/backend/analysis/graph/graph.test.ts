@@ -294,6 +294,49 @@ describe("a write", () => {
   });
 });
 
+describe("the reason, what was refused and one occasion", () => {
+  const CLOUD = ["a cloud database: it needs a network"];
+  const run = (n: number, more: object, target?: string): Promise<Written> =>
+    written({ pieces: [piece([find("s1", FOREIGN, more)], { run: n })], ...(target === undefined ? {} : { verdicts: [{ find: `22222222-s01-00${n}:s1`, verdict: "repeat", target }] }) });
+  const line = async (id: string): Promise<Record<string, unknown>> => parsed(linesOf((await textsIn(folder)).nodes).find((one) => one.includes(`"id": "${id}"`)));
+  beforeEach(() => putGraph(folder));
+
+  it("are written with a find that has them, and told with a signal like another find", async () => {
+    await run(1, { type: "question", why: "It has to work on a train.", refused: CLOUD, once: true });
+    expect(await line("sig-000006")).toMatchObject({ signal_type: "question", value: FOREIGN, why: "It has to work on a train.", refused: CLOUD, once: true });
+    const answer = await graph.similar([piece([find("s1", FOREIGN)], { run: 2 })]);
+    if (!answer.ok) throw new Error(answer.problems.join());
+    expect(answer.value.signals["sig-000006"]).toMatchObject({ why: "It has to work on a train.", refused: CLOUD, once: true });
+    // By the text alone it must be answered, as before: its reason makes a find like nothing.
+    const other = await graph.similar([piece([find("s1", "Cards are blue on Sundays.", { why: "It has to work on a train." })], { run: 2 })]);
+    expect(other).toMatchObject({ value: { finds: [{ mustAnswer: null, similar: [] }] } });
+  });
+
+  it("are filled in by a repeat where there is none, and stay where there is one", async () => {
+    const { nodes: before } = await textsIn(folder);
+    await run(1, {}, "sig-000001");
+    expect(Object.keys(await line("sig-000001"))).toEqual(Object.keys(parsed(linesOf(before)[3])));
+    await run(2, { refused: CLOUD }, "sig-000001");
+    await run(3, { why: "Nora learns by ear.", refused: ["another thing"] }, "sig-000001");
+    await run(4, { why: "Another reason.", refused: ["a third"] }, "sig-000001");
+    expect(await line("sig-000001")).toMatchObject({ recurrence: 5, why: "Nora learns by ear.", refused: CLOUD });
+    // An empty one is none.
+    await putGraph(folder, NODES.map((node) => ("id" in node && node.id === "sig-000002" ? { ...node, why: null, refused: [] } : node)));
+    await run(5, { why: "It needs no server.", refused: CLOUD }, "sig-000002");
+    expect(await line("sig-000002")).toMatchObject({ why: "It needs no server.", refused: CLOUD });
+  });
+
+  it("said again without the mark of one occasion it is a rule; a rule said for one occasion stays one", async () => {
+    await run(1, { once: true });
+    await run(2, { once: true }, "sig-000006");
+    expect(await line("sig-000006")).toMatchObject({ recurrence: 2, once: true });
+    await run(3, {}, "sig-000006");
+    await run(4, { once: true }, "sig-000006");
+    expect(await line("sig-000006")).toMatchObject({ recurrence: 4 });
+    expect(await line("sig-000006")).not.toHaveProperty("once");
+  });
+});
+
 describe("a write cut short", () => {
   const added = signal("sig-000006", FOREIGN, { sources: [nameOf("s1")] });
   const lines = [edge("sig-000006", "about", "quizlab"), edge("sig-000006", "extracted_from", OLD_SESSION)];

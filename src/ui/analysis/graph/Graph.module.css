@@ -656,6 +656,10 @@ section:first-child > .head {
   max-width: 100%;
 }
 
+.grounds {
+  margin-bottom: var(--space-2);
+}
+
 .quote {
   margin: 0;
   padding-left: 10px;

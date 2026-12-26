@@ -5,10 +5,12 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SessionFacts, Stream } from "../../../shared/analysis.ts";
 import {
   SOURCE_STATES,
+  toldGrounds,
   type AnalysisGlance,
   type AnalysisList,
   type AnalysisListParams,
   type AnalysisResults,
+  type Grounds,
   type KnowledgeFind,
   type ListItem,
   type RunEnded,
@@ -325,6 +327,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
                 type: String(r.type),
                 text: String(r.text),
                 quote: String(r.quote),
+                ...toldGrounds(parsed<Partial<Grounds>>(r.details) ?? {}),
                 line: Number(r.line),
                 saidAt: text(r.said_at),
                 decision: text(r.decision) as KnowledgeFind["decision"],

@@ -33,7 +33,7 @@ function keysOf(value: unknown, keys = new Set<string>()): Set<string> {
 
 const find = (id: string, text: string, more: object = {}): { id: string } & Record<string, unknown> => ({ id, type: "fact", text, confidence: "high", about: ["quizlab"], quote: "one local file, no cloud", ...more });
 const FINDS = [
-  find("s1", "QuizLab keeps its cards in one local file."),
+  find("s1", "QuizLab keeps its cards in one local file.", { why: "It has to work on a train.", refused: ["a cloud database"], once: true }),
   find("s2", "QuizLab is released on Tuesdays.", { projects: ["quizlab"] }),
   find("s3", "The colours of QuizLab come from one table."),
   find("s4", "The phone version of QuizLab has no menu."),
