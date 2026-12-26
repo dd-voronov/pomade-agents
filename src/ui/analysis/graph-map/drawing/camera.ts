@@ -1,6 +1,6 @@
 // Where the map is looked at from: its middle, its scale, and how it moves there. Nothing here knows the page or the drawing.
 
-import { between, eased } from "./curve.ts";
+import { between, eased, mix } from "./curve.ts";
 
 export interface Point {
   x: number;
@@ -19,6 +19,8 @@ export interface View extends Point {
 
 /** Closer there is nothing more to see. */
 export const LARGEST_SCALE = 230;
+/** A map of a few pieces is not blown up to the whole window. */
+const MOST_FIT = 60;
 /** Left free around the whole map, for the names at its edge and the controls at its bottom. */
 const HOME_MARGIN = { x: 60, y: 100, down: 22 };
 /** Out to a little less than the whole. */
@@ -106,7 +108,7 @@ export class Camera implements View {
   private refit(home: boolean): void {
     const { left, top, right, bottom } = this.bounds;
     // In a window smaller than its margins there is still a map.
-    this.fit = Math.max(1e-3, Math.min(Math.max(40, this.width - HOME_MARGIN.x) / (right - left), Math.max(40, this.height - HOME_MARGIN.y) / (bottom - top)));
+    this.fit = Math.max(1e-3, Math.min(MOST_FIT, Math.max(40, this.width - HOME_MARGIN.x) / (right - left), Math.max(40, this.height - HOME_MARGIN.y) / (bottom - top)));
     if (home) this.goHome(null);
   }
 
@@ -138,6 +140,12 @@ export class Camera implements View {
     }
     const { length, at } = arc({ x: this.x, y: this.y, scale: this.scale }, to, Math.min(this.width, this.height));
     this.flight = { begun: now, ms: Math.min(2200, 420 + length * 330), at };
+  }
+  /** Straight there, in step with a map that changes: without a card's part of the window. */
+  glideTo(to: View, now: number, ms: number): void {
+    const from = { x: this.x, y: this.y, scale: this.scale };
+    this.stop();
+    this.flight = { begun: now, ms, at: (t) => ({ x: mix(from.x, to.x, t), y: mix(from.y, to.y, t), scale: from.scale * (to.scale / from.scale) ** t }) };
   }
   /** Around a point of the window, which stays where it is. `softly`: over a few pictures. */
   zoomBy(factor: number, at: Point = { x: this.width / 2, y: this.height / 2 }, softly = true): void {
@@ -197,7 +205,7 @@ export class Camera implements View {
   }
 
   private allowed(scale: number): number {
-    return between(this.fit * SMALLEST, Math.max(LARGEST_SCALE, this.fit), scale);
+    return between(this.fit * SMALLEST, LARGEST_SCALE, scale);
   }
   private zoomTo(scale: number, at: Point): void {
     const under = this.toMap(at.x, at.y);

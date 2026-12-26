@@ -27,28 +27,27 @@ float areaOpen(int area) { return texelFetch(uAreas, ivec2(area, 1), 0).x; }
 float lightOf(int area, float dimmed) { return mix(1., mix(dimmed, 1., texelFetch(uAreas, ivec2(area, 1), 0).y), uDim); }
 `;
 
-/** A dot, which moves in two ways: between two levels it comes out of the one it is merged into, and after a change of the map it glides from where it was. */
+/** A dot. Between two levels it comes out of the one it goes into; when another map takes the place of this one, it glides to where its piece stands there. */
 const DOT = `
 layout(location=0) in vec2 corner;
-layout(location=1) in vec4 iPlace; // x y, and x y of the dot it is merged into one level up
-layout(location=2) in vec4 iOf;    // x y of its topic or area, pieces, pieces of the one it is merged into
-layout(location=3) in vec4 iWhat;  // area, 1 with a topic, share of new pieces, how many dots that one is merged of
-layout(location=4) in vec4 iFrom;  // x y before the map changed, its color then (-1: the same), and how much of it was seen
-layout(location=5) in float iFreshAbove; // share of new pieces of the one it is merged into
+layout(location=1) in vec4 iPlace; // x y, and x y of the dot of the level above that it goes into
+layout(location=2) in vec4 iOf;    // x y of its topic or area, pieces, pieces of the one it goes into
+layout(location=3) in vec4 iWhat;  // area, 1 with a topic, share of new pieces, how many dots go into that one
+layout(location=4) in vec4 iGoal;  // x y on the next map, its color there (-1: the same; -2: it is not there), share of new pieces of the one it goes into
 
-uniform float uApart; // 0 merged, 1 each at its own place
-uniform float uGlide; // 0 where they were, 1 where they are now
+uniform float uApart; // 0 all in the ones they go into, 1 each at its own place
+uniform float uGlide; // 0 here, 1 where it stands on the next map
+uniform float uSeen;
 uniform float uClose; // 1 close up, where single pieces are read
 uniform float uMean;  // pieces in a dot, on average
 
 int dotArea() { return int(iWhat.x); }
-vec2 dotPlace() { return mix(iFrom.xy, mix(iPlace.zw, iPlace.xy, uApart), uGlide); }
-float dotSeen() { return mix(iFrom.w, 1., uGlide); }
+vec2 dotPlace() { return mix(mix(iPlace.zw, iPlace.xy, uApart), iGoal.xy, uGlide); }
+float dotSeen() { return uSeen * (iGoal.z < -1.5 ? 1. - uGlide : 1.); }
 vec3 dotColor() {
-  vec3 now = areaColor(dotArea());
-  if (iFrom.z < 0. || uGlide >= 1.) return now;
-  vec3 was = vec3(floor(iFrom.z / 65536.), floor(mod(iFrom.z / 256., 256.)), mod(iFrom.z, 256.)) / 255.;
-  return mix(was, now, uGlide);
+  vec3 here = areaColor(dotArea());
+  if (iGoal.z < 0.) return here;
+  return mix(here, vec3(floor(iGoal.z / 65536.), floor(mod(iGoal.z / 256., 256.)), mod(iGoal.z, 256.)) / 255., uGlide);
 }
 
 // The same as asideOf and radiusOf in dots.ts.
@@ -59,7 +58,7 @@ vec2 aside(vec2 at, float open, float radius) {
   vec2 way = (at - middle) / size;
   float far = length(way);
   if (far >= 1. || far < .01) return at;
-  return mix(at, middle + way / far * size, open * uGlide * (1. - smoothstep(20., 34., uScale)));
+  return mix(at, middle + way / far * size, open * (1. - uGlide) * (1. - smoothstep(20., 34., uScale)));
 }
 float dotRadius(float pieces, float open) {
   float cloud = .6 + .7 * sqrt(pieces / uMean);

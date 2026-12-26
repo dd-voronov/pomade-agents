@@ -19,7 +19,7 @@ void main() {
   float own = iOf.z, above = iOf.w;
   radius = mix(dotRadius(above, open), dotRadius(own, open), uApart);
   merged = mix(step(1.5, above), step(1.5, own), uApart);
-  fresh = mix(iFreshAbove, iWhat.z, uApart);
+  fresh = mix(iGoal.w, iWhat.z, uApart);
   radius *= 1. + .35 * fresh * (1. - open);
   // Those that lie on each other where a level begins share the light of the one they are.
   part = mix(1. / iWhat.w, 1., uApart * uApart);
@@ -78,7 +78,7 @@ void main() {
   along = corner.x * .5 + .5;
   side = corner.y * 1.3;
   float toTopic = iWhat.y > .5 ? 1. : .3;
-  line = vec4(areaColor(area), 1.) * uSpoke * toTopic * areaOpen(area) * mix(1. / iWhat.w, 1., uApart) * lightOf(area, .1) * smoothstep(900., 200., len);
+  line = vec4(areaColor(area), 1.) * uSpoke * uSeen * toTopic * areaOpen(area) * mix(1. / iWhat.w, 1., uApart) * lightOf(area, .1) * smoothstep(900., 200., len);
   gl_Position = line.a < .003 ? vec4(2.) : onScreen(mix(from, to, along) + across * side);
 }`),
   fragment: fragment(`
