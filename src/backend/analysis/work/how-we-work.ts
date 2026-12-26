@@ -97,7 +97,7 @@ export function howWeWork({ database, analysis, graph, graphFolder, sessions, pr
 
   const aimOf = ({ options }: StepContext): Aim => {
     const aim = options[AIM_OPTION];
-    if (!isAim(aim)) throw new Error(`the run does not say what to optimise for: ${String(aim)}`);
+    if (!isAim(aim)) throw new Error(`the run does not say what to optimize for: ${String(aim)}`);
     return aim;
   };
 
@@ -248,7 +248,7 @@ export function howWeWork({ database, analysis, graph, graphFolder, sessions, pr
       alone: true,
       sources: [source],
       steps: [suggest],
-      wrongOptions: (options) => (isAim(options[AIM_OPTION]) ? null : `The stream work needs to know what to optimise for: ${AIM_OPTION} is one of ${AIMS.join(", ")}`),
+      wrongOptions: (options) => (isAim(options[AIM_OPTION]) ? null : `The stream work needs to know what to optimize for: ${AIM_OPTION} is one of ${AIMS.join(", ")}`),
       async blocked() {
         const state = await graph.state();
         return state.state === "refused" ? `The knowledge graph cannot be read, and what the user said about working is in it: ${state.problem}` : null;

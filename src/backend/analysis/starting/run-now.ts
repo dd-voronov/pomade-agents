@@ -90,7 +90,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
 
   return {
     async run({ what = "sessions", ...params }) {
-      if (params.aim !== undefined && what !== "work") throw new RunError("invalid", "Only how we work has something to optimise for");
+      if (params.aim !== undefined && what !== "work") throw new RunError("invalid", "Only how we work has something to optimize for");
       if (params.again === true && params.sources === undefined) throw new RunError("invalid", "Which ones are to be read once more must be named");
       if ((params.sources?.length ?? 0) > RUN_LIMIT_MAX) throw new RunError("invalid", `At most ${RUN_LIMIT_MAX} sources can be named, for the first message of the agent names each`);
       const before = opened.get(what);

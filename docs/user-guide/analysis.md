@@ -1,0 +1,36 @@
+---
+doc: docs/user-guide/analysis.md
+audience: users
+holds: the Analysis pages — Suggestions, and Runs with documents — task by task
+kind: reference
+---
+
+# Analysis
+
+The app can read your Done sessions and keep what later work needs: pieces of knowledge, how you write, facts about the work, and suggestions for
+how to work. Open it with **Analysis**, in the Agents icon's panel or at the top of the Agents tab. When it runs, and into which graph it writes, is in
+[Settings](settings.md#analysis). The agents that read use your accounts' tokens.
+
+## Suggestions
+
+What to do differently, with the proof from your sessions.
+
+- **To decide:** accept one as it is or in your own words (**Edit and accept…**), or refuse it with a reason; the next run reads your reasons.
+- **To apply:** the accepted ones. The app changes no document. Put them in yourself, or copy a group for an agent with its copy icon, then click
+  **Applied** or **Apply all**.
+- **Contradictions,** under To decide: two pieces of the graph that cannot both hold. Pick the one that does, or say **Both hold**.
+- **Run optimization** looks at the sessions analyzed since the last time. Choose what it is for: speed, your effort or tokens. The switch lets it run by
+  itself (needs Runner).
+
+The number beside **Suggestions** at the top counts what waits for your decision.
+
+## Runs
+
+When the analysis last ran, when it runs next, and every session and document by state.
+
+- **Run now** reads all that wait. **Analyze** on a row reads that one. **Analyze a session** takes any session, also one that still runs or was read before.
+- Click a session for its results, its chevron for the steps with their time and tokens. A document opens in its place.
+- **Drop a document** anywhere on the page: Word, RTF, ODT, PDF, Markdown or text, up to 10 MB. It is read for your language only. Whom it was for and in what
+  situation can be left out.
+- **Failed:** tried three times, now it waits for you. **Try again** starts over.
+- **Skipped:** left out, with the reason. Sessions that were Done before the analysis began are here too, and are read only by hand.

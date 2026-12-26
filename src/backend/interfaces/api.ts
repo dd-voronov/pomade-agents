@@ -491,7 +491,7 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
   };
   /** What `work` makes of a session's copy; an id neither the stores nor the copies know is `not-found`. */
   const analysed = async <T>(id: string, work: (from: Analysis) => Promise<T>): Promise<T> => {
-    if (analysis === null) throw new HostError("not-ready", "No workspace is open, so there are no copies of sessions to analyse");
+    if (analysis === null) throw new HostError("not-ready", "No workspace is open, so there are no copies of sessions to analyze");
     try {
       return await work(analysis);
     } catch (err) {

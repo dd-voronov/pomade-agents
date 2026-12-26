@@ -59,7 +59,7 @@ Each hook asks through the broker, checks the answer with its guard (`src/shared
   (why there is no answer; a value read earlier stays) and `refresh`. A backend that is away is asked again every second, one that refuses every 10 s.
 - **Pages of the graph** have `pages`, `more` (null on the last page) and `loading`. An event reads again as many pages as are shown.
 - **`null` as the question** asks nothing: for a closed part.
-- **A change** rejects with the backend's reason; the page tells it in a toast.
+- **A change** rejects with the backend's reason; the page tells it in a toast. What the backend said last shows again at once, also while it is away.
 
 ## Opening something on another page
 
@@ -76,6 +76,23 @@ One way for every page: `const open = useOpenTarget()` (`core/open-target.ts`), 
 A page never builds such a route itself, for the tab may be the wrong one. The pages of the Analysis show every project, and a project's Sessions tab only
 its own sessions. So a session of another project opens in the Workspace's tab (`OpenTargets.tsx`). A session the app does not know, and a tab that does not open, are told in a toast.
 The page that is opened reads its target from the route, so a reload keeps it.
+
+## Suggestions: `suggestions/`
+
+`useMoves.ts` lays the steps on their way over the answer and sends them one after another, so a step and its Undo never cross. `model.ts` has the
+order and the texts; `Optimize.tsx` is the head, `Card.tsx`, `ToApply.tsx` and `Contradiction.tsx` the lists. A route's target is taken once: it sets the state,
+clears a filter that hides it, opens the card and scrolls to it. Choosing another state goes back to the plain route. *Apply all* applies one by one, each for itself.
+
+## Runs: `runs/`
+
+`RunsPage` asks `analysis.list` with `kinds: [session, document]` and filters and counts itself. `runs-model.ts` has the rows and their words, `steps-model.ts` the
+steps of the last reading. An item's `goesOn` keeps it under *Running* between two steps. `useAnalyze` asks for the source first, then starts an
+agent, so it is read by the next run also when none can start. `useKeptFocus` keeps the focus with a row that changes its group.
+
+## Settings › Analysis: `settings/`
+
+`AnalysisSettings` has the switch, the schedule and the sessions per run; `GraphFolder` and `LanguageField` the other two parts; `settings-model.ts` the words.
+`setFolder` resolves `{ ok, settings | reason }`; `setProject({ project: id | ids, on })` changes all of them or none.
 
 ## Numbers: `numbers/`
 

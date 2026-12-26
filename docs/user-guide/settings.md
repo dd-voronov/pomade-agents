@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/settings.md
 audience: users
-holds: the app's Settings page — which sessions are watched, transcript folders, the archive, accounts, models by difficulty and skill folders — for users
+holds: the app's Settings page — which sessions are watched, transcript folders, the archive, accounts, models by difficulty, the analysis and skill folders — for users
 kind: reference
 ---
 
@@ -9,49 +9,6 @@ kind: reference
 
 Click the gear at the right of the bar at the top of the Agents tab. The page holds the Agents app's own
 settings, kept in `Apps/pomade-agents/settings.yaml` in your workspace, so they travel with it.
-
-## Sessions to watch
-
-- **Every session found** — wherever it was started. This is the choice at first.
-- **Only sessions in the workspace** — those started in the workspace folder or below it. A session started elsewhere shows only
-  while it is open in Pomade, runs, or has crashed and waits for you.
-
-The number beside each choice says how many sessions it lists. A session that is not watched leaves the list and the totals. Nothing is
-deleted, and the app goes on [copying](sessions.md#copies-and-the-archive) it: choose the other one and it is back as it was, even if its agent
-has deleted its file.
-
-## Transcript folders
-
-An agent writes each session into a file, the transcript. The app finds sessions by reading these files. The agents' own folders are
-always read. Add a folder if you keep transcripts in another place too, such as those of an old Mac.
-
-- **Add folder…** — type the path: a full one, one from `~`, or one inside the workspace. If the folder cannot be used, the reason stands
-  under the field. The app only reads the folder.
-- **Remove** — its sessions leave the list. The folder and its files stay on disk.
-- **Not found** — the folder is not there now, for example because a disk is not connected. Its sessions still show, from the app's own
-  copies. The app looks again by itself.
-
-You can read a session from an added folder, but not resume it: no agent looks there.
-
-## Archive
-
-Off until you turn it on. It frees disk space by removing the original files of old sessions from the agents' folders.
-What a copy is and what happens to a session: [Copies and the archive](sessions.md#copies-and-the-archive).
-
-- **What is archived** — only sessions of kind **Job** and **Background**, 3 days after they became Done or Done–skip/Failed.
-  Sessions of kind **Yours** and **Crew** are never archived.
-- **What stays** — the app's own copy. The session is still in the list, and **Resume** puts the files back.
-- **Turning it on** asks once more and says how many sessions lose their original files now. Turning it off asks nothing; what
-  was archived stays archived.
-- **On every Mac.** The setting is in your workspace. Each Mac that has this workspace removes the originals it has.
-
-Under the switch:
-
-- **Old enough now** — sessions the archive may take, on or off.
-- **Archived on this Mac** — how many it took, and the space freed.
-- **Waiting** — why it does nothing at the moment, for example until the app knows every open tab.
-- **Sessions left as they are** — each with the reason, for example that a tab has it or that a file is not in the copy. Click a name to
-  open the session. The app tries again every hour. When in doubt, it always leaves the files.
 
 ## Accounts
 
@@ -90,6 +47,60 @@ The Agents app shows this choice and offers it to other apps in Pomade; it start
 agent yourself is not affected. Codex agents are never chosen. Among Claude accounts, one that lasts until its
 limits reset comes before one that would run out first, then one with a tenth or less left, then one whose
 limits are unknown.
+
+## Sessions to watch
+
+- **Every session found** — wherever it was started. This is the choice at first.
+- **Only sessions in the workspace** — those started in the workspace folder or below it. A session started elsewhere shows only
+  while it is open in Pomade, runs, or has crashed and waits for you.
+
+The number beside each choice says how many sessions it lists. A session that is not watched leaves the list and the totals, and is not analyzed. Nothing is
+deleted, and the app goes on [copying](sessions.md#copies-and-the-archive) it: choose the other one and it is back as it was, even if its agent
+has deleted its file.
+
+## Transcript folders
+
+An agent writes each session into a file, the transcript. The app finds sessions by reading these files. The agents' own folders are
+always read. Add a folder if you keep transcripts in another place too, such as those of an old Mac.
+
+- **Add folder…** — type the path: a full one, one from `~`, or one inside the workspace. If the folder cannot be used, the reason stands
+  under the field. The app only reads the folder.
+- **Remove** — its sessions leave the list. The folder and its files stay on disk.
+- **Not found** — the folder is not there now, for example because a disk is not connected. Its sessions still show, from the app's own
+  copies. The app looks again by itself.
+
+You can read a session from an added folder, but not resume it: no agent looks there.
+
+## Archive
+
+Off until you turn it on. It frees disk space by removing the original files of old sessions from the agents' folders.
+What a copy is and what happens to a session: [Copies and the archive](sessions.md#copies-and-the-archive).
+
+- **What is archived** — only sessions of kind **Job** and **Background**, 3 days after they became Done or Done–skip/Failed.
+  Sessions of kind **Yours** and **Crew** are never archived.
+- **What stays** — the app's own copy. The session is still in the list, and **Resume** puts the files back.
+- **Turning it on** asks once more and says how many sessions lose their original files now. Turning it off asks nothing; what
+  was archived stays archived.
+- **On every Mac.** The setting is in your workspace. Each Mac that has this workspace removes the originals it has.
+
+Under the switch:
+
+- **Old enough now** — sessions the archive may take, on or off.
+- **Archived on this Mac** — how many it took, and the space freed.
+- **Waiting** — why it does nothing at the moment, for example until the app knows every open tab.
+- **Sessions left as they are** — each with the reason, for example that a tab has it or that a file is not in the copy. Click a name to
+  open the session. The app tries again every hour. When in doubt, it always leaves the files.
+
+## Analysis
+
+- **Analyze Done sessions automatically** — off at first. **When** needs Runner: click *daily* for another cadence, or type the time.
+- **Sessions per run** — at most so many, or all that wait. Dropped documents count too. It also holds for **Run now**.
+- **Graph folder** — where knowledge is written. **Change…** takes an empty folder or one with a graph; anything else is refused with the reason.
+  Nothing is moved. **Use the usual folder** goes back.
+- **Language** — for which projects your English is studied. **Choose projects**, search, tick; **All** and **None** act on what the search found. A new
+  project is on. *Workspace, no project* is for sessions outside any project.
+
+What the analysis gives: [Analysis](analysis.md).
 
 ## Skill folders
 
@@ -135,5 +146,4 @@ While the app still reads the sessions for the first time, a line says that the 
 answering” means that the app's background part is not running; the page asks again every second.
 
 You can edit `settings.yaml` by hand at any time: the page and the Skills tabs follow the file (`watch`,
-`transcriptFolders`, `archive`, `levels`, `accounts` and `skillFolders`). `languageOff`, the list of projects whose sessions are not studied for
-[how you write](agents-and-scripts.md#let-agents-study-your-sessions), has no place on the page yet.
+`transcriptFolders`, `archive`, `levels`, `accounts`, `skillFolders`, and `languageOff`: the projects that are off for Language).
