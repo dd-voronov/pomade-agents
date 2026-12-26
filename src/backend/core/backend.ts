@@ -347,10 +347,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
           now: options.now,
           log,
         });
-  // Which projects it reads is in the settings.
-  records?.onChange((id) => {
-    if (id === null) analysisRuns?.settingsChanged();
-  });
+  // Which projects it reads is in the settings, and which sessions are Done in the records.
+  records?.onChange(() => analysisRuns?.recordsChanged());
   analysisRuns?.onChange((changed) => {
     host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
   });
