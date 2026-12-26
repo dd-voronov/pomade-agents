@@ -318,8 +318,8 @@ function Steps({ results }: { results: AnalysisResults }): ReactElement {
             </td>
             <td className={styles.gaveColumn}>{gave}</td>
             <td>{by}</td>
-            <td>{ms === null ? "—" : durationText(ms)}</td>
-            <td>{tokens === null ? "—" : tokensText(tokens)}</td>
+            <td data-name="Time">{ms === null ? "—" : durationText(ms)}</td>
+            <td data-name="Tokens">{tokens === null ? "—" : tokensText(tokens)}</td>
           </tr>
         ))}
       </tbody>

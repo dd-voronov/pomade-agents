@@ -410,6 +410,31 @@
   }
 }
 
+/* The narrowest tab: a step is a few lines, its numbers under it with their names. */
+@container detail (max-width: 240px) {
+  .noneText {
+    flex-basis: 90px;
+  }
+  .steps thead {
+    display: none;
+  }
+  .steps tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .steps small {
+    margin-right: 0;
+    padding-bottom: 0;
+  }
+  .steps td[data-name] {
+    color: var(--text-faint);
+    font-size: var(--fs-xs);
+  }
+  .steps td[data-name]::before {
+    content: attr(data-name) " ";
+  }
+}
+
 .quote {
   margin: 0;
   padding-left: 10px;

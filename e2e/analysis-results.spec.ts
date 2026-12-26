@@ -203,6 +203,8 @@ test("the results of a session are one line, open to all that was found, and eac
   await expect(box.getByTestId("steps")).toContainText("3 new · 1 repeat, added as proof · 1 replaced an older one · 1 contradicts one");
   await expect(box.getByTestId("steps")).toContainText("Reviewer 2");
   await shoot(page, tab, "everything");
+  await box.getByTestId("analyze-again").evaluate((button) => button.scrollIntoView({ block: "end" }));
+  await tabFrameElement(page, "alpha").screenshot({ path: join(ARTIFACTS, "results-steps.png") });
 
   // Marked with a note, from the keyboard: Esc closes the field and not the panel, and the focus stays where the work is.
   const first = pieces.nth(0);
@@ -241,6 +243,8 @@ test("the results of a session are one line, open to all that was found, and eac
     await shoot(page, tab, name);
     await box.getByTestId("steps").evaluate((steps) => steps.scrollIntoView({ block: "end" }));
     await tabFrameElement(page, "alpha").screenshot({ path: join(ARTIFACTS, `results-${name}-steps.png`) });
+    // Nothing hangs out of the box, not even in the narrowest tab.
+    expect(await box.evaluate((node) => [...node.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > node.getBoundingClientRect().right + 1).length)).toBe(0);
     await box.getByTestId("how").click();
   }
 

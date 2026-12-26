@@ -22,8 +22,8 @@ const isOwn = ({ summary }: Session): boolean => startsAnalysis(summary.firstMes
 /** Whether an analysis reads the session at all, by itself or by hand. */
 export const mayAnalyze = (session: Session): boolean => !isOwn(session) && readsOf(session).streams.length > 0;
 
-/** The streams that say something of the session itself. */
-const read = (item: ListItem | null): StreamState[] => item?.streams.filter(({ stream }) => stream !== "facts") ?? [];
+/** The streams whose finds the panel shows. */
+const read = (item: ListItem | null): StreamState[] => item?.streams.filter(({ stream }) => stream === "knowledge" || stream === "language") ?? [];
 /** Something of it was read to its end, now or before. */
 export const hasResults = (item: ListItem | null): boolean => read(item).some(({ readAt }) => readAt !== null);
 const readAt = (item: ListItem | null): string | null => read(item).map((one) => one.readAt ?? "").sort().at(-1) || null;
