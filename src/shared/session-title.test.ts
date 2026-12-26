@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { titleFrom, withoutPasteTags } from "./session-title.ts";
+import { startingMessage } from "./analysis-starting.ts";
+import { withoutPasteTags } from "./paste-tags.ts";
+import { titleFrom } from "./session-title.ts";
 
 const paste = (text: string): string => `<pasted_content id="d113">\n${text}\n</pasted_content id="d113">`;
 
@@ -18,6 +20,13 @@ describe("titleFrom", () => {
   it("keeps a paste that was cut before its end, and tags of anything else", () => {
     expect(titleFrom('<pasted_content id="1">\nA very long letter…')).toBe("A very long letter…");
     expect(titleFrom("Why does <pasted> stay in <b>?")).toBe("Why does <pasted> stay in <b>?");
+  });
+
+  it("says what a session that leads an analysis does, pasted or not; one that only speaks of it keeps its words", () => {
+    const reads = startingMessage("Analyze the sessions that are due.\n\n    pomade-agents analysis start");
+    const work = startingMessage("Find out how the work could go better.\n\n    pomade-agents analysis start --stream work --project alpha");
+    expect([reads, paste(reads), work, paste(work)].map(titleFrom)).toEqual(["Session analysis", "Session analysis", "How we work", "How we work"]);
+    expect(titleFrom("Run pomade-agents analysis start --stream work")).toBe("Run pomade-agents analysis start --stream work");
   });
 
   it("is null without a word", () => {

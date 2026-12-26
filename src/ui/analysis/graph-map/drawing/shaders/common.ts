@@ -18,13 +18,14 @@ vec4 onScreen(vec2 at) { return vec4(at.x / uWindow.x * 2. - 1., 1. - at.y / uWi
 `;
 
 /** Of each area its color, how far it is open (0 a cloud seen from afar, 1 its single dots), whether it stays lit when the others are dimmed, and how much
- *  of a dot's light is left where dots are packed (`calmOf`). */
+ *  of a dot's light is left where dots are packed (`calmOf`), and whether something stands in its middle. */
 const AREAS = `
 uniform sampler2D uAreas;
 uniform float uDim; // how much all is dimmed that does not belong to what is chosen
 
 vec3 areaColor(int area) { return texelFetch(uAreas, ivec2(area, 0), 0).rgb; }
 float areaOpen(int area) { return texelFetch(uAreas, ivec2(area, 1), 0).x; }
+float areaMiddle(int area) { return texelFetch(uAreas, ivec2(area, 1), 0).w; }
 float areaCalm(int area) { return texelFetch(uAreas, ivec2(area, 1), 0).z; }
 float lightOf(int area, float dimmed) { return mix(1., mix(dimmed, 1., texelFetch(uAreas, ivec2(area, 1), 0).y), uDim); }
 `;

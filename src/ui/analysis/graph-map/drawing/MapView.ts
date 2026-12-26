@@ -539,10 +539,10 @@ export class MapView {
     return this.words.rows;
   }
   private dotsSeen(scene: Scene, { colors, open, chosen, seen }: Moment, passed: number): Picture["dots"] {
-    const here: DotsSeen = { set: "here", apart: this.apart, glide: 0, seen: seen * (this.change === null ? 1 : rise(0.6, 0.95, passed)), mean: scene.dots.mean, colors, open, calm: calmOfAll(scene.map), lit: chosen?.lit.isArea === true ? chosen.lit.area : -1 };
+    const here: DotsSeen = { set: "here", apart: this.apart, glide: 0, seen: seen * (this.change === null ? 1 : rise(0.6, 0.95, passed)), mean: scene.dots.mean, colors, open, calm: calmOfAll(scene.map), lit: chosen?.lit.isArea === true ? chosen.lit.area : -1, general: scene.map.areas.findIndex(({ node }) => node === null) };
     if (this.change === null) return [here];
     const { leaving } = this.change;
-    return [{ set: "before", apart: leaving.apart, glide: eased(passed), seen: 1 - rise(0.65, 1, passed), mean: leaving.mean, colors: leaving.colors, open: leaving.open, calm: leaving.calm, lit: -1 }, here];
+    return [{ set: "before", apart: leaving.apart, glide: eased(passed), seen: 1 - rise(0.65, 1, passed), mean: leaving.mean, colors: leaving.colors, open: leaving.open, calm: leaving.calm, lit: -1, general: -1 }, here];
   }
   /** What the page shows beside the map. */
   private tell(scene: Scene): void {

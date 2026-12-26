@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/analysis.md
 audience: users
-holds: the Analysis pages — Suggestions, Graph, and Runs with documents — and what the analysis gave for a session, task by task
+holds: the Analysis pages — Suggestions, Graph, and Runs with documents — and what the analysis gave for a session, task by task; what to allow so that a run at night does not stop to ask
 kind: reference
 ---
 
@@ -52,3 +52,42 @@ your language beside better words, the facts, and the suggestions that came from
 - The flag marks a find as wrong, with a note if you like; **Undo** takes it back. A piece marked as wrong is left out of search, for agents too.
 - **How it was analyzed** shows each step with its time and tokens.
 - **Analyze now** reads a session at once, also one that still runs. It is in the menu of the session's row too. If a run is on, the session is first in line.
+
+## So that a run at night does not wait for you
+
+A run goes on in an agent of yours, by that agent's permission settings. If Claude Code asks before it runs a command, the first question stops
+the run until you answer it. Allow what a run needs once, in the `.claude/settings.json` of your workspace folder:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(pomade-agents analysis start *)",
+      "Bash(pomade-agents analysis next *)",
+      "Bash(pomade-agents analysis work *)",
+      "Bash(pomade-agents analysis hand-in *)",
+      "Bash(pomade-agents analysis fail *)",
+      "Bash(pomade-agents analysis end *)",
+      "Bash(pomade-agents analysis list *)",
+      "Bash(pomade-agents analysis results *)",
+      "Bash(pomade-agents analysis text *)",
+      "Bash(pomade-agents analysis facts *)",
+      "Bash(pomade-agents analysis contradictions *)",
+      "Bash(pomade-agents analysis suggestions *)",
+      "Read(//tmp/pomade-analysis/**)",
+      "Edit(//tmp/pomade-analysis/**)",
+      "Bash(rm -r /tmp/pomade-analysis/*)"
+    ]
+  }
+}
+```
+
+- If the file has `permissions` already, add the lines to its `allow`.
+- What they let any agent of this workspace do unasked:
+  - begin and end a run, take its work, give it up, and read what the sessions and documents say and what was found in them;
+  - `hand-in`: write finds and suggestions into the app's data, and, at the step that merges, pieces into the knowledge graph in the folder named in
+    [Settings](settings.md#analysis);
+  - read, write and delete files in `/tmp/pomade-analysis/`. The app's command takes files nowhere else.
+- What they do not: accept a suggestion, settle a contradiction or mark a piece as wrong. An agent that wants to do that still asks.
+- Starting the agents that read, and reading in the workspace, needs no rule. With Claude Code's **auto** mode its own check decides on starting them.
+- Try it by day first: **Run now**, and see that the tab goes to its end without a question.

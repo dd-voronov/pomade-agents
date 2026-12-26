@@ -43,7 +43,7 @@ export type GraphPage = {
 
 /** An entity that is no session. */
 export type TopicNamed = { id: string; name: string; type: string };
-/** `inGraph`: false: no entity of the graph; the id is then Pomade's, or what the signal names. */
+/** `inGraph`: false: no entity of the graph; the id is then Pomade's, or what the signal names, and the name the one Pomade shows, else the id. */
 export type ProjectNamed = { id: string; name: string; inGraph: boolean };
 export type SessionNamed = {
   id: string;

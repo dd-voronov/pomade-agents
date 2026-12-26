@@ -1,5 +1,6 @@
 // `pomade-agents analysis start | next | work | hand-in | …`: what each asks the backend for, what it prints and writes, and how it exits.
 
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ async function run(args: string[], answers: unknown[] = [{}], { stdin = null, se
     tabId: "tab-1",
     sessionId,
     workspace: () => "/ws",
-    read: (path) => (path === null ? Promise.resolve(stdin) : path === "r.json" ? Promise.resolve('{"finds": []}') : Promise.reject(new Error("ENOENT"))),
+    read: (path) => (path === null ? Promise.resolve(stdin) : path === join(realpathSync("/tmp"), "pomade-analysis/none/r.json") ? Promise.resolve('{"finds": []}') : Promise.reject(new Error("ENOENT"))),
     write: (folder, files) => {
       result.wrote[folder] = files;
       return Promise.resolve();
@@ -96,22 +97,33 @@ describe("pomade-agents analysis, the runs", () => {
 
   it("writes what a step needs into files, and none the app should not name", async () => {
     const answer = { assignment: { work: 5 }, options: {}, material: { look: "all" }, files: { "text.txt": "L1", "../x.txt": "no", "entities.tsv": "" } };
-    const r = await run(["work", "--id", "5", "--out", "/tmp/w"], [answer]);
-    expect(JSON.parse(r.out)).toEqual({ assignment: { work: 5 }, folder: "/tmp/w", files: ["work.json", "text.txt", "entities.tsv"] });
-    const { "work.json": work, ...texts } = r.wrote["/tmp/w"] as Record<string, string>;
+    const r = await run(["work", "--id", "5", "--out", "/tmp/pomade-analysis/none"], [answer]);
+    expect(JSON.parse(r.out)).toEqual({ assignment: { work: 5 }, folder: "/tmp/pomade-analysis/none", files: ["work.json", "text.txt", "entities.tsv"] });
+    const { "work.json": work, ...texts } = r.wrote["/tmp/pomade-analysis/none"] as Record<string, string>;
     expect(JSON.parse(work ?? "")).toEqual({ assignment: { work: 5 }, options: {}, material: { look: "all" } });
     expect(texts).toEqual({ "text.txt": "L1", "entities.tsv": "" });
     expect(JSON.parse((await run(["work", "--id", "5"], [answer])).out)).toMatchObject({ files: { "text.txt": "L1" } });
   });
 
   it("hands in a file or its standard input, and tells what is wrong with it", async () => {
-    expect((await run(["hand-in", "--work", "5", "--file", "r.json", "--skill", "v1"], [{ ok: true, told: {} }])).calls).toEqual([["analysis.handIn", { work: 5, result: { finds: [] }, skill: "v1" }]]);
+    expect((await run(["hand-in", "--work", "5", "--file", "/tmp/pomade-analysis/none/r.json", "--skill", "v1"], [{ ok: true, told: {} }])).calls).toEqual([["analysis.handIn", { work: 5, result: { finds: [] }, skill: "v1" }]]);
     expect((await run(["hand-in", "--work", "5"], [{ ok: true, told: {} }], { stdin: "[1]" })).calls).toEqual([["analysis.handIn", { work: 5, result: [1] }]]);
-    expect(await run(["hand-in", "--work", "5", "--file", "r.json"], [{ ok: false, problems: ["one", "two"] }])).toMatchObject({ code: EXIT.refused, out: "", err: "pomade-agents: the result is not right, and nothing was kept. Mend it and hand it in again:\n- one\n- two\n" });
-    expect(await run(["hand-in", "--work", "5", "--file", "r.json"], [{ ok: false, gone: "Not yours." }])).toMatchObject({ code: EXIT.gone, err: "pomade-agents: Not yours.\n" });
+    expect(await run(["hand-in", "--work", "5", "--file", "/tmp/pomade-analysis/none/r.json"], [{ ok: false, problems: ["one", "two"] }])).toMatchObject({ code: EXIT.refused, out: "", err: "pomade-agents: the result is not right, and nothing was kept. Mend it and hand it in again:\n- one\n- two\n" });
+    expect(await run(["hand-in", "--work", "5", "--file", "/tmp/pomade-analysis/none/r.json"], [{ ok: false, gone: "Not yours." }])).toMatchObject({ code: EXIT.gone, err: "pomade-agents: Not yours.\n" });
     expect(await run(["hand-in", "--work", "5"], [], { stdin: "{" })).toMatchObject({ code: EXIT.refused, calls: [] });
-    expect(await run(["hand-in", "--work", "5", "--file", "gone.json"])).toMatchObject({ code: EXIT.failed, calls: [] });
+    expect(await run(["hand-in", "--work", "5", "--file", "/tmp/pomade-analysis/none/gone.json"])).toMatchObject({ code: EXIT.failed, calls: [] });
     expect((await run(["hand-in", "--work", "5"])).code).toBe(EXIT.usage);
+  });
+
+  it.each([
+    [["work", "--id", "5", "--out", "/tmp/w"], "work takes as --out"],
+    [["work", "--id", "5", "--out", "/tmp/pomade-analysis/../w"], "work takes as --out"],
+    [["hand-in", "--work", "5", "--file", "r.json"], "hand-in takes as --file"],
+    [["hand-in", "--work", "5", "--file", "/tmp/pomade-analysis/5/../../r.json"], "hand-in takes as --file"],
+  ])("refuses a path outside the steps' folder before it asks for anything: %j", async (args, problem) => {
+    const r = await run(args, [{}]);
+    expect(r).toMatchObject({ code: EXIT.usage, connected: false, calls: [], wrote: {} });
+    expect(r.err).toContain(`analysis ${problem} only a path inside /tmp/pomade-analysis/`);
   });
 
   it("adds a document by its whole path, and tells why one was not added", async () => {

@@ -8,7 +8,7 @@ import { parseSchedule, type Schedule, type ScheduleError, type ScheduleParseRes
 
 import type { Stream } from "./analysis.ts";
 import type { Asked, RunLimit, SourceRef } from "./analysis-runs.ts";
-import { PASTE_CLOSES, PASTE_OPENS } from "./session-title.ts";
+import { PASTE_CLOSES, PASTE_OPENS } from "./paste-tags.ts";
 
 export const ANALYSIS_AGAIN_METHOD = "analysis.again";
 export const ANALYSIS_RUN_METHOD = "analysis.run";
@@ -47,6 +47,14 @@ export function startsAnalysis(firstMessage: string | null | undefined): boolean
   const pasted = text.replace(PASTE_OPENS_RE, "");
   return pasted.startsWith(SAYS_SO) && (pasted === text || !MORE_AFTER_PASTE_RE.test(pasted));
 }
+
+/** What each start is called: its Runner job, and a session that leads one. */
+export const START_NAMES: Readonly<Record<StartKind, string>> = { sessions: "Session analysis", work: "How we work" };
+const BEGINS_WORK_RE = /^\s*pomade-agents analysis start\b.*--stream work\b/m;
+
+/** What the session with this first message is called; `null`: it leads no analysis. */
+export const nameOfAnalysis = (firstMessage: string | null | undefined): string | null =>
+  startsAnalysis(firstMessage) ? START_NAMES[BEGINS_WORK_RE.test(firstMessage ?? "") ? "work" : "sessions"] : null;
 
 // ── Now ──
 

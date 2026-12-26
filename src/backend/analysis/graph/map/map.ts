@@ -30,6 +30,7 @@ export interface GraphMapsOptions {
   stateDir: string;
   shown: GraphReadsOptions["shown"];
   sessionKnown: GraphReadsOptions["sessionKnown"];
+  projectShown: GraphReadsOptions["projectShown"];
   now: () => Date;
   log: (line: string) => void;
   idleMs?: number;
@@ -76,7 +77,7 @@ function numbersMark(): (graph: Numbered) => string {
   };
 }
 
-export function createGraphMaps({ graph: knowledge, setting, stateDir, shown, sessionKnown, now, log, idleMs = IDLE_MS }: GraphMapsOptions): GraphMaps {
+export function createGraphMaps({ graph: knowledge, setting, stateDir, shown, sessionKnown, projectShown, now, log, idleMs = IDLE_MS }: GraphMapsOptions): GraphMaps {
   const kept = openKeptMaps({ path: join(stateDir, KEPT_FILE), now, log });
   const markNumbers = numbersMark();
   let ready: (Ready & { numbers: string }) | null = null;
@@ -104,7 +105,7 @@ export function createGraphMaps({ graph: knowledge, setting, stateDir, shown, se
   const makeReady = async (graph: Graph): Promise<Ready & { numbers: string }> => {
     if (ready?.graph === graph) return ready;
     const numbers = await inSlices(numbered(graph), () => stopped);
-    ready = { graph, numbered: numbers, teller: pieceTellers(graph, sessionKnown), numbers: markNumbers(numbers) };
+    ready = { graph, numbered: numbers, teller: pieceTellers(graph, { sessionKnown, projectShown }), numbers: markNumbers(numbers) };
     return ready;
   };
 

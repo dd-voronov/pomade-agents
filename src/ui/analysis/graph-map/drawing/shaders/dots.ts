@@ -77,7 +77,7 @@ void main() {
   vec2 across = len > .5 ? vec2(-way.y, way.x) / len : vec2(0.);
   along = corner.x * .5 + .5;
   side = corner.y * 1.3;
-  float toTopic = iWhat.y > .5 ? 1. : .3;
+  float toTopic = iWhat.y > .5 ? 1. : .3 * areaMiddle(area);
   line = vec4(areaColor(area), 1.) * uSpoke * uSeen * toTopic * areaOpen(area) * mix(1. / iWhat.w, 1., uApart) * lightOf(area, .1) * smoothstep(900., 200., len);
   gl_Position = line.a < .003 ? vec4(2.) : onScreen(mix(from, to, along) + across * side);
 }`),

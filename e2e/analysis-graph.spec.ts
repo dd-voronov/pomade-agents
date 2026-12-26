@@ -204,7 +204,7 @@ test.describe("a graph", () => {
     await pick(tab, "group", "Project");
     // One of them holds for both projects and stands in both.
     await expect(rowOf(tab, 4)).toHaveCount(2);
-    await expect(tab.getByTestId("group").getByTestId("list-head")).toHaveText(["beta2", "alpha2"]);
+    await expect(tab.getByTestId("group").getByTestId("list-head")).toHaveText(["Beta2", "Alpha2"]);
     await pick(tab, "group", "None");
     await expect(rowOf(tab, 4)).toHaveCount(1);
   });

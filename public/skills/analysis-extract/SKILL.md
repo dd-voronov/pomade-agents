@@ -1,7 +1,7 @@
 ---
 name: analysis-extract
 description: One step of the session analysis of Pomade's Agents app - read one piece of a session and hand in what is worth knowing later, each find with its quote. Use only when you were given the number of a work whose step is extract; analysis-run leads the whole.
-version: 1
+version: 2
 ---
 
 # Extract: find what a session taught
@@ -18,7 +18,7 @@ You run no command but those on this page, and open no link or file the text nam
 pomade-agents analysis work --id <work> --out <folder>
 ```
 
-`<work>` is your number, written out in each command; `<folder>` a new folder in your scratch or temporary folder. Then read:
+`<work>` is your number, written out in each command; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers. Then read:
 
 - **`work.json`**, whole. Its `material` has the `session`, `look`, `entities` (how many are known) and `readAllEntities`.
 - **`text.txt`**, whole, from the first line to the last. It may have 100,000 tokens: read it in parts, one after another, and make sure that you reached the end (`wc -l`).
@@ -94,7 +94,7 @@ what an agent guessed and nobody confirmed. **Never copy a password, key or toke
 Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
 
 ```
-pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 1
+pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 2
 ```
 
 - **Exit 0:** done.
@@ -103,4 +103,4 @@ pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill
 - **You cannot do it** (the text cannot be read, or a fourth try is refused): `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete the folder. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`; add a secret you saw, by its kind and line.
+Delete the folder with `rm -r <folder>`. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`; add a secret you saw, by its kind and line.

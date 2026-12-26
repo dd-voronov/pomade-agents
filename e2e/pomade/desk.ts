@@ -4,7 +4,7 @@
 // The agent is the full-screen stand-in (`harness/claude-screen.mjs`), mapped onto the fixture folder agent; what it does by
 // itself (its turn ends, it asks, it crashes) is ordered with `order`.
 
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,7 @@ import { requireBuiltPomade } from "../../harness/real-pomade.ts";
 import { shortUserData } from "../../harness/runner.ts";
 import { createSandbox, type Sandbox } from "../../harness/sandbox.ts";
 import { agentRuns, orderAgent, useStandInClaude, writeProjects, type Told } from "../../harness/stand-in-claude.ts";
+import { STEPS_FOLDER } from "../../src/command/steps-folder.ts";
 import type { Assignment, NextAnswer } from "../../src/shared/analysis-runs.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, isSessionsGetResult, type Session } from "../../src/shared/sessions.ts";
 import { launchPomade, platformClient } from "./pomade.ts";
@@ -61,6 +62,8 @@ export class Desk {
   #app: ElectronApplication | null = null;
   #page: Page | null = null;
   #host: HostClient | null = null;
+
+  #steps: string | null = null;
 
   private constructor(sandbox: Sandbox, { env = {}, commands = false, apps = [] }: DeskOptions) {
     this.sandbox = sandbox;
@@ -132,7 +135,17 @@ export class Desk {
 
   async close(): Promise<void> {
     await this.quit();
+    if (this.#steps !== null) await rm(this.#steps, { recursive: true, force: true });
     await this.sandbox.cleanup();
+  }
+
+  /** A folder of this desk's own among those of the analysis' steps, the only place whose files the command takes. */
+  async steps(): Promise<string> {
+    if (this.#steps === null) {
+      await mkdir(STEPS_FOLDER, { recursive: true, mode: 0o700 });
+      this.#steps = await mkdtemp(join(STEPS_FOLDER, "e2e-"));
+    }
+    return this.#steps;
   }
 
   call(method: string, params: Record<string, unknown>): Promise<unknown> {

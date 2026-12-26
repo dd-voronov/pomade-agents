@@ -8,10 +8,10 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { ROLE_MAX, TAGS_MAX, TAG_MAX, type CreateStep } from "../../../shared/roster.ts";
-import { copyText } from "../../core/clipboard.ts";
 import { CaretIcon, CheckIcon, CloseIcon, TerminalIcon, WarningIcon } from "../../core/icons.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../../core/Menu.tsx";
 import { ROSTER_ROUTE, agentRoute } from "../../core/routes.ts";
+import { copyLabel, useCopy } from "../../core/useCopy.ts";
 import { tagsFull, withTags } from "../profile-edit/profile-edit-model.ts";
 import { useRoster } from "../useRoster.ts";
 import { setupPrompt } from "../needs-login.ts";
@@ -52,22 +52,18 @@ function Parts({ parts }: { parts: readonly Part[] }): ReactElement {
   );
 }
 
-/** Copy `text`; the button shows a tick for a moment. `label` shows the word beside the glyph. */
+/** Copy `text`; the button shows a tick for a moment, or that it could not. `label` shows the word beside the glyph. */
 function CopyButton({ text, testId, label = false }: { text: string; testId: string; label?: boolean }): ReactElement {
-  const [copied, setCopied] = useState(false);
-  const copy = async (): Promise<void> => {
-    await copyText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-  const glyph = copied ? <CheckIcon size={14} /> : <CopyGlyph />;
+  const { outcome, copy } = useCopy(text);
+  const glyph = outcome === "copied" ? <CheckIcon size={14} /> : outcome === "failed" ? <WarningIcon size={14} /> : <CopyGlyph />;
+  const says = copyLabel(outcome, "Copy");
   return label ? (
-    <button type="button" className={`${styles.button} ${styles.small}`} data-testid={testId} onClick={() => void copy()}>
+    <button type="button" className={`${styles.button} ${styles.small}`} data-testid={testId} onClick={copy}>
       {glyph}
-      {copied ? "Copied" : "Copy"}
+      {says}
     </button>
   ) : (
-    <button type="button" className={styles.iconButton} title={copied ? "Copied" : "Copy"} aria-label={copied ? "Copied" : "Copy"} data-testid={testId} onClick={() => void copy()}>
+    <button type="button" className={styles.iconButton} title={says} aria-label={says} data-testid={testId} onClick={copy}>
       {glyph}
     </button>
   );

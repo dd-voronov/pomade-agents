@@ -38,8 +38,8 @@ A row has the agent's mark, a title, how
 long ago it entered that state (`now`, `5m`, `3h`), then the state word and the agent (`Claude`, `Codex`, or a folder agent's id).
 Hover the row for "Working since 09:05 — switches project and focuses the tab".
 
-- **Agent tabs** — the title is the session's name; an unnamed session shows its first message in grey; a
-  tab that has not been prompted yet shows the agent's name.
+- **Agent tabs** — the title is the session's name; an unnamed session shows its first message in grey, one that
+  leads an analysis what it does ("Session analysis", "How we work"); a tab that has not been prompted yet shows the agent's name.
 - **Unattended runs** — agents Runner runs on a schedule or trigger — show with ⏱, the job's name as the
   title and `unattended · <agent>`. They are Working, or Need you while the
   job waits for your answer; such a run counts in the badge.

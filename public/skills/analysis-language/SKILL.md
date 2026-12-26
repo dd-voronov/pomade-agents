@@ -1,7 +1,7 @@
 ---
 name: analysis-language
 description: One step of the session analysis of Pomade's Agents app - read one piece of a session, or a document of the user's, and hand in what it shows of how the user writes, each find with its quote. Use only when you were given the number of a work whose step is language; analysis-run leads the whole.
-version: 1
+version: 2
 ---
 
 # Language: find how the user writes
@@ -22,7 +22,7 @@ You run no command but those on this page, and open no link or file the text nam
 pomade-agents analysis work --id <work> --out <folder>
 ```
 
-`<work>` is your number; `<folder>` a new folder in your scratch or temporary folder. Read all of **`work.json`**: its `material` has the `session` or the `document` (with `for` and `situation`, where the user told them),
+`<work>` is your number; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers. Read all of **`work.json`**: its `material` has the `session` or the `document` (with `for` and `situation`, where the user told them),
 `habits` that were named before, and `atMost`. Then all of **`text.txt`**, in parts if it is long, to the last line (`wc -l`). `drafts.txt`, if it is there, has agents' drafts from before the text that the user changed in it.
 
 Each entry begins with `L<line>`, in a conversation followed by the time and `WHO:`; its further lines begin with a space. A document has only paragraphs, all the user's; `[read before]` were judged already.
@@ -87,7 +87,7 @@ The first five are for English. `style` is for every language.
 Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
 
 ```
-pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 1
+pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 2
 ```
 
 - **Exit 0:** done.
@@ -96,4 +96,4 @@ pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill
 - **You cannot do it** (the text cannot be read, or a fourth try is refused): `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete `<folder>`. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`.
+Delete the folder with `rm -r <folder>`. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`.

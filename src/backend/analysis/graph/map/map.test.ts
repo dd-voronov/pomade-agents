@@ -63,6 +63,7 @@ const open = (idleMs?: number): GraphMaps =>
     stateDir: join(root, "state"),
     shown: (path) => path,
     sessionKnown: (id) => (id === "session-2" ? { name: "The second one", agent: "claude", startedAt: null, project: null, listed: true } : null),
+    projectShown: () => null,
     now: () => NOW,
     log: (line) => logged.push(line),
     ...(idleMs === undefined ? {} : { idleMs }),
@@ -131,7 +132,7 @@ describe("the map", () => {
   });
 
   it("counts the same orphans as the list", async () => {
-    const reads = createGraphReads({ graph, shown: (path) => path, database: null, sessionKnown: () => null });
+    const reads = createGraphReads({ graph, shown: (path) => path, database: null, sessionKnown: () => null, projectShown: () => null });
     const { total, topicsTotal } = await reads.search({ orphans: true, disputed: true, replaced: true });
     expect((await drawn()).orphans.count).toBe(total + topicsTotal);
     reads.stop();

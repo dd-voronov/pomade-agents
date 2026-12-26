@@ -46,6 +46,8 @@ export interface DotsSeen {
   calm: readonly number[];
   /** The area that stays lit, or -1. */
   lit: number;
+  /** *General*, or -1: nothing stands in its middle. */
+  general: number;
 }
 export interface Picture {
   moment: Moment;
@@ -139,14 +141,14 @@ export class Painter {
     return this.picture;
   }
 
-  /** Two rows, one pixel an area: its color; how far it is open, whether it stays lit, and how calm it is. */
-  private fillAreas({ set, colors, open, calm, lit }: DotsSeen): void {
+  /** Two rows, one pixel an area: its color; how far it is open, whether it stays lit, how calm it is, and whether something stands in its middle. */
+  private fillAreas({ set, colors, open, calm, lit, general }: DotsSeen): void {
     const { gl } = this;
     const wide = Math.max(1, colors.length);
     const table = new Float32Array(wide * 8);
     colors.forEach((color, i) => {
       table.set(color, i * 4);
-      table.set([open[i] ?? 0, i === lit ? 1 : 0, calm[i] ?? 1], (wide + i) * 4);
+      table.set([open[i] ?? 0, i === lit ? 1 : 0, calm[i] ?? 1, i === general ? 0 : 1], (wide + i) * 4);
     });
     gl.bindTexture(gl.TEXTURE_2D, this.areaTables[set]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, wide, 2, 0, gl.RGBA, gl.FLOAT, table);
