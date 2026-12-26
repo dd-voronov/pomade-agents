@@ -99,7 +99,7 @@ function Watched({ settings, locked, waiting, setWatch, attempt, show }: Section
           ))
         )}
       </div>
-      <p className={styles.after}>A session that is not watched leaves the list and the totals. Its files stay where they are.</p>
+      <p className={styles.after}>A session that is not watched leaves the list and the totals, and is not analyzed. The app still keeps a copy of it.</p>
       {settings?.indexing === true && (
         <p className={styles.after} role="status" data-testid="sessions-indexing">
           The app is still reading the sessions, so the numbers on this page may grow.

@@ -245,7 +245,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `settings.graph` | — | `GraphSettings` (the app's own frames) |
 | `settings.setGraphFolder` | `SetGraphFolderParams` `{ folder: string \| null }` | `SetGraphFolderResult` (the app's own frames) |
 | `settings.language` | — | `LanguageSettings` ("Language" below) |
-| `settings.setLanguage` | `SetLanguageParams` `{ project, on }` | `LanguageSettings` |
+| `settings.setLanguage` | `SetLanguageParams` `{ project: string \| string[], on }` | `LanguageSettings` |
 | `roster.list` | `{}` | `{ agents: RosterAgent[] }` (the kit's) |
 | `roster.launchSpec` | `LaunchSpecParams` `{ agent, mode, resume?, sessionId?, model?, effort?, prompt? }` | `LaunchSpec` `{ command, args, line, sessionId, exit }` |
 | `roster.projectsFor` | `RosterProjectsForParams` `{ agent }` | `RosterProjectsForResult` `{ projects: string[] }` |
@@ -2099,7 +2099,7 @@ What the language stream found in how the user writes, the documents it reads, a
 | `analysis.documents` | → `{ folder, shown, documents }`. A document: `{ name, state, reason, for, situation, aboutProblem, words, writtenAt }`; `state`: `waiting`, `analysed`, `not-read` (`reason` says why) |
 | `analysis.addDocument` | `{ name?, text \| base64 \| path, for?, situation?, writtenAt? }` → `{ ok: true, document, already? }` or `{ ok: false, reason }`. `name` with its extension; it may be left out with `path`, which is absolute |
 | `analysis.setDocument` | `{ name, for?, situation? }` → the document; `null` takes an answer away, an absent one stays |
-| `settings.language` · `settings.setLanguage` | → `{ off, switchedOff }` · `{ project, on }` → the same. `switchedOff`: the project ids it is off for, `__workspace__` for sessions without a project; `off`: why it cannot be changed now |
+| `settings.language` · `settings.setLanguage` | → `{ off, switchedOff }` · `{ project, on }` → the same; `project`: one id or a list, of which all are changed or none. `switchedOff`: the project ids it is off for, `__workspace__` for sessions without a project; `off`: why it cannot be changed now |
 
 - **Of a source read more than once** ([once more](modules/analysis/runs.md#once-more)) `analysis.language` has the finds and words of the last reading only.
 - **A find:** `{ id, reading, type, language, quote, context, line, saidAt, finding, situation, habit, times, draft, mark, source, title, project }`. `type`: `mistake`, `not-natural`, `not-accurate`, `could-be-richer`,

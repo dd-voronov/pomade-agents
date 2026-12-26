@@ -209,7 +209,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
     read: () => ({ off: null, switchedOff: [] }),
     set: (project, on) => {
       calls.push(["setLanguage", project, on]);
-      return Promise.resolve({ off: null, switchedOff: [project] });
+      return Promise.resolve({ off: null, switchedOff: [...project] });
     },
   }, graphFolder: {
     read: () => Promise.resolve(GRAPH_SETTINGS),
@@ -245,8 +245,9 @@ describe("the language switch", () => {
     const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, { from: "pomade-agents" });
     expect(run("settings.language", {})).toEqual({ off: null, switchedOff: [] });
     void run("settings.setLanguage", { project: "alpha", on: false });
-    expect(calls).toEqual([["setLanguage", "alpha", false]]);
-    for (const params of [{}, { project: "alpha" }, { project: "", on: true }, { project: "alpha", on: "no" }]) expect(() => run("settings.setLanguage", params), JSON.stringify(params)).toThrow(HostError);
+    void run("settings.setLanguage", { project: ["alpha", "beta"], on: true });
+    expect(calls).toEqual([["setLanguage", ["alpha"], false], ["setLanguage", ["alpha", "beta"], true]]);
+    for (const params of [{}, { project: "alpha" }, { project: "", on: true }, { project: [], on: true }, { project: ["alpha", ""], on: true }, { project: "alpha", on: "no" }]) expect(() => run("settings.setLanguage", params), JSON.stringify(params)).toThrow(HostError);
   });
 });
 

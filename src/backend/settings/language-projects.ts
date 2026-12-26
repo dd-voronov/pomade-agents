@@ -39,7 +39,8 @@ export function withLanguageOff(text: string | null, projects: readonly string[]
 
 export interface LanguageProjects {
   read(): LanguageSettings;
-  set(project: string, on: boolean): Promise<LanguageSettings>;
+  /** All of them in one write: every one is changed, or none. */
+  set(projects: readonly string[], on: boolean): Promise<LanguageSettings>;
   /** Why the stream does not read the sessions of `project` (`null`: of none); `null`: it does. */
   offFor(project: string | null): string | null;
 }
@@ -61,6 +62,23 @@ export function createLanguageProjects({ store, off, settingsPath }: LanguagePro
     if (!own.ok) return { off: cannot(own.problem), switchedOff: [] };
     return { off: whole.ok ? null : cannot(whole.problem), switchedOff: own.value };
   };
+  /** The changes run one after another: each looks at what the one before it wrote. */
+  let last: Promise<unknown> = Promise.resolve();
+  const change = async (projects: readonly string[], on: boolean): Promise<LanguageSettings> => {
+    const { off: cause, switchedOff } = read();
+    if (store === null || cause !== null) throw new HostError("not-ready", cause ?? off);
+    if (projects.every((project) => switchedOff.includes(project) !== on)) return read();
+    try {
+      await store.rewriteSettings((text) => {
+        const now = readLanguageOff(text);
+        if (!now.ok) throw new Error(cannot(now.problem));
+        return withLanguageOff(text, on ? now.value.filter((id) => !projects.includes(id)) : [...new Set([...now.value, ...projects])]);
+      });
+    } catch (err) {
+      throw new HostError("io-error", err instanceof Error ? err.message : String(err));
+    }
+    return read();
+  };
   return {
     read,
     offFor(project) {
@@ -69,21 +87,10 @@ export function createLanguageProjects({ store, off, settingsPath }: LanguagePro
       if (!switchedOff.includes(project ?? WORKSPACE_PROJECT_ID)) return null;
       return project === null ? "it is switched off for sessions without a project (Settings)" : `it is switched off for the project ${project} (Settings)`;
     },
-    async set(project, on) {
-      const cause = read().off;
-      if (store === null || cause !== null) throw new HostError("not-ready", cause ?? off);
-      if (read().switchedOff.includes(project) !== on) return read();
-      try {
-        await store.rewriteSettings((text) => {
-          const now = readLanguageOff(text);
-          if (!now.ok) throw new Error(cannot(now.problem));
-          const others = now.value.filter((id) => id !== project);
-          return withLanguageOff(text, on ? others : [...others, project]);
-        });
-      } catch (err) {
-        throw new HostError("io-error", err instanceof Error ? err.message : String(err));
-      }
-      return read();
+    set(projects, on) {
+      const done = last.then(() => change(projects, on));
+      last = done.catch(() => undefined);
+      return done;
     },
   };
 }
