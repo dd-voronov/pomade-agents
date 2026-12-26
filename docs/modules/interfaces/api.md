@@ -238,7 +238,7 @@ without is kept and listed nowhere.
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command; the tab's bar for its number; the part Analysis of a session's panel |
 | `analysis.glance` | what there is to say of one source in a line | the part Analysis of a session's panel; the menu of a session's row |
 | `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for how to work, and what the user makes of them ([Suggestions](../../CONTRACTS.md#suggestions)) | the command; the tab's bar for its number |
-| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command |
+| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command; the part Analysis of a session's panel |
 | `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command |
 
 ### The knowledge graph ([looking through it](../../CONTRACTS.md#looking-through-the-knowledge-graph))

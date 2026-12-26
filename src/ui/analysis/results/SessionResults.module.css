@@ -410,31 +410,6 @@
   }
 }
 
-/* The narrowest tab: a step is a few lines, its numbers under it with their names. */
-@container detail (max-width: 240px) {
-  .noneText {
-    flex-basis: 90px;
-  }
-  .steps thead {
-    display: none;
-  }
-  .steps tr {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .steps small {
-    margin-right: 0;
-    padding-bottom: 0;
-  }
-  .steps td[data-name] {
-    color: var(--text-faint);
-    font-size: var(--fs-xs);
-  }
-  .steps td[data-name]::before {
-    content: attr(data-name) " ";
-  }
-}
-
 .quote {
   margin: 0;
   padding-left: 10px;
@@ -585,4 +560,44 @@
   flex: none;
   margin-top: 3px;
   color: var(--danger);
+}
+
+/* The narrowest tab: a step is a few lines, its numbers under it with their names. */
+@container detail (max-width: 240px) {
+  .noneText {
+    flex-basis: 90px;
+  }
+  .itemHead {
+    position: relative;
+    flex-wrap: wrap;
+    padding-right: 24px;
+  }
+  .itemHead > .flag {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .steps thead {
+    display: none;
+  }
+  .steps tr {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--space-2);
+  }
+  .steps td {
+    height: auto;
+    line-height: 17px;
+  }
+  .steps small {
+    margin-right: 0;
+    padding-bottom: 0;
+  }
+  .steps td[data-name] {
+    color: var(--text-faint);
+    font-size: var(--fs-xs);
+  }
+  .steps td[data-name]::before {
+    content: attr(data-name) " ";
+  }
 }

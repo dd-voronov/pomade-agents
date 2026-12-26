@@ -244,7 +244,7 @@ test("the results of a session are one line, open to all that was found, and eac
     await box.getByTestId("steps").evaluate((steps) => steps.scrollIntoView({ block: "end" }));
     await tabFrameElement(page, "alpha").screenshot({ path: join(ARTIFACTS, `results-${name}-steps.png`) });
     // Nothing hangs out of the box, not even in the narrowest tab.
-    expect(await box.evaluate((node) => [...node.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > node.getBoundingClientRect().right + 1).length)).toBe(0);
+    expect(await box.evaluate((node) => [...node.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > node.getBoundingClientRect().right + 1).map((one) => `${one.tagName} ${one.textContent}`))).toEqual([]);
     await box.getByTestId("how").click();
   }
 
