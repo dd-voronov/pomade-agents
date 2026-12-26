@@ -82,6 +82,10 @@ type Known<T> = T extends { stale: false } ? Omit<T, "stale"> : never;
 /** `node` by its number on this map, or `id`. */
 export type NodeKey = { id: string } | { node: number };
 
+type Around = NonNullable<Known<MapAround>["around"]>;
+/** `MapAround` with its rows read. */
+export type Neighborhood = Omit<Around, "first" | "second"> & { first: Float32Array; second: Float32Array };
+
 /** What is asked of one map. Each rejects with `StaleMap` once the backend answers for that map no more. */
 export interface MapQuestions {
   tiles: (level: number, tiles: [number, number][]) => Promise<Float32Array[]>;
@@ -89,7 +93,7 @@ export interface MapQuestions {
   links: (rect: GraphMap["bounds"]) => Promise<Omit<Known<MapLinks>, "links"> & { links: Float32Array }>;
   names: (nodes: number[]) => Promise<Known<MapNames>["names"]>;
   places: (nodes: number[]) => Promise<Float32Array>;
-  around: (node: NodeKey) => Promise<Known<MapAround>["around"]>;
+  around: (node: NodeKey) => Promise<Neighborhood | null>;
   spots: (ids: string[]) => Promise<(MapSpot | null)[]>;
   card: (of: NodeKey | { area: number }) => Promise<Known<MapCard>["card"]>;
   link: (link: number) => Promise<Known<MapLinkCard>["link"]>;
@@ -111,7 +115,10 @@ export function questionsOf(host: HostClient, map: string): MapQuestions {
     },
     names: async (nodes) => (await ask(GRAPH_MAP_NAMES_METHOD, { nodes }, isMapNames)).names,
     places: async (nodes) => rowsIn((await ask(GRAPH_MAP_PLACES_METHOD, { nodes }, isMapPlaces)).places),
-    around: async (node) => (await ask(GRAPH_MAP_AROUND_METHOD, node, isMapAround)).around,
+    around: async (node) => {
+      const { around } = await ask(GRAPH_MAP_AROUND_METHOD, node, isMapAround);
+      return around === null ? null : { ...around, first: rowsIn(around.first), second: rowsIn(around.second) };
+    },
     spots: async (ids) => (await ask(GRAPH_MAP_SPOTS_METHOD, { ids }, isMapSpots)).spots,
     card: async (of) => (await ask(GRAPH_MAP_CARD_METHOD, of, isMapCard)).card,
     link: async (link) => (await ask(GRAPH_MAP_LINK_METHOD, { link }, isMapLinkCard)).link,

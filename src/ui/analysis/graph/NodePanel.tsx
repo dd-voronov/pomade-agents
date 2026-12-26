@@ -31,12 +31,14 @@ export interface NodePanelProps {
   onClose: () => void;
   /** To a neighbor. */
   onWalk: (id: string) => void;
+  onMap: (id: string) => void;
   toast: ShowToast;
 }
 
 type Ways = Pick<NodePanelProps, "onBack" | "onClose">;
 
-function Top({ onBack, onClose, children }: Ways & { children?: ReactNode }): ReactElement {
+/** `onMap`: absent while there is nothing to show. */
+function Top({ onBack, onClose, onMap, children }: Ways & { onMap?: () => void; children?: ReactNode }): ReactElement {
   return (
     <div className={styles.top}>
       {onBack !== null ? (
@@ -53,6 +55,11 @@ function Top({ onBack, onClose, children }: Ways & { children?: ReactNode }): Re
       <span className={styles.what} data-testid="node-type">
         {children}
       </span>
+      {onMap !== undefined && (
+        <Button data-testid="show-on-map" title="Go to it on the map of the graph" onClick={onMap}>
+          Show on the map
+        </Button>
+      )}
       <button type="button" className={styles.close} title="Close (Esc)" aria-label="Close" data-testid="node-close" onClick={onClose}>
         <CloseIcon />
       </button>
@@ -125,7 +132,7 @@ function More({ node: { confidence, recurrence, sessions, replaces, replacedBy, 
 /** Another tool may have set it to `disputed`, which says no more than that. */
 const markOf = ({ status, mark }: SignalWhole): Mark | null => mark ?? (status === "disputed" ? { note: null, markedAt: "" } : null);
 
-function PieceNode({ host, node, neighbours, now, change, toast, onWalk, ...ways }: Omit<NodePanelProps, "id" | "filters"> & { node: SignalWhole; neighbours: Neighbours; change: Answer<GraphNodeAnswer>["change"] }): ReactElement {
+function PieceNode({ host, node, neighbours, now, change, toast, onWalk, onMap, ...ways }: Omit<NodePanelProps, "id" | "filters"> & { node: SignalWhole; neighbours: Neighbours; change: Answer<GraphNodeAnswer>["change"] }): ReactElement {
   const mark = markOf(node);
   const wrong = mark !== null;
   const markIt = useMarking(host, change, markedNode, toast);
@@ -133,7 +140,7 @@ function PieceNode({ host, node, neighbours, now, change, toast, onWalk, ...ways
   const project = projectsText(node.projects);
   return (
     <div ref={root} className={styles.inner}>
-      <Top {...ways}>
+      <Top {...ways} onMap={() => onMap(node.id)}>
         {typeText(node.type)}
         <Signs piece={node} wrong={wrong} />
       </Top>
@@ -169,14 +176,14 @@ function PieceNode({ host, node, neighbours, now, change, toast, onWalk, ...ways
   );
 }
 
-function TopicNode({ host, node, neighbours, now, filters, onWalk, ...ways }: Omit<NodePanelProps, "id" | "toast"> & { node: EntityWhole; neighbours: Neighbours }): ReactElement {
+function TopicNode({ host, node, neighbours, now, filters, onWalk, onMap, ...ways }: Omit<NodePanelProps, "id" | "toast"> & { node: EntityWhole; neighbours: Neighbours }): ReactElement {
   const { id, name, type, types, session } = node;
   const about = useGraphSearch(host, { ...(filters ?? { replaced: true }), topic: id });
   const rows = about.pages?.flatMap(({ items }) => items) ?? [];
   const all = type === "session" ? "All that came from it" : "All about it";
   return (
     <div className={styles.inner}>
-      <Top {...ways}>{type === "session" ? "Session" : "Topic"}</Top>
+      <Top {...ways} onMap={() => onMap(id)}>{type === "session" ? "Session" : "Topic"}</Top>
       <p className={styles.whole} data-testid="node-text">
         {session?.name ?? name}
       </p>

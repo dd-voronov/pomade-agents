@@ -1,0 +1,655 @@
+/* The map of the graph: the row above it, the canvas, and what lies on it. The surfaces on the canvas are the same in both looks; on the dark one they
+   cast a deeper shadow. */
+
+.bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.finder {
+  position: relative;
+  flex: 1 1 120px;
+  min-width: 90px;
+  max-width: 320px;
+}
+
+.search {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.found {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  z-index: 20;
+  width: min(420px, calc(100cqw - 32px));
+  max-height: 420px;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+}
+
+.foundRow {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.foundRow:hover,
+.foundRow[data-at] {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.foundRow > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foundRow > small {
+  max-width: 130px;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.none {
+  margin: 0;
+  padding: 8px;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.quiet {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.quiet:hover,
+.quiet[aria-expanded="true"] {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.n {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage {
+  --night-sky: #070a19;
+  --night-words: #aab6dc;
+  --night-under: rgba(7, 10, 25, 0.72);
+  --ink-words: #465564;
+  --ink-under: rgba(255, 255, 255, 0.8);
+  --lift: 0 0 0 1px var(--border), var(--shadow-2);
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stage[data-look="night"] {
+  --lift: 0 0 0 1px rgba(4, 7, 20, 0.5), 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.stage[data-look="night"] canvas {
+  background: var(--night-sky);
+}
+
+.stage canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.stage canvas[data-on] {
+  cursor: pointer;
+}
+
+.stage canvas[data-drag] {
+  cursor: grabbing;
+}
+
+/* A state of the page lies on a surface of the page: its words are not meant for the sky. */
+.stage > section {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--panel-raised);
+}
+
+.wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}
+
+.stage[data-look="night"] .wait {
+  color: var(--night-words);
+}
+
+.renew {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--lift);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tip {
+  position: absolute;
+  z-index: 4;
+  max-width: 260px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  box-shadow: var(--lift);
+  font-size: var(--fs-sm);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.tip small {
+  display: block;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--lift);
+}
+
+.zoom button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.zoom button + button {
+  border-top: 1px solid var(--border);
+}
+
+.zoom button:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.zoom button:focus-visible {
+  outline-offset: -2px;
+}
+
+.stage[data-card] .zoom {
+  right: 368px;
+}
+
+.place {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: 240px;
+  overflow: hidden;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--lift);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* On the map itself, in its colors. */
+.legend {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: grid;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  background: var(--ink-under);
+  color: var(--ink-words);
+  font-size: var(--fs-xs);
+  line-height: 14px;
+  pointer-events: none;
+}
+
+.stage[data-look="night"] .legend {
+  background: var(--night-under);
+  color: var(--night-words);
+}
+
+.legend > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.hint {
+  position: absolute;
+  right: 60px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - 84px);
+  padding: 7px 8px 7px 14px;
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--lift);
+  font-size: var(--fs-sm);
+}
+
+.hint span {
+  margin-right: var(--space-2);
+}
+
+.card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: 344px;
+  max-height: calc(100% - 24px);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--lift);
+  animation: from-side 160ms var(--ease);
+}
+
+@keyframes from-side {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px 0 14px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--hover-bg);
+}
+
+.body {
+  min-height: 0;
+  padding: 4px 14px 14px;
+  overflow-y: auto;
+}
+
+.name {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: var(--fw-semibold);
+  line-height: 23px;
+  overflow-wrap: anywhere;
+}
+
+.whole {
+  margin: 2px 0 10px;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-medium);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.sum,
+.note {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.shared {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.absent {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 5px var(--space-2);
+  margin: 12px 0;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.facts dt,
+.faint {
+  color: var(--text-faint);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.body h3 {
+  margin: 14px 0 2px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 1px 8px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hover-bg);
+}
+
+.row > svg {
+  margin-top: 2px;
+}
+
+.row > span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.row > small {
+  grid-column: 2;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.row > small b {
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+}
+
+.rel {
+  margin: 6px 0 6px 22px;
+  font-size: 17px;
+  font-weight: var(--fw-semibold);
+  line-height: 23px;
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--badge-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.more {
+  margin: 6px 0 0;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.quote,
+.why {
+  margin: 0 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.why {
+  margin: 12px 0;
+}
+
+/* The list of what is hidden. */
+.pop {
+  padding: 10px;
+}
+
+.pop h2 {
+  margin: 0 2px 2px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.pop > p {
+  margin: 0 2px 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+}
+
+.pop > .popRow + h2 {
+  margin-top: 10px;
+}
+
+.singles {
+  max-height: 224px;
+  overflow-y: auto;
+}
+
+.popRow {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 2px;
+}
+
+.popRow > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popRow small {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.hideAnother {
+  margin-top: 8px;
+}
+
+.hideAnother .found {
+  position: static;
+  width: auto;
+  max-height: 220px;
+  margin-top: 4px;
+  box-shadow: none;
+}
+
+@container page (max-width: 760px) {
+  .card {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-height: 56%;
+    animation-name: from-below;
+  }
+
+  @keyframes from-below {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
+  .stage[data-card] .zoom {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+  }
+
+  .stage[data-card] .legend {
+    display: none;
+  }
+
+  .legend {
+    right: 60px;
+  }
+
+  .hint {
+    bottom: 62px;
+    left: 12px;
+    justify-content: space-between;
+    max-width: none;
+  }
+}
+
+@container page (max-width: 520px) {
+  .word {
+    display: none;
+  }
+
+  .bar {
+    gap: 4px;
+    padding: 0 var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

@@ -26,7 +26,7 @@ export class Loader {
   private readonly loaded: Loaded;
   /** `null`: asked for. */
   private readonly tiles = new Map<string, Float32Array | null>();
-  private dotsKey = "";
+  private dotsKey: string | null = null;
   private nearKey = "";
   private over = false;
 
@@ -37,6 +37,11 @@ export class Loader {
   /** What still comes is thrown away. */
   end(): void {
     this.over = true;
+  }
+
+  /** The dots of a view are there, be it none at all. */
+  get hasDots(): boolean {
+    return this.dotsKey !== null;
   }
 
   view(camera: Camera, open: readonly number[]): void {

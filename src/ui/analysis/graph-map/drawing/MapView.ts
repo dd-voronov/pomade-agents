@@ -18,6 +18,7 @@ import { marksOf, type Placed } from "./marks.ts";
 import { Painter, type DotsSeen, type LineSet, type Picture } from "./Painter.ts";
 import type { Box } from "./placing.ts";
 import { chosenOf, colorsOf, sceneOf, type Answers, type Chosen, type Glide, type Lit, type Moment, type Scene } from "./scene.ts";
+import { spotOf, viewOf, type Spot } from "./spot.ts";
 import { WORD_ATTRIBUTES, Wording, type Words } from "./words.ts";
 
 export interface MapEvents {
@@ -67,8 +68,13 @@ interface Coming {
   places: Float32Array | null | "none";
 }
 
+/** The canvas leads to the map on it, for tests and for measuring: it cannot be read off its pixels. */
+export interface MapCanvas extends HTMLCanvasElement {
+  mapView?: MapView;
+}
+
 export class MapView {
-  readonly canvas: HTMLCanvasElement;
+  readonly canvas: MapCanvas;
   readonly camera = new Camera();
   private readonly events: MapEvents;
   private readonly gl: WebGL2RenderingContext;
@@ -114,6 +120,7 @@ export class MapView {
     this.look = look;
     this.events = events;
     this.camera.still = this.still.matches;
+    this.canvas.mapView = this;
     host.prepend(canvas);
     const { signal } = this.ending;
     canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
@@ -139,8 +146,8 @@ export class MapView {
 
   // ── What the page asks for ──
 
-  /** `from`: where it was looked at before; absent or `null`: all of it, or, when it takes the place of another map, from where that is seen. */
-  show(map: GraphMap, answers: Answers, from: View | null = null): void {
+  /** `from`: where it was looked at before; absent or `null`: all of it, or, when it takes the place of another map, where that is looked at. */
+  show(map: GraphMap, answers: Answers, from: Spot | null = null): void {
     const before = this.scene;
     if (before !== null && before.map.map === map.map) return this.renew(before, map);
     const camera = this.cameraFor(map, from);
@@ -222,6 +229,17 @@ export class MapView {
     const reach = far[Math.floor((far.length - 1) * 0.7)] ?? 1;
     this.fly({ x, y, scale: between(kind === null ? 30 : 26, 80, (this.camera.room * 0.4) / Math.max(reach, 0.5)) });
   }
+  /** Where it is looked at; `null`: all of it is seen, or there is none yet. */
+  get spot(): Spot | null {
+    return this.scene === null || this.camera.isHome || this.camera.depth < 0.4 ? null : spotOf(this.camera, this.scene.map.areas);
+  }
+  /** Where a thing with a name stands in the window of the map; `null`: it is not seen. */
+  whereIs(id: string): Point | null {
+    const thing = this.things.find((one) => one.id === id);
+    if (thing === undefined) return null;
+    const [x, y] = this.camera.toWindow(thing.x, thing.y);
+    return { x, y };
+  }
   /** What is seen now, in numbers. */
   get state(): { pictures: number; map: string | null; look: Look; level: number; dots: number; words: number; depth: number; gliding: boolean; areas: number } {
     return {
@@ -274,19 +292,15 @@ export class MapView {
   // ── From one map to the next ──
 
   /** Looked at from where the one before was, when that is still there: whole when it was seen whole, else over the same area. */
-  private cameraFor(map: GraphMap, from: View | null): Camera {
+  private cameraFor(map: GraphMap, from: Spot | null): Camera {
     const camera = new Camera();
     camera.resize(this.camera.width, this.camera.height);
     camera.covered = this.camera.covered;
     const { x0, y0, x1, y1 } = map.bounds;
     camera.setBounds({ left: x0, top: y0, right: x1, bottom: y1 }, true);
-    const before = this.scene;
-    if (from !== null) camera.look(from);
-    else if (before !== null && !this.camera.isHome && this.camera.depth > 0.4) {
-      const middle = before.map.areas.find(({ x, y, r }) => Math.hypot(x - this.camera.x, y - this.camera.y) < r * 1.2);
-      const now = map.areas.find(({ id }) => middle !== undefined && id === middle.id);
-      if (middle !== undefined && now !== undefined) camera.look({ x: now.x + this.camera.x - middle.x, y: now.y + this.camera.y - middle.y, scale: this.camera.scale });
-    }
+    const spot = this.scene === null ? from : this.spot;
+    const view = spot === null ? null : viewOf(spot, map.areas);
+    if (view !== null) camera.look(view);
     return camera;
   }
   /** Where the dots of the map that shows now stand on the one that comes. */
@@ -304,12 +318,12 @@ export class MapView {
     };
     coming.scene.answers.places(nodes).then(use, () => use("none"));
   }
-  /** Dots or places came: the next map takes over once it has both. */
+  /** Dots or places came: the next map takes over once it has both, and the one before stands still. */
   private arrive(): void {
     const coming = this.coming;
     if (coming === null) return this.fillDots();
     const isLate = performance.now() - coming.since > PARTS_MS;
-    if (coming.scene.dots.level < 0 || (coming.places === null && !isLate)) return;
+    if (this.change !== null || !coming.loader.hasDots || (coming.places === null && !isLate)) return;
     this.coming = null;
     const before = this.scene;
     const places = coming.places instanceof Float32Array ? coming.places : null;
@@ -461,6 +475,7 @@ export class MapView {
       this.change = null;
       this.painter?.fillDots("before", new Float32Array(0));
       this.fill("tiesBefore", new Float32Array(0));
+      if (this.coming !== null) this.arrive();
     }
     return true;
   }

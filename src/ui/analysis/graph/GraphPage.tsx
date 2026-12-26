@@ -1,6 +1,7 @@
-// Analysis › Graph: the knowledge graph, looked through and searched. A list, newest change first, and beside it the node the route names.
+// Analysis › Graph: the knowledge graph, looked through and searched. A list, newest change first, and beside it the node the route names; or a map
+// of all of it (`../graph-map/`), which is loaded when it is opened.
 
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { Suspense, lazy, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 
 import type { GraphSeen } from "../../../shared/graph-page.ts";
 import { AnalysisIcon, FolderIcon, WarningIcon } from "../../core/icons.tsx";
@@ -20,8 +21,11 @@ import { filterParams, graphName, hasFilters, listParams, type Look } from "./gr
 import styles from "./Graph.module.css";
 import { GraphList, listed, type Place } from "./GraphList.tsx";
 import { GraphToolbar } from "./GraphToolbar.tsx";
-import { useLook, walkBack, walkTo, walkedBefore } from "./look.ts";
+import { useLook, useView, walkBack, walkTo, walkedBefore } from "./look.ts";
 import { NodePanel } from "./NodePanel.tsx";
+import { ViewSwitch, type GraphView } from "./ViewSwitch.tsx";
+
+const GraphMap = lazy(() => import("../graph-map/GraphMap.tsx"));
 
 /** A word is looked for when the typing rests this long. */
 const TYPING_MS = 150;
@@ -65,6 +69,13 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   const next = list.pages === found.pages ? found : { more: null, problem: null };
 
   const selected = analysisPageOf(route)?.target ?? null;
+  const [view, setView] = useView(selected);
+  const [goTo, setGoTo] = useState<{ id: string; turn: number } | null>(null);
+  const showView = (next: GraphView): void => {
+    setGoTo(null);
+    setView(next);
+    if (next === "map" && selected !== null) navigate(GRAPH_ROUTE);
+  };
   const field = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   /** The row that was opened last, for ↑ ↓ and to be found again when the list gets narrow or wide. */
@@ -90,6 +101,7 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   }, [selected]);
 
   useEffect(() => {
+    if (view === "map") return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const at = event.target instanceof HTMLElement ? event.target : null;
@@ -135,9 +147,27 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
         </StatePage>
       );
     }
+    const views = <ViewSwitch view={view} onView={showView} />;
+    if (view === "map") {
+      return (
+        <Suspense fallback={null}>
+          <GraphMap
+            host={host}
+            now={now}
+            views={views}
+            goTo={goTo}
+            onList={(id) => {
+              showView("list");
+              if (id !== null) navigate(analysisRoute("graph", id));
+            }}
+            toast={show}
+          />
+        </Suspense>
+      );
+    }
     return (
       <>
-        <GraphToolbar look={look} onLook={change} choices={first.choices} field={field} />
+        <GraphToolbar look={look} onLook={change} choices={first.choices} field={field} views={views} />
         <div className={styles.split} data-open={selected === null ? undefined : ""}>
           <GraphList scroll={scroll} list={rows} look={list.look} now={now} selected={selected} onOpen={show1} next={next} />
           {selected !== null && (
@@ -158,6 +188,11 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
               onWalk={(to) => {
                 walkTo(selected, to);
                 navigate(analysisRoute("graph", to));
+              }}
+              onMap={(id) => {
+                setGoTo({ id, turn: (goTo?.turn ?? 0) + 1 });
+                setView("map");
+                navigate(GRAPH_ROUTE);
               }}
               toast={show}
             />
