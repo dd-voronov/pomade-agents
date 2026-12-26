@@ -34,6 +34,11 @@ pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
 | `ProjectFilter` | One project or all (`null`) |
 | `ScheduleField` | When something repeats: its words open the editor, a single time is typed in place. `onChange` gets only a schedule that holds, 600 ms after the last change or at once when the editor closes. `schedule: null` is one the editor has no controls for: only its `words` show |
 | `Unanswered` | What stands where an answer should be: loading, no backend, or the backend's reason. `refusalOf(err, unchanged)` is the text of a toast when a change failed |
+| `Steps` | "How it was analyzed" of a session or a document. `steps-model.ts`: the reading a stream is at a step of, else the one whose finds hold (`shown`); the merge's numbers add up to the pieces the review kept |
+| `MarkedItem`, `useWrong` (`Wrong.tsx`) | The mark "wrong": the flag, the field, the note with Undo, and the focus that stays among them. `useWrong` gives the parts to a place with a layout of its own |
+| `LanguageItem` | A find in the user's language; `words.ts` compares their words with the better ones |
+| `item.ts` | What an item of the list says: `isRunning` (also between two steps, `goesOn`), `onlyFactsFailed`, `gaveText` |
+| `problem.ts` | The backend's reasons as sentences to the user: `refusalOf`, `reasonText`, `whyText` |
 | `format.ts` | `numberText`, `countText` ("1 session"), `tokensText` (12.4k), `costText` (~$0.42), `durationText`, `dayText`, `clockOf`, `dayInWeek`, `comingText` ("Today, 14:10") |
 
 From `core/`: `Button` (`kind`: none, `primary`, `danger`), `FilterButton` with `FilterMenu`, `Popup`, `Menu`, `Switch`, `StatePage`, `useToast` with `Toast` (Undo), the icons.
@@ -49,7 +54,9 @@ Each hook asks through the broker, checks the answer with its guard (`src/shared
 | `useContradictions.ts` | `useContradictions` | its `settle` |
 | `useGraph.ts` | `useGraphLately`, `useGraphSearch` (pages), `useGraphNode` | |
 | `useRuns.ts` | `useRuns(params)`, `useDocuments` | `useRunSteps`: `runNow`, `ask`, `retry`, `again`, `addDocument`, `setDocument` |
-| `useResults.ts` | `useResults(source)` | `useMark` |
+| `useResults.ts` | `useResults(source)` | |
+| `useMarking.ts` | | the mark "wrong" on a find or a piece, with its toasts and Undo |
+| `useAnalyze.ts` | | `runAll`, `analyze(sources, how)`, with their toasts |
 | `useSchedule.ts` | `useSchedule` | its `set`, which shows at once and goes back when refused |
 | `useAnalysisSettings.ts` | `useGraphFolder`, `useLanguageSettings` | `setFolder`, `setProject` |
 | `useNumbers.ts` | `useNumbers(period, project)` | |
@@ -60,6 +67,8 @@ Each hook asks through the broker, checks the answer with its guard (`src/shared
 - **Pages of the graph** have `pages`, `more` (null on the last page) and `loading`. An event reads again as many pages as are shown.
 - **`null` as the question** asks nothing: for a closed part.
 - **A change** rejects with the backend's reason; the page tells it in a toast. What the backend said last shows again at once, also while it is away.
+  What it shows meanwhile lies over every answer until one that was asked for after the call: a change may be told of before it is whole.
+- **An analysis** is asked for first and started second. The wish is then kept when no agent can start or the start fails halfway.
 
 ## Opening something on another page
 
@@ -85,9 +94,19 @@ clears a filter that hides it, opens the card and scrolls to it. Choosing anothe
 
 ## Runs: `runs/`
 
-`RunsPage` asks `analysis.list` with `kinds: [session, document]` and filters and counts itself. `runs-model.ts` has the rows and their words, `steps-model.ts` the
-steps of the last reading. An item's `goesOn` keeps it under *Running* between two steps. `useAnalyze` asks for the source first, then starts an
-agent, so it is read by the next run also when none can start. `useKeptFocus` keeps the focus with a row that changes its group.
+`RunsPage` asks `analysis.list` with `kinds: [session, document]` and filters and counts itself. `runs-model.ts` has the rows and their words.
+`DocumentDetails` shows what a document gave, in its row. `useKeptFocus` keeps the focus with a row that changes its group.
+
+## Graph: `graph/`
+
+`graph-model.ts` has the params, the words and what stands in the picture; `look.ts` what is kept, and the walk; `GraphList`, `GraphToolbar`, `NodePanel` and
+`Picture` draw them. The open node is the route `analysis/graph/<id>`. A walk is remembered only while its last node is the open one. The list that shows is the
+last complete answer; it reads on only while its own rows are on the screen.
+
+## A session's results: `results/`
+
+`SessionResults` is a part of the detail panel. Closed it asks `analysis.glance` only; `analysis.results` is asked when it opens. `results-model.ts` holds every
+sentence and rule; the panel and the menu of a row share `offerOf`. `Groups` shows what was found: the finds are those of the reading in `shown`.
 
 ## Settings › Analysis: `settings/`
 

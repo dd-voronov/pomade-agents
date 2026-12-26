@@ -144,21 +144,6 @@
   gap: 14px;
 }
 
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.itemHead {
-  font-size: var(--fs-sm);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 18px;
-}
-
 .type {
   color: var(--text-muted);
   font-size: var(--fs-sm);
@@ -191,63 +176,11 @@
   text-underline-offset: 2px;
 }
 
-.item[data-wrong] > :is(.itemText, .plain, .quote, .noQuote, .yours, .better, .why, .other) {
-  opacity: 0.5;
-}
-
 .other {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
   line-height: 18px;
-}
-
-.yours,
-.better {
-  margin: 0;
-  font-size: var(--fs-base);
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-
-.yours {
-  color: var(--text-muted);
-}
-
-.better {
-  display: flex;
-  gap: 6px;
-}
-
-.arrow {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 20px;
-  color: var(--text-faint);
-}
-
-.why {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  line-height: 17px;
-}
-
-.changed {
-  padding: 1px 2px;
-  border-radius: 3px;
-  color: inherit;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.changed[data-as="yours"] {
-  background: var(--danger-soft);
-}
-
-.changed[data-as="better"] {
-  background: color-mix(in srgb, var(--ok) 18%, transparent);
 }
 
 .showAll {
@@ -327,86 +260,19 @@
 }
 
 .steps {
-  width: calc(100% - 28px);
-  margin: 0 0 var(--space-3) 28px;
-  border-collapse: collapse;
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
+  margin-left: 28px;
 }
 
-.steps :is(th, td) {
-  height: 24px;
-  vertical-align: top;
-  line-height: 24px;
-  padding: 0 var(--space-3) 0 0;
-  color: var(--text-muted);
-  font-weight: var(--fw-normal);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.steps th {
-  color: var(--text-faint);
-  font-size: var(--fs-xs);
-}
-
-.steps td:first-child {
-  color: var(--text);
-}
-
-.steps :is(th, td):nth-child(n + 4) {
-  text-align: right;
-}
-
-/* What a step gave: a column of its own, and under the step's name where there is no room for one. */
-.steps .gaveColumn {
-  width: 100%;
-  padding-block: 4px;
-  line-height: 16px;
-  white-space: normal;
-}
-
-.steps small {
-  display: none;
-  padding-bottom: 5px;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  line-height: 15px;
-  white-space: normal;
-}
-
-.steps tr[data-stopped] :is(td, small) {
-  color: var(--danger);
-}
-
-/* The panel beside a list in a narrow tab. */
+/* The panel beside a list in a narrow tab: the numbers stand in the line above what a step gave, so it may run on under them. */
 @container detail (max-width: 520px) {
-  .steps .gaveColumn {
-    display: none;
-  }
-  .steps td:first-child {
-    width: 100%;
-  }
-  /* The numbers stand in the line above it, so it may run on under them. */
   .steps small {
-    display: block;
     margin-right: -88px;
   }
 }
 
 @container detail (max-width: 320px) {
   .steps {
-    width: calc(100% - 12px);
     margin-left: 12px;
-  }
-  .steps :is(th, td) {
-    padding-right: 10px;
-  }
-  .steps :is(th, td):nth-child(3) {
-    display: none;
-  }
-  .steps :is(th, td):last-child {
-    padding-right: var(--space-3);
   }
 }
 
@@ -482,122 +348,12 @@
   transform: rotate(90deg);
 }
 
-.input {
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel-raised);
-  color: var(--text);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-}
-
-.input::placeholder {
-  color: var(--text-faint);
-}
-
-.input:focus {
-  border-color: var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.flag {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: -3px -5px -3px auto;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-faint);
-  cursor: pointer;
-}
-
-.flag:hover,
-.flag[aria-expanded="true"] {
-  background: var(--active-bg);
-  color: var(--text);
-}
-
-.wrongForm {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.wrongForm > .input {
-  flex: 1 1 200px;
-}
-
-.wrongNote {
-  display: flex;
-  gap: 6px;
-  margin: 2px 0 0;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  line-height: 18px;
-}
-
-.wrongNote .link {
-  margin-left: 6px;
-}
-
-.wrongNote b {
-  color: var(--text);
-  font-weight: var(--fw-medium);
-}
-
-.wrongNote > svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--danger);
-}
-
-/* The narrowest tab: a step is a few lines, its numbers under it with their names. */
+/* The narrowest tab. */
 @container detail (max-width: 240px) {
   .noneText {
     flex-basis: 90px;
   }
-  .itemHead {
-    position: relative;
-    flex-wrap: wrap;
-    padding-right: 24px;
-  }
-  .itemHead > .flag {
-    position: absolute;
-    top: 0;
-    right: 0;
-  }
-  .steps thead {
-    display: none;
-  }
-  .steps tr {
-    display: flex;
-    flex-wrap: wrap;
-    margin-top: var(--space-2);
-  }
-  .steps td {
-    height: auto;
-    line-height: 17px;
-  }
   .steps small {
     margin-right: 0;
-    padding-bottom: 0;
-  }
-  .steps td[data-name] {
-    color: var(--text-faint);
-    font-size: var(--fs-xs);
-  }
-  .steps td[data-name]::before {
-    content: attr(data-name) " ";
   }
 }

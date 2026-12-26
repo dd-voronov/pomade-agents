@@ -4,7 +4,7 @@ import type { AnalysisList, ListItem, RunTold, SourceRef, StreamState } from "..
 import type { DocumentTold } from "../../../shared/language.ts";
 import { testSession, testSummary } from "../../../shared/test-sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
-import { gaveText, hasSteps, lastRunText, nextRunText, offeredSessions, olderDone, rowsByState, sayOf, stoppedShort, suggestionsBySession, titleOf, whyText } from "./runs-model.ts";
+import { hasSteps, lastRunText, nextRunText, offeredSessions, olderDone, rowsByState, sayOf, stoppedShort, suggestionsBySession, titleOf } from "./runs-model.ts";
 
 const NOW = new Date(2026, 11, 26, 12, 0);
 const at = (day: number, hour = 9): string => new Date(2026, 11, day, hour).toISOString();
@@ -62,8 +62,8 @@ describe("the older Done sessions", () => {
 describe("the line under a name", () => {
   it("tells what came of an analyzed one", () => {
     const streams = [stream({ state: "analysed", counts: { kept: 3 } }), stream({ stream: "language", state: "analysed", counts: { finds: 1 } })];
-    expect(gaveText(streams, 2)).toBe("3 pieces · 1 language find · 2 suggestions");
-    expect(gaveText([stream({ state: "analysed" })], 0)).toBe("Nothing worth keeping");
+    expect(sayOf(item({ state: "analysed", streams }), undefined, 2, NOW)).toBe("3 pieces · 1 language find · 2 suggestions");
+    expect(sayOf(item({ state: "analysed", streams: [stream({ state: "analysed" })] }), undefined, 0, NOW)).toBe("Nothing worth keeping");
   });
 
   it("tells how often a failed one was tried, and why it failed", () => {
@@ -89,10 +89,6 @@ describe("the line under a name", () => {
     expect(titleOf({ source: session("0c096000-0000"), title: null }, undefined)).toBe("Session 0c096000");
     expect(titleOf({ source: { kind: "document", id: "a.md" }, title: null }, undefined)).toBe("a.md");
     expect(sayOf(item({ at: null }), undefined, 0, NOW)).not.toContain("Invalid");
-  });
-
-  it("says once what every stream says", () => {
-    expect(whyText("knowledge: it was read to its end, and nothing is new since; language: it was read to its end, and nothing is new since")).toBe("It was read to its end, and nothing is new since.");
   });
 });
 

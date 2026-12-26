@@ -49,7 +49,7 @@ export const STARTS: Readonly<Record<StartKind, Start>> = {
     file: `${JOBS_FOLDER}/session-analysis.md`,
     name: "Session analysis",
     description: "Reads the sessions that became Done and keeps what they teach",
-    task: "Analyse the sessions that are due",
+    task: "Analyze the sessions that are due",
     skill: LEAD_SKILL,
     schedule: scheduleOf({ daily: { at: "3:00" } }),
   },
@@ -87,7 +87,7 @@ export function pathFor(workspace: string, file: string): string {
 
 /** The first message of the agent. `skill`: the path of its `SKILL.md`; `null`: the app has none, and it is only named. */
 export function messageFor(start: Start, skill: string | null, options: RunOptions = {}): string {
-  const task = options.sources === undefined ? start.task : "Analyse the sources that the command below names";
+  const task = options.sources === undefined ? start.task : "Analyze the sources that the command below names";
   return startingMessage(
     `${task}, with the skill \`${start.skill}\`: read \`${skill ?? `${start.skill}/SKILL.md`}\` and follow it.\nBegin the run with this command, as it stands:\n\n    ${startCommand(start, options)}\n\nGive each piece of work it hands out to a fresh sub-agent, and end the run when nothing is left.`,
   );

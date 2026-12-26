@@ -8,6 +8,7 @@ import type { Session } from "../../../shared/sessions.ts";
 import { SUGGESTION_STATES, type Proof, type Strength, type SuggestionState, type SuggestionTold, type Suggestions } from "../../../shared/suggestions.ts";
 import { inlineStamp } from "../../sessions/table-model.ts";
 import { costText, countText, durationText, numberText, tokensText } from "../parts/format.ts";
+import { ended } from "../parts/problem.ts";
 
 /** Names by project id. */
 export type ProjectNames = ReadonlyMap<string, { name: string }>;
@@ -67,8 +68,6 @@ export function newsText(now: Suggestions): string {
   return fresh === 0 ? "No new sessions since the last time" : `${countText(fresh, "new session")} since the last time`;
 }
 
-const sentence = (text: string): string => (/[.!?…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
-
 /** What went wrong with the runs and was not made good yet; `null`: nothing, or a run is on. */
 export function failureText(now: Suggestions, names: ProjectNames, at: Date): string | null {
   const { lastRun, running, waiting } = now;
@@ -76,7 +75,7 @@ export function failureText(now: Suggestions, names: ProjectNames, at: Date): st
   const held = waiting.flatMap(({ project, failed }) => (failed === undefined ? [] : [{ project, failed }]));
   const last = `The last optimization failed (${inlineStamp(lastRun?.startedAt ?? null, at)})`;
   if (held.length > 0) {
-    const why = sentence([...new Set(held.map(({ failed }) => failed.trim().replace(/\.$/, "")))].join("; "));
+    const why = ended([...new Set(held.map(({ failed }) => failed.trim().replace(/\.$/, "")))].join("; "));
     // The last run may have gone well, over other projects.
     return lastRun !== null && lastRun.steps.failed > 0 ? `${last}: ${why}` : `The optimization failed for ${held.map(({ project }) => projectName(project, names)).join(", ")}: ${why}`;
   }
@@ -160,6 +159,3 @@ export function placeOf({ sessions, entities }: SignalTold, known: ReadonlyMap<s
   const same = (text: string): string | undefined => [...names].find(([id, { name }]) => [id, name].some((one) => one.toLowerCase() === text.toLowerCase()))?.[0];
   return { ids: about.flatMap(({ id, name }) => same(id) ?? same(name) ?? []), text: about.map(({ name }) => name).join(", ") || "No project" };
 }
-
-/** "fact" → "Fact". */
-export const typeLabel = (type: string): string => type.charAt(0).toUpperCase() + type.slice(1);

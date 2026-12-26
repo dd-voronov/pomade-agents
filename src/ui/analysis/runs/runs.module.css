@@ -345,6 +345,22 @@ button.main:hover .name {
   padding: 0 var(--space-4) var(--space-1) 60px;
 }
 
+.about {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.finds {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
 .reading {
   margin: 0 0 var(--space-3);
   color: var(--text-muted);

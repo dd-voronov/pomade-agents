@@ -83,7 +83,7 @@ export function projectsSource({ database, sessions, projectOf, notWorth, now }:
 
     async ask(id) {
       const there = await this.candidates(STREAM);
-      return there.some((one) => one.id === id) ? null : "no session of it became Done since the app analyses them";
+      return there.some((one) => one.id === id) ? null : "no session of it became Done since the app analyzes them";
     },
 
     async text(id, _stream, from, { through }) {

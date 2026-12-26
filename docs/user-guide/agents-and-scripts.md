@@ -72,8 +72,8 @@ came of it. Name a session, or a number of them, if you do not want all.
 The graph is in `Knowledge/02-Graphs/Test` until `graphFolder` in `<workspace>/Apps/pomade-agents/settings.yaml` names another folder: a graph you have elsewhere is not written into before that.
 
 ```
-pomade-agents analysis list                                 # what waits, runs, is analysed, failed or was skipped, and why
-pomade-agents analysis ask --session <id>                   # analyse this one in the next run
+pomade-agents analysis list                                 # what waits, runs, is analyzed, failed or was skipped, and why
+pomade-agents analysis ask --session <id>                   # analyze this one in the next run
 pomade-agents analysis run --session <id>                   # study this one now
 pomade-agents analysis run --session <id> --again           # study it once more from its beginning
 pomade-agents analysis schedule                             # when it runs by itself

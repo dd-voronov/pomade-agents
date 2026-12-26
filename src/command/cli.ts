@@ -40,7 +40,7 @@ Commands:
                                    print what the app counted in a session, or its text
                                    prepared for reading
   analysis start|next|work|hand-in|…
-                                   analyse sessions: get pieces of work, hand in what was
+                                   analyze sessions: get pieces of work, hand in what was
                                    found, see what came of it ("analysis start --help")
   graph lately|search|show         look through the knowledge graph
 

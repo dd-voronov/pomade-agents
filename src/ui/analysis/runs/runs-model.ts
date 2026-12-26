@@ -3,26 +3,24 @@
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
-import type { AnalysisList, ListItem, RunLimit, RunTold, SourceRef, StreamState } from "../../../shared/analysis-runs.ts";
+import type { AnalysisList, ListItem, RunLimit, RunTold, StreamState } from "../../../shared/analysis-runs.ts";
 import type { DocumentTold } from "../../../shared/language.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { SuggestionTold } from "../../../shared/suggestions.ts";
-import type { Spent } from "../../../shared/usage-by-day.ts";
 import { STATUS_LABELS, byActivity, formatAgo, inlineStamp, rowName, statusOf } from "../../sessions/table-model.ts";
-import { comingText, costText, countText, tokensText } from "../parts/format.ts";
-import { stepText } from "./steps-model.ts";
+import { capital, comingText, costText, countText, timesText, tokensOf, tokensText } from "../parts/format.ts";
+import { gaveText, isRunning, keyOf } from "../parts/item.ts";
+import { ended, reasonText, toUser } from "../parts/problem.ts";
+import { stepText } from "../parts/steps-model.ts";
 
 export type RowState = "failed" | "running" | "waiting" | "analyzed" | "skipped";
 export type Shown = RowState | "all";
 /** In the order they need the user. */
 export const ROW_STATES: readonly RowState[] = ["failed", "running", "waiting", "analyzed", "skipped"];
 
-export const keyOf = ({ kind, id }: SourceRef): string => `${kind} ${id}`;
-
-/** One that a run is between two steps with is running still. */
-export function rowStateOf({ state, goesOn }: ListItem): RowState {
-  if (state === "waiting") return goesOn === true ? "running" : "waiting";
-  return state === "analysed" ? "analyzed" : state;
+export function rowStateOf(item: ListItem): RowState {
+  if (isRunning(item)) return "running";
+  return item.state === "analysed" ? "analyzed" : item.state;
 }
 
 /** A project's stable id; what belongs to none is the Workspace's. */
@@ -66,37 +64,18 @@ export function olderDone(sessions: Iterable<Session>, { items, since }: Pick<An
 
 // ── The words of a row ──
 
-const TIMES = ["", "once", "twice", "three times"];
-const timesText = (n: number): string => TIMES[n] ?? `${n} times`;
-
-/** A reason of the backend's as a sentence to the user. */
-export function sentence(reason: string): string {
-  const text = reason.trim().replace(/^the user said\b/, "you said");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-const ended = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
-
-/** Why nothing is done for a source, as `analysis.ask` tells it (`knowledge: it is …; language: it is …`), without the streams' names and said once. */
-export function whyText(why: string): string {
-  const parts = why.split(/; (?=(?:knowledge|language|work): )/).map((part) => part.replace(/^(?:knowledge|language|work): /, ""));
-  return [...new Set(parts)].map((part) => ended(sentence(part))).join(" ");
-}
-
 export function titleOf({ source, title }: Pick<ListItem, "source" | "title">, session: Session | undefined): string {
   return title ?? (source.kind === "document" ? source.id : session === undefined ? `Session ${source.id.slice(0, 8)}` : rowName(session).text);
 }
 
-/** "3 pieces · 1 language find · 2 suggestions". */
-export function gaveText(streams: readonly StreamState[], suggestions: number): string {
+function gaveOf(streams: readonly StreamState[], suggestions: number): string {
   const of = (stream: StreamState["stream"], what: string): number => streams.find((one) => one.stream === stream)?.counts[what] ?? 0;
-  const [pieces, finds] = [of("knowledge", "kept"), of("language", "finds")];
-  const parts = [...(pieces > 0 ? [countText(pieces, "piece")] : []), ...(finds > 0 ? [countText(finds, "language find")] : []), ...(suggestions > 0 ? [countText(suggestions, "suggestion")] : [])];
-  return parts.length === 0 ? "Nothing worth keeping" : parts.join(" · ");
+  return gaveText({ pieces: of("knowledge", "kept"), language: of("language", "finds"), suggestions });
 }
 
 function failedText(streams: readonly StreamState[]): string {
   const failed = streams.find(({ state }) => state === "failed");
-  const reason = failed?.reason === undefined ? "" : ` ${ended(sentence(failed.reason))}`;
+  const reason = failed?.reason === undefined ? "" : ` ${reasonText(failed.reason)}`;
   const tried = failed?.attempts === undefined ? "It failed." : `Tried ${timesText(failed.attempts)}.`;
   return `${failed?.stream === "facts" ? "Its facts could not be counted. " : ""}${tried}${reason}`;
 }
@@ -114,7 +93,7 @@ function waitingSince(item: ListItem, session: Session | undefined, now: Date): 
 function waitingText(item: ListItem, session: Session | undefined, now: Date): string {
   const tried = item.streams.find(({ state, attempts = 0 }) => state === "waiting" && attempts > 0);
   const held = item.streams.find(({ state, attempts = 0, reason }) => state === "waiting" && attempts === 0 && reason !== undefined);
-  if (tried === undefined && held?.reason !== undefined) return ended(sentence(held.reason));
+  if (tried === undefined && held?.reason !== undefined) return reasonText(held.reason);
   const since = waitingSince(item, session, now);
   return tried === undefined ? since : `${since}, tried ${timesText(tried.attempts ?? 0)}${tried.reason === undefined ? "" : `: ${tried.reason}`}`;
 }
@@ -129,9 +108,9 @@ export function sayOf(item: ListItem, session: Session | undefined, suggestions:
     case "waiting":
       return waitingText(item, session, now);
     case "analyzed":
-      return gaveText(item.streams, suggestions);
+      return gaveOf(item.streams, suggestions);
     case "skipped":
-      return sentence(item.streams.find(({ reason }) => reason !== undefined)?.reason ?? "Left out");
+      return capital(toUser(item.streams.find(({ reason }) => reason !== undefined)?.reason ?? "Left out"));
   }
 }
 
@@ -144,8 +123,6 @@ export function suggestionsBySession(suggestions: readonly Pick<SuggestionTold, 
   for (const { sessions } of suggestions) for (const id of new Set(sessions)) found.set(id, (found.get(id) ?? 0) + 1);
   return found;
 }
-
-export const tokensOf = ({ tokens }: Spent): number => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
 
 // ── The head ──
 

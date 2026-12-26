@@ -6,53 +6,39 @@ import type { HostClient } from "pomade-kit/sdk";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { SessionFacts } from "../../../shared/analysis.ts";
-import type { AnalysisResults, KnowledgeFind, LanguageFind } from "../../../shared/analysis-runs.ts";
+import type { AnalysisResults, KnowledgeFind } from "../../../shared/analysis-runs.ts";
 import { readsOf } from "../../../shared/session-reads.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import { Button } from "../../core/Button.tsx";
-import { ArrowIcon, ChevronIcon } from "../../core/icons.tsx";
+import { ChevronIcon } from "../../core/icons.tsx";
 import { useOpenTarget } from "../../core/open-target.ts";
 import detail from "../../sessions/DetailPanel.module.css";
 import { useLanguageSettings } from "../data/useAnalysisSettings.ts";
-import { costText, countText, durationText, numberText, tokensText } from "../parts/format.ts";
-import {
-  SUGGESTION_STATE_TEXT,
-  allTokens,
-  compared,
-  droppedOf,
-  languageOf,
-  languageTypeText,
-  piecesOf,
-  stepRows,
-  subAgentsPercent,
-  typeText,
-  unreadText,
-  whyText,
-  type Fate,
-  type Offer,
-  type Word,
-} from "./results-model.ts";
+import type { MarkIt } from "../data/useMarking.ts";
+import { costText, countText, durationText, numberText, tokensOf, tokensText, typeText } from "../parts/format.ts";
+import { languageOf } from "../parts/item.ts";
+import { LanguageItem, type LanguageItemProps } from "../parts/LanguageItem.tsx";
+import { Steps } from "../parts/Steps.tsx";
+import { MarkedItem, type OnMark } from "../parts/Wrong.tsx";
+import { SUGGESTION_STATE_TEXT, droppedOf, piecesOf, subAgentsPercent, unreadText, type Fate, type Offer } from "./results-model.ts";
 import { useHabitTimes } from "./useAnalysis.ts";
-import { MarkedItem } from "./Wrong.tsx";
 import styles from "./SessionResults.module.css";
 
 /** How many of a group's rows show at first. One more than these shows too, for a button would take its place. */
 const FIRST = 4;
 
-export type OnMark = (kind: "knowledge" | "language", id: number, wrong: boolean, note: string) => void;
-
 export interface GroupsProps {
   host: HostClient;
   session: Session;
   results: AnalysisResults;
-  onMark: OnMark;
+  mark: MarkIt;
   /** Read it once more, or what is new in it; `null`: it is being read. */
   offer: Offer | null;
   starting: boolean;
   onAnalyze: () => void;
 }
 
-export function Groups({ host, session, results, onMark, offer, starting, onAnalyze }: GroupsProps): ReactElement {
+export function Groups({ host, session, results, mark, offer, starting, onAnalyze }: GroupsProps): ReactElement {
   const open = useOpenTarget();
   const reads = readsOf(session);
   const { value: language } = useLanguageSettings(host);
@@ -78,12 +64,12 @@ export function Groups({ host, session, results, onMark, offer, starting, onAnal
     <>
       <Group name="Knowledge" none={unreadText(results.item, "knowledge") ?? "Nothing that a later session would need."} testId="group-knowledge">
         {knowledge.map(({ find, fate }) => (
-          <Knowledge key={find.id} find={find} fate={fate} onMark={onMark} />
+          <Knowledge key={find.id} find={find} fate={fate} onMark={(to) => mark({ kind: "knowledge", id: find.id }, to, find.mark)} />
         ))}
       </Group>
       <Group name="Language" none={noLanguage} testId="group-language">
         {finds.map((find) => (
-          <Language key={find.id} find={find} times={timesOf(find)} onMark={onMark} />
+          <LanguageItem key={find.id} find={find} times={soFar(timesOf(find))} onMark={(to) => mark({ kind: "language", id: find.id }, to, find.mark)} />
         ))}
       </Group>
       <section className={styles.group} data-testid="group-facts">
@@ -115,7 +101,9 @@ export function Groups({ host, session, results, onMark, offer, starting, onAnal
         </More>
       )}
       <More label="How it was analyzed" testId="how">
-        <Steps results={results} />
+        <div className={styles.steps}>
+          <Steps results={results} />
+        </div>
         {offer !== null && (
           <div className={styles.again}>
             <Button disabled={offer.off !== null || starting} title={offer.off ?? offer.title} data-testid="analyze-again" onClick={onAnalyze}>
@@ -170,7 +158,7 @@ function Knowledge({ find, fate, onMark }: { find: KnowledgeFind; fate: Fate; on
   return (
     <MarkedItem
       mark={find.mark}
-      onMark={(wrong, note) => onMark("knowledge", find.id, wrong, note)}
+      onMark={onMark}
       testId="knowledge"
       head={
         <>
@@ -205,61 +193,7 @@ function Knowledge({ find, fate, onMark }: { find: KnowledgeFind; fate: Fate; on
 const SHORT = 90;
 const short = (text: string): string => (text.length > SHORT ? `${text.slice(0, SHORT - 1).trimEnd()}…` : text);
 
-const Words = ({ words, as }: { words: Word[]; as: "yours" | "better" }): ReactElement => (
-  <>
-    {words.map(({ text, changed }, i) =>
-      changed ? (
-        <mark key={i} className={styles.changed} data-as={as}>
-          {text}
-        </mark>
-      ) : (
-        text
-      ),
-    )}
-  </>
-);
-
-function Language({ find, times, onMark }: { find: LanguageFind; times: number; onMark: OnMark }): ReactElement {
-  // A style is a pattern of the user's own, and nothing better stands beside it.
-  const style = find.type === "style";
-  const { yours, better } = style ? { yours: [{ text: find.quote, changed: false }], better: [{ text: find.finding, changed: false }] } : compared(find.quote, find.finding);
-  return (
-    <MarkedItem
-      mark={find.mark}
-      onMark={(wrong, note) => onMark("language", find.id, wrong, note)}
-      testId="find"
-      head={
-        <>
-          <span className={styles.type}>{languageTypeText(find.type)}</span>
-          {times > 1 && (
-            <span className={styles.chip} title="Found this many times in all sessions so far">
-              {countText(times, "time")} so far
-            </span>
-          )}
-        </>
-      }
-    >
-      <p className={styles.yours} data-testid="yours" title={find.context ?? undefined}>
-        <Words words={yours} as="yours" />
-      </p>
-      <p className={styles.better} data-testid="better">
-        {!style && (
-          <span className={styles.arrow}>
-            <ArrowIcon />
-          </span>
-        )}
-        <span>
-          <Words words={better} as="better" />
-        </span>
-      </p>
-      {whyText(find).map((text) => (
-        <p key={text} className={styles.why}>
-          {text}
-        </p>
-      ))}
-    </MarkedItem>
-  );
-}
+const soFar = (times: number): LanguageItemProps["times"] => (times > 1 ? { text: `${countText(times, "time")} so far`, title: "Found this many times in all sessions so far" } : null);
 
 function Fact({ name, value, more }: { name: string; value: string | null; more?: string }): ReactElement {
   return (
@@ -291,38 +225,7 @@ function Facts({ facts, talked }: { facts: SessionFacts; talked: boolean }): Rea
         <Fact name="Sub-agents" value={numberText(subAgents.length)} {...(percent === null || costUsd === null ? {} : { more: `${percent}% of ${costText(costUsd)}` })} />
       )}
       {compactions.length === 0 ? <Fact name="Compactions" value={null} more="None" /> : <Fact name="Compactions" value={numberText(compactions.length)} more={byHand ? "you asked for it" : "the context was full"} />}
-      <Fact name="Tokens" value={tokensText(allTokens(facts.tokens))} />
+      <Fact name="Tokens" value={tokensText(tokensOf(facts))} />
     </dl>
-  );
-}
-
-/** Time and tokens of each step, and the version of the skill that did it. */
-function Steps({ results }: { results: AnalysisResults }): ReactElement {
-  return (
-    <table className={styles.steps} data-testid="steps">
-      <thead>
-        <tr>
-          <th>Step</th>
-          <th className={styles.gaveColumn}>Gave</th>
-          <th>Done by</th>
-          <th>Time</th>
-          <th>Tokens</th>
-        </tr>
-      </thead>
-      <tbody>
-        {stepRows(results).map(({ name, gave, by, ms, tokens, stopped }) => (
-          <tr key={name} data-stopped={stopped ? "" : undefined}>
-            <td>
-              {name}
-              <small>{gave}</small>
-            </td>
-            <td className={styles.gaveColumn}>{gave}</td>
-            <td>{by}</td>
-            <td data-name="Time">{ms === null ? "—" : durationText(ms)}</td>
-            <td data-name="Tokens">{tokens === null ? "—" : tokensText(tokens)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }

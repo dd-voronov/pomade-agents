@@ -3,6 +3,8 @@
 
 import { HostError, type ErrorCode } from "pomade-kit/sdk";
 
+import { capital } from "./format.ts";
+
 const TOLD: readonly ErrorCode[] = ["not-ready", "not-found", "io-error", "invalid-params"];
 const ABSENT: readonly ErrorCode[] = ["app-absent", "app-not-responding"];
 
@@ -21,4 +23,16 @@ export function refusalOf(err: unknown, unchanged: string): { text: string; titl
   const code = err instanceof HostError ? err.code : null;
   const why = code !== null && TOLD.includes(code) ? title : code !== null && ABSENT.includes(code) ? "The app’s background part is not answering." : "Something went wrong.";
   return { text: `${unchanged} ${why}`, title };
+}
+
+export const ended = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
+/** A reason of the backend's, which tells agents of "the user", as it is said to them. */
+export const toUser = (reason: string): string => reason.trim().replace(/^the user said\b/, "you said");
+/** The same as a sentence. */
+export const reasonText = (reason: string): string => ended(capital(toUser(reason)));
+
+/** Why nothing is done for a source, as `analysis.ask` tells it (`knowledge: it is …; language: it is …`), without the streams' names and said once. */
+export function whyText(why: string): string {
+  const parts = why.split(/; (?=(?:knowledge|language|work): )/).map((part) => part.replace(/^(?:knowledge|language|work): /, ""));
+  return [...new Set(parts)].map(reasonText).join(" ");
 }

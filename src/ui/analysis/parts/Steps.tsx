@@ -3,7 +3,7 @@
 import type { ReactElement } from "react";
 
 import type { AnalysisResults } from "../../../shared/analysis-runs.ts";
-import { durationText, tokensText } from "../parts/format.ts";
+import { durationText, tokensText } from "./format.ts";
 import { stepsOf } from "./steps-model.ts";
 import styles from "./Steps.module.css";
 
@@ -31,8 +31,8 @@ export function Steps({ results }: { results: AnalysisResults }): ReactElement {
               </td>
               <td className={styles.gave}>{gave}</td>
               <td>{by}</td>
-              <td title={ms === null ? "Not known" : undefined}>{ms === null ? "—" : durationText(ms)}</td>
-              <td title={tokens === null && by !== "The app" ? "Not known" : undefined}>{tokens === null ? "—" : tokensText(tokens)}</td>
+              <td data-name="Time" title={ms === null ? "Not known" : undefined}>{ms === null ? "—" : durationText(ms)}</td>
+              <td data-name="Tokens" title={tokens === null && by !== "The app" ? "Not known" : undefined}>{tokens === null ? "—" : tokensText(tokens)}</td>
             </tr>
           ))}
         </tbody>

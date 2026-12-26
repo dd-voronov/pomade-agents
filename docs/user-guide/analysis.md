@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/analysis.md
 audience: users
-holds: the Analysis pages — Suggestions, and Runs with documents — task by task
+holds: the Analysis pages — Suggestions, Graph, and Runs with documents — and what the analysis gave for a session, task by task
 kind: reference
 ---
 
@@ -24,6 +24,15 @@ What to do differently, with the proof from your sessions.
 
 The number beside **Suggestions** at the top counts what waits for your decision.
 
+## Graph
+
+Everything the analysis has kept, the newest change on top. The folder it comes from stands at the right; click it to change the folder in Settings.
+
+- **Search** finds pieces, quotes, topics and people. Click a row with # to see all that is linked to it; the filters work there too.
+- **Wrong** shows what you marked as wrong, **Orphans** what is linked to nothing.
+- Click a piece, then its neighbors. **Back** goes the same way back.
+- Keys: `/` search, `↑` `↓` through the list, `Esc` closes.
+
 ## Runs
 
 When the analysis last ran, when it runs next, and every session and document by state.
@@ -34,3 +43,12 @@ When the analysis last ran, when it runs next, and every session and document by
   situation can be left out.
 - **Failed:** tried three times, now it waits for you. **Try again** starts over.
 - **Skipped:** left out, with the reason. Sessions that were Done before the analysis began are here too, and are read only by hand.
+
+## What the analysis gave
+
+Under a session's facts, **Analysis** says in one line what was found, or why there is nothing yet. Click it to see the knowledge with your words as proof,
+your language beside better words, the facts, and the suggestions that came from this session.
+
+- The flag marks a find as wrong, with a note if you like; **Undo** takes it back. A piece marked as wrong is left out of search, for agents too.
+- **How it was analyzed** shows each step with its time and tokens.
+- **Analyze now** reads a session at once, also one that still runs. It is in the menu of the session's row too. If a run is on, the session is first in line.
