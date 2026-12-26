@@ -192,6 +192,29 @@ test.describe("over a stand-in for the backend", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("except the one test that is about loading them");
   });
 
+  test("a group is copied by the page's own copy where the browser refuses the clipboard", async ({ page, openShell, pomade, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("Document is not focused."));
+    });
+    await open(page, openShell, pomade);
+    await tab.getByTestId("state-accepted").click();
+    await tab.getByTestId("apply-group").nth(1).getByRole("button", { name: "Copy for an agent" }).click();
+    await expect(toast).toHaveText("Copied 2 suggestions for an agent, with the proof");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("except the one test that is about loading them");
+  });
+
+  test("a copy that the browser refuses is not called one", async ({ page, openShell, pomade }) => {
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("Document is not focused."));
+      document.execCommand = () => false;
+    });
+    await open(page, openShell, pomade);
+    await tab.getByTestId("state-accepted").click();
+    await tab.getByTestId("apply-group").nth(1).getByRole("button", { name: "Copy for an agent" }).click();
+    await expect(toast).toHaveText("The suggestions could not be copied. Click the page, then copy again");
+  });
+
   test("a contradiction is settled at once; Both hold is taken back, and a refusal brings the pair back", async ({ page, openShell, pomade }) => {
     await open(page, openShell, pomade);
     const pairs = tab.getByTestId("contradiction");
