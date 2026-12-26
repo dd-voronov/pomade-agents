@@ -1,7 +1,7 @@
 // A box over the page, under the element that opened it: a small form that is worked in until Esc or a click outside closes it. A list of
 // things to pick is a `Menu`.
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import menu from "./Menu.module.css";
 import styles from "./Popup.module.css";
@@ -65,19 +65,29 @@ export function Popup({ anchor, label, width, testId, onClose, children }: Popup
     if (placed) (box.current?.querySelector<HTMLElement>("[data-first]") ?? box.current?.querySelector<HTMLElement>(FIELDS))?.focus();
   }, [placed]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === "Escape") {
+  // Heard by the window: a button that turns itself off loses the focus, and the keys no longer come from within the box.
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || box.current === null) return;
+      const fields = [...box.current.querySelectorAll<HTMLElement>(FIELDS)].filter((field) => field.tabIndex >= 0 && !field.matches(":disabled"));
+      const outside = !box.current.contains(document.activeElement);
+      if (!outside && document.activeElement !== (event.shiftKey ? fields[0] : fields.at(-1))) return;
       event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const fields = [...event.currentTarget.querySelectorAll<HTMLElement>(FIELDS)].filter((field) => field.tabIndex >= 0 && !field.matches(":disabled"));
-    if (document.activeElement !== (event.shiftKey ? fields[0] : fields.at(-1))) return;
-    event.preventDefault();
-    (event.shiftKey ? fields.at(-1) : fields[0])?.focus();
-  };
+      (event.shiftKey ? fields.at(-1) : fields[0])?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   return (
     <>
@@ -89,7 +99,7 @@ export function Popup({ anchor, label, width, testId, onClose, children }: Popup
           close();
         }}
       />
-      <div ref={box} className={styles.popup} role="dialog" aria-label={label} data-testid={testId} style={{ width, ...(at ?? { visibility: "hidden", left: 0, top: 0 }) }} onKeyDown={onKeyDown}>
+      <div ref={box} className={styles.popup} role="dialog" aria-label={label} data-testid={testId} style={{ width, ...(at ?? { visibility: "hidden", left: 0, top: 0 }) }}>
         {children}
       </div>
     </>

@@ -144,7 +144,7 @@ test("the Sessions tab filters by project, and Open in Sessions opens the Worksp
   await expect.poll(() => pomade.fake.openedTabs.length).toBe(before + 1);
   expect(pomade.fake.openedTabs.at(-1)).toEqual({ kind: "app", projectId: "__workspace__", route: "sessions?agent=claude-libra&project=beta" });
   const workspace = tabFrameOf(page, "__workspace__");
-  await expect(workspace.getByTestId("view-sessions")).toHaveAttribute("aria-current", "page");
+  await expect(workspace.getByTestId("page-sessions")).toHaveAttribute("aria-current", "page");
   await expect(workspace.getByTestId("session-row")).toHaveCount(1);
   await expect(workspace.getByTestId("session-name")).toHaveText("Tidy Beta's wiki links");
 });

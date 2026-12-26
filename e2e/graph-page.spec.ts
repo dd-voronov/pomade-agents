@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
+import { isContradictions, isGraphFound, isGraphLately, isGraphNodeAnswer } from "../src/shared/analysis-answers.ts";
 import { ANALYSIS_CONTRADICTIONS_METHOD, ANALYSIS_MARK_METHOD, ANALYSIS_SETTLE_METHOD, type Contradictions } from "../src/shared/analysis-runs.ts";
 import { GRAPH_CHANGED_EVENT, GRAPH_LATELY_METHOD, GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, type GraphFound, type GraphLately, type GraphNodeAnswer } from "../src/shared/graph-page.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
@@ -66,6 +67,12 @@ test("a graph is looked through, marked, settled and followed when another progr
       { session: { id: GONE, name: "An old talk", date: null, inApp: false }, signals: [{ id: "sig-000003", date: "2026-11-01", outcome: null }] },
     ],
   });
+
+  // What the pages ask for is what their guards take.
+  for (const by of ["session", "project", undefined]) expect(isGraphLately(await ask(GRAPH_LATELY_METHOD, by === undefined ? {} : { by })), by).toBe(true);
+  expect(isGraphFound(await ask(GRAPH_SEARCH_METHOD, { text: "aloud" }))).toBe(true);
+  for (const id of ["sig-000002", "quizlab", TALK, "nobody"]) expect(isGraphNodeAnswer(await ask(GRAPH_NODE_METHOD, { id })), id).toBe(true);
+  expect(isContradictions(await ask(ANALYSIS_CONTRADICTIONS_METHOD))).toBe(true);
 
   // The one session has a day, the other none.
   expect(await ask<GraphLately>(GRAPH_LATELY_METHOD)).toMatchObject({

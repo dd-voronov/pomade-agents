@@ -13,14 +13,30 @@ export function Page({ testId, children }: { testId: string; children: ReactNode
   );
 }
 
-/** `scope`: whose the page is, as `useScopeName` or `ALL_PROJECTS` has it; it goes first when there is no room. `children`: at the right end. */
-export function PageHead({ title, scope, children }: { title: string; scope: string; children?: ReactNode }): ReactElement {
+export interface PageTitleProps {
+  title: string;
+  /** Whose the page is, as `useScopeName` or `ALL_PROJECTS` has it; it goes first when there is no room. */
+  scope: string;
+  /** Larger, with the scope under it: for a page whose head has several rows and a grid of its own. */
+  large?: boolean;
+}
+
+export function PageTitle({ title, scope, large = false }: PageTitleProps): ReactElement {
   return (
-    <header className={styles.head}>
+    <div className={styles.title} data-large={large ? "" : undefined}>
       <h1>{title}</h1>
       <span className={styles.scope} data-testid="page-scope">
         {scope}
       </span>
+    </div>
+  );
+}
+
+/** The head of one row. `children`: at the right end. */
+export function PageHead({ title, scope, children }: { title: string; scope: string; children?: ReactNode }): ReactElement {
+  return (
+    <header className={styles.head}>
+      <PageTitle title={title} scope={scope} />
       {children !== undefined && <span className={styles.end}>{children}</span>}
     </header>
   );
