@@ -22,7 +22,7 @@ export const ANALYSIS_ADD_DOCUMENT_METHOD = "analysis.addDocument";
 export const ANALYSIS_SET_DOCUMENT_METHOD = "analysis.setDocument";
 /** Answers `LanguageSettings`. */
 export const SETTINGS_LANGUAGE_METHOD = "settings.language";
-/** Switches the stream on or off for a project; answers `LanguageSettings`. */
+/** Switches the stream on or off for projects; answers `LanguageSettings`. */
 export const SETTINGS_SET_LANGUAGE_METHOD = "settings.setLanguage";
 
 export type LanguageFindsParams = {
@@ -108,4 +108,5 @@ export type LanguageSettings = {
   /** The projects it is switched off for, by stable id; `__workspace__`: sessions without a project. It is on for every other. */
   switchedOff: string[];
 };
-export type SetLanguageParams = { project: string; on: boolean };
+/** `project`: one or several; of several all are changed, or none. */
+export type SetLanguageParams = { project: string | string[]; on: boolean };

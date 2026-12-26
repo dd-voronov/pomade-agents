@@ -696,7 +696,9 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     [SETTINGS_SET_LANGUAGE_METHOD]: (raw) => {
       const { project, on } = paramsOf(raw);
       if (typeof on !== "boolean") throw new HostError("invalid-params", '"on" must be true or false');
-      return languageProjects.set(idOf(project, "project"), on);
+      const projects: unknown[] = Array.isArray(project) ? project : [project];
+      if (projects.length === 0 || !projects.every((id): id is string => typeof id === "string" && id !== "")) throw new HostError("invalid-params", '"project" must be a project id, or a list of them');
+      return languageProjects.set(projects, on);
     },
     // Whose report it is comes from the broker, never from a field.
     [PROVIDER_REPORT_AGENT_METHOD]: async (raw, { from }) => {

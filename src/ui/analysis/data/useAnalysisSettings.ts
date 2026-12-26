@@ -7,7 +7,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { isLanguageSettings } from "../../../shared/analysis-answers.ts";
 import { ANALYSIS_CHANGED_EVENT } from "../../../shared/analysis-runs.ts";
 import { GRAPH_CHANGED_EVENT } from "../../../shared/graph-page.ts";
-import { SETTINGS_GRAPH_METHOD, SETTINGS_SET_GRAPH_FOLDER_METHOD, isGraphSettings, isSetGraphFolderResult, type GraphSettings } from "../../../shared/graph-settings.ts";
+import { SETTINGS_GRAPH_METHOD, SETTINGS_SET_GRAPH_FOLDER_METHOD, isGraphSettings, isSetGraphFolderResult, type GraphSettings, type SetGraphFolderResult } from "../../../shared/graph-settings.ts";
 import { SETTINGS_LANGUAGE_METHOD, SETTINGS_SET_LANGUAGE_METHOD, type LanguageSettings, type SetLanguageParams } from "../../../shared/language.ts";
 import { callOwn, useAnswer, type Answer, type Asked } from "../../core/useAnswer.ts";
 
@@ -18,23 +18,21 @@ const LANGUAGE: Asked<LanguageSettings> = { method: SETTINGS_LANGUAGE_METHOD, is
 const FOLDER_TIMEOUT_MS = 30_000;
 
 export interface GraphFolderAnswer extends Pick<Answer<GraphSettings>, "value" | "problem"> {
-  /** Names another folder, `null` the usual one. Resolves why it was refused, in plain sentences, or `null` once it is taken; rejects when it
-   *  could not be asked. */
-  setFolder: (folder: string | null) => Promise<string | null>;
+  /** Names another folder, `null` the usual one. Resolves the settings after it, or why it was refused, in plain sentences; rejects when it could
+   *  not be asked. */
+  setFolder: (folder: string | null) => Promise<SetGraphFolderResult>;
 }
 
 export function useGraphFolder(host: HostClient): GraphFolderAnswer {
   const { value, problem, change } = useAnswer(host, GRAPH);
   const setFolder = useCallback<GraphFolderAnswer["setFolder"]>(
     async (folder) => {
-      let refused: string | null = null;
+      const asked = callOwn(host, SETTINGS_SET_GRAPH_FOLDER_METHOD, { folder }, isSetGraphFolderResult, FOLDER_TIMEOUT_MS);
       await change(async () => {
-        const answer = await callOwn(host, SETTINGS_SET_GRAPH_FOLDER_METHOD, { folder }, isSetGraphFolderResult, FOLDER_TIMEOUT_MS);
-        if (answer.ok) return answer.settings;
-        refused = answer.reason;
-        return null;
+        const answer = await asked;
+        return answer.ok ? answer.settings : null;
       });
-      return refused;
+      return asked;
     },
     [host, change],
   );
@@ -42,7 +40,7 @@ export function useGraphFolder(host: HostClient): GraphFolderAnswer {
 }
 
 export interface LanguageAnswer extends Pick<Answer<LanguageSettings>, "value" | "problem"> {
-  /** Shows at once. Rejects with the backend's reason. */
+  /** Of one project or several. Shows at once. Rejects with the backend's reason, and what there was comes back. */
   setProject: (params: SetLanguageParams) => Promise<void>;
 }
 
@@ -52,7 +50,10 @@ export function useLanguageSettings(host: HostClient): LanguageAnswer {
     ({ project, on }) =>
       change(
         () => callOwn(host, SETTINGS_SET_LANGUAGE_METHOD, { project, on }, isLanguageSettings),
-        (now) => ({ ...now, switchedOff: [...now.switchedOff.filter((id) => id !== project), ...(on ? [] : [project])] }),
+        (now) => {
+          const others = now.switchedOff.filter((id) => !(typeof project === "string" ? [project] : project).includes(id));
+          return { ...now, switchedOff: on ? others : others.concat(project) };
+        },
       ),
     [host, change],
   );
