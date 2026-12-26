@@ -43,8 +43,8 @@ export interface Answer<T> {
   /** Why the last question got no answer; `null` once one came. */
   problem: unknown;
   /** Run `call`, which changes what is answered and resolves the answer after it (`null`: ask again). `shown`: what to
-   *  show meanwhile. Rejects as `call` does; what the backend
-   *  said last shows again then, and the answer is asked for again. */
+   *  show meanwhile; it is laid over every answer until one that was asked for after the call, since a change may be told of
+   *  before it is whole. Rejects as `call` does; what the backend said last shows again then, and the answer is asked for again. */
   change: (call: () => Promise<T | null>, shown?: (now: T) => T) => Promise<void>;
   /** Ask again now. */
   refresh: () => void;
@@ -56,6 +56,14 @@ interface Kept<T> {
   it: T;
 }
 
+/** A change made here that the last answer may not have yet. */
+interface Laid<T> {
+  of: Source<T>;
+  shown: (now: T) => T;
+  /** The backend has it; the next answer will. */
+  done: boolean;
+}
+
 /** Whether nobody was there to answer; else the backend itself said no. */
 const isAbsent = (err: unknown): boolean => !(err instanceof HostError) || err.code === "app-absent" || err.code === "app-not-responding";
 
@@ -65,13 +73,19 @@ export function useSource<T>(host: HostClient, source: Source<T> | null): Answer
   const [failed, setFailed] = useState<{ of: Source<T>; err: unknown } | null>(null);
   const askRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const sourceRef = useRef(source);
-  /** Counts the changes made here: an answer asked for before the latest one is out of date. */
-  const changes = useRef(0);
-  /** The last the backend said: what comes back when a change shown before its answer fails. */
+  /** Counts the answers that changes brought: one asked for before the latest of them is out of date. */
+  const brought = useRef(0);
+  /** The last the backend said, and what is laid over it. */
   const said = useRef<Kept<T> | null>(null);
+  const laid = useRef<readonly Laid<T>[]>([]);
+  const show = useCallback(() => {
+    const now = said.current;
+    if (now !== null && now.of === sourceRef.current) setKept({ of: now.of, it: laid.current.reduce((it, { of, shown }) => (of === now.of ? shown(it) : it), now.it) });
+  }, []);
 
   useEffect(() => {
     sourceRef.current = source;
+    laid.current = laid.current.filter(({ of }) => of === source);
     if (source === null) {
       askRef.current = () => Promise.resolve();
       return;
@@ -93,14 +107,16 @@ export function useSource<T>(host: HostClient, source: Source<T> | null): Answer
       clearTimeout(retry);
       clearTimeout(heard);
       heard = undefined;
-      const at = changes.current;
+      const at = brought.current;
+      const known = laid.current.filter(({ done }) => done);
       try {
         const next = await source.ask(host);
         if (cancelled) return;
         setFailed(null);
-        if (at === changes.current) {
+        if (at === brought.current) {
           said.current = { of: source, it: next };
-          setKept(said.current);
+          laid.current = laid.current.filter((one) => !known.includes(one));
+          show();
         } else again = true;
       } catch (err) {
         if (cancelled) return;
@@ -134,27 +150,37 @@ export function useSource<T>(host: HostClient, source: Source<T> | null): Answer
       clearInterval(renew);
       for (const subscription of subscriptions) void subscription.then((s) => s.close()).catch(() => undefined);
     };
-  }, [host, source]);
+  }, [host, source, show]);
 
   const change = useCallback<Answer<T>["change"]>(async (call, shown) => {
-    const mine = ++changes.current;
     const of = sourceRef.current;
-    if (shown !== undefined) setKept((now) => (now === null || now.of !== of ? now : { of, it: shown(now.it) }));
+    const mine = of === null || shown === undefined ? null : { of, shown, done: false };
+    if (mine !== null) laid.current = [...laid.current, mine];
+    show();
+    const lift = (): void => {
+      laid.current = laid.current.filter((one) => one !== mine);
+    };
     try {
       const next = await call();
-      if (next === null) void askRef.current();
-      else if (of !== null && of === sourceRef.current) {
-        said.current = { of, it: next };
-        if (mine === changes.current) setKept(said.current);
+      if (next === null) {
+        if (mine !== null) mine.done = true;
+        void askRef.current();
+      } else {
+        lift();
+        if (of !== null && of === sourceRef.current) {
+          brought.current += 1;
+          said.current = { of, it: next };
+          show();
+        }
       }
     } catch (err) {
       // The question asked now may go unanswered for the same reason, so it is not waited for.
-      const before = said.current;
-      if (shown !== undefined && mine === changes.current && before !== null && before.of === sourceRef.current) setKept(before);
+      lift();
+      show();
       void askRef.current();
       throw err;
     }
-  }, []);
+  }, [show]);
   const refresh = useCallback(() => void askRef.current(), []);
 
   const current = source !== null && kept?.of === source;
