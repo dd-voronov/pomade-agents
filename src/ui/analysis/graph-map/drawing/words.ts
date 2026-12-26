@@ -238,7 +238,7 @@ function addAreaNames(sheet: Sheet, moment: Moment): void {
       text: area.name,
       at: camera.toWindow(at.x, at.y),
       gap: isGeneral ? 0 : starRadius(area.standing, scene.most, opened) + 5,
-      alpha: lightOf(moment, area.node, 0.42) * seen * (isGeneral ? 1 - opened * 0.6 : 1),
+      alpha: lightOf(moment, area.node, 0.42) * seen * (isGeneral ? 1 - opened : 1),
       hit: { is: "area", area: i } as const,
       whole: !isGeneral,
     };

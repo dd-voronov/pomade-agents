@@ -97,14 +97,16 @@ function addAreas(all: Collected, moment: Moment): void {
   const night = look === "night";
   const ringOf = (node: number | null): number => (chosen !== null && node === chosen.lit.node ? moment.dim : 0);
   scene.map.areas.forEach((area, i) => {
-    if (area.node === null) return;
     const opened = open[i] ?? 0;
-    const at = areaPlace(moment, i);
-    // One that was not there before grows.
-    const grown = glide === null || glide.from[i] != null ? 1 : rise(0.4, 1, glide.t);
-    const radius = starRadius(area.standing, scene.most, opened) * grown;
-    all.add(at, radius, shapeOf(area.kind), colors[i] ?? kindColor(area.kind, look), lightOf(moment, area.node, 0.3) * seen, { glow: night ? 0.9 : 0.6, white: night ? 1 : 0, ring: ringOf(area.node) });
-    all.name({ node: area.node, id: area.id, name: area.name, kind: area.kind, ...at, count: area.linked, radius, area: i });
+    // General has no star, only its topics.
+    if (area.node !== null) {
+      const at = areaPlace(moment, i);
+      // One that was not there before grows.
+      const grown = glide === null || glide.from[i] != null ? 1 : rise(0.4, 1, glide.t);
+      const radius = starRadius(area.standing, scene.most, opened) * grown;
+      all.add(at, radius, shapeOf(area.kind), colors[i] ?? kindColor(area.kind, look), lightOf(moment, area.node, 0.3) * seen, { glow: night ? 0.9 : 0.6, white: night ? 1 : 0, ring: ringOf(area.node) });
+      all.name({ node: area.node, id: area.id, name: area.name, kind: area.kind, ...at, count: area.linked, radius, area: i });
+    }
     if (opened <= 0.02 || !camera.sees(area, area.r * 1.2)) return;
     for (const topic of scene.topics.get(i) ?? []) {
       const small = 3 + Math.min(5, Math.sqrt(topic.count) * 0.55);

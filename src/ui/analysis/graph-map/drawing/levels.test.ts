@@ -27,9 +27,14 @@ describe("the level of the dots", () => {
 
 describe("an area", () => {
   it("is a cloud from afar and open close up, a large one sooner than a small one", () => {
-    expect(opennessOf(30, seen(0))).toBe(0);
-    expect(opennessOf(5, seen(4.5))).toBe(1);
-    expect(opennessOf(30, seen(1.2))).toBeGreaterThan(opennessOf(5, seen(1.2)));
+    const [large, small] = [{ r: 30, standing: 900 }, { r: 5, standing: 25 }];
+    expect(opennessOf(large, seen(0))).toBe(0);
+    expect(opennessOf(small, seen(4.5))).toBe(1);
+    expect(opennessOf(large, seen(1.5))).toBeGreaterThan(opennessOf(small, seen(1.5)));
+    // Sixteen times as many in the same room: three doublings later.
+    const packed = { r: 30, standing: 1.3 * 900 * 16 };
+    expect(opennessOf(packed, seen(1.5))).toBe(0);
+    expect(opennessOf(packed, seen(4.5))).toBeCloseTo(opennessOf({ r: 30, standing: 1.3 * 900 }, seen(1.5)));
   });
 
   it("gives less light by the dot only where dots are packed", () => {

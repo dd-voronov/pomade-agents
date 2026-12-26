@@ -270,8 +270,8 @@ export default function GraphMap({ host, now, views, goTo, onList, toast }: Grap
   return (
     <>
       <div className={styles.bar}>
-        <Finder host={host} questions={questions} areas={shown?.areas ?? []} placeholder="Search pieces and topics" title="Search pieces and topics, and go there (/)" testId="map-search" field={field} onPick={(id) => chooseNode(id, true)} />
-        {shown !== null && set !== null && (
+        {view !== "none" && <Finder host={host} questions={questions} areas={shown?.areas ?? []} placeholder="Search pieces and topics" title="Search pieces and topics, and go there (/)" testId="map-search" field={field} onPick={(id) => chooseNode(id, true)} />}
+        {view !== "none" && shown !== null && set !== null && (
           <>
             <button
               type="button"

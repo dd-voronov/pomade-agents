@@ -11,13 +11,21 @@ type Seen = Pick<Camera, "scale" | "depth">;
 /** At this many pixels a unit even a small map stands as openly as a large one seen from near. */
 const roomy = (scale: number): number => rise(16, 30, scale);
 
-/** An area by its radius: 0 a cloud, 1 its topics and dots. */
-export const opennessOf = (radius: number, { scale, depth }: Seen): number =>
-  Math.max(rise(150, 330, radius * scale), rise(2.7, 4, depth), roomy(scale)) * Math.max(rise(0.5, 1.1, depth), roomy(scale));
 /** Pieces in a square unit of an area as it is laid out, and more of them where it cannot grow: *General* is never larger than the largest other one. */
 const ROOMY_DENSITY = 1.3;
+type Packed = Pick<GraphMap["areas"][number], "r" | "standing">;
 /** How much of its light a dot keeps where dots are packed, so that a crowded area is no brighter than another and its name can be read. */
-export const calmOf = ({ r, standing }: { r: number; standing: number }): number => Math.min(1, ROOMY_DENSITY / Math.max(1e-6, standing / r ** 2));
+export const calmOf = ({ r, standing }: Packed): number => Math.min(1, ROOMY_DENSITY / Math.max(1e-6, standing / r ** 2));
+
+/** Doublings a packed area opens later, by the doublings of its density; at 0.5 its pieces have exactly as much room. */
+const LATE = 0.75;
+/** An area: 0 a cloud, 1 its topics and dots. A packed one opens nearer: where its pieces have as much room in the window, and somewhat
+ *  later, as the dots of many small topics stand between one another there. */
+export function opennessOf(area: Packed, { scale, depth }: Seen): number {
+  const packed = Math.log2(calmOf(area)) * LATE;
+  const [near, room] = [depth + packed, roomy(scale * 2 ** packed)];
+  return Math.max(rise(150, 330, area.r * scale * 2 ** packed), rise(2.7, 4, near), room) * Math.max(rise(0.5, 1.1, near), room);
+}
 
 /** What is linked to a third of all pieces stands in the middle, where all strands cross as well. */
 const GIANT_CALM = 0.55;

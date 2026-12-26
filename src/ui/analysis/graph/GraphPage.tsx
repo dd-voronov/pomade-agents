@@ -1,7 +1,7 @@
 // Analysis › Graph: the knowledge graph, looked through and searched. A list, newest change first, and beside it the node the route names; or a map
 // of all of it (`../graph-map/`), which is loaded when it is opened.
 
-import { Suspense, lazy, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { Suspense, lazy, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement } from "react";
 
 import type { GraphSeen } from "../../../shared/graph-page.ts";
 import { AnalysisIcon, FolderIcon, WarningIcon } from "../../core/icons.tsx";
@@ -23,9 +23,21 @@ import { GraphList, listed, type Place } from "./GraphList.tsx";
 import { GraphToolbar } from "./GraphToolbar.tsx";
 import { useLook, useView, walkBack, walkTo, walkedBefore } from "./look.ts";
 import { NodePanel } from "./NodePanel.tsx";
+import type LoadedMap from "../graph-map/GraphMap.tsx";
 import { ViewSwitch } from "./ViewSwitch.tsx";
 
-const GraphMap = lazy(() => import("../graph-map/GraphMap.tsx"));
+const GraphMap = lazy(() => import("../graph-map/GraphMap.tsx").catch(() => ({ default: MapMissing })));
+/** The map's part of the app did not load. */
+function MapMissing({ views, onList }: Pick<ComponentProps<typeof LoadedMap>, "views" | "onList">): ReactElement {
+  return (
+    <>
+      <div className={styles.bar}>{views}</div>
+      <StatePage icon={<WarningIcon size={20} />} tone="warning" title="The map did not load" testId="map-not-loaded" action={{ label: "Open the list", run: () => onList(null), testId: "map-open-list" }}>
+        Close this page and open it again. The list has the same pieces and topics.
+      </StatePage>
+    </>
+  );
+}
 
 /** A word is looked for when the typing rests this long. */
 const TYPING_MS = 150;
@@ -150,7 +162,7 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
     const views = <ViewSwitch view={view} onView={showView} />;
     if (view === "map") {
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<div className={styles.bar}>{views}</div>}>
           <GraphMap
             host={host}
             now={now}

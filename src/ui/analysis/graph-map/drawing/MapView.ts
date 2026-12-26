@@ -363,7 +363,7 @@ export class MapView {
       dots: before.dots,
       mean: before.dots.mean,
       colors,
-      open: before.map.areas.map(({ r }) => opennessOf(r, this.camera)),
+      open: before.map.areas.map((area) => opennessOf(area, this.camera)),
       calm: calmOfAll(before.map),
       apart: this.apart,
       words: this.words.rows,
@@ -490,7 +490,7 @@ export class MapView {
     } else if (scene !== null) loader?.view(camera, this.openness(scene));
   }
   private openness(scene: Scene): number[] {
-    return scene.map.areas.map(({ r }) => opennessOf(r, this.camera));
+    return scene.map.areas.map((area) => opennessOf(area, this.camera));
   }
 
   private momentAt(scene: Scene, now: number): Moment {
