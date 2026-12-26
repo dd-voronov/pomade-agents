@@ -297,7 +297,7 @@ describe("a write", () => {
 describe("the reason, what was refused and one occasion", () => {
   const CLOUD = ["a cloud database: it needs a network"];
   const run = (n: number, more: object, target?: string): Promise<Written> =>
-    written({ pieces: [piece([find("s1", FOREIGN, more)], { run: n })], ...(target === undefined ? {} : { verdicts: [{ find: `22222222-s01-00${n}:s1`, verdict: "repeat", target }] }) });
+    written({ pieces: [piece([find("s1", FOREIGN, more)], { run: n })], ...(target === undefined ? {} : { verdicts: [{ find: n === 1 ? nameOf("s1") : `22222222-s01-00${n}:s1`, verdict: "repeat", target }] }) });
   const line = async (id: string): Promise<Record<string, unknown>> => parsed(linesOf((await textsIn(folder)).nodes).find((one) => one.includes(`"id": "${id}"`)));
   beforeEach(() => putGraph(folder));
 
@@ -308,7 +308,7 @@ describe("the reason, what was refused and one occasion", () => {
     if (!answer.ok) throw new Error(answer.problems.join());
     expect(answer.value.signals["sig-000006"]).toMatchObject({ why: "It has to work on a train.", refused: CLOUD, once: true });
     // By the text alone it must be answered, as before: its reason makes a find like nothing.
-    const other = await graph.similar([piece([find("s1", "Cards are blue on Sundays.", { why: "It has to work on a train." })], { run: 2 })]);
+    const other = await graph.similar([piece([find("s1", "Zebras graze.", { why: "It has to work on a train." })], { run: 2 })]);
     expect(other).toMatchObject({ value: { finds: [{ mustAnswer: null, similar: [] }] } });
   });
 
