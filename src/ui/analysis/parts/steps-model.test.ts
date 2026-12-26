@@ -10,7 +10,7 @@ const work = (patch: Partial<StepTold>): StepTold =>
   ({ work: 1, run: 1, stream: "knowledge", step: "extract", piece: 1, state: "done", startedAt: "2026-12-20T03:00:00.000Z", endedAt: "2026-12-20T03:10:00.000Z", skill: "0.1.0", reason: null, spent: { tokens: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null }, ...patch }) as StepTold;
 const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null, reading = 1): KnowledgeFind => ({ id, piece: 1, reading, find: `s${id}`, type: "fact", text: "", quote: "", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, mark: null }) as unknown as KnowledgeFind;
 const reading = (number: number, from: number, through: number, of: "knowledge" | "language" = "knowledge"): AnalysisResults["readings"][number] => ({ stream: of, number, pieces: { from, through } }) as unknown as AnalysisResults["readings"][number];
-const results = (patch: Partial<AnalysisResults>): AnalysisResults => ({ item: item([stream()]), facts: {} as SessionFacts, readings: [reading(1, 1, 1)], knowledge: [], language: [], steps: [], ...patch }) as AnalysisResults;
+const results = (patch: Partial<AnalysisResults>): AnalysisResults => ({ item: item([stream()]), facts: {} as SessionFacts, readings: [reading(1, 1, 1)], shown: {}, knowledge: [], language: [], steps: [], ...patch }) as AnalysisResults;
 const gave = (of: AnalysisResults): [string, string][] => stepsOf(of).map((row) => [row.name, row.gave]);
 
 describe("the steps", () => {
@@ -44,6 +44,14 @@ describe("the steps", () => {
     expect(stepsOf(of).at(-1)).toMatchObject({ name: "Merge", gave: "1 repeat, added as proof", by: "Merger 0.3.0" });
   });
 
+  it("are those of the reading whose finds hold, until the next one is at a step", () => {
+    const readings = [reading(1, 1, 1), reading(2, 2, 2)];
+    const steps = [work({ skill: "0.1.0" }), work({ piece: 2, skill: "0.3.0" })];
+    const by = (state: Partial<StreamState>): string | undefined => stepsOf(results({ item: item([stream(state)]), readings, steps, shown: { knowledge: 1 } })).find(({ name }) => name === "Knowledge")?.by;
+    expect(by({ state: "waiting" })).toBe("Knowledge 0.1.0");
+    expect(by({ state: "running", step: "extract" })).toBe("Knowledge 0.3.0");
+  });
+
   it("end where it runs, stopped or goes on next, with the part", () => {
     const at = (patch: Partial<StreamState>): unknown => stepsOf(results({ item: item([stream({ step: "review", piece: { part: 2, parts: 3 }, ...patch })]), readings: [reading(1, 1, 3)] })).at(-1);
     expect(at({ state: "running" })).toMatchObject({ name: "Review", gave: "Running now, part 2 of 3", at: "running" });
@@ -73,6 +81,6 @@ describe("where one is that runs", () => {
     expect(stepText(both({ state: "running", step: "extract", piece: { part: 2, parts: 9 } }))).toBe("Step 3 of 6: Knowledge, part 2 of 9");
     expect(stepText(item([stream({ state: "running", step: "merge" }), stream({ stream: "language", state: "skipped" })]))).toBe("Step 5 of 5: Merge");
     expect(stepText(item([stream({ stream: "language", state: "running", step: "language" })], { source: { kind: "document", id: "a.md" } }))).toBe("Step 2 of 2: Language");
-    expect(stepText(both({}))).toBe("Running");
+    expect(stepText(both({}))).toBe("An agent reads it");
   });
 });

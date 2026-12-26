@@ -7,7 +7,8 @@ import type { Session } from "../../../shared/sessions.ts";
 import { Button } from "../../core/Button.tsx";
 import { CheckIcon } from "../../core/icons.tsx";
 import { useOpenTarget } from "../../core/open-target.ts";
-import { placeOf, sharedTopics, typeLabel, type ProjectNames } from "./model.ts";
+import { typeText } from "../parts/format.ts";
+import { placeOf, sharedTopics, type ProjectNames } from "./model.ts";
 import { Quote, SessionLink, focusNext } from "./parts.tsx";
 import styles from "./Suggestions.module.css";
 
@@ -33,7 +34,7 @@ export function Contradiction({ pair, names, sessions, now, onSettle }: Contradi
     return (
       <div className={styles.half}>
         <div className={styles.halfHead}>
-          <span className={styles.type}>{typeLabel(piece.type)}</span>
+          <span className={styles.type}>{typeText(piece.type)}</span>
           <span className={styles.faint}>{placeOf(piece, sessions, names).text}</span>
         </div>
         <button type="button" className={styles.pieceText} title="Open it in the graph" data-testid="piece" onClick={() => open({ kind: "piece", id: piece.id })}>

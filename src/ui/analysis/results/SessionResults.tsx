@@ -1,7 +1,7 @@
 // The part Analysis of a session's panel (docs/modules/analysis/ui.md): one line, what the analysis gave or why there is nothing yet, and once it is
 // opened all that was found. Closed, only the line is asked for (`analysis.glance`); the finds are read when it opens.
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { SourceRef } from "../../../shared/analysis-runs.ts";
@@ -12,11 +12,14 @@ import { LiveMark } from "../../core/LiveMark.tsx";
 import { useNow } from "../../core/useNow.ts";
 import type { ShowToast } from "../../core/useToast.ts";
 import detail from "../../sessions/DetailPanel.module.css";
-import { refusalOf, unansweredText } from "../parts/problem.ts";
-import { Groups, type OnMark } from "./Groups.tsx";
-import { analyzedText, gaveText, hasResults, lineOf, offerOf, type Line, type Offer } from "./results-model.ts";
-import { useAnalyze, useGlance } from "./useAnalysis.ts";
-import { markNow, useMarkedResults } from "./useMarkedResults.ts";
+import { useAnalyze } from "../data/useAnalyze.ts";
+import { markedResults, useMarking } from "../data/useMarking.ts";
+import { useResults } from "../data/useResults.ts";
+import { gaveText, isRunning } from "../parts/item.ts";
+import { unansweredText } from "../parts/problem.ts";
+import { Groups } from "./Groups.tsx";
+import { analyzedText, hasResults, lineOf, offerOf, type Line, type Offer } from "./results-model.ts";
+import { useGlance } from "./useAnalysis.ts";
 import styles from "./SessionResults.module.css";
 
 const CLOCK_MS = 30_000;
@@ -38,10 +41,10 @@ export function SessionResults({ host, session, open, onOpen, show }: SessionRes
   const { value: glance, problem } = useGlance(host, session.id);
   const has = glance !== null && hasResults(glance.item);
   const [source] = useState<SourceRef>({ kind: "session", id: session.id });
-  const results = useMarkedResults(host, open && has ? source : null);
-  const { mark } = results;
-  const analyze = useAnalyze(host, show);
-  const [starting, setStarting] = useState(false);
+  const results = useResults(host, open && has ? source : null);
+  const mark = useMarking(host, results.change, markedResults, show);
+  const { analyze, isBusy } = useAnalyze(host, show);
+  const starting = isBusy(source);
 
   // A link from another page led to the results, so the panel opens at them, once they are there.
   const box = useRef<HTMLElement>(null);
@@ -53,29 +56,14 @@ export function SessionResults({ host, session, open, onOpen, show }: SessionRes
     box.current?.scrollIntoView({ block: "start" });
   }, [there]);
 
-  const onMark = useCallback<OnMark>(
-    (kind, id, wrong, note) => {
-      const refused = (unchanged: string) => (err: unknown) => {
-        const { text, title } = refusalOf(err, unchanged);
-        show(text, null, title);
-      };
-      const takeBack = (): Promise<void> => mark({ kind, id, mark: null }).then(() => show("The mark is taken back", null), refused("The mark was not taken back."));
-      if (!wrong) return void takeBack();
-      mark({ kind, id, mark: markNow(note) }).then(() => show(kind === "knowledge" ? "Marked as wrong. Search leaves it out now, for agents too" : "Marked as wrong", () => void takeBack()), refused("It was not marked."));
-    },
-    [mark, show],
-  );
-
   const offer = glance === null ? null : offerOf(session, glance);
   const onAnalyze = (): void => {
-    if (offer === null) return;
-    setStarting(true);
-    void analyze([session.id], offer.how).finally(() => setStarting(false));
+    if (offer !== null) analyze([source], offer.how);
   };
   const line = glance === null ? null : lineOf(session, glance, now);
 
   return (
-    <section ref={box} className={detail.section} data-testid="session-results" data-session={session.id} data-open={open ? "" : undefined} data-state={glance === null ? "reading" : (glance.item?.state ?? "none")}>
+    <section ref={box} className={detail.section} data-testid="session-results" data-session={session.id} data-open={open ? "" : undefined} data-state={glance === null ? "reading" : glance.item === null ? "none" : isRunning(glance.item) ? "running" : glance.item.state}>
       <h3 className={detail.label}>Analysis</h3>
       <div className={styles.block}>
         {glance === null && <Unread problem={problem} what="the analysis" />}
@@ -94,7 +82,7 @@ export function SessionResults({ host, session, open, onOpen, show }: SessionRes
                   <Unread problem={results.problem} what="what was found" />
                 </div>
               ) : (
-                <Groups host={host} session={session} results={results.value} onMark={onMark} offer={line === null ? offer : null} starting={starting} onAnalyze={onAnalyze} />
+                <Groups host={host} session={session} results={results.value} mark={mark} offer={line === null ? offer : null} starting={starting} onAnalyze={onAnalyze} />
               ))}
           </div>
         )}

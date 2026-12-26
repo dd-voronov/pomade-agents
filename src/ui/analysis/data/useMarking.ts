@@ -1,52 +1,57 @@
-// The results of a session with the user's marks on them. A mark shows at once and holds until the backend has it: marking writes the graph
-// first, which is told of as a change, so an answer that comes meanwhile does not know the mark yet.
+// The user's mark "wrong" on a find or a piece of the graph. It shows at once, over every answer until the backend has it (`useAnswer`): marking writes
+// the graph first, which is told of as a change, so an answer that comes meanwhile does not know the mark yet.
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
-import { isAnalysisResults } from "../../../shared/analysis-answers.ts";
-import { ANALYSIS_RESULTS_METHOD, type AnalysisResults, type Mark, type SourceRef } from "../../../shared/analysis-runs.ts";
-import { callOwn } from "../../core/useAnswer.ts";
-import { useMark, useResults } from "../data/useResults.ts";
-import { withMark, type Marking } from "./results-model.ts";
+import { isMarked } from "../../../shared/analysis-answers.ts";
+import { ANALYSIS_MARK_METHOD, type AnalysisResults, type Mark, type MarkParams } from "../../../shared/analysis-runs.ts";
+import type { GraphNodeAnswer } from "../../../shared/graph-page.ts";
+import { callOwn, type Answer } from "../../core/useAnswer.ts";
+import type { ShowToast } from "../../core/useToast.ts";
+import { refusalOf } from "../parts/problem.ts";
 
-export interface MarkedResults {
-  value: AnalysisResults | null;
-  problem: unknown;
-  /** `mark`: `null` takes it back. Rejects with the backend's reason, and the find is as it was. */
-  mark: (marking: Marking) => Promise<void>;
-}
+/** Another tool may hold the graph. */
+const MARK_TIMEOUT_MS = 30_000;
 
-/** `null`: nothing is asked. */
-export function useMarkedResults(host: HostClient, source: SourceRef | null): MarkedResults {
-  const { value, problem, change } = useResults(host, source);
-  const send = useMark(host);
-  const [held, setHeld] = useState<readonly Marking[]>([]);
-  const going = useRef(0);
+export type Marked = Pick<MarkParams, "kind" | "id">;
+/** `mark`: `null` takes it back; `before`: what stood there, for Undo. A toast tells what became of it. */
+export type MarkIt = (what: Marked, mark: Mark | null, before: Mark | null) => void;
 
-  const mark = useCallback(
-    async (marking: Marking) => {
-      const { kind, id, mark: now } = marking;
-      going.current += 1;
-      setHeld((all) => [...all, marking]);
-      let failed = true;
-      try {
-        await change(async () => {
-          await send({ kind, id, wrong: now !== null, ...(now === null || now.note === null ? {} : { note: now.note }) });
-          failed = false;
-          return source === null ? null : callOwn(host, ANALYSIS_RESULTS_METHOD, { kind: source.kind, id: source.id }, isAnalysisResults).catch(() => null);
-        });
-      } finally {
-        going.current -= 1;
-        const last = going.current === 0;
-        // The answer after the last one has them all.
-        setHeld((all) => (last ? [] : failed ? all.filter((one) => one !== marking) : all));
-      }
+/** `lay` puts a mark into the answer the page shows. */
+export function useMarking<T>(host: HostClient, change: Answer<T>["change"], lay: (now: T, what: Marked, mark: Mark | null) => T, show: ShowToast): MarkIt {
+  return useCallback(
+    (what, mark, before) => {
+      const set = (to: Mark | null, from: Mark | null): void => {
+        const params: MarkParams = { ...what, wrong: to !== null, ...(to === null || to.note === null ? {} : { note: to.note }) };
+        const done = to === null ? "The mark is taken back" : what.kind === "language" ? "Marked as wrong" : "Marked as wrong. Search leaves it out now, for agents too";
+        change(
+          () => callOwn(host, ANALYSIS_MARK_METHOD, params, isMarked, MARK_TIMEOUT_MS).then(() => null),
+          (now) => lay(now, what, to),
+        ).then(
+          () => show(done, () => set(from, to)),
+          (err: unknown) => {
+            const { text, title } = refusalOf(err, to === null ? "The mark was not taken back." : "It was not marked.");
+            show(text, null, title);
+          },
+        );
+      };
+      set(mark, before);
     },
-    [change, host, send, source],
+    [host, change, lay, show],
   );
-  const shown = useMemo(() => (value === null ? null : held.reduce(withMark, value)), [value, held]);
-  return { value: shown, problem, mark };
 }
 
-export const markNow = (note: string): Mark => ({ note: note === "" ? null : note, markedAt: new Date().toISOString() });
+/** A piece of the graph is marked, whichever find says it. */
+export function markedResults(results: AnalysisResults, { kind, id }: Marked, mark: Mark | null): AnalysisResults {
+  if (kind === "language") return { ...results, language: results.language.map((find) => (find.id === id ? { ...find, mark } : find)) };
+  const signal = results.knowledge.find((find) => find.id === id)?.signal ?? null;
+  return { ...results, knowledge: results.knowledge.map((find) => (find.id === id || (signal !== null && find.signal === signal) ? { ...find, mark } : find)) };
+}
+
+/** A piece that was replaced keeps that status; only its mark tells. */
+export function markedNode(answer: GraphNodeAnswer, { id }: Marked, mark: Mark | null): GraphNodeAnswer {
+  const { node } = answer;
+  if (node?.kind !== "signal" || node.id !== id) return answer;
+  return { ...answer, node: { ...node, mark, status: node.status === "superseded" ? node.status : mark === null ? "active" : "disputed" } };
+}

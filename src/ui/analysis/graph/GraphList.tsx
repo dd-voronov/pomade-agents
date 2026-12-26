@@ -9,8 +9,8 @@ import { formatStamp } from "../../sessions/table-model.ts";
 import { Highlighted, SearchPattern } from "../../sessions/Highlight.tsx";
 import { searchPattern } from "../../sessions/search-model.ts";
 import type { Pages } from "../data/usePages.ts";
-import { countText, numberText } from "../parts/format.ts";
-import { changeText, emptyText, groupProjectText, listTitle, projectsText, stampText, typeText, type Look } from "./graph-model.ts";
+import { countText, numberText, typeText } from "../parts/format.ts";
+import { changeText, emptyText, groupProjectText, listTitle, projectsText, stampText, type Look } from "./graph-model.ts";
 import styles from "./Graph.module.css";
 import { Matched, NextPage, Signs } from "./Small.tsx";
 

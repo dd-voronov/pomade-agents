@@ -1,6 +1,7 @@
 // How the screens of the analysis and Numbers write tokens, money, times and counts. A moment that was ("today, 09:05") is `inlineStamp` of
 // `../../sessions/table-model.ts`, as in the Sessions table.
 
+import type { TokenTotals } from "../../../shared/sessions.ts";
 import { formatMoney } from "../../sessions/table-model.ts";
 
 const WHOLE = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -10,6 +11,16 @@ export const numberText = (n: number): string => WHOLE.format(n);
 
 /** "1 piece", "1,234 pieces"; `many` where an s does not do it. */
 export const countText = (n: number, one: string, many = `${one}s`): string => `${numberText(n)} ${n === 1 ? one : many}`;
+
+const TIMES = ["", "once", "twice", "three times"];
+/** "once", "three times", "5 times". */
+export const timesText = (n: number): string => TIMES[n] ?? countText(n, "time");
+
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** A type as the backend names it: `not-accurate` as "Not accurate". */
+export const typeText = (type: string): string => capital(type.replace(/[-_]+/g, " "));
+
+export const tokensOf = ({ tokens }: { tokens: TokenTotals }): number => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
 
 /** "820", "159K", "2.3M", "140M", "1.2B". */
 export function tokensText(n: number): string {

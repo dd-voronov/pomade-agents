@@ -1,46 +1,46 @@
-// What the user starts from the Runs page: all that waits, or one source. One source is asked for first, so it is read by the next run also when
-// no agent can be started now; then an agent is started for it. A toast says what became of it.
+// What the user starts: all that waits, or the analysis of chosen sources. Those are asked for first, so that they stand first in line also when no agent
+// can be started now or the start fails halfway; then an agent is started for them. A toast says what became of it.
 
 import { useCallback, useRef, useState } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
-import type { ListItem, SourceRef } from "../../../shared/analysis-runs.ts";
+import type { Asked, SourceRef } from "../../../shared/analysis-runs.ts";
 import type { RunNowAnswer } from "../../../shared/analysis-starting.ts";
 import type { ShowToast } from "../../core/useToast.ts";
-import { useRunSteps } from "../data/useRuns.ts";
-import { refusalOf } from "../parts/problem.ts";
-import { keyOf, whyText } from "./runs-model.ts";
+import { keyOf } from "../parts/item.ts";
+import { refusalOf, whyText } from "../parts/problem.ts";
+import { useRunSteps } from "./useRuns.ts";
 
 const ALL = "all";
 
 /** What a stream that cannot run now leaves out. */
 const LEFT: Partial<Record<string, string>> = { knowledge: "Knowledge is left out", language: "Your language is left out" };
-const leftText = ({ left }: RunNowAnswer): string => left.map(({ stream }) => ` ${LEFT[stream] ?? stream} for now.`).join("");
-const whys = ({ left }: RunNowAnswer): string | undefined => (left.length === 0 ? undefined : left.map(({ why }) => why).join("\n"));
+
+/** `again`: from its beginning, though it was read to its end; `facts`: they alone failed, and the app counts them once more, without an agent. */
+export type How = "now" | "again" | "facts";
 
 export interface Analyze {
   /** Whether a step for this one, or for all, is on its way. */
   isBusy: (source?: SourceRef) => boolean;
   runAll: () => void;
-  /** `again`: from its beginning, though it was read to its end. `runs`: a run is on already. */
-  one: (source: SourceRef, how: { again?: boolean; runs: boolean }) => void;
-  /** Its facts alone failed: the app counts them once more, without an agent. */
-  countAgain: (source: SourceRef) => void;
+  analyze: (sources: readonly SourceRef[], how: How) => void;
 }
 
-/** Only the facts of `item` failed. */
-export const onlyFactsFailed = ({ streams }: ListItem): boolean => streams.filter(({ state }) => state === "failed").every(({ stream }) => stream === "facts");
+/** Hover text: the reasons, one a line. */
+const lines = (whys: readonly string[]): string | undefined => (whys.length === 0 ? undefined : whys.join("\n"));
+const leftText = ({ left }: RunNowAnswer): string => left.map(({ stream }) => ` ${LEFT[stream] ?? stream} for now.`).join("");
+const reasonsOf = (sources: Asked["sources"]): string[] => sources.flatMap(({ why }) => (why === null ? [] : [whyText(why)]));
 
 export function useAnalyze(host: HostClient, show: ShowToast): Analyze {
-  const { runNow, ask, again: readAgain, retry } = useRunSteps(host);
+  const { runNow, ask, again, retry } = useRunSteps(host);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const going = useRef(new Set<string>());
 
-  /** One step at a time for each key. */
+  /** One step at a time for each of `keys`. */
   const step = useCallback(
-    (key: string, unchanged: string, run: () => Promise<void>): void => {
-      if (going.current.has(key)) return;
-      going.current.add(key);
+    (keys: readonly string[], unchanged: string, run: () => Promise<void>): void => {
+      if (keys.some((key) => going.current.has(key))) return;
+      for (const key of keys) going.current.add(key);
       setBusy(new Set(going.current));
       run()
         .catch((err: unknown) => {
@@ -48,7 +48,7 @@ export function useAnalyze(host: HostClient, show: ShowToast): Analyze {
           show(text, null, title);
         })
         .finally(() => {
-          going.current.delete(key);
+          for (const key of keys) going.current.delete(key);
           setBusy(new Set(going.current));
         });
     },
@@ -56,45 +56,34 @@ export function useAnalyze(host: HostClient, show: ShowToast): Analyze {
   );
 
   const runAll = useCallback(() => {
-    step(ALL, "No run was started.", async () => {
+    step([ALL], "No run was started.", async () => {
       const answer = await runNow({ background: true });
-      show(`An agent reads what waits, in a tab of the Workspace.${leftText(answer)}`, null, whys(answer));
+      show(`An agent reads what waits, in a tab of the Workspace.${leftText(answer)}`, null, lines(answer.left.map(({ why }) => why)));
     });
   }, [step, runNow, show]);
 
-  const one = useCallback<Analyze["one"]>(
-    (source, { again = false, runs }) => {
-      step(keyOf(source), "It is not analyzed.", async () => {
-        const [asked] = (await (again ? readAgain : ask)({ sources: [source] })).sources;
-        if (asked !== undefined && asked.why !== null) {
-          show(`It is not analyzed. ${whyText(asked.why)}`, null, asked.why);
-          return;
-        }
-        if (runs) {
-          show("It is first in line: a run is on already.", null);
-          return;
-        }
+  const analyze = useCallback<Analyze["analyze"]>(
+    (sources, how) => {
+      const one = sources.length === 1;
+      const unchanged = how === "facts" ? "Its facts are not counted again." : one ? "It is not analyzed." : "They are not analyzed.";
+      step(sources.map(keyOf), unchanged, async () => {
+        const { sources: asked } = await { now: ask, again, facts: retry }[how]({ sources: [...sources] });
+        const taken = asked.flatMap(({ source, why }) => (why === null ? [source] : []));
+        const refused = reasonsOf(asked);
+        if (taken.length === 0) return show(`${unchanged} ${refused[0] ?? ""}`.trim(), null, lines(refused));
+        if (how === "facts") return show("Its facts are counted again.", null);
+        const without = refused.length === 0 ? "" : ` ${refused.length} of them ${refused.length === 1 ? "is" : "are"} left out.`;
         try {
-          const answer = await runNow({ sources: [source], background: true });
-          show(`An agent reads it, in a tab of the Workspace.${leftText(answer)}`, null, whys(answer));
+          const answer = await runNow({ sources: taken, background: true });
+          show(`An agent reads ${one ? "it" : "them"}, in a tab of the Workspace.${without}${leftText(answer)}`, null, lines([...refused, ...answer.left.map(({ why }) => why)]));
         } catch (err) {
-          const { text, title } = refusalOf(err, "It is first in line for the next run.");
-          show(text, null, title);
+          const { text, title } = refusalOf(err, `${one ? "It is" : "They are"} first in line.${without}`);
+          show(text, null, lines([...refused, title]));
         }
       });
     },
-    [step, ask, readAgain, runNow, show],
+    [step, ask, again, retry, runNow, show],
   );
 
-  const countAgain = useCallback(
-    (source: SourceRef) => {
-      step(keyOf(source), "Its facts are not counted again.", async () => {
-        const [asked] = (await retry({ sources: [source] })).sources;
-        show(asked === undefined || asked.why === null ? "Its facts are counted again." : `Its facts are not counted again. ${whyText(asked.why)}`, null);
-      });
-    },
-    [step, retry, show],
-  );
-
-  return { isBusy: useCallback((source) => busy.has(source === undefined ? ALL : keyOf(source)), [busy]), runAll, one, countAgain };
+  return { isBusy: useCallback((source) => busy.has(source === undefined ? ALL : keyOf(source)), [busy]), runAll, analyze };
 }
