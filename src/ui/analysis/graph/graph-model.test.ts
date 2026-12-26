@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { Neighbours, SignalNamed } from "../../../shared/graph-page.ts";
-import { NO_FILTERS, aroundPiece, aroundTopic, changeText, emptyText, graphName, listParams, listTitle, piecesText, projectsText, stampText, type Look } from "./graph-model.ts";
+import { NO_FILTERS, aroundPiece, aroundTopic, changeText, emptyText, graphName, listParams, listTitle, piecesText, projectsText, stampText, type Look, type Meant } from "./graph-model.ts";
 import { walkBack, walkTo, walkedBefore } from "./look.ts";
 
 const NOW = new Date(2026, 2, 1, 0, 30);
+const NONE: Meant = { sessions: [], sessionsTotal: 0, databaseProblem: null };
 const look = (set: Partial<Look> = {}): Look => ({ ...NO_FILTERS, group: null, ...set });
 
 describe("what the page asks for", () => {
@@ -38,7 +39,29 @@ describe("words", () => {
       [{ orphans: true, type: "idea" }, "Orphans", "Nothing in the graph matches."],
       [{ orphans: true, wrong: true }, "Orphans marked as wrong", "Nothing in the graph matches."],
     ];
-    for (const [set, title, empty] of heads) expect([listTitle(look(set)), emptyText(look(set))], JSON.stringify(set)).toEqual([title, empty]);
+    for (const [set, title, empty] of heads) expect([listTitle(look(set), NONE), emptyText(look(set), NONE)], JSON.stringify(set)).toEqual([title, empty]);
+  });
+
+  it("say from which sessions the list is, and why it has nothing", () => {
+    const step5 = { key: "session-id" as const, value: "s-5" };
+    const named = { key: "session-name" as const, value: "grilling" };
+    const fresh = { key: "outcome" as const, value: "new" };
+    const [one, five] = [{ ...NONE, sessions: [{ name: "Step 5" }], sessionsTotal: 1 }, { ...NONE, sessions: [{ name: "Step 5" }], sessionsTotal: 5 }];
+    const nothing = "Nothing in the graph matches.";
+    const heads: [Partial<Look>, Meant, string, string][] = [
+      [{ keys: [step5] }, one, "All from Step 5", nothing],
+      [{ keys: [step5, fresh] }, one, "New from Step 5", nothing],
+      [{ keys: [step5, fresh], query: "timer", wrong: true }, one, "New from Step 5 with “timer”, marked as wrong", nothing],
+      [{ keys: [step5], wrong: true }, one, "All from Step 5, marked as wrong", nothing],
+      [{ keys: [step5], type: "idea" }, one, "Found from Step 5", nothing],
+      [{ keys: [named] }, five, "All from 5 sessions named “grilling”", nothing],
+      [{ query: "session-name:grilling" }, one, "All from the session named “grilling”", nothing],
+      [{ keys: [named] }, NONE, "All from sessions named “grilling”", "No session has “grilling” in its name."],
+      [{ keys: [step5] }, NONE, "All from a session the graph does not know", "The graph knows no session with this id."],
+      [{ keys: [fresh] }, { ...NONE, databaseProblem: "the database is locked" }, "New", "What became of each find cannot be read now. The database is locked."],
+      [{ keys: [fresh], orphans: true }, NONE, "New, linked to nothing", nothing],
+    ];
+    for (const [set, meant, title, empty] of heads) expect([listTitle(look(set), meant), emptyText(look(set), meant)], JSON.stringify(set)).toEqual([title, empty]);
   });
 
   it("name types, folders, days and projects", () => {
@@ -55,7 +78,7 @@ describe("words", () => {
   it("tell what happened to a piece last", () => {
     const session = { id: "s", name: "A talk", date: null, inApp: true };
     const change = (what: string, more: object = {}): string => changeText({ change: { what, at: null, atFrom: null }, outcome: null, session, ...more } as never);
-    expect(["added", "repeated", "replaced", "marked"].map((what) => change(what))).toEqual(["New", "Said again", "Replaced by a newer one", "Marked as wrong"]);
+    expect(["added", "repeated", "replaced", "marked"].map((what) => change(what))).toEqual(["New", "Repeat", "Replaced by a newer one", "Marked as wrong"]);
     expect([change("added", { session: null }), change("added", { outcome: { verdict: "replaces" } })]).toEqual(["From before", "Replaced an older one"]);
   });
 });

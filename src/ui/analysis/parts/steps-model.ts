@@ -1,8 +1,9 @@
 // The steps a session or a document goes through, as the user reads them: what each gave, who did it, how long it took and what it spent. The app
 // reads and counts; the rest is done by agents, a piece at a time, so a step here is all the goes at it since the source was last begun.
 
-import type { AnalysisResults, KnowledgeFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
+import type { AnalysisResults, KnowledgeFind, LanguageFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
 import type { Stream } from "../../../shared/analysis.ts";
+import type { Outcome } from "../../../shared/graph-page.ts";
 import { countText, tokensOf } from "./format.ts";
 
 const BY_AGENTS: readonly { stream: Stream; step: string; name: string; skill: string }[] = [
@@ -29,9 +30,23 @@ export function stepText(item: ListItem): string {
   return `Step ${own.length + at + 1} of ${own.length + agents.length}: ${agents[at]?.name ?? ""}${partText(now?.piece)}`;
 }
 
+/** One of the numbers of a merge: what became of so many finds. */
+export interface MergePart {
+  /** `null`: not merged yet. */
+  outcome: Outcome["verdict"] | null;
+  count: number;
+  text: string;
+  /** The rest of the words, left out where there is little room. */
+  rest: string;
+}
+
 export interface StepRow {
   name: string;
   gave: string;
+  /** Of a session's merge, whose pieces the Graph finds by the session and by what became of them. */
+  merged?: MergePart[];
+  /** Of a session's language: the finds that hold, to be read. */
+  finds?: LanguageFind[];
   /** "The app", or the skill with its version. */
   by: string;
   /** `null`: not known. */
@@ -51,19 +66,24 @@ function spentOn(works: readonly StepTold[]): Pick<StepRow, "ms" | "tokens"> {
 }
 
 /** What became of the pieces the review left; the numbers add up to them. */
-export function mergeText(finds: readonly Pick<KnowledgeFind, "decision" | "verdict">[]): string {
+function mergeParts(finds: readonly Pick<KnowledgeFind, "decision" | "verdict" | "signal">[]): MergePart[] {
   const kept = finds.filter(({ decision }) => decision === "keep");
   const of = (verdict: KnowledgeFind["verdict"]): number => kept.filter((find) => find.verdict === verdict).length;
   const [fresh, repeat, replaces, contradicts, left] = [of("new"), of("repeat"), of("replaces"), of("contradicts"), of(null)];
-  const parts = [
-    ...(fresh > 0 ? [`${fresh} new`] : []),
-    ...(repeat > 0 ? [`${countText(repeat, "repeat")}, added as proof`] : []),
-    ...(replaces > 0 ? [`${replaces} replaced an older one`] : []),
-    ...(contradicts > 0 ? [`${contradicts} ${contradicts === 1 ? "contradicts" : "contradict"} one`] : []),
-    ...(left > 0 ? [`${left} not merged yet`] : []),
+  // Several finds may repeat one piece, and the Graph has that once.
+  const known = kept.flatMap(({ verdict, signal }) => (verdict === "repeat" && signal != null ? [signal] : []));
+  const repeated = new Set(known).size;
+  const parts: MergePart[] = [
+    { outcome: "new", count: fresh, text: `${fresh} new`, rest: "" },
+    { outcome: "repeat", count: repeat, text: `${countText(repeat, "repeat")}${known.length === repeat && repeated < repeat ? ` of ${countText(repeated, "piece")}` : ""}`, rest: "" },
+    { outcome: "replaces", count: replaces, text: `${replaces} replaced`, rest: " an older one" },
+    { outcome: "contradicts", count: contradicts, text: `${contradicts} ${contradicts === 1 ? "contradicts" : "contradict"}`, rest: " one" },
+    { outcome: null, count: left, text: `${left} not merged yet`, rest: "" },
   ];
-  return parts.length === 0 ? "Nothing to add" : parts.join(" · ");
+  return parts.filter(({ count }) => count > 0);
 }
+const mergedText = (parts: readonly MergePart[]): string => (parts.length === 0 ? "Nothing to add" : parts.map(({ text, rest }) => text + rest).join(" · "));
+export const mergeText = (finds: Parameters<typeof mergeParts>[0]): string => mergedText(mergeParts(finds));
 
 function reviewText(finds: readonly KnowledgeFind[]): string {
   const of = (decision: KnowledgeFind["decision"]): number => finds.filter((find) => find.decision === decision).length;
@@ -111,13 +131,22 @@ export function stepsOf({ item, facts, readings, shown, knowledge, language, ste
     if (here && state.state === "running") return [{ ...row, gave: `Running now${partText(state.piece)}`, at: "running" }];
     if (here && state.state === "failed") return [{ ...row, gave: `Stopped here${partText(state.piece)}`, at: "stopped" }];
     if (here && state.state === "waiting") return [{ ...row, gave: `Comes next${partText(state.piece)}` }];
-    const gave = {
-      extract: () => (finds.length === 0 ? "Nothing found" : `${countText(finds.length, "piece")} found`),
-      review: () => reviewText(finds),
-      merge: () => mergeText(finds),
-      language: () => countText(language.filter(({ reading }) => reading === number).length, "find"),
-    }[step];
-    return [{ ...row, gave: gave?.() ?? "" }];
+    // The Graph and the popup know only the reading that holds.
+    const holds = item.source.kind === "session" && number !== undefined && number === shown[stream];
+    switch (step) {
+      case "extract":
+        return [{ ...row, gave: finds.length === 0 ? "Nothing found" : `${countText(finds.length, "piece")} found` }];
+      case "review":
+        return [{ ...row, gave: reviewText(finds) }];
+      case "merge": {
+        const merged = mergeParts(finds);
+        return [{ ...row, gave: mergedText(merged), ...(holds && merged.length > 0 ? { merged } : {}) }];
+      }
+      default: {
+        const said = language.filter(({ reading }) => reading === number);
+        return [{ ...row, gave: countText(said.length, "find"), ...(holds && said.length > 0 ? { finds: said } : {}) }];
+      }
+    }
   });
   return [read, ...counted, ...rows];
 }

@@ -4,7 +4,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { useProjects } from "./useProjects.ts";
 
 /** What a page over every project says beside its title. */
-export const ALL_PROJECTS = "Workspace · all projects";
+export const ALL_PROJECTS = "All projects";
 
 /** The project the tab was opened in, by the name it has now; in the Workspace's tab, `ALL_PROJECTS`. */
 export function useScopeName(host: HostClient): string {

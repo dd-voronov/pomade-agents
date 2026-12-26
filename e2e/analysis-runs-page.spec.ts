@@ -390,7 +390,7 @@ test.describe("every state", () => {
     await row(tab, "tiles").getByTestId("run-details").click();
     const steps = row(tab, "tiles").getByTestId("step");
     await expect(steps).toHaveCount(6);
-    await expect(steps.locator("td:nth-child(2)")).toHaveText(["1 part to read", "Times, tests, sub-agents", "4 pieces found", "Dropped 1", "1 new · 1 repeat, added as proof · 1 contradicts one", "0 finds"]);
+    await expect(steps.locator("td:nth-child(2)")).toHaveText(["1 part to read", "Times, tests, sub-agents", "4 pieces found", "Dropped 1", "1 new · 1 repeat · 1 contradicts one", "0 finds"]);
     await expect(steps.nth(2).locator("td")).toHaveText([/Knowledge/, /4 pieces found/, "Knowledge 1.4", "12m", "150K"]);
     await expect(steps.nth(4).locator("td").last()).toHaveText("—");
     await row(tab, "voices").getByTestId("run-details").click();

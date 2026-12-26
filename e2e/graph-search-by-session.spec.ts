@@ -97,7 +97,7 @@ test("what a session gave is found by the session, by its name and by what becam
   expect(await search({ session: PLAN, outcome: "new" })).toMatchObject({ total: 3, sessions: [{ id: PLAN, signals: 3, inApp: true }], sessionsTotal: 1 });
 
   await read(LAMP, lamp);
-  expect(await merged(LAMP)).toBe("1 new · 2 repeats, added as proof · 1 replaced an older one");
+  expect(await merged(LAMP)).toBe("1 new · 2 repeats of 1 piece · 1 replaced an older one");
   const all = await search({ session: LAMP });
   expect(isGraphFound(all)).toBe(true);
   expect(texts(all)).toEqual(["Every question is read aloud.", "The lamp in the hall turns green.", "The release goes out on Mondays."]);
@@ -113,7 +113,7 @@ test("what a session gave is found by the session, by its name and by what becam
   // Read once more, only the last reading counts.
   await as(["analysis", "again", "--session", PLAN, "--stream", "knowledge"]);
   await read(PLAN, planAgain);
-  expect(await merged(PLAN)).toBe("1 repeat, added as proof");
+  expect(await merged(PLAN)).toBe("1 repeat");
   expect(texts(await search({ session: PLAN, replaced: true }))).toEqual(["Every question is read aloud."]);
   expect(await search({ session: PLAN, outcome: "new", replaced: true })).toMatchObject({ total: 0 });
 

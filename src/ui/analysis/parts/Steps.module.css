@@ -55,6 +55,31 @@
   color: var(--danger);
 }
 
+/* A number that leads to what it counts. */
+.link {
+  display: inline;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--badge-fg);
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* One line for all the numbers of a merge. */
+@container steps (max-width: 700px) {
+  .rest {
+    display: none;
+  }
+}
+
 @container steps (max-width: 440px) {
   .steps .gave {
     display: none;

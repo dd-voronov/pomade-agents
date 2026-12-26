@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NEW_AGENT_ROUTE, agentPageOf, analysisPageOf, analysisRoute, agentProjectOf, agentRoute, agentSessionsRoute, cloneSourceOf, isNewAgentRoute, newAgentRoute, selectedSessionOf, sessionOf, sessionResultsRoute, sessionsFilterRoute, sessionsPresetOf, sessionsRoute, viewFor } from "./routes.ts";
+import { NEW_AGENT_ROUTE, agentPageOf, analysisPageOf, analysisRoute, graphKeysOf, graphRoute, agentProjectOf, agentRoute, agentSessionsRoute, cloneSourceOf, isNewAgentRoute, newAgentRoute, selectedSessionOf, sessionOf, sessionResultsRoute, sessionsFilterRoute, sessionsPresetOf, sessionsRoute, viewFor } from "./routes.ts";
 
 describe("viewFor", () => {
   it("shows Live now in the panel, whatever the route", () => {
@@ -160,5 +160,20 @@ describe("the Sessions route's preset filters", () => {
 
   it("presets nothing on any other route", () => {
     for (const route of ["sessions", "", "sessions?", "sessions?other=1", "sessions/a", "roster?agent=a"]) expect(sessionsPresetOf(route)).toBeNull();
+  });
+});
+
+describe("the keys in the Graph's route", () => {
+  it("stand beside the open node, and come back as they were", () => {
+    const keys = [{ key: "session-name", value: 'step 5 & "more"' }, { key: "outcome", value: "repeat" }] as const;
+    for (const node of [null, "sig-0012", "a/b?c"]) {
+      const route = graphRoute(node, keys);
+      expect([analysisPageOf(route), graphKeysOf(route)]).toEqual([{ page: "graph", target: node }, keys]);
+    }
+    expect(graphRoute(null)).toBe("analysis/graph");
+  });
+
+  it("are left out when they say nothing", () => {
+    for (const route of ["analysis/graph", "analysis/graph?session-id=", "analysis/graph?outcome=added&other=1", "analysis/runs?outcome=new"]) expect(graphKeysOf(route), route).toEqual([]);
   });
 });

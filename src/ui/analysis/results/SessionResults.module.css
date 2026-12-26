@@ -188,6 +188,22 @@
   font-size: var(--fs-sm);
 }
 
+.full {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin: var(--space-3) 0 0;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.full svg {
+  margin-left: 4px;
+  vertical-align: -2px;
+}
+
 .suggestion {
   display: flex;
   flex-wrap: wrap;

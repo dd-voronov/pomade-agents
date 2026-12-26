@@ -210,7 +210,7 @@ const cutIn = (tab: FrameLocator): Promise<string[]> =>
 
 stubbed("shows the totals beside the time before, the weeks, the projects and the expensive sessions", async ({ page, openShell, pomade, stub: _ }) => {
   const { tab, shoot } = await opened(page, pomade, openShell);
-  await expect(tab.getByTestId("page-scope")).toHaveText("Workspace · all projects");
+  await expect(tab.getByTestId("page-scope")).toHaveText("All projects");
   await expect(tab.getByTestId("compared")).toHaveText("compared with the 30 days before");
   await expect(tab.getByTestId("total-cost")).toContainText("~$1,321");
   await expect(tab.getByTestId("total-cost")).toContainText("↑ 142% from ~$546");

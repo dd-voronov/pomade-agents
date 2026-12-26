@@ -1,0 +1,171 @@
+.box {
+  container-type: inline-size;
+}
+
+/* The field is a box that holds the chips and the input; it looks like the search field of every toolbar. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 26px 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  cursor: text;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+
+.field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.glyph {
+  display: inline-flex;
+  flex: none;
+  margin-right: 3px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.input {
+  flex: 1 1 60px;
+  min-width: 36px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+}
+
+.input:focus {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 48px;
+  max-width: 300px;
+  height: 20px;
+  padding: 0 2px 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* The shortest one stays whole: a session's name gives way. */
+.chip[data-key="outcome"] {
+  flex: none;
+}
+
+.name {
+  flex: none;
+  margin-right: 4px;
+  opacity: 0.75;
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+}
+
+.chip button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chip button:hover {
+  background: var(--active-bg);
+}
+
+/* The words around it are 28 px high; the cross stands in the middle of its field. */
+.clear {
+  top: 2px;
+  right: 2px;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 380px;
+  min-width: 0;
+  max-width: min(380px, calc(100vw - 32px));
+}
+
+.option {
+  gap: var(--space-3);
+}
+
+.option[data-at="true"] {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.code i {
+  color: var(--text-faint);
+  font-style: normal;
+}
+
+.option:hover i,
+.option[data-at="true"] i {
+  color: inherit;
+}
+
+/* A narrow field shows the values alone; the tooltip and the heading of the list say what they are. */
+@container (max-width: 360px) {
+  .name {
+    display: none;
+  }
+
+  .chip:not([data-key="outcome"]) {
+    min-width: 60px;
+  }
+
+  .chip[data-key="outcome"] {
+    min-width: 0;
+  }
+
+  .input {
+    flex-basis: 38px;
+  }
+}
+
+/* With chips in it the field takes what the row has. */
+.box[data-keys] {
+  max-width: none;
+}

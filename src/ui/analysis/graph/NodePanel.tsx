@@ -95,7 +95,7 @@ function More({ node: { confidence, recurrence, sessions, replaces, replacedBy, 
         <dl className={styles.facts} data-testid="node-details">
           <dt>Sure of it</dt>
           <dd>{confidenceText(confidence)}</dd>
-          <dt>Said again</dt>
+          <dt>Repeated</dt>
           <dd>
             {again.length > 0 ? (
               <span className={styles.lined}>

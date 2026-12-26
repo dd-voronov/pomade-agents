@@ -1,0 +1,72 @@
+/* The head stays, the list scrolls. */
+.popup {
+  display: flex;
+  flex-direction: column;
+  max-height: min(680px, calc(100vh - 18px));
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 10px 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.head span {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--space-4);
+  overflow-y: auto;
+  outline: none;
+  list-style: none;
+  user-select: text;
+}
+
+.list > li {
+  padding: var(--space-3) 0;
+}
+
+.list > li + li {
+  border-top: 1px solid var(--border);
+}

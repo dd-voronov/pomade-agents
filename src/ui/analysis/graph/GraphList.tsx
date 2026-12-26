@@ -10,8 +10,9 @@ import { Highlighted, SearchPattern } from "../../sessions/Highlight.tsx";
 import { searchPattern } from "../../sessions/search-model.ts";
 import type { Pages } from "../data/usePages.ts";
 import { countText, numberText, typeText } from "../parts/format.ts";
-import { changeText, emptyText, groupProjectText, listTitle, projectsText, stampText, type Look } from "./graph-model.ts";
+import { changeText, emptyText, groupProjectText, listTitle, projectsText, stampText, type Look, type Meant } from "./graph-model.ts";
 import styles from "./Graph.module.css";
+import { askedOf } from "./search-keys.ts";
 import { Matched, NextPage, Signs } from "./Small.tsx";
 
 /** A row: a piece may stand in several groups, so its id alone does not tell it. */
@@ -19,12 +20,14 @@ export interface Place {
   key: string;
   id: string;
 }
-export interface Listed {
+export interface Listed extends Meant {
   topics: readonly TopicCounted[];
   topicsTotal: number;
   items: readonly FoundRow[];
   groups: ReadonlyMap<string, FoundGroup>;
   total: number;
+  /** How many match and are not there, for they are marked as wrong. */
+  wrong: number;
   /** Topics and pieces, from top to bottom. */
   places: readonly Place[];
 }
@@ -44,11 +47,16 @@ export function listed(pages: readonly GraphFound[], look: Pick<Look, "wrong" | 
     items,
     groups: new Map(pages.flatMap((page) => page.groups.map((group) => [group.group, group]))),
     total: first?.total ?? 0,
+    wrong: first?.leftOut.disputed ?? 0,
+    sessions: first?.sessions ?? [],
+    sessionsTotal: first?.sessionsTotal ?? 0,
+    databaseProblem: first?.databaseProblem ?? null,
     places: [...topics.map((topic) => ({ key: topicKey(topic), id: topic.id })), ...items.map((row) => ({ key: rowKey(row), id: row.id }))],
   };
 }
 
-function PieceRow({ row, look, now, current, onOpen }: { row: FoundRow; look: Look; now: Date; current: boolean; onOpen: () => void }): ReactElement {
+/** `only`: the session all of the list comes from; a row need not say it. */
+function PieceRow({ row, look, only, now, current, onOpen }: { row: FoundRow; look: Look; only: string | undefined; now: Date; current: boolean; onOpen: () => void }): ReactElement {
   const { at, atFrom } = row.change;
   const project = projectsText(row.projects);
   return (
@@ -62,7 +70,7 @@ function PieceRow({ row, look, now, current, onOpen }: { row: FoundRow; look: Lo
       </span>
       <span className={styles.meta}>
         <span>{typeText(row.type)}</span>
-        {look.group !== "session" && row.session !== null && <span>{row.session.name}</span>}
+        {look.group !== "session" && row.session !== null && row.session.id !== only && <span>{row.session.name}</span>}
         {look.group !== "project" && <span>{project ?? "no project"}</span>}
         <Signs piece={row} wrong={look.wrong || row.status === "disputed"} />
       </span>
@@ -133,17 +141,21 @@ export interface GraphListProps {
   selected: string | null;
   onOpen: (place: Place) => void;
   next: Pick<Pages<unknown>, "more" | "problem">;
+  /** Shows those that are marked as wrong. */
+  onWrong: () => void;
 }
 
-export function GraphList({ scroll, list, look, now, selected, onOpen, next }: GraphListProps): ReactElement {
+export function GraphList({ scroll, list, look, now, selected, onOpen, next, onWrong }: GraphListProps): ReactElement {
   const { topics, topicsTotal, items, groups, total, places } = list;
-  const row = (one: FoundRow): ReactElement => <PieceRow key={rowKey(one)} row={one} look={look} now={now} current={one.id === selected} onOpen={() => onOpen({ key: rowKey(one), id: one.id })} />;
+  const { keys, words } = askedOf(look);
+  const only = keys.find(({ key }) => key === "session-id")?.value;
+  const row = (one: FoundRow): ReactElement => <PieceRow key={rowKey(one)} row={one} look={look} only={only} now={now} current={one.id === selected} onOpen={() => onOpen({ key: rowKey(one), id: one.id })} />;
   const flat = look.group === null || places.length === 0;
   return (
     <div ref={scroll} className={styles.list} data-scrolls data-testid="graph-list">
       {flat ? (
         <Head count={numberText(topicsTotal + total)}>
-          <b>{listTitle(look)}</b>
+          <b>{listTitle(look, list)}</b>
         </Head>
       ) : (
         topicsTotal > 0 && (
@@ -152,14 +164,22 @@ export function GraphList({ scroll, list, look, now, selected, onOpen, next }: G
           </Head>
         )
       )}
-      <SearchPattern.Provider value={searchPattern(look.query)}>
+      {keys.length > 0 && list.wrong > 0 && !look.wrong && (
+        <p className={styles.left} data-testid="graph-left-out">
+          {numberText(list.wrong)} marked as wrong {list.wrong === 1 ? "is" : "are"} left out.{" "}
+          <button type="button" onClick={onWrong}>
+            Show {list.wrong === 1 ? "it" : "them"}
+          </button>
+        </p>
+      )}
+      <SearchPattern.Provider value={searchPattern(words)}>
         {topics.map((topic) => (
           <TopicRow key={topicKey(topic)} topic={topic} current={topic.id === selected} onOpen={() => onOpen({ key: topicKey(topic), id: topic.id })} />
         ))}
       </SearchPattern.Provider>
       {places.length === 0 && (
         <p className={styles.nothing} data-testid="graph-nothing">
-          {emptyText(look)}
+          {emptyText(look, list)}
         </p>
       )}
       {runsOf(items).map(({ group, rows }) => {

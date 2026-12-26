@@ -299,6 +299,9 @@ test.describe("a graph", () => {
     await rows(tab).first().focus();
     await page.keyboard.press("/");
     await expect(tab.getByTestId("graph-search")).toBeFocused();
+    // The arrows go through the menu of the empty field as long as it is open.
+    await expect(tab.getByTestId("search-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.keyboard.press("ArrowDown");
     await expect.poll(() => routeOf(pomade)).toBe(`analysis/graph/${pad(5)}`);
     await expect(rows(tab).first()).toBeFocused();

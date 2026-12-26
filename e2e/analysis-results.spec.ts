@@ -3,7 +3,7 @@
 // does the menu of a row. Screenshots land in e2e/artifacts/.
 
 import { mkdirSync } from "node:fs";
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -178,8 +178,9 @@ test("the results of a session are one line, open to all that was found, and eac
   await expect(pieces.nth(1)).toContainText(`The older one: ${OLD}`);
   await expect(pieces.nth(1).locator("blockquote")).toHaveText(`“${quote}”`);
   await shoot(page, tab, "open");
-  await box.getByRole("button", { name: "Show all 6" }).click();
-  await expect(pieces.getByTestId("fate").last()).toHaveText("Known, said 5 times");
+  // The rest is read in the Graph, in a tab of its own.
+  await expect(box.getByTestId("group-knowledge")).toContainText("Open full list in a new tab6 pieces");
+  await expect(box.getByTestId("group-knowledge").getByRole("button", { name: /^Show all/ })).toHaveCount(0);
 
   const finds = box.getByTestId("find");
   await expect(finds).toHaveCount(4);
@@ -200,7 +201,7 @@ test("the results of a session are one line, open to all that was found, and eac
   await expect(box.getByText("Said once, in passing.")).toBeVisible();
   await box.getByTestId("how").click();
   await expect(box.getByTestId("steps").locator("tbody tr td:first-child")).toHaveText([/^Read the session/, /^Facts/, /^Knowledge/, /^Review/, /^Merge/, /^Language/]);
-  await expect(box.getByTestId("steps")).toContainText("3 new · 1 repeat, added as proof · 1 replaced an older one · 1 contradicts one");
+  await expect(box.getByTestId("steps")).toContainText("3 new · 1 repeat · 1 replaced an older one · 1 contradicts one");
   await expect(box.getByTestId("steps")).toContainText("Reviewer 2");
   await shoot(page, tab, "everything");
   await box.getByTestId("analyze-again").evaluate((button) => button.scrollIntoView({ block: "end" }));
@@ -265,12 +266,25 @@ test("the results of a session are one line, open to all that was found, and eac
   // A mark that is refused goes back, and the toast has the reason.
   at.show(TALK, true);
   await expect(pieces).toHaveCount(4);
-  await appendFile(join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "no line of a graph\n");
+  const nodes = join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl");
+  const sound = await readFile(nodes);
+  await appendFile(nodes, "no line of a graph\n");
   await pieces.nth(2).getByTestId("mark-wrong").click();
   await pieces.nth(2).getByTestId("wrong-save").click();
   await expect(tab.getByTestId("toast-text")).toHaveText(/^It was not marked\. .*nodes\.jsonl/);
   await expect(pieces.nth(2).getByTestId("wrong-note")).toHaveCount(0);
   await expect(pieces.nth(2).getByTestId("mark-wrong")).toBeVisible();
+
+  // The full list is a second tab of the same project, so it comes last.
+  await writeFile(nodes, sound);
+  await box.getByTestId("open-full-list").click();
+  await expect.poll(() => pomade.fake.appTabs.map(({ key, title, projectId, route }) => [key, title, projectId, route])).toEqual([
+    [undefined, undefined, "alpha", `sessions/${TALK}/results`],
+    ["graph", "Agents · Graph", "alpha", `analysis/graph?session-id=${TALK}`],
+  ]);
+  const list = tabFrameElement(page, "alpha").last().contentFrame();
+  await expect(list.getByTestId("list-head")).toHaveText(/^All from .*6$/);
+  await expect(list.getByTestId("piece-row")).toHaveCount(6);
 });
 
 test("a session with no results says why, and offers what can be done", async ({ page, openShell, backend, pomade, sandbox, manifest }) => {

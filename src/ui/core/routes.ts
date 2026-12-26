@@ -3,6 +3,8 @@
 
 import type { Surface } from "pomade-kit/sdk";
 
+import { VERDICTS } from "../../shared/graph-page.ts";
+
 /** The Sessions tab's route — also the route Pomade's History icon opens (HOST-API §4 `apps`). */
 export const SESSIONS_ROUTE = "sessions";
 export const ROSTER_ROUTE = "roster";
@@ -41,6 +43,30 @@ export function analysisPageOf(route: string): { page: AnalysisPage; target: str
   const page = ANALYSIS_PAGES.find((known) => known === name);
   if (page === undefined) return { page: "suggestions", target: null };
   return { page, target: target === undefined || target === "" || rest.length > 0 ? null : decoded(target) };
+}
+
+/** What the Graph can be searched by beside words, as its search field and its route write it. */
+export const GRAPH_KEYS = ["session-name", "session-id", "outcome"] as const;
+export type GraphKeyName = (typeof GRAPH_KEYS)[number];
+export interface GraphKey {
+  key: GraphKeyName;
+  value: string;
+}
+
+/** The Graph's route with `node` open, searched by `keys`: `analysis/graph/<node>?session-id=<id>&outcome=new`. */
+export function graphRoute(node: string | null, keys: readonly GraphKey[] = []): string {
+  const route = analysisRoute("graph", node);
+  return keys.length === 0 ? route : `${route}?${new URLSearchParams(keys.map(({ key, value }): [string, string] => [key, value])).toString()}`;
+}
+
+/** The keys a route of the Graph is searched by; one without a value, or with an outcome there is not, is left out. */
+export function graphKeysOf(route: string): GraphKey[] {
+  if (analysisPageOf(route)?.page !== "graph") return [];
+  const query = new URLSearchParams(route.split("?")[1] ?? "");
+  return GRAPH_KEYS.flatMap((key) => {
+    const value = query.get(key)?.trim() ?? "";
+    return value === "" || (key === "outcome" && !VERDICTS.some((one) => one === value)) ? [] : [{ key, value }];
+  });
 }
 
 /** A part of a route as it was before it was URI-encoded; `null`: it is broken. */

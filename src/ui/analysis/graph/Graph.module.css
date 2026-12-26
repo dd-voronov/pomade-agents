@@ -103,6 +103,13 @@
   }
 }
 
+/* The chips take the room of two words. */
+@container page (max-width: 1080px) {
+  .bar[data-keys] .word {
+    display: none;
+  }
+}
+
 @container page (max-width: 520px) {
   .filters {
     gap: 4px;
@@ -212,6 +219,28 @@ section > .head,
 section:first-child > .head {
   margin-top: 0;
   border-top: none;
+}
+
+/* What the search leaves out. */
+.left {
+  margin: 0;
+  padding: 7px var(--space-4) 3px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.left button {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--badge-fg);
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.left button:hover {
+  text-decoration: underline;
 }
 
 .row {

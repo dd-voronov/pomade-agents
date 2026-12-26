@@ -122,12 +122,12 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
           ) : null}
         </span>
       </div>
-      {open && details && <Details host={host} item={item} told={told} show={show} />}
+      {open && details && <Details host={host} item={item} title={title} told={told} show={show} />}
     </li>
   );
 });
 
-function Details({ host, item: { source }, told, show }: Pick<RunRowProps, "host" | "item" | "told" | "show">): ReactElement {
+function Details({ host, item: { source }, title, told, show }: Pick<RunRowProps, "host" | "item" | "told" | "show"> & { title: string }): ReactElement {
   const { value, problem, change } = useResults(host, source);
   const mark = useMarking(host, change, markedResults, show);
   const unanswered = unansweredText("the steps", problem);
@@ -139,7 +139,7 @@ function Details({ host, item: { source }, told, show }: Pick<RunRowProps, "host
       ) : (
         <>
           {source.kind === "document" && <DocumentFinds results={value} mark={mark} />}
-          <Steps results={value} />
+          <Steps results={value} title={title} mark={mark} />
         </>
       )}
     </div>

@@ -10,10 +10,14 @@ import type {
   Neighbours,
   ProjectNamed,
   SignalRelation,
+  SessionNamed,
   SignalWhole,
 } from "../../../shared/graph-page.ts";
 import { formatStamp } from "../../sessions/table-model.ts";
+import type { GraphKey } from "../../core/routes.ts";
 import { countText, dayText, typeText } from "../parts/format.ts";
+import { reasonText } from "../parts/problem.ts";
+import { askedOf, keyParams, type Asked } from "./search-keys.ts";
 
 /** The two ways the page shows the graph. */
 export type GraphView = "list" | "map";
@@ -31,6 +35,8 @@ const DAYS_BACK: Record<Exclude<Period, "none">, number> = { yesterday: 1, week:
 /** What the list is set to. */
 export interface Look {
   query: string;
+  /** What is searched by beside the words; one of a kind. */
+  keys: readonly GraphKey[];
   project: { id: string; name: string } | null;
   type: string | null;
   period: Period | null;
@@ -40,7 +46,7 @@ export interface Look {
   orphans: boolean;
   group: LatelyGroups | null;
 }
-export const NO_FILTERS = { query: "", project: null, type: null, period: null, wrong: false, orphans: false } as const satisfies Omit<Look, "group">;
+export const NO_FILTERS = { query: "", keys: [], project: null, type: null, period: null, wrong: false, orphans: false } as const satisfies Omit<Look, "group">;
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 /** A day of the user's calendar, `2026-12-24`, some days before `now`. */
@@ -63,18 +69,44 @@ export function filterParams({ project, type, period, wrong }: Filters, now: Dat
 export const hasFilters = ({ project, type, period, wrong }: Filters): boolean => project !== null || type !== null || period !== null || wrong;
 
 export function listParams(look: Look, now: Date): GraphSearchParams {
-  const text = look.query.trim();
-  return { ...filterParams(look, now), order: "changed", ...(text === "" ? {} : { text }), ...(look.orphans ? { orphans: true } : {}), ...(look.group === null ? {} : { by: look.group }) };
+  return { ...filterParams(look, now), order: "changed", ...keyParams(askedOf(look)), ...(look.orphans ? { orphans: true } : {}), ...(look.group === null ? {} : { by: look.group }) };
+}
+
+/** What an answer says of the sessions its search means. */
+export interface Meant {
+  sessions: readonly Pick<SessionNamed, "name">[];
+  sessionsTotal: number;
+  databaseProblem: string | null;
+}
+
+const OUTCOME_TITLES: Record<string, string> = { new: "New", repeat: "Repeats", replaces: "Replaced an older one", contradicts: "Contradictions" };
+function fromText(session: GraphKey | undefined, { sessions: [first], sessionsTotal }: Meant): string {
+  if (session === undefined) return "";
+  if (session.key === "session-id") return ` from ${first?.name ?? "a session the graph does not know"}`;
+  return ` from ${sessionsTotal === 0 ? "sessions" : sessionsTotal === 1 ? "the session" : `${sessionsTotal} sessions`} named “${session.value}”`;
+}
+/** "New from Step 5 (grilling) with “timer”, marked as wrong". */
+function keysTitle(look: Look, { keys, words }: Asked, meant: Meant): string {
+  const outcome = keys.find(({ key }) => key === "outcome")?.value;
+  const what = outcome !== undefined ? OUTCOME_TITLES[outcome] : words !== "" || hasFilters({ ...look, wrong: false }) || look.orphans ? "Found" : "All";
+  const from = fromText(keys.find(({ key }) => key !== "outcome"), meant);
+  return `${what}${from}${words === "" ? "" : ` with “${words}”`}${look.orphans ? ", linked to nothing" : ""}${look.wrong ? ", marked as wrong" : ""}`;
 }
 
 /** What the head of the ungrouped list says. */
-export function listTitle(look: Look): string {
+export function listTitle(look: Look, meant: Meant): string {
+  const asked = askedOf(look);
+  if (asked.keys.length > 0) return keysTitle(look, asked, meant);
   if (look.orphans) return look.wrong ? "Orphans marked as wrong" : "Orphans";
   if (look.wrong) return "Marked as wrong";
   return look.query.trim() !== "" || hasFilters(look) ? "Found" : "Added or changed last";
 }
-export function emptyText(look: Look): string {
-  const more = look.query.trim() !== "" || look.project !== null || look.type !== null || look.period !== null;
+export function emptyText(look: Look, { sessionsTotal, databaseProblem }: Meant): string {
+  const { keys } = askedOf(look);
+  const session = keys.find(({ key }) => key !== "outcome");
+  if (session !== undefined && sessionsTotal === 0) return session.key === "session-id" ? "The graph knows no session with this id." : `No session has “${session.value}” in its name.`;
+  if (databaseProblem !== null && keys.some(({ key }) => key === "outcome")) return `What became of each find cannot be read now. ${reasonText(databaseProblem)}`;
+  const more = keys.length > 0 || look.query.trim() !== "" || look.project !== null || look.type !== null || look.period !== null;
   if (look.wrong && !look.orphans && !more) return "Nothing is marked as wrong.";
   return look.orphans && !look.wrong && !more ? "Everything is linked to something." : "Nothing in the graph matches.";
 }
@@ -116,7 +148,7 @@ export const groupProjectText = (project: FoundGroup["project"]): string | null 
 export function changeText({ change: { what }, outcome, session }: Pick<LatelyPiece, "change" | "outcome" | "session">): string {
   switch (what) {
     case "repeated":
-      return "Said again";
+      return "Repeat";
     case "replaced":
       return "Replaced by a newer one";
     case "marked":

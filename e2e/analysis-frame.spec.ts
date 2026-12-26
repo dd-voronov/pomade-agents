@@ -75,7 +75,7 @@ test("each area holds its pages and comes back where it was left; the route of e
   for (const name of ["Graph", "Runs"]) {
     await tab.getByTestId(`page-analysis-${name.toLowerCase()}`).click();
     await expect(tab.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(tab.getByTestId("page-scope")).toHaveText("Workspace · all projects");
+    await expect(tab.getByTestId("page-scope")).toHaveText("All projects");
     await expect.poll(() => routeOf(pomade)).toBe(`analysis/${name.toLowerCase()}`);
   }
 

@@ -92,7 +92,7 @@ function Parts(): ReactElement {
   const open = useOpenTarget();
   return (
     <Page testId="parts">
-      <PageHead title="Parts" scope="Workspace · all projects">
+      <PageHead title="Parts" scope="All projects">
         <Button kind="primary">Run now</Button>
       </PageHead>
       <PageToolbar>

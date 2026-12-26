@@ -10,8 +10,9 @@ import type { AnalysisResults, KnowledgeFind } from "../../../shared/analysis-ru
 import { readsOf } from "../../../shared/session-reads.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import { Button } from "../../core/Button.tsx";
-import { ChevronIcon } from "../../core/icons.tsx";
+import { ChevronIcon, OpenIcon } from "../../core/icons.tsx";
 import { useOpenTarget } from "../../core/open-target.ts";
+import { rowName } from "../../sessions/table-model.ts";
 import detail from "../../sessions/DetailPanel.module.css";
 import { useLanguageSettings } from "../data/useAnalysisSettings.ts";
 import type { MarkIt } from "../data/useMarking.ts";
@@ -46,6 +47,8 @@ export function Groups({ host, session, results, mark, offer, starting, onAnalyz
   const finds = languageOf(results);
   const timesOf = useHabitTimes(host, finds.some(({ habit }) => habit !== null));
   const dropped = droppedOf(results);
+  /** The pieces of the graph they are: two finds may be the same one. */
+  const inGraph = new Set(knowledge.flatMap(({ find: { signal, graph } }) => (signal === null || graph === null ? [] : [signal]))).size;
   const project = session.record?.project ?? session.attribution.projects[0] ?? WORKSPACE_PROJECT_ID;
   const noLanguage = !reads.streams.includes("language") ? (
     "Not read in a crewmate’s session."
@@ -62,7 +65,7 @@ export function Groups({ host, session, results, mark, offer, starting, onAnalyz
 
   return (
     <>
-      <Group name="Knowledge" none={unreadText(results.item, "knowledge") ?? "Nothing that a later session would need."} testId="group-knowledge">
+      <Group name="Knowledge" none={unreadText(results.item, "knowledge") ?? "Nothing that a later session would need."} testId="group-knowledge" full={inGraph === 0 ? null : <FullList pieces={inGraph} onOpen={() => open({ kind: "graph", session: session.id, apart: true })} />}>
         {knowledge.map(({ find, fate }) => (
           <Knowledge key={find.id} find={find} fate={fate} onMark={(to) => mark({ kind: "knowledge", id: find.id }, to, find.mark)} />
         ))}
@@ -102,7 +105,7 @@ export function Groups({ host, session, results, mark, offer, starting, onAnalyz
       )}
       <More label="How it was analyzed" testId="how">
         <div className={styles.steps}>
-          <Steps results={results} />
+          <Steps results={results} title={rowName(session).text} mark={mark} apart />
         </div>
         {offer !== null && (
           <div className={styles.again}>
@@ -116,7 +119,8 @@ export function Groups({ host, session, results, mark, offer, starting, onAnalyz
   );
 }
 
-function Group({ name, none, testId, children }: { name: string; none: ReactNode; testId: string; children: ReactElement[] }): ReactElement {
+/** `full`: where the rest is read, in place of "Show all". */
+function Group({ name, none, testId, full = null, children }: { name: string; none: ReactNode; testId: string; full?: ReactElement | null; children: ReactElement[] }): ReactElement {
   const [all, setAll] = useState(false);
   const total = children.length;
   const long = total > FIRST + 1;
@@ -127,12 +131,25 @@ function Group({ name, none, testId, children }: { name: string; none: ReactNode
         {total > 0 && <span>{numberText(total)}</span>}
       </h4>
       {total === 0 ? <p className={styles.nothing}>{none}</p> : <ul className={styles.items}>{all || !long ? children : children.slice(0, FIRST)}</ul>}
-      {long && (
+      {long && full}
+      {long && full === null && (
         <button type="button" className={`${styles.link} ${styles.showAll}`} aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? `Show the first ${FIRST} only` : `Show all ${numberText(total)}`}
         </button>
       )}
     </section>
+  );
+}
+
+function FullList({ pieces, onOpen }: { pieces: number; onOpen: () => void }): ReactElement {
+  return (
+    <p className={styles.full}>
+      <button type="button" className={styles.link} title="All its pieces in the Graph, in a tab of its own" data-testid="open-full-list" onClick={onOpen}>
+        Open full list in a new tab
+        <OpenIcon size={12} />
+      </button>
+      <span>{countText(pieces, "piece")}</span>
+    </p>
   );
 }
 

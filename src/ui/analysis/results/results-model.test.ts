@@ -93,7 +93,7 @@ describe("what became of a piece", () => {
     expect(fateOf(find(1, { verdict: "contradicts" })).text).toBe("New");
     expect(fateOf(find(1, { verdict: "contradicts", mark: { note: null, markedAt: SINCE } })).text).toBe("Contradicts one");
     expect(fateOf(find(1, { verdict: "repeat", graph: { ...open, recurrence: 5 } })).text).toBe("Known, said 5 times");
-    expect(fateOf(find(1, { verdict: "repeat", graph: null })).text).toBe("Known, said again");
+    expect(fateOf(find(1, { verdict: "repeat", graph: null })).text).toBe("Known, a repeat");
     expect(fateOf(find(1, { signal: null, verdict: null })).text).toBe("Not in the graph yet");
   });
 

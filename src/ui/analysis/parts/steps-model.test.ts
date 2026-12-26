@@ -28,7 +28,7 @@ describe("the steps", () => {
       ["Facts", "Times, tests, sub-agents", "The app"],
       ["Knowledge", "4 pieces found", "Knowledge 0.1.0, 0.2.0"],
       ["Review", "Dropped 1 · 1 said twice", "Reviewer 0.1.0"],
-      ["Merge", "1 new · 1 repeat, added as proof", "Merger 0.1.0"],
+      ["Merge", "1 new · 1 repeat", "Merger 0.1.0"],
       ["Language", "0 finds", "Language 0.1.0"],
     ]);
     expect(rows[2]).toMatchObject({ ms: 1_200_000, tokens: 2000 });
@@ -41,7 +41,7 @@ describe("the steps", () => {
 
   it("are those of the last reading only", () => {
     const of = results({ readings: [reading(1, 1, 1), reading(2, 2, 2)], knowledge: [find(1, "keep", "new", 1), find(2, "keep", "repeat", 2)], steps: [work({ step: "merge" }), work({ step: "merge", piece: 2, skill: "0.3.0" })] });
-    expect(stepsOf(of).at(-1)).toMatchObject({ name: "Merge", gave: "1 repeat, added as proof", by: "Merger 0.3.0" });
+    expect(stepsOf(of).at(-1)).toMatchObject({ name: "Merge", gave: "1 repeat", by: "Merger 0.3.0" });
   });
 
   it("are those of the reading whose finds hold, until the next one is at a step", () => {
@@ -69,9 +69,33 @@ describe("the steps", () => {
 describe("the merge", () => {
   it("adds up to the pieces that were kept", () => {
     expect(mergeText([find(1, "keep", "new"), find(2, "keep", "new"), find(3, "keep", "repeat"), find(4, "keep", "replaces"), find(5, "keep", "contradicts"), find(6, "keep"), find(7, "drop")])).toBe(
-      "2 new · 1 repeat, added as proof · 1 replaced an older one · 1 contradicts one · 1 not merged yet",
+      "2 new · 1 repeat · 1 replaced an older one · 1 contradicts one · 1 not merged yet",
     );
     expect(mergeText([find(1, "drop")])).toBe("Nothing to add");
+  });
+});
+
+describe("what can be looked at", () => {
+  const steps = [work({ step: "merge" }), work({ stream: "language", step: "language" })];
+  const finds = [{ id: 1, reading: 1 }] as unknown as AnalysisResults["language"];
+  const both = { item: item([stream(), stream({ stream: "language" })]), readings: [reading(1, 1, 1), reading(1, 1, 1, "language")], knowledge: [find(1, "keep", "new")], language: finds, steps };
+  const looked = (patch: Partial<AnalysisResults>): unknown[] => stepsOf(results({ ...both, ...patch })).flatMap(({ merged, finds: said }) => [merged?.map(({ outcome }) => outcome), said].filter((one) => one !== undefined));
+
+  it("is the merge and the language of the reading that holds", () => {
+    expect(looked({ shown: { knowledge: 1, language: 1 } })).toEqual([["new"], finds]);
+    expect(looked({ shown: {} })).toEqual([]);
+    expect(looked({ shown: { knowledge: 1, language: 1 }, knowledge: [], language: [] })).toEqual([]);
+  });
+
+  it("is nothing of a document, whose finds show in its row", () => {
+    expect(looked({ item: item([stream({ stream: "language" })], { source: { kind: "document", id: "a.md" } }), shown: { language: 1 } })).toEqual([]);
+  });
+
+  it("tells when several finds repeat one piece", () => {
+    const repeat = (id: number, signal: string | null): KnowledgeFind => ({ ...find(id, "keep", "repeat"), signal });
+    expect(mergeText([repeat(1, "a"), repeat(2, "a"), repeat(3, "b")])).toBe("3 repeats of 2 pieces");
+    expect(mergeText([repeat(1, "a"), repeat(2, "b")])).toBe("2 repeats");
+    expect(mergeText([repeat(1, "a"), repeat(2, null)])).toBe("2 repeats");
   });
 });
 

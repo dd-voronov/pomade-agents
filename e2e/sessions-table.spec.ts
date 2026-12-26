@@ -122,7 +122,7 @@ test.describe("a project's sessions", () => {
     await expect(alpha.getByTestId("cell-project")).toHaveCount(0);
 
     const workspace = await openSessions(page, openShell, pomade, null);
-    await expect(workspace.getByTestId("sessions-scope")).toHaveText("Workspace · all projects");
+    await expect(workspace.getByTestId("sessions-scope")).toHaveText("All projects");
     await expect(workspace.getByTestId("sessions-count")).toHaveAttribute("data-count", "6");
     await expect(workspace.getByTestId("sessions-columns")).toContainText("Project");
     await expect(row(workspace, SEEDED.codex).getByTestId("cell-project")).toHaveText("Alpha");

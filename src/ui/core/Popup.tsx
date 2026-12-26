@@ -73,6 +73,8 @@ export function Popup({ anchor, label, width, testId, onClose, children }: Popup
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
+        // Within the box its content is asked first: a field that closes on Esc keeps the key to itself.
+        if (event.target instanceof Node && box.current?.contains(event.target) === true) return;
         event.preventDefault();
         event.stopPropagation();
         closeRef.current();
@@ -99,7 +101,20 @@ export function Popup({ anchor, label, width, testId, onClose, children }: Popup
           close();
         }}
       />
-      <div ref={box} className={styles.popup} role="dialog" aria-label={label} data-testid={testId} style={{ width, ...(at ?? { visibility: "hidden", left: 0, top: 0 }) }}>
+      <div
+        ref={box}
+        className={styles.popup}
+        role="dialog"
+        aria-label={label}
+        data-testid={testId}
+        style={{ width, ...(at ?? { visibility: "hidden", left: 0, top: 0 }) }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }}
+      >
         {children}
       </div>
     </>

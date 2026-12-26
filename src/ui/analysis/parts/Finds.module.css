@@ -61,6 +61,52 @@
   color: var(--text);
 }
 
+/* "Copied" stands beside the icon for a moment and moves nothing. */
+.copy {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px 0 -3px auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.copy:hover {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.copy[data-outcome="copied"] {
+  color: var(--ok);
+}
+
+.copy > span {
+  position: absolute;
+  right: 100%;
+  padding-right: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The gap between the two is the row's own. */
+.copy + .flag {
+  margin-left: -4px;
+}
+
+.copy:last-child {
+  margin-right: -5px;
+}
+
 .yours,
 .better {
   margin: 0;

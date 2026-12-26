@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 
 import type { LanguageFind } from "../../../shared/analysis-runs.ts";
 import { ArrowIcon } from "../../core/icons.tsx";
+import { CopyFind } from "./CopyFind.tsx";
 import styles from "./Finds.module.css";
 import { aboutFind, compared, languageTypeText, type Word } from "./words.ts";
 import { MarkedItem, type OnMark } from "./Wrong.tsx";
@@ -27,9 +28,11 @@ export interface LanguageItemProps {
   /** How often it was found; `null`: once. */
   times: { text: string; title?: string } | null;
   onMark: OnMark;
+  /** With an icon that copies the better words. */
+  copies?: boolean;
 }
 
-export function LanguageItem({ find, times, onMark }: LanguageItemProps): ReactElement {
+export function LanguageItem({ find, times, onMark, copies = false }: LanguageItemProps): ReactElement {
   const { type, quote, finding, context, mark } = find;
   // A structure is another order of thoughts, and a style is the user's own, with nothing better beside it: no word of them is changed for another.
   const words = type === "style" || type === "structure" ? { yours: [{ text: quote, changed: false }], better: [{ text: finding, changed: false }] } : compared(quote, finding);
@@ -46,6 +49,7 @@ export function LanguageItem({ find, times, onMark }: LanguageItemProps): ReactE
               {times.text}
             </span>
           )}
+          {copies && <CopyFind text={finding} label={type === "style" || type === "structure" ? "Copy what is said of it" : "Copy the better words"} />}
         </>
       }
     >

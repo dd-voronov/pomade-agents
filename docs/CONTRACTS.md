@@ -47,7 +47,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 | tab | `sessions/<id>` | Sessions — the list with the detail panel, session `<id>` selected |
 | tab | `sessions/<id>/results` | the same, with the session's analysis results open (`sessionResultsRoute`) |
 | tab | `numbers` | Sessions — the Numbers page |
-| tab | `analysis/suggestions`, `analysis/graph`, `analysis/runs`; any other `analysis…` is the first | Analysis — the page; `analysis/<page>/<target>` with one suggestion or node of the graph open (`analysisRoute`) |
+| tab | `analysis/suggestions`, `analysis/graph`, `analysis/runs`; any other `analysis…` is the first | Analysis — the page; `analysis/<page>/<target>` with one suggestion or node of the graph open (`analysisRoute`). The Graph takes its search too, with a node or without: `?session-id=<id>` or `?session-name=<part>`, and `&outcome=new\|repeat\|replaces\|contradicts` (`graphRoute`); a value that is empty or not known is left out. The keyed tab `graph`, titled "Agents · Graph", is the same page, opened from a session's card |
 | tab | `roster` | Roster |
 | tab | `roster/new` | Roster — the New agent page (`NEW_AGENT_ROUTE`) |
 | tab | `roster/new?clone=<id>` | Roster — the New agent page as a clone of agent `<id>` (`newAgentRoute`, `cloneSourceOf`) |

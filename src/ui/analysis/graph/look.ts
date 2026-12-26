@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { graphKeysOf, graphRoute } from "../../core/routes.ts";
 import { NO_FILTERS, type GraphView, type Look } from "./graph-model.ts";
+import { joined, sameKeys } from "./search-keys.ts";
 
 /** The nodes that were walked through on the way to `at`, the last one last. */
 interface Walk {
@@ -10,28 +12,49 @@ interface Walk {
   before: readonly string[];
 }
 
-const kept: { view: GraphView; look: Look; walk: Walk } = { view: "list", look: { ...NO_FILTERS, group: null }, walk: { at: null, before: [] } };
+const PLAIN: Look = { ...NO_FILTERS, group: null };
+const kept: { view: GraphView; look: Look; walk: Walk } = { view: "list", look: PLAIN, walk: { at: null, before: [] } };
 
-export function useLook(): [Look, (next: Partial<Look>) => void] {
-  const [look, setLook] = useState(kept.look);
-  const change = useCallback((next: Partial<Look>) => {
-    kept.look = { ...kept.look, ...next };
-    setLook(kept.look);
-  }, []);
+/** The next visit starts with what its route says, and nothing else. */
+export function forgetLook(): void {
+  kept.look = PLAIN;
+}
+
+/** What the list is set to at `route`: a link with other keys than `look` has brings a list of its own; a route without keys leaves all as it was. */
+export function lookAt(route: string, look: Look): Look {
+  const keys = joined([], graphKeysOf(route));
+  return keys.length === 0 || sameKeys(keys, look.keys) ? look : { ...PLAIN, keys };
+}
+
+/** The keys of the search are in the route too, beside the open node, while the list shows. */
+export function useLook(route: string, selected: string | null, navigate: (route: string) => void): [Look, (next: Partial<Look>) => void] {
+  const [look, setLook] = useState(() => lookAt(route, kept.look));
+  const [at, setAt] = useState(route);
+  if (at !== route) {
+    setAt(route);
+    setLook(lookAt(route, look));
+  }
+  useEffect(() => {
+    kept.look = look;
+  }, [look]);
+  const change = (next: Partial<Look>): void => {
+    setLook({ ...look, ...next });
+    if (next.keys !== undefined && !sameKeys(next.keys, look.keys)) navigate(graphRoute(selected, next.keys));
+  };
   return [look, change];
 }
 
-/** `selected`: the node the route names. It is opened in the list, so the page shows that. */
-export function useView(selected: string | null): [GraphView, (view: GraphView) => void] {
+/** `named`: the route names a node or keys. They are of the list, so the page shows that. */
+export function useView(named: boolean): [GraphView, (view: GraphView) => void] {
   const [view, setView] = useState(kept.view);
   const change = useCallback((next: GraphView) => {
     kept.view = next;
     setView(next);
   }, []);
   useEffect(() => {
-    if (selected !== null) change("list");
-  }, [selected, change]);
-  return [selected === null ? view : "list", change];
+    if (named) change("list");
+  }, [named, change]);
+  return [named ? "list" : view, change];
 }
 
 /** The walk to `selected`. A node that was opened in any other way, from the list or another page, has none behind it. */

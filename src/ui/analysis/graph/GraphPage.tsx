@@ -7,7 +7,7 @@ import type { GraphSeen } from "../../../shared/graph-page.ts";
 import { AnalysisIcon, FolderIcon, WarningIcon } from "../../core/icons.tsx";
 import { useOpenTarget } from "../../core/open-target.ts";
 import type { PageProps } from "../../core/page.ts";
-import { SETTINGS_ROUTE, analysisPageOf, analysisRoute } from "../../core/routes.ts";
+import { SETTINGS_ROUTE, analysisPageOf, graphKeysOf, graphRoute } from "../../core/routes.ts";
 import { StatePage } from "../../core/StatePage.tsx";
 import { Toast } from "../../core/Toast.tsx";
 import { useNow } from "../../core/useNow.ts";
@@ -41,16 +41,19 @@ function MapMissing({ views, onList }: Pick<ComponentProps<typeof LoadedMap>, "v
 
 /** A word is looked for when the typing rests this long. */
 const TYPING_MS = 150;
-const GRAPH_ROUTE = analysisRoute("graph");
+const GRAPH_ROUTE = graphRoute(null);
 
 /** `look` as the list is asked for: at once, but for what is being typed. */
 function useSettled(look: Look): Look {
-  const [query, setQuery] = useState(look.query);
+  const { query, keys } = look;
+  const [settled, setSettled] = useState({ query, keys });
+  // What became a chip is gone from the words at the same time.
+  const typing = query !== "" && query !== settled.query && keys === settled.keys;
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(look.query), look.query === "" ? 0 : TYPING_MS);
+    const timer = setTimeout(() => setSettled({ query, keys }), typing ? TYPING_MS : 0);
     return () => clearTimeout(timer);
-  }, [look.query]);
-  return useMemo(() => ({ ...look, query }), [look, query]);
+  }, [query, keys, typing]);
+  return useMemo(() => (typing ? { ...look, query: settled.query } : look), [look, typing, settled.query]);
 }
 
 function Folder({ seen: { folder, state, signals }, onClick }: { seen: GraphSeen; onClick: () => void }): ReactElement {
@@ -68,7 +71,8 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   const now = useNow(60_000);
   const open = useOpenTarget();
   const { toast, show } = useToast();
-  const [look, setLook] = useLook();
+  const selected = analysisPageOf(route)?.target ?? null;
+  const [look, setLook] = useLook(route, selected, navigate);
   const asked = useSettled(look);
   const found = useGraphSearch(host, listParams(asked, now));
   /** What the list that shows was asked for, for its words. */
@@ -80,13 +84,20 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   // The end of rows that do not show yet is no place to read on from.
   const next = list.pages === found.pages ? found : { more: null, problem: null };
 
-  const selected = analysisPageOf(route)?.target ?? null;
-  const [view, setView] = useView(selected);
+  const inRoute = graphKeysOf(route).length > 0;
+  const [view, setView] = useView(selected !== null || inRoute);
+  const { keys } = look;
+  /** The list with a node open in it, or none. */
+  const to = (node: string | null): void => navigate(graphRoute(node, keys));
+  // A route that says nothing of the keys, such as the page's own in the bar, leaves the search as it was.
+  useEffect(() => {
+    if (view === "list" && keys.length > 0 && !inRoute) navigate(graphRoute(selected, keys));
+  }, [view, keys, inRoute, selected, navigate]);
   const [goTo, setGoTo] = useState<{ id: string; turn: number } | null>(null);
   const showView = (next: GraphView): void => {
     setGoTo(null);
     setView(next);
-    if (next === "map" && selected !== null) navigate(GRAPH_ROUTE);
+    if (next === "map" && (selected !== null || inRoute)) navigate(GRAPH_ROUTE);
   };
   const field = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -96,16 +107,15 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
 
   const show1 = (place: Place): void => {
     cursor.current = place;
-    navigate(analysisRoute("graph", place.id));
+    to(place.id);
   };
   const close = (): void => {
-    navigate(GRAPH_ROUTE);
+    to(null);
     requestAnimationFrame(() => rowOf(cursor.current)?.focus({ preventScroll: true }));
   };
   const change = (next: Partial<Look>): void => {
     setLook(next);
     scroll.current?.scrollTo(0, 0);
-    if ("query" in next && next.query === "") field.current?.focus();
   };
 
   useLayoutEffect(() => {
@@ -170,7 +180,7 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
             goTo={goTo}
             onList={(id) => {
               showView("list");
-              if (id !== null) navigate(analysisRoute("graph", id));
+              if (id !== null) to(id);
             }}
             toast={show}
           />
@@ -179,9 +189,9 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
     }
     return (
       <>
-        <GraphToolbar look={look} onLook={change} choices={first.choices} field={field} views={views} />
+        <GraphToolbar host={host} now={now} look={look} onLook={change} choices={first.choices} sessions={first.sessions} field={field} views={views} />
         <div className={styles.split} data-open={selected === null ? undefined : ""}>
-          <GraphList scroll={scroll} list={rows} look={list.look} now={now} selected={selected} onOpen={show1} next={next} />
+          <GraphList scroll={scroll} list={rows} look={list.look} now={now} selected={selected} onOpen={show1} next={next} onWrong={() => change({ wrong: true })} />
           {selected !== null && (
             <NodePanel
               host={host}
@@ -193,13 +203,13 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
                   ? null
                   : () => {
                       const before = walkBack(selected);
-                      if (before !== null) navigate(analysisRoute("graph", before));
+                      if (before !== null) to(before);
                     }
               }
               onClose={close}
-              onWalk={(to) => {
-                walkTo(selected, to);
-                navigate(analysisRoute("graph", to));
+              onWalk={(id) => {
+                walkTo(selected, id);
+                to(id);
               }}
               onMap={(id) => {
                 setGoTo({ id, turn: (goTo?.turn ?? 0) + 1 });

@@ -126,7 +126,7 @@ const ofShown = (results: Of, stream: Stream, { reading }: { reading: number }):
 export type Fate = { kind: "contradicts" | "replaced" | "new" | "known" | "pending"; text: string; tone?: "accent" | "warning"; title?: string };
 export function fateOf({ verdict, signal, graph, mark }: Pick<KnowledgeFind, "verdict" | "signal" | "graph" | "mark">): Fate {
   if (signal === null) return { kind: "pending", text: "Not in the graph yet", title: "The merge comes after the review" };
-  if (verdict === "repeat") return { kind: "known", text: graph === null || graph.recurrence < 2 ? "Known, said again" : `Known, said ${countText(graph.recurrence, "time")}`, title: "It was in the graph already" };
+  if (verdict === "repeat") return { kind: "known", text: graph === null || graph.recurrence < 2 ? "Known, a repeat" : `Known, said ${countText(graph.recurrence, "time")}`, title: "It was in the graph already" };
   if (verdict === "replaces") return { kind: "replaced", text: "Replaced one", tone: "accent" };
   // Once the user said which one holds, or that both do, there is nothing left to look at. A mark on this one settles it too, and must not move it away.
   if (verdict === "contradicts" && (graph?.open !== false || mark !== null)) return { kind: "contradicts", text: "Contradicts one", tone: "warning" };
