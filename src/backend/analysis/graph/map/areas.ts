@@ -137,12 +137,14 @@ export function placeBeside(discs: readonly Disc[], r: number): Disc {
   return best?.disc ?? { x, y, r };
 }
 
-/** The free place nearest to a point. */
-export function placeNear(discs: readonly Disc[], at: { x: number; y: number }, r: number): Disc {
+/** The free place nearest to a point; none beyond `side`, a disc that is to stay at the map's side. The map's middle is at 0, 0. */
+export function placeNear(discs: readonly Disc[], at: { x: number; y: number }, r: number, side: Disc | undefined): Disc {
+  const out = side === undefined ? 0 : Math.hypot(side.x, side.y);
+  const isBeyond = ({ x, y }: Disc): boolean => side !== undefined && out > 0 && (x * side.x + y * side.y) / out + r >= out;
   for (let step = 0; step < 20_000; step += 1) {
     const distance = 1.5 * Math.sqrt(step);
     const disc = { x: at.x + Math.cos(step * GOLDEN) * distance, y: at.y + Math.sin(step * GOLDEN) * distance, r };
-    if (discs.every((other) => Math.hypot(other.x - disc.x, other.y - disc.y) >= roomBetween(other, disc))) return disc;
+    if (!isBeyond(disc) && discs.every((other) => Math.hypot(other.x - disc.x, other.y - disc.y) >= roomBetween(other, disc))) return disc;
   }
   return placeBeside(discs, r);
 }

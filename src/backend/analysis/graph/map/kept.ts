@@ -56,10 +56,10 @@ export function openKeptMaps({ path, now, log }: KeptMapsOptions): KeptMaps {
   return {
     read: (key) =>
       use<KeptMap | null>(null, (held) => {
-        const row = held.prepare("SELECT head, ids, rows FROM maps WHERE key = ? AND version = ?").get(key, LAYOUT_VERSION) as { head: string; ids: string; rows: Uint8Array } | undefined;
+        const row = held.prepare("SELECT head, ids, rows FROM maps WHERE key = ? AND version = ?").get(key, LAYOUT_VERSION) as { head: string; ids: string; rows: Uint8Array | null } | undefined;
         if (row === undefined) return null;
         held.prepare("UPDATE maps SET used = ? WHERE key = ?").run(now().toISOString(), key);
-        return { ...(JSON.parse(row.head) as Pick<KeptMap, "from" | "laidOutWith" | "areas">), ids: row.ids === "" ? [] : row.ids.split("\n"), rows: new Float32Array(Uint8Array.from(row.rows).buffer) };
+        return { ...(JSON.parse(row.head) as Pick<KeptMap, "from" | "laidOutWith" | "areas">), ids: row.ids === "" ? [] : row.ids.split("\n"), rows: new Float32Array(Uint8Array.from(row.rows ?? []).buffer) };
       }),
     write: (key, { ids, rows, ...head }) =>
       use<void>(undefined, (held) => {
