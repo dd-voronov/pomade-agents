@@ -60,7 +60,7 @@ export function MarkedItem({ mark, onMark, head, children, testId }: MarkedItemP
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
-            // The panel would close.
+            // It closes the field, and nothing around it.
             event.preventDefault();
             event.stopPropagation();
             leave();
