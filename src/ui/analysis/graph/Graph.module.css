@@ -471,10 +471,6 @@ section:first-child > .head {
   color: var(--danger);
 }
 
-.wrong .link {
-  margin-left: 6px;
-}
-
 .facts {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
@@ -501,6 +497,10 @@ section:first-child > .head {
 
 .act {
   margin-top: var(--space-4);
+}
+
+.act > form {
+  margin-top: 6px;
 }
 
 .more {
@@ -638,36 +638,6 @@ section:first-child > .head {
   color: var(--text-faint);
   font-size: var(--fs-sm);
   line-height: 18px;
-}
-
-.wrongForm {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.input {
-  flex: 1 1 200px;
-  min-width: 0;
-  height: 24px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel-raised);
-  color: var(--text);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-}
-
-.input::placeholder {
-  color: var(--text-faint);
-}
-
-.input:focus {
-  border-color: var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 /* ── The picture ── */

@@ -17,10 +17,12 @@ import { useProjects } from "../../core/useProjects.ts";
 import { useToast } from "../../core/useToast.ts";
 import { useSessions } from "../../sessions/useSessions.ts";
 import { useGraphFolder } from "../data/useAnalysisSettings.ts";
+import { useAnalyze } from "../data/useAnalyze.ts";
 import { useDocuments, useRuns, useRunSteps } from "../data/useRuns.ts";
 import { useSchedule } from "../data/useSchedule.ts";
 import { useSuggestions } from "../data/useSuggestions.ts";
 import { countText, dayText, numberText } from "../parts/format.ts";
+import { keyOf, onlyFactsFailed } from "../parts/item.ts";
 import { Page, PageBody } from "../parts/Page.tsx";
 import { refusalOf } from "../parts/problem.ts";
 import { ProjectFilter } from "../parts/ProjectFilter.tsx";
@@ -28,12 +30,11 @@ import { States, type StateOption } from "../parts/States.tsx";
 import { Unanswered } from "../parts/Unanswered.tsx";
 import { DocumentForm } from "./DocumentForm.tsx";
 import { fileProblem, short } from "./documents-model.ts";
-import { ROW_STATES, keyOf, olderDone, rowStateOf, rowsByState, stoppedShort, suggestionsBySession, type RowState, type Shown } from "./runs-model.ts";
+import { ROW_STATES, olderDone, rowStateOf, rowsByState, stoppedShort, suggestionsBySession, type RowState, type Shown } from "./runs-model.ts";
 import { RunRow, type RunRowProps } from "./RunRow.tsx";
 import { RunsHead } from "./RunsHead.tsx";
 import { SessionPicker } from "./SessionPicker.tsx";
 import styles from "./runs.module.css";
-import { onlyFactsFailed, useAnalyze } from "./useAnalyze.ts";
 import { useDroppedFiles } from "./useDroppedFiles.ts";
 import { useKeptFocus } from "./useKeptFocus.ts";
 
@@ -85,7 +86,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
   const openTarget = useOpenTarget();
   const { toast, show } = useToast();
   const { addDocument } = useRunSteps(host);
-  const analyze = useAnalyze(host, show);
+  const analysis = useAnalyze(host, show);
 
   const [project, setProject] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown>("all");
@@ -170,8 +171,8 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
   };
 
   // ── Rows ──
-  const { one, countAgain } = analyze;
-  const onAnalyze = useCallback((item: ListItem) => (rowStateOf(item) === "failed" && onlyFactsFailed(item) ? countAgain(item.source) : one(item.source, { runs })), [one, countAgain, runs]);
+  const { analyze } = analysis;
+  const onAnalyze = useCallback((item: ListItem) => analyze([item.source], onlyFactsFailed(item) ? "facts" : "now"), [analyze]);
   const onToggle = useCallback((key: string) => setOpen((before) => toggled(before, key)), []);
   const onOpenSession = useCallback((id: string) => openTarget({ kind: "session", id, results: true }), [openTarget]);
   const rowOf = (item: ListItem): ReactElement => {
@@ -186,7 +187,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
       names,
       now,
       open: open.has(keyOf(source)),
-      busy: analyze.isBusy(source),
+      busy: analysis.isBusy(source),
       onToggle,
       onOpenSession,
       onAnalyze,
@@ -204,9 +205,9 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
         limit={schedule?.sessionsPerRun ?? null}
         now={now}
         picking={picking !== null}
-        starting={analyze.isBusy()}
+        starting={analysis.isBusy()}
         onPick={setPicking}
-        onRunNow={analyze.runAll}
+        onRunNow={analysis.runAll}
         onSettings={toSettings}
         onFiles={take}
         dropRef={drop}
@@ -230,7 +231,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
           <WarningIcon size={14} />
           <span>
             {stopped} What waits is tried again {list?.next.sessions == null ? "in the next run" : "by itself"}, three times at most.{" "}
-            <button type="button" className={styles.link} disabled={analyze.isBusy()} data-testid="try-now" onClick={analyze.runAll}>
+            <button type="button" className={styles.link} disabled={analysis.isBusy()} data-testid="try-now" onClick={analysis.runAll}>
               Try now
             </button>
           </span>
@@ -296,7 +297,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
           items={list.items}
           names={names}
           now={now}
-          onPick={({ session, again }) => one({ kind: "session", id: session.id }, { again, runs })}
+          onPick={({ session, again }) => analyze([{ kind: "session", id: session.id }], again ? "again" : "now")}
           onClose={() => setPicking(null)}
         />
       )}

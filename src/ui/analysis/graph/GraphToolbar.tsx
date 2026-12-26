@@ -8,7 +8,8 @@ import { FilterButton, FilterMenu } from "../../core/FilterButton.tsx";
 import { CloseIcon, FlagIcon, SearchIcon, UnpluggedIcon } from "../../core/icons.tsx";
 import { Menu } from "../../core/Menu.tsx";
 import toolbar from "../../sessions/Toolbar.module.css";
-import { NO_FILTERS, PERIODS, hasFilters, typeText, type Look } from "./graph-model.ts";
+import { typeText } from "../parts/format.ts";
+import { NO_FILTERS, PERIODS, hasFilters, type Look } from "./graph-model.ts";
 import styles from "./Graph.module.css";
 
 /** `title` for the mouse and, where the word has no room, for all. */

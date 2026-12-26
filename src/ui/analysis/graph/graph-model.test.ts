@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Neighbours, SignalNamed } from "../../../shared/graph-page.ts";
-import { NO_FILTERS, aroundPiece, aroundTopic, changeText, emptyText, graphName, listParams, listTitle, piecesText, projectsText, stampText, typeText, type Look } from "./graph-model.ts";
+import { NO_FILTERS, aroundPiece, aroundTopic, changeText, emptyText, graphName, listParams, listTitle, piecesText, projectsText, stampText, type Look } from "./graph-model.ts";
 import { walkBack, walkTo, walkedBefore } from "./look.ts";
 
 const NOW = new Date(2026, 2, 1, 0, 30);
@@ -42,7 +42,6 @@ describe("words", () => {
   });
 
   it("name types, folders, days and projects", () => {
-    expect(["preference", "not_accurate", "x-ray"].map(typeText)).toEqual(["Preference", "Not accurate", "X ray"]);
     expect(["/a/Graphs/Test", "/a/Main/", "/a/Notes", null].map(graphName)).toEqual(["Test graph", "Main graph", "Graph", "Graph"]);
     expect([null, [], [{ id: "a", name: "Kiln" }, { id: "b", name: "Choir" }]].map((one) => projectsText(one as never))).toEqual([null, "Everywhere", "Kiln, Choir"]);
     expect(stampText(null, NOW)).toBe("No date");

@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { comingText, costText, countText, dayText, durationText, numberText, tokensText, weekdayText } from "./format.ts";
+import { comingText, costText, countText, dayText, durationText, numberText, timesText, tokensText, typeText, weekdayText } from "./format.ts";
 
 const now = new Date(2026, 11, 18, 15, 40);
 const at = (day: number, hour: number, minute = 0): string => new Date(2026, 11, day, hour, minute).toISOString();
 
 it("names the day of the week", () => {
   expect([weekdayText(now), weekdayText(new Date(2026, 11, 20))]).toEqual(["Friday", "Sunday"]);
+});
+
+it("names types and times", () => {
+  expect(["preference", "not_accurate", "x-ray"].map(typeText)).toEqual(["Preference", "Not accurate", "X ray"]);
+  expect([1, 3, 4].map(timesText)).toEqual(["once", "three times", "4 times"]);
 });
 
 describe("numbers", () => {

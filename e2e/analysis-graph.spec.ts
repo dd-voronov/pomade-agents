@@ -12,8 +12,8 @@ import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_MARK_METHOD } from "../src/shared/analysis-runs.ts";
-import { GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, type GraphFound } from "../src/shared/graph-page.ts";
+import { ANALYSIS_MARK_METHOD, type Mark } from "../src/shared/analysis-runs.ts";
+import { GRAPH_CHANGED_EVENT, GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, type GraphFound } from "../src/shared/graph-page.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SESSIONS_GET_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, tabFrameElement, test } from "./fixtures.ts";
@@ -408,16 +408,18 @@ test.describe("a graph that cannot be shown", () => {
   });
 });
 
-test("a mark that is refused is told and goes back", async ({ page, openShell, pomade }) => {
+test("a mark that is refused is told and goes back; one that is taken holds while the graph has it and the app does not yet", async ({ page, openShell, pomade }) => {
   const host = await inBackendsPlace(pomade);
   const row = { id: pad(1), text: "The oboe is tuned first.", type: "fact", date: null, dateFrom: null, projects: null, status: "active", session: null, sessionCount: 0, topics: [], contradicts: false, outcome: null, change: { what: "added", at: null, atFrom: null }, matches: { text: [], quote: [] }, group: null };
   const seen = { folder: { path: "/Users/me/Graphs/Main", shown: "Graphs/Main" }, state: "ready", problem: null, signals: 1, entities: 0, links: 0, startedOver: false, databaseProblem: null, next: null };
-  const node = { kind: "signal", ...row, quote: null, note: null, vaultRef: null, confidence: "high", recurrence: 1, sessions: [], replaces: [], replacedBy: [], mark: null };
+  let node = { kind: "signal", ...row, quote: null, note: null, vaultRef: null, confidence: "high", recurrence: 1, sessions: [], replaces: [], replacedBy: [], mark: null as Mark | null };
   const none = { items: [], more: 0 };
+  let asked = 0;
+  let marking = (): Promise<unknown> => Promise.reject(new HostError("io-error", "The graph is being changed by another program."));
   await host.api.serve({
     [GRAPH_SEARCH_METHOD]: () => ({ ...seen, topic: null, topics: [], topicsTotal: 0, items: [row], total: 1, groups: [], leftOut: { replaced: 0, disputed: 0 }, choices: { projects: [], types: [{ type: "fact", signals: 1 }] } }) as never,
-    [GRAPH_NODE_METHOD]: () => ({ ...seen, node, neighbours: { linked: none, topics: none, alike: none, latest: none, links: [] } }) as never,
-    [ANALYSIS_MARK_METHOD]: () => Promise.reject(new HostError("io-error", "The graph is being changed by another program.")),
+    [GRAPH_NODE_METHOD]: () => ({ ...seen, node: ((asked += 1), node), neighbours: { linked: none, topics: none, alike: none, latest: none, links: [] } }) as never,
+    [ANALYSIS_MARK_METHOD]: () => marking() as never,
   });
   try {
     const tab = (await openShell(page)).tabFrame("alpha");
@@ -425,9 +427,35 @@ test("a mark that is refused is told and goes back", async ({ page, openShell, p
     await rows(tab).click();
     await tab.getByTestId("mark-wrong").click();
     await tab.getByTestId("wrong-save").click();
-    await expect(tab.getByTestId("toast")).toContainText("The piece was not marked. The graph is being changed by another program.");
+    await expect(tab.getByTestId("toast")).toContainText("It was not marked. The graph is being changed by another program.");
     await expect(tab.getByTestId("wrong-note")).toHaveCount(0);
-    await expect(tab.getByTestId("mark-wrong")).toBeVisible();
+    await expect(tab.getByTestId("mark-wrong")).toBeFocused();
+
+    /** Every note that shows, so that one that goes for a moment is seen. */
+    const notes = await tab.getByTestId("node").evaluateHandle((panel) => {
+      const seen: (string | null)[] = [];
+      new MutationObserver(() => {
+        const now = panel.querySelector('[data-testid="wrong-note"] span')?.textContent ?? null;
+        if (now !== seen.at(-1)) seen.push(now);
+      }).observe(panel, { childList: true, subtree: true, characterData: true });
+      return seen;
+    });
+    marking = async () => {
+      node = { ...node, status: "disputed" };
+      const before = asked;
+      await host.events.publish(GRAPH_CHANGED_EVENT, { epoch: "spec", revision: 2 });
+      await expect.poll(() => asked).toBeGreaterThan(before);
+      await new Promise((done) => setTimeout(done, 100));
+      const mark = { note: "Only in the valley", markedAt: AT };
+      node = { ...node, mark };
+      return { mark, signal: node.id, status: node.status };
+    };
+    await tab.getByTestId("mark-wrong").click();
+    await tab.getByTestId("wrong-text").fill("Only in the valley");
+    await tab.getByTestId("wrong-text").press("Enter");
+    await expect(tab.getByTestId("toast")).toContainText("Marked as wrong. Search leaves it out now, for agents too");
+    await expect(tab.getByTestId("wrong-undo")).toBeFocused();
+    expect(await notes.jsonValue()).toEqual([null, "Marked as wrong: Only in the valley Undo"]);
   } finally {
     host.close();
   }

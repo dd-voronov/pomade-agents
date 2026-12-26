@@ -6,7 +6,7 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { Cost, ExpensiveSession, Numbers, NumbersAnswer, NumbersPeriod, NumbersWeek, StandsOut, ToolNumbers } from "../../../shared/numbers.ts";
 import { SESSION_KINDS } from "../../../shared/session-kinds.ts";
 import { KIND_LABELS } from "../../sessions/kind-model.ts";
-import { clockOf, costText, countText, dayText, durationText, numberText, tokensText, weekdayText } from "../parts/format.ts";
+import { clockOf, costText, countText, dayText, durationText, numberText, tokensOf, tokensText, weekdayText } from "../parts/format.ts";
 import { OTHER_SLOT, WORKSPACE_SLOT, type Slots } from "./slots.ts";
 
 export const PERIOD_LABELS: Record<NumbersPeriod, string> = { "this-week": "This week", "last-week": "Last week", "30-days": "30 days", all: "All" };
@@ -33,8 +33,6 @@ export function shownValue(measure: Measure, numbers: Numbers): string {
   return measureText(measure, valueOf(measure, numbers));
 }
 export const wordsText = (numbers: Numbers): string => (onlyCost(numbers) ? NONE : numberText(numbers.words));
-
-export const tokensOf = ({ tokens }: Pick<Cost, "tokens">): number => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
 
 const tokenCount = (tokens: number): string => `${tokensText(tokens)} ${tokens === 1 ? "token" : "tokens"}`;
 

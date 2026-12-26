@@ -39,7 +39,7 @@ import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, call, connected, usageFail
 
 export const RUNS_USAGE = `Usage: ${COMMAND} analysis <command> [options]
 
-Analyse sessions with agents: the app gives the work and keeps what comes of it.
+Analyze sessions with agents: the app gives the work and keeps what comes of it.
 
 A run, by the agent that leads it:
   start [--limit <n>|all] [--stream <stream>]… [--session <id>]… [--document <name>]…
@@ -76,10 +76,10 @@ Starting a run:
             --monthly <days>@<times>] [--only weekdays|weekends]
                       when Runner starts a run by itself; with options, set it: --limit is
                       how many sessions and documents a run takes, --aim what "how we
-                      work" (--for work) optimises for. Times and days are lists:
+                      work" (--for work) optimizes for. Times and days are lists:
                       --daily 9:00,21:00, --weekly mon,thu@9:00, --monthly 1,last@9:00 or
                       first-mon@9:00; --only goes with --every and --daily
-  job [--write]       the Runner job that analyses what is due; --write puts it into Runner's
+  job [--write]       the Runner job that analyzes what is due; --write puts it into Runner's
                       folder of jobs, switched off
 
 What came of it:
@@ -88,7 +88,7 @@ What came of it:
                       with totals and the last run
   results --session <id> | --document <name> | --project <id>
                       all that came of one
-  ask --session <id>…    analyse these in the next run, due or not (--stream, --document and
+  ask --session <id>…    analyze these in the next run, due or not (--stream, --document and
                       --project as with start)
   again --session <id>…  read these once more from their beginning in the next run; what came
                       of them before stays
