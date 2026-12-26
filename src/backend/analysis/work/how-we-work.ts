@@ -283,7 +283,7 @@ function strengthProblems({ strength, proof }: Suggested, at: string): string[] 
 const likeEarlier = (text: string, { text: rule, ownText }: Suggestion): number => Math.max(likeness(text, rule), ownText === null ? 0 : likeness(text, ownText));
 
 function earlierTold({ id, title, text, ownText, project, state, refused }: Suggestion): Record<string, JsonValue> {
-  return { id, title, text: ownText ?? text, project, state, ...(refused === null ? {} : { refused: refused.inDocs ? `already in the docs${refused.reason === null ? "" : `; ${refused.reason}`}` : refused.reason }) };
+  return { id, title, text: ownText ?? text, project, state, ...(refused === null ? {} : { refused: refused.inDocs ? `already in the docs${refused.reason === null ? "" : `; ${refused.reason}`}` : (refused.reason ?? "the user gave no reason") }) };
 }
 
 /** Why a suggestion must not come in as it is: it was made before, or is so near to one that it has to be told from it. */
