@@ -93,12 +93,12 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
 | `src/backend/analysis/documents/` | the folder of the user's own texts, how each kind is read, and the source they are for the runs ([documents](modules/analysis/runs.md#documents)) | `analysis` |
 | `src/backend/analysis/work/` | the stream that looks at how the work goes: the numbers of a project's sessions, the suggestions and what the user made of them ([how we work](modules/analysis/how-we-work.md)) | `analysis` |
-| `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals, looking through it ([the knowledge graph](KNOWLEDGE-GRAPH.md)) | `analysis` |
+| `src/backend/analysis/graph/` | the knowledge graph: its shape, its folder, its one writer, the search for similar signals, looking through it ([the knowledge graph](KNOWLEDGE-GRAPH.md)), and its map ([the map](modules/analysis/map.md)) | `analysis` |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) | `interfaces` |
 | `src/command/` | the `pomade-agents` command | `interfaces` |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) | `core` |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade | `core` |
-| `scripts/` | `dev`, `dev:fake`, the `pomade` command runner, and `take-in-harvester.ts` | `core` |
+| `scripts/` | `dev`, `dev:fake`, the `pomade` command runner, `take-in-harvester.ts`, and `measure-map.ts` | `core` |
 
 `npm run build` builds the app folder `dist/`: the UI (`index.html`, `assets/`), `manifest.json`,
 the strip icon, and the backend bundled into one file, `backend/main.mjs`.
@@ -728,6 +728,7 @@ tab's bar, kept in `settings.yaml` (§4).
 - **Knowledge graph:** the folder it is in, `Knowledge/02-Graphs/Test` from the start, so that no run writes into a graph beside it before the user names that one. Another is taken when it holds a graph that matches
   [its shape](KNOWLEDGE-GRAPH.md) or is empty; else it is refused with the reason and left as it is. It is typed on the page, or named in `settings.yaml`.
 - **Analysis:** whether and when Done sessions are analyzed by themselves, which is written to Runner's job file; how many sessions and documents a run takes; the projects whose sessions are read for the user's language.
+- **Map of the graph:** its look, night sky or ink on paper, night sky from the start; the nodes and whole kinds that are hidden; whether the user's own node and what is linked to nothing are shown, both not from the start.
 
 ### 3.9 Limits
 
@@ -831,6 +832,7 @@ data (`app-state/pomade-agents/`).
 | what the archive removed on this Mac, and since when it has seen the done sessions whose records name no date | `<userData>/app-state/pomade-agents/archive.json` | no |
 | the knowledge graph (`graphFolder` in the settings) | `<workspace>/Knowledge/02-Graphs/Test/`, or the folder named | yes |
 | the index for its search, made from it | `<userData>/app-state/pomade-agents/graph-index.sqlite` | no |
+| where everything stands on its map, for the last 40 choices of what is hidden; made again when it is gone, but what came later may then stand elsewhere | `<userData>/app-state/pomade-agents/graph-map.sqlite` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
@@ -949,6 +951,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `analysis.run`, `again`, `schedule`, `setSchedule` | open an agent tab that leads a run now, have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their schedule ([starting a run](modules/analysis/runs.md#starting-a-run)) | the pages Runs and Suggestions, a session's panel, the Settings page; the command |
 | `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the page Runs, a session's panel, the Settings page; the command, but for the switch |
 | `graph.lately`, `search`, `node`; `settings.graph`, `setGraphFolder` | the knowledge graph looked through: added or changed lately, by words and topics, one node with its neighbours; `graph.changed` says when it changed, by whomever. The folder it is in, and another in its place | the page Graph, the Settings page; the command, but for the folder |
+| `graph.map` and the ten `graph.map…` beside it, `settings.graphMap`, `setGraphMap` | the graph as a map: areas, dots, links, cards, what is hidden; `graphMap.changed` says when its settings changed | the app's own frames |
 | `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for the user's agreement docs, what the user makes of them, and the accepted ones as one text for an agent ([how we work](modules/analysis/how-we-work.md)); no document is changed | the page Suggestions; the command |
 
 **The sessions contract.** `sessions.forRepo` and `sessions.liveIn` are a contract shared with
@@ -994,10 +997,10 @@ constants (`SESSIONS_APP_ID`, `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METH
 | **C** `session.statusChanged` | a status changed, by the user (bulk = one event per session) or the app (§2.4; the exceptions are below), 5 s after the change | yes |
 | `provider.ready` | the backend has begun to serve its API: agent providers report now (§2.10). Payload `{}` | yes |
 
-The app's own frames hear eleven more, published unqualified by the backend: change notices
+The app's own frames hear twelve more, published unqualified by the backend: change notices
 `sessions.changed`, `roster.changed`, `liveNow.changed`, `skills.changed`, `limits.changed`,
-`models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed` and `graph.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
-`liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents`, `analysis.list`, `graph.lately`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
+`models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed` and `graphMap.changed`, each `{ epoch, revision }`, which say that a read (`sessions.list`, `roster.agents`,
+`liveNow.list`, `skills.catalog`, `limits.list`, `settings.modelChoice`, `settings.sessions`, `provider.agents`, `analysis.list`, `graph.lately`, `settings.graphMap`) answers differently; and `roster.creating` `{ createId, steps }`, the steps of a
 Create (§3.6) as they start and end.
 
 **Payload of A, B and C:**
@@ -1034,7 +1037,7 @@ Session Analyzer script on that transcript.
   `project.removed` (the backend, which reads the project list again, and the frames, for project
   names) and `project.updated` (the frames only: a project's offered agents, group or name)
 - its own notices `pomade-agents:sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed` and `roster.creating`, by the frames
+  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed`, `graphMap.changed` and `roster.creating`, by the frames
 - the platform's `app.backend`: an agent provider's backend stopped, so the sessions it ran itself end
 - Runner's run started / waiting / finished of agent runs (`pomade-runner:run.started`,
   `pomade-runner:run.waiting`, `pomade-runner:run.finished`: session id, job name, agent, folder, start), for ⏱ rows,

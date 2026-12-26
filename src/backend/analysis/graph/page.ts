@@ -154,6 +154,24 @@ function orphansOf(graph: Graph): Set<string> {
   return orphans;
 }
 
+const toOf = (graph: Graph, id: string, rel: string): string[] => linksFrom(graph, id).flatMap((one) => (one.rel === rel ? [one.to] : []));
+function placedIn(graph: Graph, node: SignalNode, at: number): Placed {
+  const about = [...new Set(toOf(graph, node.id, "about"))];
+  return { node, at, sessions: [...sessionsOfSignal(graph, node.id)], about, topics: [...new Set([...about, ...toOf(graph, node.id, "involves")])] };
+}
+
+function projectsAmong(entities: readonly EntityNode[]): Map<string, EntityNode> {
+  const projects = new Map<string, EntityNode>();
+  const forProjects = entities.filter(({ entity_type }) => PROJECT_TYPES.includes(entity_type));
+  // An id stands before a name, and a name before another name.
+  for (const names of [(node: EntityNode) => [node.id], (node: EntityNode) => [node.name], (node: EntityNode) => node.aka ?? []]) {
+    for (const node of forProjects) for (const name of names(node)) if (!projects.has(name.toLowerCase())) projects.set(name.toLowerCase(), node);
+  }
+  return projects;
+}
+
+const contradictingIn = (graph: Graph): Set<string> => new Set(openContradictions(graph).flatMap((pair) => pair.map(({ id }) => id)));
+
 function layOut(graph: Graph): Laid {
   const signals = new Map<string, Placed>();
   const topics: EntityNode[] = [];
@@ -165,20 +183,10 @@ function layOut(graph: Graph): Laid {
   };
   for (const node of graph.nodes.values()) {
     if (node.class === "signal") {
-      const links = linksFrom(graph, node.id);
-      const toOf = (rel: string): string[] => links.flatMap((one) => (one.rel === rel ? [one.to] : []));
-      const about = [...new Set(toOf("about"))];
-      const all = [...new Set([...about, ...toOf("involves")])];
-      signals.set(node.id, { node, at: signals.size, sessions: [...sessionsOfSignal(graph, node.id)], about, topics: all });
-      for (const entity of [...all, ...toOf(EXTRACTED)]) link(entity, node.id);
+      const placed = placedIn(graph, node, signals.size);
+      signals.set(node.id, placed);
+      for (const entity of [...placed.topics, ...toOf(graph, node.id, EXTRACTED)]) link(entity, node.id);
     } else if (node.entity_type !== SESSION_TYPE) topics.push(node);
-  }
-
-  const projects = new Map<string, EntityNode>();
-  const forProjects = topics.filter(({ entity_type }) => PROJECT_TYPES.includes(entity_type));
-  // An id stands before a name, and a name before another name.
-  for (const names of [(node: EntityNode) => [node.id], (node: EntityNode) => [node.name], (node: EntityNode) => node.aka ?? []]) {
-    for (const node of forProjects) for (const name of names(node)) if (!projects.has(name.toLowerCase())) projects.set(name.toLowerCase(), node);
   }
 
   const groups = new Map<string | null, { signals: Set<string>; last: number }>();
@@ -200,10 +208,10 @@ function layOut(graph: Graph): Laid {
     signals,
     topics: topics.map((entity) => ({ entity, names: namesOf(entity) })),
     linked,
-    projects,
+    projects: projectsAmong(topics),
     bySession: new Map([...groups].map(([id, group]) => [id, { signals: [...group.signals], last: group.last }])),
     orphans: orphansOf(graph),
-    contradicting: new Set(openContradictions(graph).flatMap((pair) => pair.map(({ id }) => id))),
+    contradicting: contradictingIn(graph),
   };
 }
 
@@ -234,8 +242,11 @@ interface Describer {
   rowOf(placed: Placed): SignalRow;
 }
 
+/** What the app knows of sessions and projects. */
+type Known = Pick<GraphReadsOptions, "sessionKnown" | "projectShown">;
+
 /** The graph and what the app knows of its sessions together, for one answer: each session is asked for once. */
-function describer({ graph, projects, contradicting }: Laid, { sessionKnown, projectShown }: Pick<GraphReadsOptions, "sessionKnown" | "projectShown">): Describer {
+function describer({ graph, projects, contradicting }: Pick<Laid, "graph" | "projects" | "contradicting">, { sessionKnown, projectShown }: Known): Describer {
   const held = new Map<string, { named: SessionNamed; project: ProjectNamed | null }>();
   const projectNamed = ({ id, name }: EntityNode): ProjectNamed => ({ id, name, inGraph: true });
   const sessionFacts = (id: string): { named: SessionNamed; project: ProjectNamed | null } => {
@@ -304,6 +315,27 @@ function describer({ graph, projects, contradicting }: Laid, { sessionKnown, pro
         contradicts: contradicting.has(node.id),
       };
     },
+  };
+}
+
+/** Single pieces of a graph told as the lists tell them, for who goes through it in another way. */
+export interface PieceTeller {
+  row(piece: SignalNode): SignalRow;
+  /** The day it was said, else that of its session, `YYYY-MM-DD`. */
+  day(piece: SignalNode): string | null;
+  session(id: string): SessionNamed;
+}
+/** Each call gives a teller for one answer, with the sessions as the app knows them by then. */
+export function pieceTellers(graph: Graph, known: Known): () => PieceTeller {
+  const entities = [...graph.nodes.values()].filter((node) => node.class === "entity");
+  const laid = { graph, projects: projectsAmong(entities), contradicting: contradictingIn(graph) };
+  return () => {
+    const describe = describer(laid, known);
+    return {
+      row: (piece) => describe.rowOf(placedIn(graph, piece, 0)),
+      day: (piece) => describe.dateOf(placedIn(graph, piece, 0)).date?.slice(0, 10) ?? null,
+      session: (id) => describe.session(id),
+    };
   };
 }
 
@@ -600,7 +632,7 @@ function neighboursOf(laid: Laid, describe: Describer, id: string, limit: number
   return { ...groups, links: linksAmong(laid, new Set([id, ...Object.values(groups).flatMap(({ items }) => items.map((one) => one.id))])) };
 }
 
-const seenOf = ({ folder, state }: GraphLook, shown: (path: string) => string): GraphSeen => ({
+export const seenOf = ({ folder, state }: GraphLook, shown: (path: string) => string): GraphSeen => ({
   folder: folder === null ? null : { path: folder, shown: shown(folder) },
   state: state.state,
   problem: state.state === "refused" ? state.problem : null,

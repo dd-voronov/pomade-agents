@@ -29,7 +29,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `hostApi` | `0` |
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
-| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below); publishes `analysis.changed` and subscribes to `pomade-agents:analysis.changed` (its own, for its UI frames; "Analysis runs" below), and `graph.changed`, subscribed to as `pomade-agents:graph.changed` (the same; "Looking through the knowledge graph" below) |
+| `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below); publishes `analysis.changed` and subscribes to `pomade-agents:analysis.changed` (its own, for its UI frames; "Analysis runs" below), and `graph.changed`, subscribed to as `pomade-agents:graph.changed` (the same; "Looking through the knowledge graph" below), and `graphMap.changed`, subscribed to as `pomade-agents:graphMap.changed` (the same; "The map of the graph" below) |
 | `backend` | `backend/main.mjs`, mode `with-pomade` |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
@@ -279,6 +279,8 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `analysis.facts` | `{ id }` | `SessionFacts` (the command; "Analysis" below) |
 | `analysis.text` | `PreparedTextParams` `{ id, stream?, from? }` | `PreparedText` (the command) |
 | `graph.lately` · `graph.search` · `graph.node` | `GraphLatelyParams` · `GraphSearchParams` · `GraphNodeParams` | `GraphLately` · `GraphFound` · `GraphNodeAnswer` (the command; "Looking through the knowledge graph" below) |
+| `graph.map` · `graph.mapTiles` · `graph.mapTopics` · `graph.mapLinks` · `graph.mapAround` · `graph.mapNames` · `graph.mapPlaces` · `graph.mapSpots` · `graph.mapCard` · `graph.mapLink` · `graph.mapTie` | — · the mark of a map and what is asked of it | the graph as a map, in parts (the app's own frames; "The map of the graph" below) |
+| `settings.graphMap` · `settings.setGraphMap` | — · `SetGraphMapParams` | `GraphMapSettings` (the app's own frames; "The map of the graph" below) |
 
 ```ts
 interface AppInfo {
@@ -1982,6 +1984,37 @@ type SignalRow = {
 - **Change notice — `graph.changed`** `{ epoch, revision }`: the graph's files changed, by the app or any other program, or the settings name another folder. What the database gives changes with `analysis.changed`.
 - **Errors:** `invalid-params`, also for an `after` that is no `next`.
 
+### The map of the graph
+
+The whole graph as areas, dots and links (`src/shared/graph-map.ts`, which has every shape, the columns of the rows and the guards; how places are found and
+kept: [the map](modules/analysis/map.md)). The backend holds the map, a page asks for what comes into view.
+
+| Method | Params → answer |
+|---|---|
+| `graph.map` | → `GraphSeen` and `{ map, numbers, kinds, rels, areas, bounds, ties, user, orphans, tooLarge, hidden, hiddenKinds, pieces, settings }`. `map`: the mark; `null` when the graph has no pieces or is refused |
+| `graph.mapTiles` | `{ map, level, tiles }`: `level` 0 to 6, at most 64 `[x, y]` → `{ tiles }`: the dots of each as rows, each with the dot of the level above it goes into |
+| `graph.mapTopics` | `{ map, areas }`: at most 128 → `{ topics }`: of each area the things that stand in it, the most linked first |
+| `graph.mapLinks` | `{ map, x0, y0, x1, y1 }` → `{ links, more, sessions }`: the links of the pieces near by, at most 5,000, and the sessions there |
+| `graph.mapAround` | `{ map, id }` or `{ map, node }` → `{ around }`: what is linked to a node, and what is linked to that. A thing with 50 pieces or more is not gone through |
+| `graph.mapNames` · `mapPlaces` | `{ map, nodes }`: at most 500 · 20,000 numbers → `{ names }` · `{ places }` |
+| `graph.mapSpots` | `{ map, ids }`: at most 200, such as what `graph.search` found → `{ spots }`: the number, place and area of each, whether it is an orphan, and what hides it |
+| `graph.mapCard` | `{ map, id }`, `{ map, node }` or `{ map, area }` → `{ card }`: of a thing, a piece or *General* |
+| `graph.mapLink` | `{ map, link }` → `{ link }`: its two ends, the session and day it is from, which piece told it, why |
+| `graph.mapTie` | `{ map, a, b }`: two areas, or `a: "user"` → `{ tie }`: how many pieces they share, and the newest |
+| `settings.graphMap` | → `{ off, problem, look, hidden, hiddenKinds, user, orphans }` |
+| `settings.setGraphMap` | `{ look?, hide?, show?, hideKinds?, showKinds?, user?, orphans? }` → the settings after |
+
+- **The mark** stands for the graph, what is hidden and the day. Everything asked with another mark than that of the map held is answered `{ stale: true }`; then `graph.map` is asked again. The same mark is the same map to the last digit,
+  also after a restart. An older map answers until a newer one was asked for.
+- **Numbers:** rows name nodes by number. While `numbers` stays the same, so does the number of every node.
+- **Rows** are one text: Float32, little-endian, base64 (`rowsIn`, `rowsText`).
+- **Areas** are things with 30 pieces or more (0.2% of all if that is more), fewer when much is hidden, 8 at the least; never sessions or people. `linked` counts the pieces that belong to one, `standing` those that stand in it. What belongs to no
+  area is in *General*, the last one, whose `node`, `id` and `kind` are `null`.
+- **Hidden** are single nodes, by id, and whole kinds, for later things too. A node hidden by its kind is shown by showing the kind. The user's own node has a switch of its own (`user`); naming it in `hide` or `show` sets that.
+- **`tooLarge`:** the largest thing that is linked to a third of the pieces or more, from 100 pieces on. The page may offer to hide it.
+- **Change notice — `graphMap.changed`** `{ epoch, revision }`: these settings changed, through the app or by hand in the file. The map changes with `graph.changed` too.
+- **Errors:** `invalid-params`; `not-ready` — the settings cannot be written now; `io-error`.
+
 ### Analysis
 
 `analysis.facts` and `analysis.text` — a session's numbers and its conversation prepared for reading, made by rules from the app's copy of it
@@ -2412,7 +2445,7 @@ type AgentRunFinished = AgentRunStarted & {
     path as `shown`) and `archive` (`true` alone turns it on): "Session settings" above; a value none of them
     takes makes the three unusable, and then the archive is off and the other two stay as last read. `graphFolder` (a path as `shown`; absent:
     `Knowledge/02-Graphs/Test`): "The knowledge graph's folder" above; while it names no folder, or the file cannot be read, there is no graph. `analysisSessions` (how many sources a run takes, 1–100 or `all`; absent: 10) and `workAim` (`speed`, `effort`, `tokens`; absent:
-    `speed`): "Starting an analysis" above; a value that cannot be used counts as absent. All are written through the same document model,
+    `speed`): "Starting an analysis" above; a value that cannot be used counts as absent. `mapLook` (`night`, `ink`; absent: `night`), `mapHidden` (ids), `mapHiddenKinds`, `mapUser` and `mapOrphans` (`true`; absent: not shown): "The map of the graph" above; a value that cannot be used counts as absent and is told. All are written through the same document model,
     so the file's other keys, comments and order stay; a settings write is one at a time with the first run's, starts from the file on disk, and is never made over
     an unusable file. `adoptedAt`: when the first run adopted the sessions that existed. The first
     run waits for the first walk of the stores, writes a Finished record for every session found (no
@@ -2450,7 +2483,7 @@ type AgentRunFinished = AgentRunStarted & {
   then again on every profile change and every 2 s; each change publishes `roster.changed`.
 - **Knowledge graph** (`src/backend/analysis/graph/`) — `openKnowledgeGraph` (`graph.ts`) is the app's one way to the graph: `state`, `similar`, `write`, `node`, `entities`,
   `sessionsBehind`. A hand-in that is wrong is answered `{ ok: false, problems }`; without a graph that can be used the calls fail (`GraphUnusableError`), and with another writer that does
-  not end too (`GraphBusyError`). Its index is `<stateDir>/graph-index.sqlite`. [The knowledge graph](KNOWLEDGE-GRAPH.md).
+  not end too (`GraphBusyError`). Its index is `<stateDir>/graph-index.sqlite`. `createGraphMaps` (`map/map.ts`) lays it out as a map, whose places are kept in `<stateDir>/graph-map.sqlite`. [The knowledge graph](KNOWLEDGE-GRAPH.md).
 - **Limits** (`src/backend/limits/`) — a round at start, every 5 minutes (looked for every 15 s, so a Mac
   that slept past one reads soon after it wakes) and on `limits.refresh`; Claude's
   and Codex's agents side by side, up to three programs of each at once; everything in memory only.
