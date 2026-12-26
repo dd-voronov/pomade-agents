@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/analysis.md
 audience: users
-holds: the Analysis pages — Suggestions, Graph, and Runs with documents — and what the analysis gave for a session, task by task; what to allow so that a run at night does not stop to ask
+holds: the Analysis pages — Suggestions, Graph with its map, and Runs with documents — and what the analysis gave for a session, task by task; what to allow so that a run at night does not stop to ask
 kind: reference
 ---
 
@@ -32,6 +32,19 @@ Everything the analysis has kept, the newest change on top. The folder it comes 
 - **Wrong** shows what you marked as wrong, **Orphans** what is linked to nothing.
 - Click a piece, then its neighbors. **Back** goes the same way back.
 - Keys: `/` search, `↑` `↓` through the list, `Esc` closes.
+
+### Map
+
+**List · Map** at the right switches to a map of the whole graph: areas, their topics, and single pieces as you come closer.
+
+- **Move:** drag, or the arrow keys. **Zoom:** the wheel, a pinch, a double click, `+` and `−`; `0` shows all of it.
+- **Click** anything for its card: a piece, a topic, an area, a line. From there **Zoom in**, **Hide** or **Open in the list**. **Show on the map** in the
+  list goes the other way. A dot with a number holds several pieces; a click zooms in to them.
+- **Search** (`/`) goes to what you pick.
+- **Hidden** lists what the map leaves out. Hide single ones or a whole kind, such as Projects; later ones of that kind are hidden too. The map closes
+  the gap. The list and the search still have them. Your own node is hidden at first.
+- **General** holds pieces that belong to no area. **Orphans** shows what is linked to nothing.
+- The map has two looks, Night sky and Ink on paper: [Settings](settings.md#analysis).
 
 ## Runs
 

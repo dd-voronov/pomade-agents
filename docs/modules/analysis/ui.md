@@ -16,6 +16,7 @@ never from another page's folder. Several places still say "Not built yet" (`par
 |---|---|---|---|
 | `suggestions/` | `SuggestionsPage` | `analysis/suggestions` | every project |
 | `graph/` | `GraphPage` | `analysis/graph`, `analysis/graph/<node id>` | every project |
+| `graph-map/` | `GraphMap` | `analysis/graph`, when **Map** is on | every project |
 | `runs/` | `RunsPage` | `analysis/runs` | every project |
 | `numbers/` | `NumbersPage` | `numbers`, in the Sessions area | the tab's project; every project in the Workspace's tab |
 | `results/` | `SessionResults` | the session's detail panel; `sessions/<id>/results` has it open | one session |
@@ -103,6 +104,19 @@ clears a filter that hides it, opens the card and scrolls to it. Choosing anothe
 `Picture` draw them. The open node is the route `analysis/graph/<id>`. A walk is remembered only while its last node is the open one. The list that shows is the
 last complete answer; it reads on only while its own rows are on the screen.
 
+## The map: `graph-map/`
+
+A chunk of its own, loaded when **Map** is opened. How the backend lays the map out is in [the map](map.md).
+
+- `GraphMap` is the page: the row above, the cards, the hint, the legend. `drawing/` draws in WebGL2 without React.
+- `MapView` owns the canvas, the camera and the glide from one map to the next; `Loader` asks for tiles, topics, links and texts as they come into view;
+  `Painter` draws; `Wording` places the names. Nothing is drawn while nothing moves, and leaving the page frees the graphics memory.
+- The shaders repeat the sums of `dots.ts`: change both together.
+- `useGraphMap` (`data/`) keeps the old map until the new one is there. An answer `{ stale: true }` means the backend has another map: `graph.map` is asked
+  again. A map that no longer fits the settings is not drawn, so several switches in a row give one new map.
+- `kept.ts` holds the place and the chosen node between visits. `parts/map-looks.ts` holds the colors, which Settings uses too.
+- Tests ask the canvas, not its pixels: `canvas.mapView.state`, `whereIs(id)`, `hitAt(point)`.
+
 ## A session's results: `results/`
 
 `SessionResults` is a part of the detail panel. Closed it asks `analysis.glance` only; `analysis.results` is asked when it opens. `results-model.ts` holds every
@@ -110,7 +124,7 @@ sentence and rule; the panel and the menu of a row share `offerOf`. `Groups` sho
 
 ## Settings › Analysis: `settings/`
 
-`AnalysisSettings` has the switch, the schedule and the sessions per run; `GraphFolder` and `LanguageField` the other two parts; `settings-model.ts` the words.
+`AnalysisSettings` has the switch, the schedule and the sessions per run; `GraphFolder`, `MapLook` and `LanguageField` the other parts; `settings-model.ts` the words.
 `setFolder` resolves `{ ok, settings | reason }`; `setProject({ project: id | ids, on })` changes all of them or none.
 
 ## Numbers: `numbers/`
