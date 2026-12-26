@@ -269,6 +269,20 @@ describe("the material", () => {
     expect(material.together).toEqual([{ through: ["Test suite"], sessions: [ID, OTHER] }]);
   });
 
+  it("has the reason, what was refused and one occasion of what was said, each only where it was told", async () => {
+    const find = { id: "s1", type: "preference", text: "The user wants to be asked before the whole test suite runs.", confidence: "high", about: ["suite"], quote: RULE };
+    const grounds = { why: "It holds them up for ten minutes.", refused: ["a run after every change: too slow"], once: true };
+    const extract = { finds: [{ ...find, ...grounds }, { ...find, id: "s2", type: "correction", text: "One test file is enough for a small change." }], entities: [{ id: "suite", name: "Test suite", type: "tool" }] };
+    await rig.put(ID, SLOW);
+    await wholeRun(rig.service, { ...RESULTS, extract, review: { decisions: [{ find: "s1", decision: "keep" }, { find: "s2", decision: "keep" }] } });
+
+    const said = (await begin()).material.said as Record<string, unknown>[];
+    expect(said).toHaveLength(2);
+    expect(said.find(({ type }) => type === "preference")).toMatchObject({ text: find.text, ...grounds });
+    const plain = said.find(({ type }) => type === "correction");
+    for (const key of Object.keys(grounds)) expect(plain).not.toHaveProperty(key);
+  });
+
   it("brings what was said in a session whose knowledge was read only after it was looked at", async () => {
     // The app before looked at sessions the knowledge stream had not read.
     await rig.put(ID, SLOW);

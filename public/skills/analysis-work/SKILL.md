@@ -1,7 +1,7 @@
 ---
 name: analysis-work
 description: One step of the session analysis of Pomade's Agents app - look at how the user and their agents worked over the new sessions of one project and suggest the few changes that would make it better, each with its proof. Use only when you were given the number of a work whose step is suggest; analysis-run leads the whole.
-version: 3
+version: 4
 ---
 
 # How we work: suggest what would make it better
@@ -27,7 +27,7 @@ pomade-agents analysis work --id <work> --out <folder>
 - **`sessions`**: each with `themes` (what it was about), its `numbers`, and what `standsOut` in them, often with a `line`. Times are in minutes, tokens in thousands: `newK` the new ones, by which you compare, `cachedK` those read again from the cache, which cost a tenth. `noNumbers` in place of them says why there are none. If `knowledgeRead` is false, nobody has read yet what was said in it: `said` cannot tell.
 - **`subAgents`** of a session: the few that cost most, each with its `id`, the beginning of its `task` in the lead's words, its `models` and its own `numbers`.
 - **`usual`**: the middle of the project's sessions (of those that have any), by which `standsOut` measures; `null` while there are too few.
-- **`said`**: what the user said about working, rules and remarks good and bad, and where work went in circles. Each has `said`, the quotes with session and line, and `before`, the earlier times it was said.
+- **`said`**: what the user said about working, rules and remarks good and bad, and where work went in circles. Each has `said`, the quotes with session and line, and `before`, the earlier times it was said. Where it was told: `why`, the reason; `refused`, a list of what the user turned down; `once`, said for one occasion only, so it is no rule and does not show by itself what they want always.
 - **`together`**: sessions that share a theme, so perhaps one job in several parts.
 - **`earlier`**: what was suggested before, its `state`, and in `refused` the user's reason.
 - **`notes`**: weak signs of earlier looks that nobody suggested, with how many `times` they were seen, in which `sessions`, and the last `proof`.
@@ -119,7 +119,7 @@ Several signals with one cause make one suggestion with several proofs.
 Write the result into `<folder>/result.json`, with `{"suggestions": []}` if there is nothing, and hand it in with the `version` at the top of this page:
 
 ```
-pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 3
+pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 4
 ```
 
 - **Exit 0:** done.

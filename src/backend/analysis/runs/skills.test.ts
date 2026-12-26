@@ -133,7 +133,7 @@ it("work", async () => {
     { subAgents: { a1: [typed("Look at the menu"), { type: "assistant", timestamp: minute(20), message: helper }] } },
   );
   await readFirst();
-  const rule = signal("sig-000200", "The user wants only the tests that are needed.", { signal_type: "preference" });
+  const rule = signal("sig-000200", "The user wants only the tests that are needed.", { signal_type: "preference", why: "The whole suite holds them up.", refused: ["the whole suite after every change"], once: true });
   await putGraph(rig.graphFolder, [...NODES, { id: session, class: "entity", entity_type: "session", name: "Session" }, rule], [...EDGES, edge("sig-000200", "extracted_from", session), edge("sig-000200", "about", "quizlab")]);
   const { work: id, keys } = await work();
   for (const word of named("work").filter((one) => !["speed", "effort", "tokens", "null"].includes(one))) expect([...keys, "material", "noNumbers", "refused", "state"], word).toContain(word);

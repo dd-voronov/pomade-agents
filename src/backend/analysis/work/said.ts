@@ -4,7 +4,7 @@
 
 import type { AnalysisDatabase } from "../database.ts";
 import type { KnowledgeGraph, NodeAnswer } from "../graph/graph.ts";
-import type { EntityNode, SignalNode } from "../graph/shape.ts";
+import { groundsOf, type EntityNode, type SignalNode } from "../graph/shape.ts";
 import { rows, text } from "../runs/rows.ts";
 import { groupBy } from "./group-by.ts";
 
@@ -21,6 +21,10 @@ export interface Said {
   signal: string;
   type: string;
   text: string;
+  /** The reason, what was turned down, and `true` where it was said for one occasion only; each absent: not told. */
+  why?: string;
+  refused?: string[];
+  once?: true;
   /** How often it was found, over all sessions. */
   times: number;
   /** Where it holds, as the graph has it; absent: not told. An empty list: everywhere. */
@@ -87,6 +91,7 @@ export async function saidIn({ graph, database, graphFolder }: SaidOptions, sess
       signal: id,
       type: node.signal_type,
       text: node.value,
+      ...groundsOf(node),
       times: node.recurrence,
       ...(node.projects === undefined ? {} : { projects: node.projects }),
       said: here.flatMap(({ id: session }): Said["said"] => {

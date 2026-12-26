@@ -50,7 +50,7 @@ session", and tries, late hand-ins, killed runs and the one transaction a result
 | `sessions` | `id`, `name`, `agent`, `began`, `done`, `themes` (entities of the graph), `knowledgeRead`, and `numbers` with `standsOut` and `subAgents`, or `noNumbers`: why there are none |
 | `sessions[].subAgents` | the 3 costliest from $1 on: `id`, `name`, the first 600 characters of its `task` with secrets hidden, `models`, `numbers`. Of Codex the app knows no task |
 | `usual` | the middle of some numbers over the project's sessions, from five sessions on |
-| `said` | signals of the graph from these sessions, of the types `remark`, `preference`, `correction`, `friction`, `pattern`: words, how often, the quotes with their line, and `before`, the other sessions they were said in |
+| `said` | signals of the graph from these sessions, of the types `remark`, `preference`, `correction`, `friction`, `pattern`: words, how often, `why`, `refused` (what was turned down) and `once` (`true`: said for one occasion only) where the graph has them, the quotes with their line, and `before`, the other sessions they were said in |
 | `together` | sessions that share a theme few others have |
 | `earlier` | up to 40 suggestions there are, the project's and those for everywhere first, by likeness to what was said now; with state, the user's wording and the reason of a refusal; of a `new` one also `strength` and the `sessions` that prove it |
 | `notes` | up to 20 open notes of the project and for everywhere, those seen in the most sessions first: `id`, `text`, `project`, `about`, `times`, `last`, `sessions`, the last 5 of `proof` |
