@@ -19,7 +19,7 @@ What to do differently, with the proof from your sessions.
 - **To apply:** the accepted ones. The app changes no document. Put them in yourself, or copy a group for an agent with its copy icon, then click
   **Applied** or **Apply all**.
 - **Contradictions,** under To decide: two pieces of the graph that cannot both hold. Pick the one that does, or say **Both hold**.
-- **Run optimization** looks at the sessions analyzed since the last time. Choose what it is for: speed, your effort or tokens. The switch lets it run by
+- **Run optimization** looks at the sessions that became Done since the last time. Choose what it is for: speed, your effort or tokens. The switch lets it run by
   itself (needs Runner).
 
 The number beside **Suggestions** at the top counts what waits for your decision.

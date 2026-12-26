@@ -97,7 +97,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 
 ```json
 {"decisions": [{"find": "s1", "decision": "keep", "changed": {"text": "Quiz questions are read aloud before the answers."}},
-               {"find": "s2", "decision": "drop", "reason": "It is known"},
+               {"find": "s2", "decision": "drop", "reason": "The agent proposed it, and nobody answered"},
                {"find": "s3", "decision": "same", "into": "s1"}],
  "entities": []}
 ```
