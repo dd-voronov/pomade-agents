@@ -218,7 +218,14 @@ test.describe("one account, on two agents", () => {
     expect(backend.output()).not.toContain(ME);
     expect(backend.output()).not.toContain("org-of");
     for (const folder of [sandbox.userData, join(sandbox.workspace, "Apps")]) {
-      for (const path of Object.keys(await sandbox.snapshot(folder))) expect(await readFile(join(folder, path), "utf8"), path).not.toContain(ME);
+      for (const path of Object.keys(await sandbox.snapshot(folder))) {
+        // The backend copies transcripts meanwhile: a temporary file it has put in place since is not there.
+        const text = await readFile(join(folder, path), "utf8").catch((err: unknown) => {
+          if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
+          throw err;
+        });
+        expect(text, path).not.toContain(ME);
+      }
     }
   });
 });

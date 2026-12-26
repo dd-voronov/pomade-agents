@@ -21,6 +21,9 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string };
 export interface AppSettings {
   /** When the app's first run adopted the sessions that existed, ISO 8601; `null`: not yet. */
   adoptedAt: string | null;
+  /** When the sessions that were there before the status Finished were sorted into it (`SessionData.tabsKnown`),
+   *  ISO 8601; `null`: not yet. */
+  finishedSince: string | null;
 }
 
 const STRINGIFY = { lineWidth: 0 } as const;
@@ -198,19 +201,26 @@ export function rewriteProvider(text: string, next: KeptProvider): string {
   return rewriteKeys(text, PROVIDER_KEYS, (mapping) => valuesUnder(PROVIDER_KEYS, mapping), { ...next });
 }
 
+/** The app's own times in `settings.yaml`. */
+const TIMES = ["adoptedAt", "finishedSince"] as const satisfies readonly (keyof AppSettings)[];
+
 export function parseSettings(text: string): Parsed<AppSettings> {
   const mapping = readMapping(text, true);
   if (!mapping.ok) return mapping;
-  const { adoptedAt } = mapping.value;
-  if (adoptedAt === undefined || adoptedAt === null) return { ok: true, value: { adoptedAt: null } };
-  if (typeof adoptedAt !== "string" || Number.isNaN(Date.parse(adoptedAt))) return { ok: false, problem: "its adoptedAt is not a time" };
-  return { ok: true, value: { adoptedAt } };
+  const settings: AppSettings = { adoptedAt: null, finishedSince: null };
+  for (const key of TIMES) {
+    const value = mapping.value[key];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return { ok: false, problem: `its ${key} is not a time` };
+    settings[key] = value;
+  }
+  return { ok: true, value: settings };
 }
 
-/** `settings.yaml`'s text (absent: `null`) with the first run's time set, everything else kept. */
-export function settingsWithAdoptedAt(text: string | null, adoptedAt: string): string {
-  if (text === null) return stringify({ adoptedAt }, STRINGIFY);
+/** `settings.yaml`'s text (absent: `null`) with one of the app's times set, everything else kept. */
+export function settingsWithTime(text: string | null, key: keyof AppSettings, at: string): string {
+  if (text === null) return stringify({ [key]: at }, STRINGIFY);
   const doc = parseDocument(text);
-  doc.set("adoptedAt", adoptedAt);
+  doc.set(key, at);
   return doc.toString(STRINGIFY);
 }

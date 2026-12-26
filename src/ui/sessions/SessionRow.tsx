@@ -9,10 +9,11 @@
 import type { ReactElement } from "react";
 
 import { MoreIcon, NoteIcon } from "../core/icons.tsx";
+import { shownLive } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import type { Session } from "../../shared/sessions.ts";
 import { Checkbox } from "./Checkbox.tsx";
-import { openKind, openLabel } from "./open-model.ts";
+import { openKind, openLabel, openRefusal } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import type { RowEvents, RowMarks } from "./row-events.ts";
 import { Highlighted, SearchSnippet } from "./Highlight.tsx";
@@ -42,6 +43,7 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
   const project = columns.project ? projectLabel(session, names) : "";
   const model = summary.model;
   const open = openKind(session);
+  const refusal = openRefusal(session);
   const live = liveTitle(session, now);
   return (
     <div
@@ -69,7 +71,7 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
       <div className={styles.line}>
         <div className={`${styles.cell} ${styles.name}`} data-testid="cell-name">
           <Checkbox className={styles.check} checked={marks.checked} label="Check the session" testId="row-check" onToggle={(event) => events.onCheck(session.id, event)} />
-          {live !== null && <span className={styles.live}><LiveMark state={session.live} title={live} /></span>}
+          {live !== null && <span className={styles.live}><LiveMark state={shownLive(session)} title={live} /></span>}
           <SessionName session={session} names={names} fork={fork} withMark={!columns.agent} />
         </div>
         {columns.project && (
@@ -106,7 +108,8 @@ export function SessionRow({ session, columns, names, fork, now, lastSelected, m
           <button
             type="button"
             className={styles.more}
-            title={openLabel(session)}
+            disabled={refusal !== null}
+            title={refusal ?? openLabel(session)}
             aria-label={openLabel(session)}
             tabIndex={-1}
             draggable={false}

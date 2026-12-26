@@ -4,7 +4,7 @@
 // resolved, the caller's and the recorded ones alike.
 //
 // `forRepo` lists only sessions it can answer in full: a start folder, both activity times and a
-// usable record — the status is the user's, so a session without its record has none to give.
+// usable record — the status is in the record, so a session without its record has none to give.
 
 import type { LiveSession, RepoSession, SessionsForRepoParams, SessionsLiveInParams, SessionsLiveInResult } from "pomade-kit/protocol";
 

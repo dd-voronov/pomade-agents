@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/sessions/sessions-tab.md
 audience: engineers, product
-holds: the Sessions tab — layouts, selection and checks, work-session counts and sums, status changes and Undo, rename and move, search and filters (and the filters a route presets), hidden sessions, Open / Resume and a provider's page, live marks, sessions an agent provider runs; the model files and the specs that cover them
+holds: the Sessions tab — layouts, selection and checks, work-session counts and sums, status changes and Undo, rename and move, search and filters (and the filters a route presets), hidden sessions, Open / Resume and a provider's page, live marks, kinds, crashed sessions, sessions an agent provider runs; the model files and the specs that cover them
 kind: reference
 ---
 
@@ -10,7 +10,7 @@ kind: reference
 `SessionsTab.tsx` is the tab's one component: it owns the selection (the tab's route), the search, the
 filters, the checks, the open menu and the toast, and hands them to presentational components. Every
 rule lives in a pure `*-model.ts` file beside it; components only draw. The data comes from
-`useSessions` (below); changes go out through `useStatusChange`, `useSessionEdits` and
+`useSessions` (below); changes go out through `useStatusChange`, `useKindChange`, `useSessionEdits` and
 `useOpenSession`, each an `apps.call` to the app's own backend ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)).
 Backend side: [session-data](session-data.md). The tab's route grammar (`sessions`, `sessions/<id>`,
 `sessions?agent=<id>&project=<id>&startedBy=<app id>`) is in [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes);
@@ -32,8 +32,8 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
 
 - **Scope** = the project the tab was opened in (`host.welcome.project`); it never changes. The
   Workspace's tab lists every session and adds a Project column and filter (`table-model.ts` `inScope`).
-- **Groups** — `groupByStatus`: four status groups, newest `lastActiveAt` first, ties by id. A session
-  without a record yet counts as Done (`statusOf`).
+- **Groups** — `groupByStatus`: five status groups, newest `lastActiveAt` first, ties by id. A session
+  without a record yet counts as Finished, the status the first run gives it (`statusOf`).
 - **Header** — "Sessions", the scope name ("Workspace · all projects" in the Workspace's tab), and
   `N work sessions · ~$X est.` (`formatHeaderSum`; "1 work session"; the sum is left out when no
   session has a cost). The count and the sum are over the scope's **work sessions** (`Session.work`,
@@ -47,7 +47,7 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
   every Done–skip/Failed group, and no other. A group's and a status tab's *row count* is of its rows,
   every status alike. The detail panel's ~$ est. fact adds "not counted in totals" to a session that is
   not a work session (`DetailPanel.tsx` `Facts`).
-- **Latest 10** — a Done or Done–skip/Failed group of more than 12 rows (`CUT_ABOVE`) shows its latest
+- **Latest 10** — a Finished, Done or Done–skip/Failed group of more than 12 rows (`CUT_ABOVE`) shows its latest
   10 with "Show all N" / "Show the latest 10 only" (`isLong`, `shownRows`). A search shows every match.
 - **Empty groups** show one line each (`EMPTY_GROUP_TEXT`).
 
@@ -55,8 +55,8 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
 
 | Layout | When | Parts |
 |---|---|---|
-| Table (`SessionsTable`) | no session selected | sticky column header with a select-all checkbox; four collapsible `StatusGroup`s; `SessionRow`s of 28 px |
-| List + detail panel (`SessionsList` + `DetailPanel`) | a session selected | four status tabs with counts (they take dropped rows); the open status's two-line `ListRow`s; the panel |
+| Table (`SessionsTable`) | no session selected | sticky column header with a select-all checkbox; five collapsible `StatusGroup`s; `SessionRow`s of 28 px |
+| List + detail panel (`SessionsList` + `DetailPanel`) | a session selected | five status tabs with counts (they take dropped rows; in a narrow list only the open one shows its word); the open status's two-line `ListRow`s; the panel |
 
 - **Selection is the tab's route** (`sessions/<id>`, `useSelection`): a click, ↑ ↓ and Esc navigate the
   tab by itself (`tabs.setRoute`; Pomade opens nothing), and a route Pomade sets selects what it names.
@@ -84,15 +84,19 @@ box or a row checks the range from the anchor (`withRange`); Cmd/Ctrl+click togg
 row shown (`withAll`); the header checkbox checks all or clears (`headerState`: none / mixed / all);
 Space checks the key row; Shift+↑↓ checks it and its neighbour and moves on (`extended`), also moving
 the selection in the list. **Only listed sessions stay checked** — `pruned` drops ids that left the tab
-or, while filtering, no longer match. While any row is checked the `BulkBar` takes the toolbar's row
-(so the rows do not shift); Esc clears the checks first, the panel second. The single-selection
+or, while filtering, no longer match. While any row is checked the `BulkBar` takes the toolbar's place
+(as tall as it at every width, so the rows do not shift; under 740 px both have two lines); Esc clears the checks first, the panel second. The single-selection
 (`selected`) and the checks are independent.
 
 ## Changing status
 
 One path: `useStatusMoves.move(ids, status, from)` → `useStatusChange.change` → `sessions.setStatus`.
 
-- **Entry points** — panel status buttons (`from: "panel"`), bulk bar, row menu "Set status", drag onto a
+- **Keys 1 to 5** (`statusOfKey`, the order of `SESSION_STATUSES`) act on the checked rows, else on the key row; in the open
+  row menu, on what the menu acts on. Never in a field, with a modifier, on a repeat or on a marked row that is not shown.
+- **Why it moved** — `Session.move` shows under the buttons as "Finished: its tab was closed · today, 14:05"
+  (`moveText`, words for every `MoveReason`); nothing for a status the user set.
+- **Entry points** — panel status buttons (`from: "panel"`), the keys, bulk bar, row menu "Set status", drag onto a
   group header (table) or status tab (list) (`from: "elsewhere"`). The menu and a drag act on every
   checked row when the row is one of several checked, else on the row alone (`targetsOf`).
 - **Only changes are sent** (`changing`): ids already at the status are skipped; nothing to change
@@ -109,6 +113,24 @@ One path: `useStatusMoves.move(ids, status, from)` → `useStatusChange.change` 
 - **Note** — one line, 500 characters (`SESSION_NOTE_MAX`); saved on Enter or blur, empty removes it, Esc
   reverts; saving the note re-sends the session's current status (`change([id], "note", status, note)`).
   A status change without `note` keeps it. The row shows the draft as it is typed (`draftNote`).
+
+## Kinds
+
+`kind-model.ts`, `KindIcon.tsx`, `useKindChange.ts`; the kinds are `src/shared/session-kinds.ts`'s.
+
+- **Icon** — `KindIcon` before the name, in the table, the list and the agent page's rows: a grey line icon, none for Yours, so it
+  reads neither as a live mark nor as a status. The tooltip says how the app knows it ("Job: a run of a Runner job") or
+  "Test, set by you". It takes no column of its own.
+- **Changing it** — one menu (`kindMenuEntries`) under the panel's Kind fact and the bulk bar's button, and in the row menu's place
+  after "Change kind…". "Let the app decide" shows once the user set a kind among the sessions; it sends `kind: null`.
+- **Only changes are sent** (`changingKind`); Undo sends each session's earlier kind back, `null` where the app had decided
+  (`kindUndoCalls`). No status moves.
+
+## Crashed sessions
+
+A session with `crashedAt` shows as Needs you (`shownLive`) with "…, when its agent crashed"; the panel's live line says when,
+with **Dismiss** (`sessions.dismissCrash`), which the row menu has too. Resume and another status set by hand end it as well
+([CONTRACTS "Crashes"](../../CONTRACTS.md#crashes)).
 
 ## Rename and Move to project
 
@@ -138,9 +160,9 @@ One path: `useStatusMoves.move(ids, status, from)` → `useStatusChange.change` 
   an unnamed row's first message counts as shown for a hit in its first 48
   characters (`FIRST_SHOWN_CHARS`). Matches are marked with `<mark>` (`Highlighted`, via the
   `SearchPattern` context).
-- **Filters** — Project (Workspace's tab only), Agent, Started by, Folder; each a menu "All …" ("Anyone"
+- **Filters** — Project (Workspace's tab only), Agent, Kind, Started by, Folder; each a menu "All …" ("Anyone"
   for Started by) + every value with a count computed over the search and the other filters (`filterMenu`,
-  `startedByMenu`). **Started by** offers "Me" and each provider that reported a session of the tab, by its
+  `startedByMenu`, `kindMenu`, which lists every kind, also one with no session). **Started by** offers "Me" and each provider that reported a session of the tab, by its
   agent's name (its app id while it has reported no agent), and the one the filter is on even with none; a
   session is the provider's that reported it, else the user's, and an unattended run without a report is
   neither's (`startedByOf`). Its button reads "Started by Me" / "Started by <name>". Folder keys: `p:<rel>` relative
@@ -182,9 +204,14 @@ and `Session.live`: **Open tab** (bound tab), **Open run terminal** (live with n
 panel's primary button, the row's hover button, the row menu's first item, Enter on the key row, a
 double-click (the first click of a double-click turns the table into the list, so the second may land on
 another row; `onTabClick` opens the row the first click was on). The toast names what was done
-(`openedText`, "· status set to Active" when a resume changed the status) or why not (`notOpenedText`:
+(`openedText`) or why not (`notOpenedText`:
 the backend's plain words, Pomade's own words after " — " as hover). The timeout is 10 s: a resume
-waits for Pomade to start the agent's tab.
+waits for Pomade to start the agent's tab. A resume moves no status; the hint under the button says when a new turn will
+(`openHint`).
+
+`openRefusal`: a session read from a folder the user added (`summary.addedFolder`) that would have to be resumed cannot be. The button in the panel and
+on the row and the menu's item are off with the reason as their tooltip, the panel's hint says it, and Enter and a double-click say it in the
+toast. A tab or a run that has it still opens.
 
 ## Sessions an agent provider runs
 
@@ -192,7 +219,7 @@ waits for Pomade to start the agent's tab.
 `reported-model.ts`, drawn by `SessionMark.tsx` and `StartedBy.tsx`. Reported texts are another app's data:
 shown as text, the icon only as an image (`ProviderIcon`). No role is known by name.
 
-- **Mark** — a chip with the provider's icon and the task's label, else the role's; its tooltip is
+- **Mark** — a chip with the task's label, else the role's, and the provider's icon unless the kind's icon already stands before the name; its tooltip is
   "Crewmate · QUIZ-3, started by <provider's agent>" (the group's name in place of a task); purple for a
   session reported for a group, the accent otherwise. In the table after the agent, or after the name once
   the Agent column has left; in the list after the agent on the second line.
@@ -214,11 +241,13 @@ Tickets: T-061.
 
 ## Live marks
 
-`LiveMark` (core): a spinner for Working, a red dot for Needs you, a grey dot for Idle, nothing for
+`LiveMark` (core): a spinner for Working, a red disc with "!" for Needs you, an amber dot for Waiting, a grey ring for Idle, nothing for
 Closed — round, so it never reads as a status's square. The row's mark title is "Working since 09:05"
 (`liveTitle`); the panel's live line gives the state and since when, or, Closed, "last active …"
 (`liveLine`). Marker notes in the panel (`markerNotes`): unattended run, fork (link to the parent when
-the tab lists it), shared folder, outside Pomade; the same facts show as chips and a fork mark on the row.
+the tab lists it), shared folder, outside Pomade (not for a job); the same facts show as chips and a fork mark on the row, "outside Pomade" only for
+kind Yours (`chipsOf`). A chip shows whole or not at all, and one that does not fit takes no width: the name gets the
+room (`SessionName.module.css`, by the estimate of `chipWidth`).
 
 ## Model files
 
@@ -227,13 +256,14 @@ the tab lists it), shared folder, outside Pomade; the same facts show as chips a
 | `table-model.ts` | scope, groups, order, work sessions and their sums (`workSessions`, `workCost`), latest-10, columns, time formats (`formatAgo`, `formatStamp`), chips, labels |
 | `selection-model.ts` | ↑ ↓ order and step, open status tab, list rows, reveal in table |
 | `check-model.ts` | checks, ranges, header state, targets, toast texts, Undo calls |
+| `kind-model.ts` | the kinds in words, why a status moved, which sessions a change of the kind changes, its toast and Undo calls |
 | `edit-model.ts` | name to save, move targets, move back, rename and move toasts |
 | `detail-model.ts` | panel texts, marker notes, started-in folder, note to save, failure texts |
 | `search-model.ts` | search pattern, snippets, folders, filters and their menus |
 | `open-model.ts` | open kind, a provider's page, labels, hint, toast texts |
 | `reported-model.ts` | mark texts, who started a session, the sessions it started, whether Move to project is offered |
 | `sessions-copy.ts` | the UI's copy of the answers |
-| `row-menu.tsx` | row menu and Move to project menu entries |
+| `row-menu.tsx` | row menu, Move to project and Kind menu entries |
 
 Keyboard shortcuts: [keyboard-shortcuts](../../user-guide/keyboard-shortcuts.md). Layout intent: [ARCHITECTURE](../../ARCHITECTURE.md) §2.7.
 
@@ -247,6 +277,7 @@ Unit specs sit beside each model (`*-model.test.ts`, `sessions-copy.test.ts`); `
 | `work-sessions.spec.ts` | a session set to Done–skip/Failed leaves the header count and every group sum and returns with its status; `sessions.agentCounts` follows Move to project |
 | `session-detail.spec.ts` | panel facts and messages, clamping, status + note persistence, refused change, ↑ ↓ and Esc, route |
 | `bulk-status.spec.ts` | checks, ranges, Cmd+A, bulk bar, row menu, drag, Undo, refused bulk change |
+| `status-and-kind.spec.ts` | keys 1 to 5, the kinds' icons, filter, menus, Undo and Let the app decide, why a status moved, a crashed session, the bars' height at each width |
 | `rename-move.spec.ts`, `move-shared-folder.spec.ts` | rename in place, Move to project and Undo, shared folder |
 | `search-filters.spec.ts` | search, snippets, filters, grouped list, checks with a filter |
 | `agent-page.spec.ts`, `agent-projects.spec.ts` | Open in Sessions presets the Agent and Project filters; the agent page's Project filter is the route |
@@ -257,4 +288,4 @@ Unit specs sit beside each model (`*-model.test.ts`, `sessions-copy.test.ts`); `
 | `look.spec.ts` | screenshots of every state |
 | `tab-titles.spec.ts`, `pomade/tab-titles.spec.ts` | names = tab names |
 
-Tickets: T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-022, T-029, T-030, T-033, T-034, T-061.
+Tickets: T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-022, T-029, T-030, T-033, T-034, T-061, T-074.

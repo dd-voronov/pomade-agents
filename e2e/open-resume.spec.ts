@@ -1,6 +1,6 @@
 // Open / Resume through the built backend and the fake Pomade (ARCHITECTURE §2.1): a session with no tab
-// resumes in a new agent tab in its project and start folder (`agentTabs.resume`) and a Done one
-// becomes Active; a session bound to an open tab focuses that tab, never a second one — from the
+// resumes in a new agent tab in its project and start folder (`agentTabs.resume`) whatever its
+// status, which stays; a session bound to an open tab focuses that tab, never a second one — from the
 // detail panel's primary button, a row's hover button, the row menu's first entry, Enter and a
 // double-click. A refused resume says why in the toast and changes nothing.
 
@@ -16,13 +16,13 @@ import { SESSIONS_LIST_METHOD, isSessionsAnswer } from "../src/shared/sessions.t
 import { expect, test, type Shell } from "./fixtures.ts";
 import { answer, claudeSession, clearOnly, projectFolder, prompt } from "./transcripts.ts";
 
-/** Done, no tab; the fake Pomade finds it in Alpha's `docs/`. */
-const DONE = "9a9a9a9a-0000-4000-8000-000000000001";
+/** Finished, no tab; the fake Pomade finds it in Alpha's `docs/`. */
+const OVER = "9a9a9a9a-0000-4000-8000-000000000001";
 /** Bound to the open tab `tab-open`. */
 const OPEN = "9a9a9a9a-0000-4000-8000-000000000002";
 /** Holds only a `/clear`: hidden as empty, nothing to resume. */
 const EMPTY = "9a9a9a9a-0000-4000-8000-000000000004";
-/** Done, no tab; the fake Pomade does not find it. */
+/** Finished, no tab; the fake Pomade does not find it. */
 const LOST = "9a9a9a9a-0000-4000-8000-000000000003";
 
 /** Screenshots for review. */
@@ -34,13 +34,13 @@ const row = (frame: FrameLocator, sessionId: string): Locator => frame.locator(`
 const recordStatus = async (sandbox: Sandbox, appId: string, sessionId: string): Promise<string | undefined> =>
   /^status: (.+)$/m.exec(await readFile(join(sandbox.workspace, "Apps", appId, "sessions", `${sessionId}.yaml`), "utf8").catch(() => ""))?.[1];
 
-/** The three sessions have their records (the first run adopted them as Done). */
+/** The three sessions have their records (the first run adopted them as Finished). */
 async function ready(pomade: FakePomade): Promise<void> {
   await expect
     .poll(
       async () => {
         const answer = await pomade.fake.callApi(SESSIONS_LIST_METHOD).catch(() => null);
-        return isSessionsAnswer(answer) ? answer.sessions.filter((s) => [DONE, OPEN, LOST].includes(s.id) && s.record !== null).length : 0;
+        return isSessionsAnswer(answer) ? answer.sessions.filter((s) => [OVER, OPEN, LOST].includes(s.id) && s.record !== null).length : 0;
       },
       { timeout: 10_000 },
     )
@@ -59,7 +59,7 @@ test.describe("Open / Resume", () => {
     seed: {
       async into(sandbox) {
         const alpha = projectFolder(sandbox, "alpha");
-        await claudeSession(sandbox, DONE, prompt("Write the release notes", daysAgo(3), join(alpha, "docs")));
+        await claudeSession(sandbox, OVER, prompt("Write the release notes", daysAgo(3), join(alpha, "docs")));
         await claudeSession(sandbox, OPEN, prompt("Fix the flaky drag spec", daysAgo(2), alpha));
         await claudeSession(sandbox, LOST, prompt("Port the bulk bar", daysAgo(1), alpha) + answer({ model: "claude-opus-5-5", input: 1000, at: daysAgo(1), cwd: alpha, text: "Ported; the zebra stripes stay." }));
         await claudeSession(sandbox, EMPTY, clearOnly(daysAgo(1), alpha));
@@ -67,12 +67,12 @@ test.describe("Open / Resume", () => {
     },
     pomadeSeed: {
       files: { "Projects/alpha/docs/notes.md": "", "Projects/beta/README.md": "" },
-      sessions: [{ agentId: "claude", sessionId: DONE, cwd: "Projects/alpha/docs" }],
+      sessions: [{ agentId: "claude", sessionId: OVER, cwd: "Projects/alpha/docs" }],
       agentTabs: [{ tabId: "tab-open", projectId: "alpha", agentId: "claude", sessionId: OPEN, state: "idle" }],
     },
   });
 
-  test("resumes a Done session in a new agent tab in its project and folder and makes it Active; then Open tab focuses that tab", async ({
+  test("resumes a Finished session in a new agent tab in its project and folder, its status staying; then Open tab focuses that tab", async ({
     page,
     openShell,
     pomade,
@@ -82,20 +82,20 @@ test.describe("Open / Resume", () => {
   }) => {
     await ready(pomade);
     const alpha = await openAlpha(page, openShell);
-    await expect(row(alpha, DONE), backend.output()).toHaveAttribute("data-status", "done");
+    await expect(row(alpha, OVER), backend.output()).toHaveAttribute("data-status", "finished");
 
-    await row(alpha, DONE).click();
+    await row(alpha, OVER).click();
     const open = alpha.getByTestId("detail-open");
     await expect(open).toHaveText("Resume");
-    await expect(alpha.getByTestId("detail-open-hint")).toHaveText("Resume sets the status back to Active.");
+    await expect(alpha.getByTestId("detail-open-hint")).toHaveText("The status changes to Active when the agent starts a new turn.");
     await open.click();
 
     await expect.poll(() => pomade.fake.openedAgentTabs).toEqual([
-      { kind: "agent", tabId: "agent-tab-1", projectId: "alpha", agentId: "claude", cwd: "Projects/alpha/docs", mode: "normal", sessionId: DONE },
+      { kind: "agent", tabId: "agent-tab-1", projectId: "alpha", agentId: "claude", cwd: "Projects/alpha/docs", mode: "normal", sessionId: OVER },
     ]);
-    await expect(alpha.getByTestId("toast-text")).toHaveText("Resumed in a new agent tab in Alpha · status set to Active");
-    await expect(row(alpha, DONE)).toHaveAttribute("data-status", "active");
-    await expect.poll(() => recordStatus(sandbox, manifest.id, DONE)).toBe("active");
+    await expect(alpha.getByTestId("toast-text")).toHaveText("Resumed in a new agent tab in Alpha");
+    await expect(row(alpha, OVER)).toHaveAttribute("data-status", "finished");
+    expect(await recordStatus(sandbox, manifest.id, OVER)).toBe("finished");
 
     // The new tab is bound to the session: the button opens it, and a second Open adds no tab.
     await expect(open).toHaveText("Open tab");
@@ -115,7 +115,7 @@ test.describe("Open / Resume", () => {
     await row(alpha, OPEN).hover();
     const button = row(alpha, OPEN).getByTestId("row-open");
     await expect(button, backend.output()).toHaveAttribute("title", "Open tab");
-    await expect(row(alpha, DONE).getByTestId("row-open")).toHaveAttribute("title", "Resume");
+    await expect(row(alpha, OVER).getByTestId("row-open")).toHaveAttribute("title", "Resume");
     await button.click();
     await expect.poll(focused).toEqual(["tab-open"]);
     await expect(alpha.getByTestId("detail-panel")).toHaveCount(0);
@@ -156,8 +156,8 @@ test.describe("Open / Resume", () => {
     await expect(toast, backend.output()).toHaveText("The session was not opened. Pomade did not find it in its agent's store.");
     await expect(alpha.getByTestId("toast")).toHaveAttribute("title", /^Pomade did not find it in its agent's store — No session /);
     expect(pomade.fake.openedAgentTabs).toEqual([]);
-    await expect(row(alpha, LOST)).toHaveAttribute("data-status", "done");
-    expect(await recordStatus(sandbox, manifest.id, LOST)).toBe("done");
+    await expect(row(alpha, LOST)).toHaveAttribute("data-status", "finished");
+    expect(await recordStatus(sandbox, manifest.id, LOST)).toBe("finished");
   });
 
   test("with a search on: Enter in the field opens nothing, ↓ then Enter opens the first match, a double-click opens a match, the hover button sits beside a snippet line", async ({ page, openShell, pomade, backend }) => {
@@ -192,8 +192,8 @@ test.describe("Open / Resume", () => {
     // A double-click on a filtered table row resumes that session.
     await field.fill("release");
     await expect(alpha.getByTestId("session-row")).toHaveCount(1);
-    await row(alpha, DONE).dblclick();
-    await expect.poll(() => pomade.fake.openedAgentTabs.map((t) => t.sessionId)).toEqual([DONE]);
+    await row(alpha, OVER).dblclick();
+    await expect.poll(() => pomade.fake.openedAgentTabs.map((t) => t.sessionId)).toEqual([OVER]);
 
     // A match in the last answer shows a snippet under the row; the hover button stays on the row's line.
     await page.keyboard.press("Escape");

@@ -1,7 +1,7 @@
 import type { ProjectRef } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
-import type { LiveGroupRow, LiveRunRow, LiveTabRow, StartedRole } from "../../shared/live-now.ts";
+import { countRows, liveRowKey, type LiveCrashedRow, type LiveGroupRow, type LiveRow, type LiveRunRow, type LiveTabRow, type StartedRole } from "../../shared/live-now.ts";
 import { roleInText } from "../core/role-text.ts";
 import { groupRowTarget, groupRowTooltip, groupRows, headerCount, notOpenedText, roleSections, rowAgent, rowTitle, rowTooltip, startedText } from "./live-now-model.ts";
 
@@ -33,6 +33,22 @@ const run = (id: string, patch: Partial<LiveRunRow> = {}): LiveRunRow => ({
   terminal: `run:nightly:${id}`,
   ...patch,
 });
+
+const crashed = (sessionId: string, patch: Partial<LiveCrashedRow> = {}): LiveCrashedRow => ({
+  kind: "crashed",
+  sessionId,
+  project: "alpha",
+  agent: "claude",
+  agentName: "Claude Code",
+  state: "needs-you",
+  since: "2026-11-24T10:00:00.000Z",
+  name: null,
+  firstMessage: null,
+  ...patch,
+});
+
+/** The header over `rows`, with the backend's counts. */
+const header = (rows: LiveRow[]): string => headerCount({ rows, ...countRows(rows) });
 
 const MATE = { id: "first-mate", label: "First mate", labelMany: "First mates" };
 const mate = (tabId: string, patch: Partial<LiveGroupRow> = {}): LiveGroupRow => ({
@@ -71,26 +87,28 @@ describe("Live now's groups", () => {
     expect(groupRows(rows, "__workspace__", PROJECTS)[0]).toMatchObject({ project: "__workspace__", current: true });
   });
 
-  it("orders a project's rows Needs you → Working → Idle, then the most recent first", () => {
+  it("orders a project's rows Needs you → Waiting → Working → Idle, then the most recent first", () => {
     const rows = [
       row("idle-new", { since: "2026-11-24T10:05:00.000Z" }),
+      row("waiting", { state: "waiting", since: "2026-11-24T07:00:00.000Z" }),
+      crashed("crash", { since: "2026-11-24T08:30:00.000Z" }),
       row("working-old", { state: "working", since: "2026-11-24T09:00:00.000Z" }),
       row("needs", { state: "needs-you", since: "2026-11-24T08:00:00.000Z" }),
       row("working-new", { state: "working", since: "2026-11-24T10:01:00.000Z" }),
       row("idle-old"),
     ];
-    expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => (r.kind === "tab" ? r.tabId : r.run))).toEqual(["needs", "working-new", "working-old", "idle-new", "idle-old"]);
+    expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map(liveRowKey)).toEqual(["crashed:crash", "tab:needs", "tab:waiting", "tab:working-new", "tab:working-old", "tab:idle-new", "tab:idle-old"]);
   });
 
   it("puts a run that waits among the Needs you rows, and counts it", () => {
     const rows = [row("working", { state: "working" }), run("r", { state: "needs-you" })];
     expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => r.kind)).toEqual(["run", "tab"]);
-    expect(headerCount(rows)).toBe("2 running · 1 needs you");
+    expect(header(rows)).toBe("1 needs you");
   });
 
   it("places a run among the Working rows by its start", () => {
     const rows = [row("idle"), run("r-new", { since: "2026-11-24T10:03:00.000Z" }), row("needs", { state: "needs-you" }), row("working", { state: "working", since: "2026-11-24T10:02:00.000Z" })];
-    expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map((r) => (r.kind === "tab" ? r.tabId : r.run))).toEqual(["needs", "r-new", "working", "idle"]);
+    expect(groupRows(rows, "alpha", PROJECTS)[0]?.rows.map(liveRowKey)).toEqual(["tab:needs", "run:nightly\0r-new", "tab:working", "tab:idle"]);
   });
 });
 
@@ -105,7 +123,7 @@ describe("the sessions that work for a group", () => {
     ]);
     expect(groupRows(rows, "alpha", PROJECTS).map((g) => [g.project, g.rows.length])).toEqual([["alpha", 1]]);
     expect(roleSections([row("t"), run("r")])).toEqual([]);
-    expect(headerCount(rows)).toBe("6 running · 1 needs you");
+    expect(header(rows)).toBe("1 needs you");
   });
 
   it("say how many of the sessions they started are working, in the provider's own words", () => {
@@ -136,18 +154,19 @@ describe("the sessions that work for a group", () => {
 });
 
 describe("Live now's texts", () => {
-  it("counts what runs and what needs you", () => {
-    expect(headerCount([])).toBe("");
-    expect(headerCount([row("a"), row("b", { state: "working" })])).toBe("2 running");
-    expect(headerCount([row("a", { state: "needs-you" }), row("b")])).toBe("2 running · 1 needs you");
-    expect(headerCount([row("a", { state: "needs-you" }), row("b", { state: "needs-you" }), row("c")])).toBe("3 running · 2 need you");
-    expect(headerCount([run("r1"), row("a", { state: "needs-you" })])).toBe("2 running · 1 needs you");
+  it("counts what needs you and what waits, and only without them what runs", () => {
+    expect(header([])).toBe("");
+    expect(header([row("a"), row("b", { state: "working" })])).toBe("2 running");
+    expect(header([row("a", { state: "needs-you" }), row("b")])).toBe("1 needs you");
+    expect(header([row("a", { state: "waiting" }), run("r1")])).toBe("1 waiting");
+    expect(header([row("a", { state: "needs-you" }), crashed("s"), row("b", { state: "waiting" }), row("c")])).toBe("2 need you · 1 waiting");
   });
 
   it("shows a row's agent by its name — a run's marked unattended — and by its id only when the name is the id", () => {
     expect(rowAgent(row("a", { agent: "claude", agentName: "Claude" }))).toBe("Claude");
     expect(rowAgent(row("a", { agent: "claude-libra", agentName: "claude-libra" }))).toBe("claude-libra");
     expect(rowAgent(run("r1", { agent: "codex", agentName: "Codex" }))).toBe("unattended · Codex");
+    expect(rowAgent(crashed("s", { agent: "codex", agentName: "Codex" }))).toBe("crashed · Codex");
   });
 
   it("names a row by its session's name, else its first message in grey, else the agent", () => {
@@ -155,6 +174,7 @@ describe("Live now's texts", () => {
     expect(rowTitle(row("a", { sessionId: "s", firstMessage: "why does it flicker" }))).toEqual({ text: "why does it flicker", unnamed: true });
     expect(rowTitle(row("a"))).toEqual({ text: "Claude Code", unnamed: false });
     expect(rowTitle(run("r1", { sessionId: "s" }))).toEqual({ text: "Nightly review", unnamed: false });
+    expect(rowTitle(crashed("s", { firstMessage: "draw the beds" }))).toEqual({ text: "draw the beds", unnamed: true });
   });
 });
 
@@ -167,5 +187,7 @@ describe("a row's tooltip", () => {
     expect(rowTooltip(row("t", { state: "needs-you", since: local(23, 18, 40) }), now)).toBe("Needs you since yesterday, 18:40 — switches project and focuses the tab");
     expect(rowTooltip(run("r", { since: local(3, 9, 5) }), now)).toBe("Working since Nov 3, 09:05 — opens the run’s terminal tab");
     expect(rowTooltip(run("r", { terminal: null, since: local(3, 9, 5) }), now)).toBe("Working since Nov 3, 09:05 — Runner did not say which terminal it runs in");
+    expect(rowTooltip(row("t", { state: "waiting", since: local(24, 9, 5) }), now)).toBe("Waiting since 09:05 — switches project and focuses the tab");
+    expect(rowTooltip(crashed("s", { since: local(23, 18, 40) }), now)).toBe("Needs you since yesterday, 18:40, when its agent crashed — resumes it in a new tab");
   });
 });

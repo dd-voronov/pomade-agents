@@ -6,7 +6,7 @@ import { useCallback } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { ROSTER_UPDATE_PROFILE_METHOD, isRosterUpdateProfileResult, type AgentProfile, type RosterUpdateProfileParams } from "../../../shared/roster.ts";
-import type { ShowToast } from "../../sessions/useToast.ts";
+import type { ShowToast } from "../../core/useToast.ts";
 import { SAVED_TEXT, failureText, type EditKind } from "./profile-edit-model.ts";
 
 const ANSWER_TIMEOUT_MS = 5000;

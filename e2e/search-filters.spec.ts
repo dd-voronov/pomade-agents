@@ -20,7 +20,7 @@ const NAMED = "5e5e5e5e-0000-4000-8000-000000000002";
 const IN_DOCS = "5e5e5e5e-0000-4000-8000-000000000003";
 const IN_BETA = "5e5e5e5e-0000-4000-8000-000000000004";
 const IN_BUCKET = "5e5e5e5e-0000-4000-8000-000000000005";
-/** 14 Done sessions in Alpha: more than a Done group shows until "Show all". */
+/** 14 Finished sessions in Alpha: more than a Finished group shows until "Show all". */
 const BATCH = Array.from({ length: 14 }, (_, i) => `5e5e5e5e-0000-4000-8000-1000000000${String(i + 10)}`);
 const ANSWER = "The culprit was a missing debounce in the resize observer; the spec is stable now.";
 
@@ -42,7 +42,7 @@ async function seed(sandbox: Sandbox): Promise<void> {
 
 const call = (pomade: FakePomade, method: string, params: JsonValue) => pomade.fake.callApi(method, params);
 
-/** Every session has its record (the first run adopted them as Done); a few are made Active, one named and noted. */
+/** Every session has its record (the first run adopted them as Finished); a few are made Active, one named and noted. */
 async function ready(pomade: FakePomade): Promise<void> {
   const active = [ANSWERED, NAMED, IN_DOCS, SEEDED.claude];
   await expect.poll(async () => call(pomade, SESSIONS_SET_STATUS_METHOD, { ids: active, status: "active" }).then(() => true, () => false), { timeout: 10_000 }).toBe(true);
@@ -120,13 +120,13 @@ test.describe("search and filters", () => {
   }) => {
     await ready(pomade);
     const alpha = await openSessions(page, openShell, pomade, "alpha");
-    await expect(alpha.getByTestId("group-more-done")).toBeVisible();
+    await expect(alpha.getByTestId("group-more-finished")).toBeVisible();
     const field = alpha.getByTestId("search-field");
 
     await field.fill("batch");
     await expect(alpha.getByTestId("match-count")).toHaveText("14 matches");
-    await expect(alpha.getByTestId("group-done").getByTestId("session-row")).toHaveCount(14);
-    await expect(alpha.getByTestId("group-more-done")).toHaveCount(0);
+    await expect(alpha.getByTestId("group-finished").getByTestId("session-row")).toHaveCount(14);
+    await expect(alpha.getByTestId("group-more-finished")).toHaveCount(0);
 
     // ↓ leaves the field for the first match: the list with the panel, every status grouped.
     await field.press("ArrowDown");
@@ -134,9 +134,9 @@ test.describe("search and filters", () => {
     await expect(alpha.getByTestId("detail-panel")).toHaveAttribute("data-session-id", newest);
     const list = alpha.getByTestId("list-matches");
     await expect(list.getByTestId("session-row")).toHaveCount(14);
-    await expect(list.getByTestId("group-done")).toBeVisible();
-    await expect(alpha.getByTestId("status-tab-done")).toHaveAttribute("aria-selected", "false");
-    await expect(alpha.getByTestId("status-tab-count-done")).toHaveText("14");
+    await expect(list.getByTestId("group-finished")).toBeVisible();
+    await expect(alpha.getByTestId("status-tab-finished")).toHaveAttribute("aria-selected", "false");
+    await expect(alpha.getByTestId("status-tab-count-finished")).toHaveText("14");
     await expect(alpha.getByTestId("status-tab-count-active")).toHaveText("0");
     await page.keyboard.press("ArrowDown");
     await expect(alpha.getByTestId("detail-panel")).toHaveAttribute("data-session-id", BATCH[BATCH.length - 2] ?? "");

@@ -1,0 +1,38 @@
+.switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--active-bg);
+}
+
+.switch button {
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.switch button:hover {
+  color: var(--text);
+}
+
+.switch button[aria-pressed="true"] {
+  background: var(--panel-raised);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  box-shadow: var(--shadow-1);
+}
+
+@container page (max-width: 520px) {
+  .switch button {
+    padding: 0 7px;
+  }
+}

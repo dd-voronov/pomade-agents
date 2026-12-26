@@ -47,28 +47,46 @@
   transform: rotate(90deg);
 }
 
+/* The square takes 8 px of the line; its stroke stands out by one on each side. */
 .mark {
-  display: inline-block;
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  margin: 0 -1px;
+  overflow: visible;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mark[data-status="active"] {
-  background: var(--accent);
+  fill: var(--accent);
+  stroke: var(--accent);
 }
 
 .mark[data-status="on-hold"] {
-  background: var(--warning);
+  fill: var(--warning);
+}
+
+.mark[data-status="finished"] {
+  fill: none;
+  stroke: var(--text-muted);
 }
 
 .mark[data-status="done"] {
-  background: var(--ok);
+  fill: var(--ok);
+  stroke: var(--ok);
 }
 
 .mark[data-status="done-skip"] {
-  background: var(--text-faint);
+  fill: var(--text-faint);
+  stroke: var(--text-faint);
+}
+
+.sign {
+  fill: none;
+  stroke: var(--panel-raised);
+  stroke-width: 1.4;
 }
 
 .label {

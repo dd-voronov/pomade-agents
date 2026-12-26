@@ -30,7 +30,7 @@ async function seedThree(sandbox: Sandbox): Promise<void> {
 
 const call = (pomade: FakePomade, method: string, params: JsonValue): Promise<unknown> => pomade.fake.callApi(method, params);
 
-/** Every session has its record (the first run adopted them as Done); all are made Active. */
+/** Every session has its record (the first run adopted them as Finished); all are made Active. */
 async function ready(pomade: FakePomade): Promise<void> {
   await expect.poll(async () => call(pomade, SESSIONS_SET_STATUS_METHOD, { ids: S, status: "active" }).then(() => true, () => false), { timeout: 10_000 }).toBe(true);
 }

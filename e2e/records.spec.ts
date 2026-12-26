@@ -1,5 +1,5 @@
 // Session records and project attribution through the built backend and the fake Pomade: the first
-// run adopts every session as Done, silently; a later session starts Active; a status and note set
+// run adopts every session as Finished, silently; a later session starts Active; a status and note set
 // through the API are in the record file and survive a restart; a session launched from a tab of one
 // of two projects on one folder shows only there, Move to project moves it, and a project rename
 // keeps it and refreshes its root; a removed project lets its sessions fall to the next step, in the
@@ -46,15 +46,16 @@ const call = async (pomade: FakePomade, method: string, params: JsonValue): Prom
 /** A moment after now: a session started after the first run. */
 const soon = (): string => new Date(Date.now() + 1000).toISOString();
 
-test("the first run records every existing session as Done, silently, and a session started later is Active", async ({ page, openShell, pomade, sandbox, backend, manifest }) => {
+test("the first run records every existing session as Finished, silently, and a session started later is Active", async ({ page, openShell, pomade, sandbox, backend, manifest }) => {
   const dataDir = join(sandbox.workspace, "Apps", manifest.id);
   await expect.poll(() => statuses(pomade), { message: backend.output() }).toEqual({
-    "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13": "done",
-    "c41f7e2a-9b3d-4e60-8d15-3a7b9c2e1f04": "done",
-    "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d": "done",
+    "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13": "finished",
+    "c41f7e2a-9b3d-4e60-8d15-3a7b9c2e1f04": "finished",
+    "019a7c3e-5b2d-7f10-8c4e-1d2f3a4b5c6d": "finished",
   });
-  expect(await readFile(join(dataDir, "settings.yaml"), "utf8")).toMatch(/^adoptedAt: \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
-  expect(await readFile(join(dataDir, "sessions", "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13.yaml"), "utf8")).toContain("status: done");
+  // The time of the first run is written after its last record.
+  await expect.poll(() => readFile(join(dataDir, "settings.yaml"), "utf8").catch(() => ""), { message: backend.output() }).toMatch(/^adoptedAt: \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
+  expect(await readFile(join(dataDir, "sessions", "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13.yaml"), "utf8")).toContain("status: finished");
   expect(pomade.fake.notices).toEqual([]);
 
   // The seeded sessions, and the new one, started outside the fixture projects: they are the Workspace's.
@@ -62,7 +63,7 @@ test("the first run records every existing session as Done, silently, and a sess
   const { panel, tabFrame } = await openShell(page);
   await panel.getByTestId("open-sessions").click();
   const frame = tabFrame("__workspace__");
-  await expect(frame.getByTestId("group-done")).toHaveAttribute("data-count", "3");
+  await expect(frame.getByTestId("group-finished")).toHaveAttribute("data-count", "3");
   await expect(frame.getByTestId("group-active")).toHaveAttribute("data-count", "0");
 
   const started = Date.now();
@@ -77,7 +78,7 @@ test("the first run records every existing session as Done, silently, and a sess
 test("a status and note set through the API are in the record file and survive a backend restart", async ({ pomade, sandbox, backend, manifest }) => {
   const id = "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13";
   const record = join(sandbox.workspace, "Apps", manifest.id, "sessions", `${id}.yaml`);
-  await expect.poll(async () => (await statuses(pomade))[id]).toBe("done");
+  await expect.poll(async () => (await statuses(pomade))[id]).toBe("finished");
 
   const answer = await call(pomade, SESSIONS_SET_STATUS_METHOD, { ids: [id], status: "on-hold", note: "waiting for the test round" });
   expect(answer.sessions.map((s) => [s.id, s.record?.status, s.record?.note])).toEqual([[id, "on-hold", "waiting for the test round"]]);
@@ -114,7 +115,7 @@ test("a session launched from one of two projects on one folder shows only there
   try {
     await expect.poll(() => pomade.backendCount(), { message: backend.output() }).toBe(1);
     await expect.poll(async () => Object.keys(await statuses(pomade)).length).toBe(Object.keys(SEEDED_TRANSCRIPTS).length);
-    await expect.poll(async () => Object.values(await statuses(pomade))).toEqual(["done", "done", "done"]);
+    await expect.poll(async () => Object.values(await statuses(pomade))).toEqual(["finished", "finished", "finished"]);
 
     // Two new sessions in alpha's folder, which twin shares: one from alpha's tab, one from a plain terminal.
     await claudeSession(sandbox, NEW_ID, prompt("From the alpha tab", soon(), folder));

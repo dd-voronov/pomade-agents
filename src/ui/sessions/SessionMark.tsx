@@ -1,5 +1,5 @@
 // The mark of a session an agent provider runs: a chip with the provider's icon and the task the session
-// works on, or its role when it has no task — purple when it works for a group. Its tooltip says it in
+// works on, or its role when it has no task — without the icon where the kind's stands before the name — purple when it works for a group. Its tooltip says it in
 // full. Every text is the provider's: shown as text, the icon only as an image.
 
 import { createContext, useContext, type ReactElement } from "react";
@@ -32,7 +32,7 @@ export function SessionMark({ session, className }: { session: Session; classNam
       data-group={worksForGroup(report) ? "" : undefined}
       data-testid="session-mark"
     >
-      <ReportedIcon app={report.app} size={11} />
+      {session.kind !== "crew" && <ReportedIcon app={report.app} size={11} />}
       <span className={styles.text}>
         <Highlighted text={markText(report)} />
       </span>

@@ -44,7 +44,7 @@ drops; tags: `×` removes, `+ tag` adds, Enter or a comma adds one). Then the fa
 ## Skills
 
 The skills the agent can use are links in its `skills/` folder to skills in your **Skill folders**
-(configured in Settings, the gear at the right of the Sessions | Roster bar). The tab groups them by folder,
+(configured in Settings, the gear at the right of the tab's bar). The tab groups them by folder,
 then folders no longer in Settings (marked `not in Skill folders`), then **Own** skills — real folders in
 the agent's own `skills/`, which the app never touches.
 
@@ -113,7 +113,7 @@ memory yet.` when there is none; Codex agents have none.
 
 ## Sessions
 
-The agent's latest 50 sessions across every project, newest first: status mark, live mark, name, project,
+The agent's latest 50 sessions across every project, newest first: status mark, live mark, the kind's icon, name, project,
 model and effort, ~$ est., last active. The **Project** menu filters to one project (with counts); **Clear**
 removes the filter, and the filter survives a reload. **Open in Sessions** opens the Workspace's Sessions tab
 filtered to this agent (and the project, if one is chosen), with every session and every action

@@ -1,0 +1,115 @@
+.room {
+  container: steps / inline-size;
+}
+
+.steps {
+  width: 100%;
+  margin: 0 0 var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps :is(th, td) {
+  height: 24px;
+  padding: 0 var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-weight: var(--fw-normal);
+  line-height: 24px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.steps th {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.steps td:first-child {
+  color: var(--text);
+}
+
+.steps :is(th, td):nth-child(n + 4) {
+  text-align: right;
+}
+
+/* What a step gave: a column of its own, and under the step's name where there is no room for one. */
+.steps .gave {
+  width: 100%;
+  padding-block: 4px;
+  line-height: 16px;
+  white-space: normal;
+}
+
+.steps small {
+  display: none;
+  padding-bottom: 5px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+  white-space: normal;
+}
+
+.steps tr[data-at="stopped"] :is(td:first-child, .gave, small) {
+  color: var(--danger);
+}
+
+@container steps (max-width: 440px) {
+  .steps .gave {
+    display: none;
+  }
+
+  .steps td:first-child {
+    width: 100%;
+  }
+
+  .steps small {
+    display: block;
+  }
+}
+
+@container steps (max-width: 274px) {
+  .steps :is(th, td) {
+    padding-right: 10px;
+  }
+
+  .steps :is(th, td):nth-child(3) {
+    display: none;
+  }
+
+  .steps :is(th, td):last-child {
+    padding-right: var(--space-3);
+  }
+}
+
+/* A step is a few lines, its numbers under it with their names. */
+@container steps (max-width: 194px) {
+  .steps thead {
+    display: none;
+  }
+
+  .steps tr {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--space-2);
+  }
+
+  .steps td {
+    height: auto;
+    line-height: 17px;
+  }
+
+  .steps small {
+    padding-bottom: 0;
+  }
+
+  .steps td[data-name] {
+    color: var(--text-faint);
+    font-size: var(--fs-xs);
+  }
+
+  .steps td[data-name]::before {
+    content: attr(data-name) " ";
+  }
+}

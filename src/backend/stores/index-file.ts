@@ -19,7 +19,7 @@ import { isSessionState, newSessionState, type SessionState } from "./session-st
 export const INDEX_FILE = "session-index.json";
 
 /** Bump on any change to `SessionState` or to how a parser reads a record. */
-export const PARSER_VERSION = 5;
+export const PARSER_VERSION = 7;
 
 export const PRICES_FINGERPRINT = createHash("sha256").update(JSON.stringify(PRICE_TABLE)).digest("hex").slice(0, 16);
 
@@ -29,6 +29,8 @@ export interface FileMark {
   ino: number;
   /** Bytes parsed; always just after a newline (or 0). */
   offset: number;
+  /** The hash of the content, when the app's copy was read instead of the file (`ino` is 0 then). */
+  copy?: string;
 }
 
 export interface IndexedFile {
@@ -61,8 +63,8 @@ function isIndexedFile(value: unknown): value is IndexedFile {
   if (typeof value !== "object" || value === null) return false;
   const { mark, state } = value as Record<string, unknown>;
   if (typeof mark !== "object" || mark === null || !isSessionState(state)) return false;
-  const { ino, offset } = mark as Record<string, unknown>;
-  return typeof ino === "number" && Number.isInteger(offset) && (offset as number) >= 0;
+  const { ino, offset, copy } = mark as Record<string, unknown>;
+  return typeof ino === "number" && (copy === undefined || typeof copy === "string") && Number.isInteger(offset) && (offset as number) >= 0;
 }
 
 /** The indexed files by path; empty when the index is missing, unreadable or from another parser. */

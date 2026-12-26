@@ -7,9 +7,13 @@ import { BUILT_BACKEND, FIXTURE_AGENTS } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import { startFakePomade } from "../harness/fake-pomade.ts";
 import { SEEDED_TRANSCRIPTS, fixtureSnapshots } from "../harness/sandbox.ts";
+import { SESSIONS_NUMBERS_METHOD, isNumbersAnswer } from "../src/shared/numbers.ts";
 import { expect, test } from "./fixtures.ts";
 
 /** A seeded transcript's session id: Claude's file name, Codex's trailing uuid. */
+/** The agent whose store a seeded transcript is in. */
+const agentOf = (path: string): string => /^workspace\/Agents\/([^/]+)\//.exec(path)?.[1] ?? (path.startsWith("home/.codex/") ? "codex" : "claude");
+
 function sessionIdOf(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1, -".jsonl".length);
   return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.exec(name)?.[0] ?? name;
@@ -76,21 +80,27 @@ test.describe("through a symlinked workspace", () => {
   });
 });
 
-test("the backend stops cleanly on SIGTERM and writes only its state folder (run record, parse index) and its data folder (settings, session records, agent profiles)", async ({ backend, pomade, sandbox, manifest }) => {
+test("the backend stops cleanly on SIGTERM and writes only its state folder (run record, parse index) and its data folder (settings, session records, agent profiles, analysis database, copies of the transcripts)", async ({ backend, pomade, sandbox, manifest }) => {
   const stateDir = `${sandbox.userData}/app-state/${manifest.id}`;
   const dataFiles = [
+    ...["settings.yaml", "analysis.sqlite", ".gitignore"].map((file) => `workspace/Apps/${manifest.id}/${file}`),
     ...Object.keys(SEEDED_TRANSCRIPTS).map((path) => `workspace/Apps/${manifest.id}/sessions/${sessionIdOf(path)}.yaml`),
     ...FIXTURE_AGENTS.map((id) => `workspace/Apps/${manifest.id}/agents/${id}/agent.yaml`),
+    ...Object.keys(SEEDED_TRANSCRIPTS).flatMap((path) => [".gitignore", `${sessionIdOf(path)}.json`, `${sessionIdOf(path)}.tar.gz`].map((file) => `workspace/Apps/${manifest.id}/sessions/${agentOf(path)}/${file}`)),
   ];
   await expect.poll(() => readRunRecord(stateDir)).not.toBeNull();
+  // The facts of every session are counted, from its copy, so nothing is being written any more.
+  await expect
+    .poll(() => pomade.fake.callApi(SESSIONS_NUMBERS_METHOD, { period: "all", timeZone: "UTC" }).then((got) => isNumbersAnswer(got) && !got.indexing && got.total.sessions > 0 && got.uncounted.waiting === 0, () => false), { message: backend.output(), timeout: 20_000 })
+    .toBe(true);
   await expect.poll(() => sandbox.snapshot(stateDir).then((files) => Object.keys(files).sort())).toEqual(["backend.json", INDEX_FILE]);
   await expect
     .poll(() => sandbox.snapshot(`${sandbox.workspace}/Apps/${manifest.id}`).then((files) => Object.keys(files).sort()))
-    .toEqual(["settings.yaml", ...dataFiles.map((path) => path.slice(`workspace/Apps/${manifest.id}/`.length))].sort());
+    .toEqual(dataFiles.map((path) => path.slice(`workspace/Apps/${manifest.id}/`.length)).sort());
   const fixtures = await fixtureSnapshots();
   const inSandbox = (folder: string, files: Record<string, string>): Record<string, string> =>
     Object.fromEntries(Object.entries(files).map(([path, hash]) => [`${folder}/${path}`, hash]));
-  const appData = Object.fromEntries([`workspace/Apps/${manifest.id}/settings.yaml`, ...dataFiles].map((path) => [path, expect.any(String)]));
+  const appData = Object.fromEntries(dataFiles.map((path) => [path, expect.any(String)]));
   expect(await sandbox.snapshot(sandbox.root)).toEqual({
     ...inSandbox("home", fixtures.home),
     ...inSandbox("workspace", fixtures.workspace),

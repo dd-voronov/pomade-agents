@@ -64,7 +64,7 @@ describe("the backend against the fake Pomade", { timeout: 20_000 }, () => {
     expect(await readRunRecord(stateDir)).toMatchObject({ pid: backend.pid, version: manifest.version });
   });
 
-  it("stops on SIGTERM with status 0, removes its run record, keeps its parse index, leaves home untouched and adds only its settings, session records and agent profiles to the workspace", async () => {
+  it("stops on SIGTERM with status 0, removes its run record, keeps its parse index, leaves home untouched and adds only its settings, session records, agent profiles, analysis database and copies of the transcripts to the workspace", async () => {
     backend = spawnBackend(sandbox, { entry: SOURCE_BACKEND, pomade });
     await until(() => pomade.backendCount() === 1, "the backend to connect");
     // The first run adopts every seeded session, writing into Apps/; stopping before or during it
@@ -86,10 +86,13 @@ describe("the backend against the fake Pomade", { timeout: 20_000 }, () => {
     const workspace = await sandbox.snapshot(sandbox.workspace);
     const apps = `Apps/${manifest.id}/`;
     expect(Object.fromEntries(Object.entries(workspace).filter(([path]) => !path.startsWith(apps)))).toEqual(fixtures.workspace);
-    const added = Object.keys(workspace).filter((path) => path.startsWith(apps));
-    expect(added.filter((path) => !path.startsWith(`${apps}sessions/`)).sort()).toEqual([...FIXTURE_AGENTS.map((id) => `${apps}agents/${id}/agent.yaml`), `${apps}settings.yaml`].sort());
+    // How many transcripts are copied by now is a matter of time; a copy under way leaves nothing behind.
+    const copies = Object.keys(workspace).filter((path) => path.startsWith(`${apps}sessions/`) && path.slice(`${apps}sessions/`.length).includes("/"));
+    expect(copies.filter((path) => path.endsWith(".tmp"))).toEqual([]);
+    const added = Object.keys(workspace).filter((path) => path.startsWith(apps) && !copies.includes(path));
+    expect(added.filter((path) => !path.startsWith(`${apps}sessions/`)).sort()).toEqual([...FIXTURE_AGENTS.map((id) => `${apps}agents/${id}/agent.yaml`), `${apps}settings.yaml`, `${apps}analysis.sqlite`, `${apps}.gitignore`].sort());
     expect(added.filter((path) => path.startsWith(`${apps}sessions/`) && path.endsWith(".yaml"))).toHaveLength(Object.keys(SEEDED_TRANSCRIPTS).length);
-    expect(added).toHaveLength(1 + FIXTURE_AGENTS.length + Object.keys(SEEDED_TRANSCRIPTS).length);
+    expect(added).toHaveLength(3 + FIXTURE_AGENTS.length + Object.keys(SEEDED_TRANSCRIPTS).length);
   });
 
   it("refuses a client with the wrong key", async () => {

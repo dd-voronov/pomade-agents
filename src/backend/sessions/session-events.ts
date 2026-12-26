@@ -1,7 +1,7 @@
 // Events B and C (ARCHITECTURE §6, docs/CONTRACTS.md "Published events"), built from the session as the
 // app knows it when the event goes out.
 //
-// - **C `session.statusChanged`** — every status change `changeStatus` makes goes through the
+// - **C `session.statusChanged`** — every status change `SessionData.onStatusChange` tells goes through the
 //   status window (`status-window.ts`) and is published once it stood for `STATUS_WINDOW_MS`.
 // - **B `session.closed`** — from Pomade's `agentTab.exited`: an agent process in a tab ended,
 //   with the session bound to the tab then. `quit` (Pomade quit or closed the workspace and will
@@ -59,6 +59,8 @@ export interface SessionEvents {
   tabExited(exited: AgentTabExitedPayload): void;
   /** A Runner agent run of job `job` (its name) that ran session `sessionId` finished. */
   runFinished(sessionId: string, job: string): void;
+  /** A Runner run runs the session now, or its run ended it moments ago: a tab's end is no end of its own. */
+  endedByRun(sessionId: string): boolean;
   /** Publish the pending status changes, stop listening; resolves once they are sent. */
   stop(): Promise<void>;
 }
@@ -155,7 +157,6 @@ export function startSessionEvents(options: SessionEventsOptions): SessionEvents
     waiting.set(sessionId, { ...ending, timer });
   };
 
-  /** A Runner run runs the session now, or its run ended it moments ago. */
   const endedByRun = (sessionId: string): boolean => {
     if (live.entries().some((e) => e.source === "run" && e.sessionId === sessionId)) return true;
     const at = runEnded.get(sessionId);
@@ -183,6 +184,8 @@ export function startSessionEvents(options: SessionEventsOptions): SessionEvents
       runEnded.set(sessionId, at.getTime());
       end(sessionId, { reason: "run-finished", at: at.toISOString(), job });
     },
+
+    endedByRun,
 
     async stop() {
       unsubscribeStatus();

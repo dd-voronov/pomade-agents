@@ -6,8 +6,12 @@
 // live from its run started to its run finished, Needs you while Runner says it waits, else Working. The third are the sessions agent providers run in
 // processes of their own (`provider-live.ts`): live from the report that says so to the one that doesn't.
 //
+// A tab whose turn ended unseen (`AgentTabInfo.seen: false`) is `idle` and marked `waiting`: what the app
+// shows as Waiting, while everything published of the state itself stays `idle`. Pomade keeps the mark
+// through the next turn, so it counts only at rest, and an older Pomade sends none: then Idle.
+//
 // A session's live state is that of the live entry bound to it — the most urgent when several are
-// (needs-you, then working, then idle) — and Closed when none is. A tab bound to the session wins
+// (needs-you, then working, then waiting, then idle) — and Closed when none is. A tab bound to the session wins
 // over its provider and over a run of it, and its provider over a run: the tab sees the agent itself, a
 // run only what Runner told of it. `since` is when the backend saw
 // the session enter that state, or when its source says it did: a state already there when the backend first lists it is dated
@@ -34,6 +38,8 @@ export interface LiveEntry {
    *  `"__workspace__"` for the Workspace and a group. */
   projectId: string;
   state: Exclude<SessionLiveState, "closed">;
+  /** Only with `idle`: its last turn ended and the user has not looked at it yet. */
+  waiting?: true;
   /** A tab that is a group's own session: the group's id. Such a tab is in no tab strip. */
   groupId?: string;
   /** A run's job name; `null` for the others. */
@@ -51,6 +57,8 @@ export interface LiveEntry {
 export interface SessionLive {
   live: SessionLiveState;
   liveSince: string | null;
+  /** Its last turn ended and the user has not looked at it yet: `live` is then `idle`. */
+  waiting: boolean;
 }
 
 /** What a source says of one of its entries, with `since` when it knows it; the live state adds the rest. */
@@ -73,9 +81,11 @@ export interface LiveState {
 /** Which source's word on a session counts when several have one: the highest. */
 const RANK: Record<LiveSourceKind, number> = { tab: 2, provider: 1, run: 0 };
 
-const URGENCY: Record<LiveEntry["state"], number> = { "needs-you": 3, working: 2, idle: 1 };
+const URGENCY: Record<LiveEntry["state"], number> = { "needs-you": 4, working: 3, idle: 1 };
+const WAITING_URGENCY = 2;
+const urgencyOf = ({ state, waiting }: LiveEntry): number => (waiting ? WAITING_URGENCY : URGENCY[state]);
 
-const CLOSED: SessionLive = { live: "closed", liveSince: null };
+const CLOSED: SessionLive = { live: "closed", liveSince: null, waiting: false };
 
 export function createLiveState(now: () => Date): LiveState {
   /** `<source>\0<key>` → entry. */
@@ -89,16 +99,16 @@ export function createLiveState(now: () => Date): LiveState {
 
   const closedOf = (sessionId: string): SessionLive => {
     const at = closedAt.get(sessionId);
-    return at === undefined ? CLOSED : { live: "closed", liveSince: at };
+    return at === undefined ? CLOSED : { ...CLOSED, liveSince: at };
   };
 
   const ofSession = (sessionId: string): SessionLive => {
     let best: LiveEntry | null = null;
     for (const entry of live.values()) {
       if (entry.sessionId !== sessionId) continue;
-      if (best === null || (RANK[entry.source] - RANK[best.source] || URGENCY[entry.state] - URGENCY[best.state]) > 0) best = entry;
+      if (best === null || (RANK[entry.source] - RANK[best.source] || urgencyOf(entry) - urgencyOf(best)) > 0) best = entry;
     }
-    return best === null ? closedOf(sessionId) : { live: best.state, liveSince: best.since };
+    return best === null ? closedOf(sessionId) : { live: best.state, liveSince: best.since, waiting: best.waiting === true };
   };
 
   /** Apply `apply` to the entries, then date the sessions whose state it changed and tell the listeners. */
@@ -116,7 +126,7 @@ export function createLiveState(now: () => Date): LiveState {
       if (is.live === "closed" && was.live !== "closed") closedAt.set(id, at);
       else if (is.live !== "closed") closedAt.delete(id);
       const after = ofSession(id);
-      if (after.live !== was.live || after.liveSince !== was.liveSince) changed.push(id);
+      if (after.live !== was.live || after.liveSince !== was.liveSince || after.waiting !== was.waiting) changed.push(id);
     }
     if (changed.length > 0) for (const listener of listeners) listener(changed);
     if (snapshot() !== entriesBefore) for (const listener of entryListeners) listener();
@@ -166,7 +176,7 @@ export function createLiveState(now: () => Date): LiveState {
 /** An agent tab as a live entry; `null` when no agent runs in it (`exited`). */
 export function tabEntry(tab: AgentTabInfo): LiveFacts | null {
   if (tab.state === "exited") return null;
-  return { sessionId: tab.sessionId, agent: tab.agentId, cwd: tab.cwd, projectId: tab.projectId, state: tab.state, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), job: null, terminal: null };
+  return { sessionId: tab.sessionId, agent: tab.agentId, cwd: tab.cwd, projectId: tab.projectId, state: tab.state, ...(tab.state === "idle" && tab.seen === false ? { waiting: true } : {}), ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), job: null, terminal: null };
 }
 
 /** The agent tabs as a live source: a full listing, or one tab as it is now (`closed`: it left the list). */

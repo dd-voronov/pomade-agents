@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NEW_AGENT_ROUTE, agentPageOf, agentProjectOf, agentRoute, agentSessionsRoute, cloneSourceOf, isNewAgentRoute, newAgentRoute, selectedSessionOf, sessionsFilterRoute, sessionsPresetOf, sessionsRoute, viewFor } from "./routes.ts";
+import { NEW_AGENT_ROUTE, agentPageOf, analysisPageOf, analysisRoute, agentProjectOf, agentRoute, agentSessionsRoute, cloneSourceOf, isNewAgentRoute, newAgentRoute, selectedSessionOf, sessionOf, sessionResultsRoute, sessionsFilterRoute, sessionsPresetOf, sessionsRoute, viewFor } from "./routes.ts";
 
 describe("viewFor", () => {
   it("shows Live now in the panel, whatever the route", () => {
@@ -14,6 +14,8 @@ describe("viewFor", () => {
     expect(viewFor("tab", "roster")).toBe("roster");
     expect(viewFor("tab", "roster/claude-libra")).toBe("roster");
     expect(viewFor("tab", "settings")).toBe("settings");
+    expect(viewFor("tab", "numbers")).toBe("numbers");
+    for (const route of ["analysis", "analysis/graph", "analysis/graph/sig-0012", "analysis/nope"]) expect(viewFor("tab", route), route).toBe("analysis");
   });
 
   it("shows Sessions in a tab opened at the default or an unknown route", () => {
@@ -21,6 +23,7 @@ describe("viewFor", () => {
     expect(viewFor("tab", "rosters")).toBe("sessions");
     expect(viewFor("tab", "nope")).toBe("sessions");
     expect(viewFor("tab", "settingsx")).toBe("sessions");
+    expect(viewFor("tab", "analysisx/graph")).toBe("sessions");
   });
 });
 
@@ -37,6 +40,36 @@ describe("the Sessions route's selection", () => {
 
   it("selects nothing on any other route", () => {
     for (const route of ["sessions", "", "sessions/", "roster/x", "sessions/a/b", "sessions/%E0", "sessionsx/a"]) expect(selectedSessionOf(route)).toBeNull();
+  });
+});
+
+describe("the route of a session's results", () => {
+  it("selects the session and opens its results", () => {
+    expect(sessionResultsRoute("a/b")).toBe("sessions/a%2Fb/results");
+    expect(sessionOf(sessionResultsRoute("a/b"))).toEqual({ id: "a/b", results: true });
+    expect(sessionOf("sessions/s1")).toEqual({ id: "s1", results: false });
+    expect(selectedSessionOf("sessions/s1/results")).toBe("s1");
+  });
+
+  it("is null for anything else after the id", () => {
+    for (const route of ["sessions/s1/", "sessions/s1/facts", "sessions/s1/results/x", "sessions//results"]) expect(sessionOf(route), route).toBeNull();
+  });
+});
+
+describe("the Analysis routes", () => {
+  it("name a page, and what it opens there", () => {
+    expect(analysisRoute("runs")).toBe("analysis/runs");
+    expect(analysisPageOf("analysis/runs")).toEqual({ page: "runs", target: null });
+    for (const target of ["sig-0012", "a/b?c", "ünï"]) expect(analysisPageOf(analysisRoute("graph", target))).toEqual({ page: "graph", target });
+  });
+
+  it("fall back to Suggestions, and to the page without a target", () => {
+    for (const route of ["analysis", "analysis/", "analysis/nope", "analysis/nope/x"]) expect(analysisPageOf(route), route).toEqual({ page: "suggestions", target: null });
+    for (const route of ["analysis/graph/", "analysis/graph/%E0", "analysis/graph/a/b"]) expect(analysisPageOf(route), route).toEqual({ page: "graph", target: null });
+  });
+
+  it("are no other view's", () => {
+    for (const route of ["", "sessions", "numbers", "analysisx"]) expect(analysisPageOf(route), route).toBeNull();
   });
 });
 

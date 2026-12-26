@@ -4,5 +4,6 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["e2e", "playwright.config.ts", "playwright.pomade.config.ts"]
+  "include": ["e2e", "playwright.config.ts", "playwright.pomade.config.ts"],
+  "exclude": ["e2e/parts/page.tsx"]
 }

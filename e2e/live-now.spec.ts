@@ -1,6 +1,6 @@
 // The Live now panel (ARCHITECTURE §2.8): every agent tab that runs an agent, across projects, grouped by
 // project with the active one first and tagged "current"; two-line rows ordered Needs you →
-// Working → Idle; a click focuses the tab and Pomade switches to its project; a group header's click
+// Waiting → Working → Idle; a click focuses the tab and Pomade switches to its project; a group header's click
 // switches to the project and focuses no tab. The Agents icon's
 // badge counts the Needs you rows — set by the backend, so it is right before the panel was ever
 // opened — and clears when none is left. A Runner agent run is a ⏱ row with its job's name from its
@@ -11,6 +11,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { RUN_FINISHED_EVENT, RUN_STARTED_EVENT, RUN_WAITING_EVENT, type AgentRunStarted } from "../src/shared/runner-events.ts";
 import { SESSIONS_RENAME_METHOD } from "../src/shared/sessions.ts";
 import { expect, test } from "./fixtures.ts";
+import { hoursAgo } from "./roster-fixtures.ts";
 import { claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const NAMED = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -52,7 +53,7 @@ test.describe("with agents running in two projects and the Workspace", () => {
       .toBe(true);
     const { panel } = await openShell(page);
 
-    await expect(panel.getByTestId("live-now-count")).toHaveText("5 running · 1 needs you");
+    await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
     const groups = panel.getByTestId("live-group");
     await expect(panel.getByTestId("live-group-head")).toHaveText(["Alphacurrent3", "Beta1", "Workspace1"]);
 
@@ -73,7 +74,7 @@ test.describe("with agents running in two projects and the Workspace", () => {
     pomade.fake.updateAgentTab("tab-fresh", { state: "exited" });
     pomade.fake.updateAgentTab("tab-exited", { state: "idle" });
     await expect(panel.getByTestId("live-group-head")).toHaveText(["Betacurrent2", "Alpha2", "Workspace1"]);
-    await expect(panel.getByTestId("live-now-count")).toHaveText("5 running · 1 needs you");
+    await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
   });
 
   test("a row's click focuses its tab and Pomade switches to its project; a group header's switches to its project and focuses no tab", async ({ page, openShell, pomade, backend }) => {
@@ -164,15 +165,15 @@ test.describe("an unattended run", () => {
     await expect(row.getByTestId("live-row-state")).toHaveText("Working");
     await expect(row.getByTestId("live-row-agent")).toHaveText("unattended · Codex");
     await expect(panel.getByTestId("live-group-head")).toHaveText(["Alphacurrent1", "Beta1"]);
-    await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 1 needs you");
+    await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
     expect(pomade.fake.badges).toEqual({ agents: { count: 1, urgent: true } });
 
     // It stops for the user: red, since the wait began, counted; and it goes on.
-    pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: { prompt: "permission", since: minutesAgo(170) } } as JsonValue);
+    pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: { prompt: "permission", since: minutesAgo(150) } } as JsonValue);
     await expect(row.getByTestId("live-row-state")).toHaveText("Needs you");
     await expect(row.getByTestId("live-mark")).toHaveAttribute("data-state", "needs-you");
-    await expect(row.getByTestId("live-row-since")).toHaveText("2h");
-    await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 2 need you");
+    await expect(row.getByTestId("live-row-since")).toHaveText(hoursAgo(2.5));
+    await expect(panel.getByTestId("live-now-count")).toHaveText("2 need you");
     await expect.poll(() => pomade.fake.badges).toEqual({ agents: { count: 2, urgent: true } });
     pomade.fake.emitEvent(RUN_WAITING_EVENT, { ...run, waiting: null } as JsonValue);
     await expect(row.getByTestId("live-row-state")).toHaveText("Working");
@@ -189,11 +190,11 @@ test.describe("an unattended run", () => {
     pomade.fake.emitEvent(RUN_STARTED_EVENT, { ...bareRun, run: "20261124-040000-d4e5f6" } as JsonValue);
     const bare = panel.locator('[data-testid="live-row"][data-run="20261124-040000-d4e5f6"]');
     await expect(bare).toBeDisabled();
-    await expect(panel.getByTestId("live-now-count")).toHaveText("3 running · 1 needs you");
+    await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
 
     pomade.fake.emitEvent(RUN_FINISHED_EVENT, { ...run, result: "done", exitCode: 0 } as JsonValue);
     await expect(row).toHaveCount(0);
-    await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 1 needs you");
+    await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
 
     // Its group's header still switches to the project; one of a project Pomade no longer has changes nothing.
     const head = (project: string) => panel.locator(`[data-testid="live-group"][data-project="${project}"]`).getByTestId("live-group-head");

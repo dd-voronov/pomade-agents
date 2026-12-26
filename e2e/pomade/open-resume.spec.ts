@@ -1,6 +1,6 @@
-// Open / Resume inside a real Pomade: a seeded Claude session of the fixture folder agent — Done,
+// Open / Resume inside a real Pomade: a seeded Claude session of the fixture folder agent — Finished,
 // as the first run adopts it — resumes through `sessions.open` in a new agent tab bound to the
-// same session id, and becomes Active; a second open focuses that tab and adds none; once its
+// same session id, its status staying; a second open focuses that tab and adds none; once its
 // agent quits and hands the tab back to the shell, the session has no tab. The agent is the
 // stand-in (`STAND_IN_AGENT`), mapped onto the folder agent (`.pomade/agents.json`), which Pomade
 // starts with `--resume <id>`.
@@ -52,7 +52,7 @@ test.describe("Open / Resume in Pomade", () => {
     await sandbox.cleanup();
   });
 
-  test("a Done session resumes in a new agent tab bound to it and turns Active; Open again focuses that tab; once the agent quits it has no tab", async () => {
+  test("a Finished session resumes in a new agent tab bound to it, its status staying; Open again focuses that tab; once the agent quits it has no tab", async () => {
     const pomade = host ?? (await platformClient(sandbox));
     await expect
       .poll(async () => {
@@ -64,7 +64,7 @@ test.describe("Open / Resume in Pomade", () => {
       const answer = (await pomade.apps.call(manifest.id, SESSIONS_GET_METHOD, { id: SESSION }).catch(() => null)) as { session?: Session } | null;
       return answer?.session;
     };
-    await expect.poll(async () => (await session())?.record?.status, { timeout: 20_000 }).toBe("done");
+    await expect.poll(async () => (await session())?.record?.status, { timeout: 20_000 }).toBe("finished");
     expect((await session())?.tab).toBeNull();
 
     // Resume: Pomade starts the agent with --resume in a new tab, bound to the session.
@@ -75,7 +75,7 @@ test.describe("Open / Resume in Pomade", () => {
     await expect(page.getByTestId(`tab-title-${tabId}`)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(`AGENT_RESUMED ${SESSION}`)).toBeVisible({ timeout: 10_000 });
     await expect.poll(async () => (await session())?.tab?.tabId, { timeout: 10_000 }).toBe(tabId);
-    await expect.poll(async () => (await session())?.record?.status).toBe("active");
+    await expect.poll(async () => (await session())?.record?.status).toBe("finished");
 
     // Open again: the bound tab is focused; no second tab.
     const tabs = page.locator('[data-testid^="tab-title-"]');

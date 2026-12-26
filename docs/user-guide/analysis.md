@@ -1,0 +1,106 @@
+---
+doc: docs/user-guide/analysis.md
+audience: users
+holds: the Analysis pages — Suggestions, Graph with its map, and Runs with documents — and what the analysis gave for a session, task by task; what to allow so that a run at night does not stop to ask
+kind: reference
+---
+
+# Analysis
+
+The app can read your Done sessions and keep what later work needs: pieces of knowledge, how you write, facts about the work, and suggestions for
+how to work. Open it with **Analysis**, in the Agents icon's panel or at the top of the Agents tab. When it runs, and into which graph it writes, is in
+[Settings](settings.md#analysis). The agents that read use your accounts' tokens.
+
+## Suggestions
+
+What to do differently, with the proof from your sessions.
+
+- **To decide:** accept one as it is or in your own words (**Edit and accept…**), or refuse it with a reason; the next run reads your reasons.
+- **To apply:** the accepted ones. The app changes no document. Put them in yourself, or copy a group for an agent with its copy icon, then click
+  **Applied** or **Apply all**.
+- **Contradictions,** under To decide: two pieces of the graph that cannot both hold. Pick the one that does, or say **Both hold**.
+- **Run optimization** looks at the sessions analyzed since the last time. Choose what it is for: speed, your effort or tokens. The switch lets it run by
+  itself (needs Runner).
+
+The number beside **Suggestions** at the top counts what waits for your decision.
+
+## Graph
+
+Everything the analysis has kept, the newest change on top. The folder it comes from stands at the right; click it to change the folder in Settings.
+
+- **Search** finds pieces, quotes, topics and people. Click a row with # to see all that is linked to it; the filters work there too.
+- **Wrong** shows what you marked as wrong, **Orphans** what is linked to nothing.
+- Click a piece, then its neighbors. **Back** goes the same way back.
+- Keys: `/` search, `↑` `↓` through the list, `Esc` closes.
+
+### Map
+
+**List · Map** at the right switches to a map of the whole graph: areas, their topics, and single pieces as you come closer.
+
+- **Move:** drag, or the arrow keys. **Zoom:** the wheel, a pinch, a double click, `+` and `−`; `0` shows all of it.
+- **Click** anything for its card: a piece, a topic, an area, a line. From there **Zoom in**, **Hide** or **Open in the list**. **Show on the map** in the
+  list goes the other way. A dot with a number holds several pieces; a click zooms in to them.
+- **Search** (`/`) goes to what you pick.
+- **Hidden** lists what the map leaves out. Hide single ones or a whole kind, such as Projects; later ones of that kind are hidden too. The map closes
+  the gap. The list and the search still have them. Your own node is hidden at first.
+- **General** holds pieces that belong to no area. **Orphans** shows what is linked to nothing.
+- The map has two looks, Night sky and Ink on paper: [Settings](settings.md#analysis).
+
+## Runs
+
+When the analysis last ran, when it runs next, and every session and document by state.
+
+- **Run now** reads all that wait. **Analyze** on a row reads that one. **Analyze a session** takes any session, also one that still runs or was read before.
+- Click a session for its results, its chevron for the steps with their time and tokens. A document opens in its place.
+- **Drop a document** anywhere on the page: Word, RTF, ODT, PDF, Markdown or text, up to 10 MB. It is read for your language only. Whom it was for and in what
+  situation can be left out.
+- **Failed:** tried three times, now it waits for you. **Try again** starts over.
+- **Skipped:** left out, with the reason. Sessions that were Done before the analysis began are here too, and are read only by hand.
+
+## What the analysis gave
+
+Under a session's facts, **Analysis** says in one line what was found, or why there is nothing yet. Click it to see the knowledge with your words as proof,
+your language beside better words, the facts, and the suggestions that came from this session.
+
+- The flag marks a find as wrong, with a note if you like; **Undo** takes it back. A piece marked as wrong is left out of search, for agents too.
+- **How it was analyzed** shows each step with its time and tokens.
+- **Analyze now** reads a session at once, also one that still runs. It is in the menu of the session's row too. If a run is on, the session is first in line.
+
+## So that a run at night does not wait for you
+
+A run goes on in an agent of yours, by that agent's permission settings. If Claude Code asks before it runs a command, the first question stops
+the run until you answer it. Allow what a run needs once, in the `.claude/settings.json` of your workspace folder:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(pomade-agents analysis start *)",
+      "Bash(pomade-agents analysis next *)",
+      "Bash(pomade-agents analysis work *)",
+      "Bash(pomade-agents analysis hand-in *)",
+      "Bash(pomade-agents analysis fail *)",
+      "Bash(pomade-agents analysis end *)",
+      "Bash(pomade-agents analysis list *)",
+      "Bash(pomade-agents analysis results *)",
+      "Bash(pomade-agents analysis text *)",
+      "Bash(pomade-agents analysis facts *)",
+      "Bash(pomade-agents analysis contradictions *)",
+      "Bash(pomade-agents analysis suggestions *)",
+      "Read(//tmp/pomade-analysis/**)",
+      "Edit(//tmp/pomade-analysis/**)",
+      "Bash(rm -r /tmp/pomade-analysis/*)"
+    ]
+  }
+}
+```
+
+- If the file has `permissions` already, add the lines to its `allow`.
+- What they let any agent of this workspace do unasked:
+  - begin and end a run, take its work, give it up, and read what the sessions and documents say and what was found in them;
+  - `hand-in`: write finds and suggestions into the app's data, and, at the step that merges, pieces into the knowledge graph in the folder named in
+    [Settings](settings.md#analysis);
+  - read, write and delete files in `/tmp/pomade-analysis/`. The app's command takes files nowhere else.
+- What they do not: accept a suggestion, settle a contradiction or mark a piece as wrong. An agent that wants to do that still asks.
+- Starting the agents that read, and reading in the workspace, needs no rule. With Claude Code's **auto** mode its own check decides on starting them.
+- Try it by day first: **Run now**, and see that the tab goes to its end without a question.

@@ -7,13 +7,49 @@ import type { Surface } from "pomade-kit/sdk";
 export const SESSIONS_ROUTE = "sessions";
 export const ROSTER_ROUTE = "roster";
 
-export type View = "live-now" | "sessions" | "roster" | "settings";
+/** The Numbers page of the area Sessions. */
+export const NUMBERS_ROUTE = "numbers";
+export const ANALYSIS_ROUTE = "analysis";
 
-/** A tab at any route other than the Roster's shows Sessions, the app's default view. */
+export type View = "live-now" | "sessions" | "numbers" | "roster" | "analysis" | "settings";
+/** The views of the wide tab. */
+export type TabViewName = Exclude<View, "live-now">;
+
+/** A tab at a route no other view has shows Sessions, the app's default view. */
 export function viewFor(surface: Surface, route: string): View {
   if (surface === "panel") return "live-now";
-  if (route.split("/")[0] === SETTINGS_ROUTE) return "settings";
-  return route.split("/")[0] === ROSTER_ROUTE ? "roster" : "sessions";
+  const head = route.split("/")[0];
+  if (head === SETTINGS_ROUTE || head === ROSTER_ROUTE || head === ANALYSIS_ROUTE || head === NUMBERS_ROUTE) return head;
+  return "sessions";
+}
+
+/** The pages of the area Analysis, in the order the bar shows them. */
+export const ANALYSIS_PAGES = ["suggestions", "graph", "runs"] as const;
+export type AnalysisPage = (typeof ANALYSIS_PAGES)[number];
+
+/** The route of an Analysis page: `analysis/<page>`; with `target`, what it opens there: `analysis/<page>/<target>`, URI-encoded. */
+export function analysisRoute(page: AnalysisPage, target: string | null = null): string {
+  const route = `${ANALYSIS_ROUTE}/${page}`;
+  return target === null ? route : `${route}/${encodeURIComponent(target)}`;
+}
+
+/** The page an Analysis route names, and what it opens there; `null` for a route of another view. One with no page, or a page this
+ *  build does not know, is Suggestions. */
+export function analysisPageOf(route: string): { page: AnalysisPage; target: string | null } | null {
+  const [head, name, target, ...rest] = route.split("?")[0]?.split("/") ?? [];
+  if (head !== ANALYSIS_ROUTE) return null;
+  const page = ANALYSIS_PAGES.find((known) => known === name);
+  if (page === undefined) return { page: "suggestions", target: null };
+  return { page, target: target === undefined || target === "" || rest.length > 0 ? null : decoded(target) };
+}
+
+/** A part of a route as it was before it was URI-encoded; `null`: it is broken. */
+function decoded(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
 }
 
 /** The Sessions tab's route with `id` selected (`sessions/<id>`), or with nothing selected (`sessions`). */
@@ -21,18 +57,25 @@ export function sessionsRoute(id: string | null): string {
   return id === null ? SESSIONS_ROUTE : `${SESSIONS_ROUTE}/${encodeURIComponent(id)}`;
 }
 
-/** The session a Sessions route selects; `null` for `sessions`, `""` and any other route. */
-export function selectedSessionOf(route: string): string | null {
-  const prefix = `${SESSIONS_ROUTE}/`;
-  if (!route.startsWith(prefix)) return null;
-  const rest = route.slice(prefix.length);
-  if (rest === "" || rest.includes("/")) return null;
-  try {
-    return decodeURIComponent(rest);
-  } catch {
-    return null;
-  }
+/** What follows the id in the route of a session with its results open. */
+const RESULTS = "results";
+
+/** The Sessions route with `id` selected and what the analysis found in it open: `sessions/<id>/results`. */
+export function sessionResultsRoute(id: string): string {
+  return `${sessionsRoute(id)}/${RESULTS}`;
 }
+
+/** The session a Sessions route selects, and whether its results are open; `null` for `sessions`, `""` and any other route. */
+export function sessionOf(route: string): { id: string; results: boolean } | null {
+  const [head, part, opened, ...rest] = route.split("/");
+  if (head !== SESSIONS_ROUTE || part === undefined || part === "" || rest.length > 0) return null;
+  if (opened !== undefined && opened !== RESULTS) return null;
+  const id = decoded(part);
+  return id === null ? null : { id, results: opened === RESULTS };
+}
+
+/** The session a Sessions route selects; `null`: none. */
+export const selectedSessionOf = (route: string): string | null => sessionOf(route)?.id ?? null;
 
 /** The app's own Settings page (ARCHITECTURE §3.8), opened by the gear of the tab's bar. */
 export const SETTINGS_ROUTE = "settings";
@@ -81,12 +124,8 @@ export function agentPageOf(route: string): { agent: string; tab: AgentTab } | n
   const [head, id, tab, ...rest] = route.split("?")[0]?.split("/") ?? [];
   if (head !== ROSTER_ROUTE || id === undefined || id === "" || rest.length > 0) return null;
   if (id === "new") return null;
-  let agent: string;
-  try {
-    agent = decodeURIComponent(id);
-  } catch {
-    return null;
-  }
+  const agent = decoded(id);
+  if (agent === null) return null;
   return { agent, tab: AGENT_TABS.find((known) => known === tab) ?? "overview" };
 }
 

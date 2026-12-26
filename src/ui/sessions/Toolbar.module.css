@@ -1,10 +1,13 @@
 /* The toolbar row: the search field, the filter buttons, Clear and the match count. The bulk bar
-   takes the same 44 px row. */
+   is as tall, 44 px and in a narrow tab 80, so the rows do not move when the first one is checked. */
+
+.box {
+  container: toolbar / inline-size;
+  flex: none;
+}
 
 .bar {
-  container: toolbar / inline-size;
   display: flex;
-  flex: none;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -17,10 +20,18 @@
   position: relative;
   display: flex;
   /* It gives way before the filters do. */
-  flex: 1 100000 200px;
+  flex: 100000 100000 120px;
   align-items: center;
   min-width: 120px;
   max-width: 320px;
+}
+
+.filters {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .glyph {
@@ -85,61 +96,6 @@
   color: var(--text);
 }
 
-.button {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel-raised);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
-}
-
-.button:hover {
-  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
-}
-
-.button[aria-expanded="true"],
-.button[data-on] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--badge-fg);
-}
-
-.button > svg {
-  flex: none;
-}
-
-.buttonLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.caret {
-  display: inline-flex;
-  flex: none;
-  margin-right: -4px;
-  color: var(--text-faint);
-}
-
-.button[aria-expanded="true"] .caret,
-.button[data-on] .caret {
-  color: inherit;
-}
-
 .link {
   flex: none;
   margin-left: var(--space-1);
@@ -169,14 +125,38 @@
   white-space: nowrap;
 }
 
-/* A narrow tab: the Folder button is its icon and the match count leaves, so the other filters read whole. */
-@container toolbar (max-width: 680px) {
+/* A narrow tab: the search takes a line of its own, the Folder button is its icon and the match count leaves,
+   so the other filters read whole. */
+@container toolbar (max-width: 740px) {
+  .bar {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    height: 80px;
+  }
+
   .search {
-    min-width: 96px;
+    flex: none;
+    max-width: none;
+  }
+
+  .filters {
+    flex: none;
   }
 
   .count,
-  .button[data-kind="folder"] .buttonLabel {
+  .filters [data-filter="folder"] > [data-part="label"] {
     display: none;
+  }
+}
+
+@container toolbar (max-width: 480px) {
+  .filters > [data-filter] {
+    gap: 4px;
+    padding: 0 var(--space-2);
+  }
+
+  .filters {
+    gap: 6px;
   }
 }

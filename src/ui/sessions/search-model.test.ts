@@ -3,6 +3,7 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { SessionReport } from "../../shared/providers.ts";
 import type { Session, SessionRecord } from "../../shared/sessions.ts";
+import { startingMessage } from "../../shared/analysis-starting.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import {
   NO_FILTERS,
@@ -11,6 +12,7 @@ import {
   folderOf,
   highlightParts,
   isFiltering,
+  kindMenu,
   matchCount,
   matches,
   searchHits,
@@ -47,6 +49,21 @@ const pattern = (query: string): RegExp => {
   if (p === null) throw new Error("blank query");
   return p;
 };
+
+describe("a pasted message", () => {
+  const pasted = session({ first: 'Look at\n<pasted_content id="7f2a">\nthe notes of the evening\n</pasted_content id="7f2a">' });
+
+  it("is found by its words, also across the paste's edge, and shows them in the row", () => {
+    for (const query of ["notes of the evening", "look at the notes"]) {
+      expect(searchHits(pasted, pattern(query)), query).toBe(true);
+      expect(snippetOf(pasted, pattern(query)), query).toBeNull();
+    }
+  });
+
+  it("is not found by the tag's name, which nobody saw", () => {
+    expect(searchHits(pasted, pattern("pasted_content"))).toBe(false);
+  });
+});
 
 describe("the search's pattern", () => {
   it("is null for a blank field", () => {
@@ -93,6 +110,12 @@ describe("the snippet line", () => {
     expect(snippetOf(session({ name: "N", note: "needle", answer: "needle" }), pattern("needle"))).toBeNull();
     expect(snippetOf(session({ first: "a needle early", answer: "needle" }), pattern("needle"))).toBeNull();
     expect(snippetOf(session({ name: "N", first: "x" }), pattern("needle"))).toBeNull();
+  });
+
+  it("knows a session that leads an analysis by the name its row shows, and shows its first message for a match in that", () => {
+    const own = session({ first: startingMessage("Find out how it could go better.\n\n    pomade-agents analysis start --stream work") });
+    expect([searchHits(own, pattern("how we work")), snippetOf(own, pattern("how we work"))]).toEqual([true, null]);
+    expect(snippetOf(own, pattern("context (not"))?.label).toBe("First message");
   });
 
   it("shows a match far into an unnamed row's first message", () => {
@@ -257,6 +280,22 @@ describe("the search over a provider's report", () => {
     expect(snippetOf(onTask, pattern("shuffle"))).toEqual({ label: "Task", text: "Shuffle the answers" });
     expect(snippetOf(onTask, pattern("diver"))).toEqual({ label: "Role", text: "Diver" });
     expect(snippetOf(forGroup, pattern("diver"))).toBeNull();
+  });
+});
+
+describe("the Kind filter", () => {
+  const all = [testSession({ id: "a" }), testSession({ id: "b", kind: "crew" }), testSession({ id: "c", kind: "crew" }), testSession({ id: "d", kind: "test", kindByHand: true })];
+  const criteria = (kind: string | null): Criteria => ({ pattern: null, filters: { ...NO_FILTERS, kind }, folder: (s) => folderOf(s, true, []) });
+
+  it("leaves the sessions of one kind", () => {
+    expect(all.filter((s) => matches(s, criteria("crew"))).map((s) => s.id)).toEqual(["b", "c"]);
+    expect(isFiltering(criteria("crew"))).toBe(true);
+  });
+
+  it("offers every kind with its count, also one no session has", () => {
+    const menu = kindMenu(all, criteria("crew"));
+    expect(menu.all).toBe(4);
+    expect(menu.options.map((o) => [o.label, o.count])).toEqual([["Yours", 1], ["Crew", 2], ["Job", 0], ["Background", 0], ["Test", 1]]);
   });
 });
 

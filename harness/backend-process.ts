@@ -3,7 +3,9 @@
 // (HOST-API §2 "Backends").
 
 import { spawn } from "node:child_process";
-import { dirname } from "node:path";
+import { dirname, resolve, sep } from "node:path";
+
+import { POMADE_ENV } from "pomade-kit/protocol";
 
 import type { Sandbox } from "./sandbox.ts";
 
@@ -41,10 +43,19 @@ export interface SpawnBackendOptions {
   env?: Readonly<Record<string, string | undefined>>;
 }
 
+/** The variables that say where the backend reads and writes. The app removes files of the agents (its archive), so a backend
+ *  under test never starts with one of them outside its sandbox. */
+const PLACES = ["HOME", POMADE_ENV.workspace, POMADE_ENV.appState];
+
 export function spawnBackend(sandbox: Sandbox, options: SpawnBackendOptions): BackendProcess {
+  const env = { ...sandbox.backendEnv(), ...options.pomade?.env(), ...options.env };
+  for (const name of PLACES) {
+    const place = env[name];
+    if (place !== undefined && !resolve(place).startsWith(sandbox.root + sep)) throw new Error(`backend: ${name} is ${place}, outside the sandbox ${sandbox.root}`);
+  }
   const child = spawn(process.execPath, [...(options.nodeArgs ?? []), options.entry], {
     cwd: dirname(dirname(options.entry)),
-    env: { ...sandbox.backendEnv(), ...options.pomade?.env(), ...options.env },
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   const { pid } = child;

@@ -8,6 +8,7 @@
 import { AGENT_TAB_TITLE_MAX, SESSION_LIVE_STATES, SESSION_STATUSES, type SessionLiveState, type SessionStatus } from "pomade-kit/protocol";
 
 import { isSessionReport, type SessionReport } from "./providers.ts";
+import { isMoveReason, isRecordedMove, isSessionKind, type RecordedMove, type SessionKind, type StatusMove } from "./session-kinds.ts";
 import type { Spent } from "./usage-by-day.ts";
 
 /** Answers `SessionsAnswer`: every session, or the changes since a revision. */
@@ -15,6 +16,9 @@ export const SESSIONS_LIST_METHOD = "sessions.list";
 
 /** Sets the status (and the note) of one or more sessions; answers `SessionsUpdated`. */
 export const SESSIONS_SET_STATUS_METHOD = "sessions.setStatus";
+
+/** Sets the kind of one or more sessions, or lets the app decide it again; answers `SessionsUpdated`. */
+export const SESSIONS_SET_KIND_METHOD = "sessions.setKind";
 
 /** Names a session, or makes it unnamed; answers `SessionsUpdated`. */
 export const SESSIONS_RENAME_METHOD = "sessions.rename";
@@ -27,6 +31,9 @@ export const SESSIONS_GET_METHOD = "sessions.get";
 
 /** A session's last agent answer; answers `SessionsLastMessageResult`. */
 export const SESSIONS_LAST_MESSAGE_METHOD = "sessions.lastMessage";
+
+/** Takes note of a session's crash (`Session.crashedAt`), its status unchanged; answers `SessionsUpdated`. */
+export const SESSIONS_DISMISS_CRASH_METHOD = "sessions.dismissCrash";
 
 /** The sessions started in a folder within a time window; answers `SessionsFindResult`. */
 export const SESSIONS_FIND_METHOD = "sessions.find";
@@ -73,6 +80,11 @@ export type SessionSummary = {
   agent: string;
   /** The transcript file, absolute: unique per summary. */
   transcript: string;
+  /** True: that file is gone, and all this comes from the app's own copy of it. */
+  fromCopy: boolean;
+  /** The folder the user added in Settings that it is read from, absolute; `null`: its agent's own. Its agent does not look
+   *  there, so it cannot be resumed. */
+  addedFolder: string | null;
   /** The start folder: the first recorded working folder. */
   cwd: string | null;
   /** The git branch recorded at the start; `null` when the provider records none. */
@@ -95,6 +107,12 @@ export type SessionSummary = {
   lastMessage: TimedText | null;
   /** The agent's last text answer. */
   lastAnswer: TimedText | null;
+  /** How many messages the user sent, the first prompt included, whoever gave it; an exit command is none. */
+  prompts: number;
+  /** When its latest turn started, ISO 8601: a message of the user's, or a notification its agent went on from. */
+  turnAt: string | null;
+  /** It ran only by a script (`claude -p`), with nobody watching. */
+  unattended: boolean;
   /** Lines that were not JSON, skipped. */
   malformedLines: number;
 };
@@ -109,8 +127,13 @@ export type SessionRecord = {
   /** Absent: unnamed. */
   name?: string;
   status: SessionStatus;
+  /** The last change of `status`: when, and why when the app made it. Void when `to` is not the status: the
+   *  file was changed by hand, or by a version of the app that does not keep it. */
+  moved?: RecordedMove;
   /** One line. */
   note?: string;
+  /** The kind the user set; absent: the app decides. */
+  kind?: SessionKind;
   /** The effective project's stable id — the first, when several share the start folder; absent: the Workspace. */
   project?: string;
   /** The effective project's folder, workspace-relative, as Pomade names it now. */
@@ -181,10 +204,24 @@ export type Session = {
   live: SessionLiveState;
   /** When the backend saw it enter `live` (ISO 8601); `null`: Closed, and not seen live since the backend started. */
   liveSince: string | null;
+  /** Its last turn ended and the user has not looked at it yet: what the app shows as Waiting. `live` is
+   *  then `idle`. False with a Pomade that does not say. */
+  waiting: boolean;
+  /** When its agent crashed in its tab (ISO 8601), until the session runs again or the crash is dismissed;
+   *  `live` is then `closed`. `null`: no crash, or an agent provider's session, whose app tells of it. */
+  crashedAt: string | null;
   /** The agent tab Pomade lists bound to it — a live one first; `null` when none is. */
   tab: SessionTab | null;
   /** Why the Sessions tab hides it; `null`: shown. Every read lists it all the same. */
   hidden: HiddenReason | null;
+  /** What sort of session it is: the kind the user set, else `kindFound`. */
+  kind: SessionKind;
+  /** The kind the app found. */
+  kindFound: SessionKind;
+  /** The user set `kind`. */
+  kindByHand: boolean;
+  /** Why and when the app moved it to its status; `null`: the user set the status, or it never changed. */
+  move: StatusMove | null;
   /** True for a work session (ARCHITECTURE §2.9, `isWorkSession`): every count and sum is over these. */
   work: boolean;
   /** The app of the agent provider whose session it is: the one that reported it, else the one whose own
@@ -227,6 +264,12 @@ export type SetStatusParams = {
   note?: string | null;
 };
 
+export type SetKindParams = {
+  ids: string[];
+  /** `null`: the app decides again. No status changes. */
+  kind: SessionKind | null;
+};
+
 export type RenameParams = {
   id: string;
   /** The new name; `null` or empty: unnamed. */
@@ -260,8 +303,12 @@ export type SessionsOpenResult = {
   opened: "tab" | "run" | "resumed";
   /** The agent tab in front now; `null` for a run's terminal. */
   tabId: string | null;
-  /** The session as it is now: a resumed one Active. */
+  /** The session as it is now. Opening changes no status. */
   session: Session;
+};
+
+export type DismissCrashParams = {
+  id: string;
 };
 
 export type SessionsGetParams = {
@@ -360,6 +407,8 @@ export function isSessionSummary(value: unknown): value is SessionSummary {
     isSessionProvider(v.provider) &&
     typeof v.agent === "string" &&
     typeof v.transcript === "string" &&
+    typeof v.fromCopy === "boolean" &&
+    isStringOrNull(v.addedFolder) &&
     isStringOrNull(v.cwd) &&
     isStringOrNull(v.branch) &&
     isStringOrNull(v.startedAt) &&
@@ -373,6 +422,9 @@ export function isSessionSummary(value: unknown): value is SessionSummary {
     isTimedTextOrNull(v.firstMessage) &&
     isTimedTextOrNull(v.lastMessage) &&
     isTimedTextOrNull(v.lastAnswer) &&
+    isCount(v.prompts) &&
+    isStringOrNull(v.turnAt) &&
+    typeof v.unattended === "boolean" &&
     isCount(v.malformedLines)
   );
 }
@@ -384,7 +436,9 @@ export const SESSION_RECORD_KEYS = [
   "agent",
   "name",
   "status",
+  "moved",
   "note",
+  "kind",
   "project",
   "projectRoot",
   "projectOverride",
@@ -412,7 +466,9 @@ export function isSessionRecord(value: unknown): value is SessionRecord {
     isText(v.agent) &&
     oneLine(v.name) &&
     isSessionStatus(v.status) &&
+    (v.moved === undefined || isRecordedMove(v.moved)) &&
     oneLine(v.note) &&
+    (v.kind === undefined || isSessionKind(v.kind)) &&
     isOptionalText(v.project) &&
     (v.projectRoot === undefined || typeof v.projectRoot === "string") &&
     (v.projectOverride === undefined || v.projectOverride === true) &&
@@ -439,6 +495,8 @@ function isAttribution(v: unknown): v is Attribution {
   );
 }
 
+const isMoveOrNull = (v: unknown): boolean => v === null || (isObject(v) && isSessionStatus(v.to) && isMoveReason(v.why) && typeof v.at === "string");
+
 export function isSession(value: unknown): value is Session {
   if (!isObject(value)) return false;
   const v = value;
@@ -451,8 +509,14 @@ export function isSession(value: unknown): value is Session {
     isStringOrNull(v.folderInProject) &&
     (SESSION_LIVE_STATES as readonly unknown[]).includes(v.live) &&
     isStringOrNull(v.liveSince) &&
+    typeof v.waiting === "boolean" &&
+    isStringOrNull(v.crashedAt) &&
     (v.tab === null || (isObject(v.tab) && isText(v.tab.tabId) && isText(v.tab.projectId))) &&
     (v.hidden === null || v.hidden === "empty") &&
+    isSessionKind(v.kind) &&
+    isSessionKind(v.kindFound) &&
+    typeof v.kindByHand === "boolean" &&
+    isMoveOrNull(v.move) &&
     typeof v.work === "boolean" &&
     isStringOrNull(v.startedByApp) &&
     (v.reported === null || isSessionReport(v.reported))

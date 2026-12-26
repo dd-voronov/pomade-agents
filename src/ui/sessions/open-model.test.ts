@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionReport } from "../../shared/providers.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
-import { notOpenedText, openHint, openKind, openLabel, openTooltip, openedText, pageNotOpenedText } from "./open-model.ts";
+import { notOpenedText, openHint, openKind, openLabel, openRefusal, openTooltip, openedText, pageNotOpenedText } from "./open-model.ts";
 
 const NAMES = new Map([["alpha", "Alpha"]]);
 
@@ -25,23 +25,35 @@ describe("Open / Resume", () => {
     expect(openKind(session())).toBe("resumed");
   });
 
-  it("hints that a resume sets the status back to Active, only where it will", () => {
-    expect(openHint(session())).toBe("Resume sets the status back to Active.");
-    expect(openHint(session({ record: { id: "s1", provider: "claude-code", agent: "claude", status: "active" } }))).toBeNull();
+  it("hints why it cannot be resumed, and what a new turn does to the status where it moves it", () => {
+    const record = { id: "s1", provider: "claude-code", agent: "claude" } as const;
+    const moves = "The status changes to Active when the agent starts a new turn.";
+    for (const status of ["on-hold", "finished", "done"] as const) expect(openHint(session({ record: { ...record, status } }))).toBe(moves);
+    for (const status of ["active", "done-skip"] as const) expect(openHint(session({ record: { ...record, status } }))).toBeNull();
+    // A session a closed task made Done stays Done.
+    expect(openHint(session({ record: { ...record, status: "done", closedTask: { id: "t-1", madeDone: true } } }))).toBeNull();
     expect(openHint(session({ tab: { tabId: "t", projectId: "alpha" } }))).toBeNull();
     expect(openHint(session({ hidden: "empty" }))).toBe("It holds no messages, so there is nothing to resume.");
   });
 
+  it("refuses to resume a session read from a folder the user added, and nothing else of it", () => {
+    const added = (over: Partial<Session> = {}): Session => session({ summary: testSummary({ addedFolder: "/old-mac/projects" }), ...over });
+    const why = "Its transcript is in a folder you added. No agent looks there, so it cannot be resumed.";
+    expect(openRefusal(added())).toBe(why);
+    expect(openHint(added())).toBe(why);
+    expect(openTooltip(added())).toBe(why);
+    expect(openRefusal(added({ tab: { tabId: "t", projectId: "alpha" } }))).toBeNull();
+    expect(openRefusal(session({}))).toBeNull();
+  });
+
   it("says what was done", () => {
-    const before = session();
     const active = session({ record: { id: "s1", provider: "claude-code", agent: "claude", status: "active" } });
-    expect(openedText(before, { opened: "resumed", tabId: "t", session: active }, NAMES)).toBe("Resumed in a new agent tab in Alpha · status set to Active");
-    expect(openedText(active, { opened: "resumed", tabId: "t", session: active }, NAMES)).toBe("Resumed in a new agent tab in Alpha");
+    expect(openedText({ opened: "resumed", tabId: "t", session: active }, NAMES)).toBe("Resumed in a new agent tab in Alpha");
     const workspace = session({ attribution: { projects: [], by: "workspace", sharedFolder: false } });
-    expect(openedText(workspace, { opened: "resumed", tabId: "t", session: workspace }, NAMES)).toBe("Resumed in a new agent tab in the Workspace");
-    expect(openedText(active, { opened: "tab", tabId: "t", session: active }, NAMES)).toBe("Focused the open tab “Fix the flaky spec”");
+    expect(openedText({ opened: "resumed", tabId: "t", session: workspace }, NAMES)).toBe("Resumed in a new agent tab in the Workspace");
+    expect(openedText({ opened: "tab", tabId: "t", session: active }, NAMES)).toBe("Focused the open tab “Fix the flaky spec”");
     const run = session({ record: { id: "s1", provider: "claude-code", agent: "claude", status: "active", startedByRunner: { job: "Nightly" } } });
-    expect(openedText(run, { opened: "run", tabId: null, session: run }, NAMES)).toBe("Opened the terminal of the run “Nightly”");
+    expect(openedText({ opened: "run", tabId: null, session: run }, NAMES)).toBe("Opened the terminal of the run “Nightly”");
   });
 
   it("says why nothing was done: the backend's words, or plain ones when it did not answer", () => {

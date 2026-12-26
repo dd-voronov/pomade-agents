@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/testing.md
 audience: engineers, product
-holds: how the app is tested — the gate, unit tests, the fake Pomade and its window, the sandbox, the command process harness, the Playwright fixtures, dev:fake, and the smoke inside a real Pomade
+holds: how the app is tested — the gate, unit tests, the fake Pomade and its window, the sandbox, the command process harness, the Playwright fixtures, dev:fake, the specs inside a real Pomade, and the try-out for a person
 kind: reference
 ---
 
@@ -114,7 +114,8 @@ test can never read the real stores or the real `Apps/`.
 `spawnBackend(sandbox, { entry, nodeArgs?, echo?, pomade?, env? })` (`harness/backend-process.ts`) runs
 the backend as Pomade does — Node in the build folder, SIGTERM then SIGKILL after the 3 s grace — and
 exposes `output()`, `running()` and `stop()` (`{ code, signal, killed }`). Environment layers: sandbox,
-then `pomade.env()`, then `env` (`undefined` unsets).
+then `pomade.env()`, then `env` (`undefined` unsets). It refuses to start a backend whose `HOME`, workspace or state folder lies
+outside the sandbox: the backend can delete agents' files ([archive](../stores/archive.md)).
 
 `runCommand(entry, args, env)` (`harness/command-process.ts`) runs the built `pomade-agents` command
 (`BUILT_COMMAND` in `harness/app.ts`, `dist/cli/pomade-agents.mjs`) on Node as Pomade's shim does and
@@ -148,7 +149,7 @@ set with `test.use`:
 
 A spec that does not use `backend` runs with none, which is how "backend not answering" is tested.
 `e2e/transcripts.ts` writes Claude Code transcript lines into a sandbox (`prompt`, `answer`,
-`claudeSession`, `projectFolder`, `seedIntoProject`). `e2e/roster-fixtures.ts` is a roster to look
+`claudeSession`, `projectFolder`, `seedIntoProject`). `e2e/old-sessions-fixtures.ts` seeds sessions old enough for the archive and a folder of an old Mac. `e2e/roster-fixtures.ts` is a roster to look
 at: `seedRoster(sandbox)` writes agent folders and profiles (a very long id and role among them)
 and each agent's work sessions (`SESSION_PLAN`, `agentSession`) before the backend starts, and
 `ROSTER_PROJECTS` is the projects, with long names and the agents each offers, that the fake
@@ -186,10 +187,11 @@ sandbox path. Nothing touches the real home or `Apps/`; the sandbox is removed o
 60 s timeout) against a real, built Pomade driven through Electron. `POMADE_REPO` names the checkout
 (default `../Pomade`); it is only read — its `out/main/index.js`, Electron binary and `bin/pomade` —
 and a missing piece fails with "point POMADE_REPO at a built Pomade checkout". `launchPomade`
-(`e2e/pomade/pomade.ts`) isolates it completely: `HOME`, `POMADE_USER_DATA` and `POMADE_WORKSPACE` are the
-sandbox's, `NODE_ENV=test` keeps Pomade's own home folder and shell-profile line off and its window off the screen
-(transparent, at the display's edge, never active, no Dock icon), every inherited
-`POMADE_*` and `ELECTRON_*` variable is dropped, and `POMADE_DEV_APPS` dev-links the build folder. Its
+(`e2e/pomade/pomade.ts`) isolates it completely: `pomadeEnv` (`harness/real-pomade.ts`) is its **whole** environment, with every place in the
+sandbox — the home folder macOS answers too (`CFFIXED_USER_HOME`) — and nothing of the caller's, whose
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `ZDOTDIR` would lead its agents to real stores. `outsideSandbox` checks those places
+before the launch and refuses one outside. `NODE_ENV=test` keeps Pomade's own home folder and shell-profile line off and its window off the screen
+(transparent, at the display's edge, never active, no Dock icon), and `POMADE_DEV_APPS` dev-links the build folder. Its
 third argument, `pomadeHome`, sets `POMADE_HOME` and so turns Pomade's commands on (they are off without
 it): Pomade writes its shims into `<pomadeHome>/bin` and puts that folder first on its terminals' `PATH`.
 
@@ -204,21 +206,61 @@ The specs cover what a fake cannot:
   build updates the open panel and restarts the backend with no Pomade restart.
 - `tab-titles` — a rename in the app becomes the tab's title on Pomade's tab strip, and the user's
   tab rename renames the session.
-- `open-resume` — a Done session resumes in a new agent tab bound to it and turns Active; a second
+- `open-resume` — a Finished session resumes in a new agent tab bound to it and keeps its status; a second
   open focuses it; the session has no tab once the agent quits.
 
 - `command` — an agent in a real agent tab runs `pomade-agents show --json` off its terminal's `PATH`
   (the shim, `POMADE_TAB_ID`, the socket and the broker are Pomade's) and gets the session that tab is
   bound to; run with a `pomadeHome`.
+- `analysis` — the [analysis](../analysis/runs.md) on Pomade's own runtime, shim and tabs: the skills placed, a session marked Done copied and due, a Word document dropped into
+  the folder read. Run now opens a tab whose agent gets the message whole, in one paste; the session is a Job, a second start is refused, and the closed tab leaves it Finished and
+  never analysed. That agent leads a run from its terminal, over extract, review, merge and language, into the graph and the database; a tab closed in the middle ends its run; a run
+  over how the work goes ends in a suggestion.
+- `analysis-runner` — the analysis' two jobs with the real Runner app, whose built `dist/` `RUNNER_DIST` names (skipped without it). Runner takes both files, plans the times this app
+  tells, and shows them on and off; what is switched with `pomade-runner` or saved in Runner's form is what `analysis.schedule` answers. At its time Runner starts the
+  run in a terminal of its own, the agent leads it, and Runner ends it as done. It waits for a minute to come round. `harness/runner.ts` starts Runner's scheduler as its login item would,
+  on the sandbox alone, and stops it with its keeper.
 - `start-on-model` — another app (a dev-linked stand-in with a command of its own) launches agents with
   `agentTabs.launch` on a named model and effort: the agent gets exactly the arguments `roster.launchSpec`
   answers for them, Claude Code's and Codex's forms, and the Agents app shows the session on that model; a
   launch without them passes nothing.
 
-Agent tabs there run `STAND_IN_AGENT`, a zsh script mapped onto the fixture folder agent
+The [status model](../sessions/status.md), each through the app's API, Live now, the badge on the strip icon and the Sessions tab:
+
+- `live-states` — Working, Waiting, Needs you and Idle as real tabs are looked at or left, and amber or red on the badge.
+- `status-moves` — closing a tab, `/exit`, `/clear` (with a long pause after it too), the keys 1 to 5, a resume and the turn after it, and Pomade quitting and
+  starting again.
+- `crash` — an agent that exits with an error is red until it is resumed, dismissed or its dead tab is closed, over a restart too.
+- `originals-gone` — a session resumes from the app's copy, and the archive, turned on in Settings, removes only what it may.
+
+These four and the two of the analysis drive a **`Desk`** (`e2e/pomade/desk.ts`): one sandbox, Pomade started and quit on it as often as the spec needs, and a
+person's acts — start an agent, type, look at a tab, close it, set a status. Its agents are `harness/claude-screen.mjs`, a stand-in for
+Claude Code's **full-screen interface**. Pomade learns of a turn from what the agent prints and from its transcript, so the stand-in
+prints and writes what Claude Code does. What an agent does by itself is an order (`desk.order(id, "question")`), since
+typing into a tab is also looking at it. Its header lists the orders. With `claude` the stand-in is Claude Code itself too, with `commands` Pomade's commands are on, and `apps` are
+other apps' build folders; `desk.runs(id, command)` has the agent run a shell command in its terminal, as Claude Code's Bash tool does. A long paste is recorded in
+`<pasted_content>` tags, as Claude Code records it.
+
+Agent tabs of the other specs run `STAND_IN_AGENT`, a zsh script mapped onto the fixture folder agent
 (`.pomade/agents.json`; one script per agent, since Pomade tells the agent in a tab by its command): ready at
 once, says what it was started with (`AGENT_ARGS[…]`), echoes every prompt, writes a Claude-shaped transcript
 on its first prompt (with an answer on its `--model` and `--effort`, when given), takes `--resume <id>`, and on the prompt `/show` runs `pomade-agents show --json` into `<store>/show.json`
 and says `AGENT_SHOWED <exit status>`. The specs kill any backend pid still alive in `afterAll`.
 
-Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054, T-060, T-061, T-062, T-063.
+## A try-out for a person
+
+`npm run try:pomade` builds, then opens the same real Pomade (`POMADE_REPO`) for a person to click around in: a normal window in front, on a
+sandbox full of made-up sessions (`scripts/try-out-sessions.ts`) that show every status, kind and live state, and what the archive takes. It
+prints where everything is, what each made-up thing is for and what to type to the stand-in agent, which at its own pace
+(`STAND_IN_PACE_MS`) needs no orders.
+
+- **It cannot start on real places.** `scripts/try-pomade.ts` launches with `pomadeEnv` and refuses when `outsideSandbox` finds a place outside; once
+  the app answers, it checks where the app works too. A plain terminal tab is still a real shell of the user's.
+- **It runs beside other Pomades.** Its workspace lock, sockets and keys are in the sandbox, and Pomade's command folder and
+  background jobs are off. The one thing shared is macOS's own preferences file of every unpackaged Electron
+  (`com.github.Electron`), which holds no data of Pomade.
+- **It ends whole.** When Pomade quits or the command is stopped, it ends the processes it saw start below its Pomade and removes its sandbox.
+- For a program: `POMADE_MAIN_BACKGROUND=1` leaves the window behind the others, and arguments go to Electron
+  (`node scripts/try-pomade.ts --remote-debugging-port=<port>`). A window without the focus looks at no tab, so there a turn ends Waiting.
+
+Tickets: T-002, T-020, T-027, T-029, T-031, T-032, T-048, T-051, T-052, T-053, T-054, T-060, T-061, T-062, T-063, T-075, T-091.

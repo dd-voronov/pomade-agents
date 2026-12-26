@@ -89,7 +89,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   margin: 0;
   padding: 2px var(--space-4) 0;
   color: var(--text-muted);
@@ -102,6 +102,11 @@
 
 .liveWord[data-state="needs-you"] {
   color: var(--danger);
+  font-weight: var(--fw-semibold);
+}
+
+.liveWord[data-state="waiting"] {
+  color: var(--git-modified);
   font-weight: var(--fw-semibold);
 }
 
@@ -143,7 +148,12 @@
   text-overflow: ellipsis;
 }
 
-.action:hover {
+.action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.action:hover:not(:disabled) {
   background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
 }
 
@@ -160,7 +170,7 @@
   color: var(--accent-contrast);
 }
 
-.primary:hover {
+.primary:hover:not(:disabled) {
   border-color: var(--accent-hover);
   background: var(--accent-hover);
 }
@@ -259,13 +269,69 @@
   cursor: default;
 }
 
-/* A narrow panel lays the four statuses out two by two, so each label reads whole. */
-@container detail (max-width: 420px) {
+/* A narrow panel lays the statuses out in two rows, three and two, so each label reads whole. */
+@container detail (max-width: 520px) {
   .segmented {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px;
   }
+
+  .segment {
+    grid-column: span 2;
+    gap: 5px;
+    padding: 0 2px;
+  }
+
+  .segment:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+/* Why the app moved the status. */
+.moved {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+/* The kind: its value is the button that changes it. It takes no more height than a line of text. */
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  margin: -2px 0;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.kind:hover {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
+.kind svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.kind[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.kind[aria-expanded="true"] svg {
+  color: inherit;
 }
 
 .segmentLabel {
@@ -412,4 +478,25 @@
 .more {
   margin-top: var(--space-1);
   font-size: var(--fs-sm);
+}
+
+/* The narrowest panel: the statuses in two columns, and each fact's value under its name. */
+@container detail (max-width: 240px) {
+  .segment,
+  .segment:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+
+  .segment:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .facts dd {
+    margin-bottom: 6px;
+  }
 }

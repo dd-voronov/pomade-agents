@@ -236,4 +236,52 @@ describe("a message a session writes again further on", () => {
     expect(s.tokens.output).toBe(12);
     expect(s.context?.used).toBe(5);
   });
+
+  describe("whose turns, and who ran it", () => {
+    const T = (minute: number): string => `2026-11-20T09:${String(minute).padStart(2, "0")}:00.000Z`;
+    const user = (minute: number, content: unknown, patch: object = {}): object => ({ type: "user", message: { role: "user", content }, origin: { kind: "human" }, promptSource: "typed", timestamp: T(minute), cwd: "/work/alpha", entrypoint: "cli", ...patch });
+    const answer = (minute: number, patch: object = {}): object => ({ type: "assistant", message: { id: `m${minute}`, model: "claude-opus-5-5", role: "assistant", content: [{ type: "text", text: "Yes" }], usage: { input_tokens: 1, output_tokens: 1 } }, timestamp: T(minute), entrypoint: "cli", ...patch });
+    const queued = (minute: number, prompt: string, patch: object = {}): object => ({ type: "attachment", attachment: { type: "queued_command", prompt, ...patch }, timestamp: T(minute), entrypoint: "cli" });
+    const of = (...records: object[]) => {
+      const { prompts, turnAt, unattended } = summaryOf("claude-code", records.map((r) => `${JSON.stringify(r)}\n`).join(""));
+      return { prompts, turnAt, unattended };
+    };
+
+    it("counts what the user sent, however it was sent, and starts a turn with it", () => {
+      expect(of(user(1, "Plan it"), answer(2), user(3, "Read notes/plan.md"), user(4, [{ type: "image", source: {} }]))).toEqual({ prompts: 3, turnAt: T(4), unattended: false });
+      // Sent while the agent works: one more message, the same turn.
+      expect(of(user(1, "Plan it"), queued(2, "And test it"), queued(3, "done", { commandMode: "task-notification" }), answer(4))).toMatchObject({ prompts: 2, turnAt: T(1) });
+    });
+
+    it("counts no exit, tool result, local command or injected text, and starts no turn with one", () => {
+      const quiet = [
+        user(3, "/exit"),
+        user(4, "<command-name>/exit</command-name>\n<command-args></command-args>"),
+        queued(5, "/exit"),
+        user(6, [{ type: "tool_result", tool_use_id: "x", content: "ok" }], { origin: undefined, promptSource: undefined }),
+        user(7, "<local-command-stdout>Bye!</local-command-stdout>", { origin: undefined, promptSource: undefined }),
+        user(8, "Caveat", { isMeta: true }),
+      ];
+      expect(of(user(1, "Plan it"), answer(2), ...quiet)).toEqual({ prompts: 1, turnAt: T(1), unattended: false });
+    });
+
+    it("starts a turn when the agent goes on from a finished background task, once it does", () => {
+      const note = user(5, "<task-notification>done</task-notification>", { origin: { kind: "task-notification" }, promptSource: "system" });
+      expect(of(user(1, "Plan it"), answer(2), note)).toMatchObject({ prompts: 1, turnAt: T(1) });
+      expect(of(user(1, "Plan it"), answer(2), note, answer(6), answer(7))).toMatchObject({ prompts: 1, turnAt: T(6) });
+    });
+
+    it("takes no copied record of a fork's parent for one of its own", () => {
+      const copied = { forkedFrom: { sessionId: "p", messageUuid: "u" } };
+      expect(of(user(1, "Plan it", copied), answer(2, copied), user(3, "Go another way"))).toMatchObject({ prompts: 1, turnAt: T(3) });
+      expect(of(user(1, "Plan it", copied), answer(2, copied))).toMatchObject({ prompts: 0, turnAt: null });
+    });
+
+    it("is unattended while only a script ran it", () => {
+      const script = { entrypoint: "sdk-cli" };
+      expect(of(user(1, "Plan it", script), answer(2, script)).unattended).toBe(true);
+      expect(of(user(1, "Plan it", script), answer(2, script), user(3, "Now me")).unattended).toBe(false);
+      expect(of(user(1, "Plan it", { entrypoint: undefined })).unattended).toBe(false);
+    });
+  });
 });

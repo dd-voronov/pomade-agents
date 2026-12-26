@@ -4,20 +4,31 @@
 // (HOST-API §2 "Backends") and read the accounts' limits. Pomade starts it with the app and stops it with SIGTERM; a requested
 // stop publishes the status changes still inside their window first.
 
+import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-import type { HostClient } from "pomade-kit/sdk";
+import { HostError, type HostClient } from "pomade-kit/sdk";
 import { stayConnected } from "pomade-kit/node";
 
 import type { AppInfo } from "../../shared/api.ts";
-import { STATUS_WINDOW_MS } from "../../shared/session-events.ts";
+import { SESSION_CLOSED_EVENT, STATUS_WINDOW_MS } from "../../shared/session-events.ts";
 import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type RosterCreating } from "../../shared/roster.ts";
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
 import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
 import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
+import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
+import { GRAPH_MAP_CHANGED_EVENT } from "../../shared/graph-map.ts";
+import { GRAPH_CHANGED_EVENT } from "../../shared/graph-page.ts";
+import { createAnalysisService, projectOf, titleOf } from "../analysis/runs/service.ts";
+import { createRunNow } from "../analysis/starting/run-now.ts";
+import { createSchedules } from "../analysis/starting/schedules.ts";
+import { createAnalysis } from "../analysis/analysis.ts";
+import type { StartedBy } from "../analysis/authorship.ts";
+import { endingWith, startCounting } from "../analysis/counting.ts";
+import { analysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
 import { createClaudeCli } from "../limits/claude-cli.ts";
@@ -26,7 +37,7 @@ import { readRecorded } from "../limits/codex-usage.ts";
 import { startCodexModels } from "../limits/codex-models.ts";
 import { configDirOf, startLimits } from "../limits/limits.ts";
 import { startModels } from "../limits/models.ts";
-import { SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
+import { SESSIONS_FOLDER, SETTINGS_FILE, openRecordStore, type RecordStore } from "../records/record-store.ts";
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
 import { folderClaims } from "../roster/claims.ts";
@@ -35,6 +46,7 @@ import { resolveConfigDir, startRoster } from "../roster/roster.ts";
 import { keepBadge, startLiveNow } from "../sessions/live-now.ts";
 import { createBoundTabs } from "../sessions/bound-tabs.ts";
 import { createLiveState, followTabs } from "../sessions/live-state.ts";
+import { openCrashes } from "../sessions/crashes.ts";
 import { openSession } from "../sessions/open.ts";
 import { startRunnerRuns } from "../sessions/runner-runs.ts";
 import { openProviderStarts } from "../sessions/provider-starts.ts";
@@ -42,15 +54,37 @@ import { startProviderLive } from "../sessions/provider-live.ts";
 import { startReports } from "../sessions/reports.ts";
 import { startSessionData } from "../sessions/session-data.ts";
 import { startSessionEvents } from "../sessions/session-events.ts";
+import { startStatusMoves } from "../sessions/status-moves.ts";
 import { startTabTitles } from "../sessions/tab-titles.ts";
 import { startSessionStore } from "../stores/session-store.ts";
+import { keepsCopy } from "../../shared/session-kinds.ts";
+import { startCopying } from "../copies/copying.ts";
+import { openCopyStore } from "../copies/copy-store.ts";
+import { createBringBack } from "../copies/bring-back.ts";
 import { resolveHome, resolveLocations, type Env } from "./locations.ts";
+import { oneAtATime } from "./one-at-a-time.ts";
 import { createRealPaths } from "./real-paths.ts";
 import { removeRunRecord, writeRunRecord } from "./run-record.ts";
 import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
+import { createAnalysisSettings } from "../settings/analysis-keys.ts";
+import { createGraphFolder } from "../settings/graph-folder.ts";
+import { createGraphMapSetting } from "../settings/graph-map-keys.ts";
+import { createLanguageProjects } from "../settings/language-projects.ts";
+import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
+import { createGraphMaps } from "../analysis/graph/map/map.ts";
+import { createGraphReads, type SessionKnown } from "../analysis/graph/page.ts";
+import { watchGraph } from "../analysis/graph/watch.ts";
+import { startArchive } from "../archive/archive.ts";
+import { openLedger } from "../archive/ledger.ts";
+import { shownFolder } from "../settings/session-keys.ts";
+import { startSessionSettings } from "../settings/session-settings.ts";
+import { startSessionSettingsView } from "../settings/session-settings-view.ts";
+import { builtinRoots, folderAgentRoots } from "../stores/roots.ts";
+import { SESSION_SETTINGS_CHANGED_EVENT } from "../../shared/session-settings.ts";
 import { startSkillsCatalog } from "../roster/skills-catalog.ts";
 import { SKILLS_CHANGED_EVENT } from "../../shared/skills.ts";
+import { placeSkills } from "../skills/placed-skills.ts";
 
 export interface BackendOptions {
   appId: string;
@@ -58,6 +92,8 @@ export interface BackendOptions {
   /** The environment Pomade started the process with. */
   env: Env;
   pid: number;
+  /** The skills of the installed app. */
+  skillsFolder: string;
   now: () => Date;
   log: (line: string) => void;
 }
@@ -92,6 +128,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   let noRecords = "No workspace is open in Pomade, so session records are not kept.";
   let noProfiles = "No workspace is open in Pomade, so agent profiles are not kept.";
   let noModels = "No workspace is open in Pomade, so these settings cannot be changed.";
+  let noSessionSettings = "No workspace is open in Pomade, so these settings cannot be changed.";
   let noFolders = "No workspace is open in Pomade, so the skill folders cannot be changed.";
   if (locations.dataDir !== null) {
     try {
@@ -100,6 +137,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       noRecords = `The session records in ${locations.dataDir} cannot be read (${message(err)}), so they are not kept.`;
       noProfiles = `The agent profiles in ${locations.dataDir} cannot be read (${message(err)}), so they are not kept.`;
       noFolders = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so the skill folders cannot be changed.`;
+      noSessionSettings = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so these settings cannot be changed.`;
       noModels = `The app data in ${locations.dataDir} cannot be read (${message(err)}), so these settings cannot be changed.`;
       log(noRecords);
     }
@@ -115,23 +153,83 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   });
   // Pomade asks for the roster the moment the backend serves: it answers whole from the start.
   await roster.refresh();
+  const copies = locations.dataDir === null ? null : openCopyStore({ folder: join(locations.dataDir, SESSIONS_FOLDER), now: options.now, log });
+  const unfollow = await copies?.follow();
+  const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
+  const agentRoots = async () => [...(home === null ? [] : builtinRoots(home)), ...(locations.workspace === null ? [] : await folderAgentRoots(locations.workspace, roster.claimedFolders()))];
+  const sessionSettings = startSessionSettings({
+    store: records,
+    off: noSessionSettings,
+    places: { home, workspace: locations.workspace },
+    agentFolders: async () => (await agentRoots()).map((root) => root.path),
+    copies: copies?.folder ?? null,
+    settingsPath,
+  });
   // A session's agent is the agent whose profile holds its store: the roster says which, and when that changes.
   const store = await startSessionStore({
     home,
     workspace: locations.workspace,
     stateDir: locations.stateDir,
+    copies,
+    added: sessionSettings,
     agents: { agentOf: (root) => roster.storeAgent(root), otherFolders: () => roster.claimedFolders(), onChange: (listener) => roster.onChange(() => listener()) },
     log,
   });
   const live = createLiveState(options.now);
+  const crashes = await openCrashes({ stateDir: locations.stateDir, live, now: options.now, log });
   const tabs = followTabs(live);
   const bound = createBoundTabs();
   const realPath = createRealPaths();
   const starts = await openProviderStarts(locations.stateDir, log);
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
-  const sessions = startSessionData({ summaries: store, records, noRecords, live, tabs: bound, reports, realPath, now: options.now, log });
-  const liveNow = startLiveNow({ live, sessions, roster, reports });
+  const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, watching: sessionSettings, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
+  // Whether a session is watched makes no difference: one that is not would be lost with its original, and not be back when it is watched again.
+  const wantsCopy = (id: string): boolean => {
+    const kind = sessions.kindOf(id);
+    return kind !== null && keepsCopy(kind);
+  };
+  const copying = copies === null ? null : startCopying({ sessions: store, copies, wanted: ({ id }) => wantsCopy(id), now: options.now, log });
+  // A failed copy leaves the status as it is; the next round tries again.
+  sessions.onDone(({ id }) => {
+    copying?.copyNow(id).then(
+      () => counting?.soon(id),
+      (err: unknown) => log(`transcripts: ${id} is Done but could not be copied, and is tried again in the next round: ${message(err)}`),
+    );
+  });
+  const archive =
+    copies === null || copying === null
+      ? null
+      : startArchive({ settings: sessionSettings, sessions, store, copying, copies, ledger: await openLedger(locations.stateDir, log), now: options.now, log });
+  const settingsView = startSessionSettingsView({ settings: sessionSettings, sessions, store, archive, places: { home, workspace: locations.workspace }, agentRoots });
+  const putBack = createBringBack(copies, (id) => sessions.get(id)?.summary, log);
+  const bringBack = async (id: string): Promise<void> => {
+    await archive?.spare(id);
+    await putBack(id);
+  };
+  const startedBy = (id: string): StartedBy => {
+    const session = sessions.known(id);
+    return { runnerJob: session?.record?.startedByRunner?.job ?? null, app: session?.startedByApp ?? null };
+  };
+  const analysing = new AbortController();
+  const database = locations.dataDir === null ? null : analysisDatabase(locations.dataDir);
+  const analysis = copies === null || database === null ? null : createAnalysis({ copies: endingWith(copies, analysing.signal), database, startedBy, now: options.now, log });
+  const counting =
+    copies === null || database === null || analysis === null
+      ? null
+      : startCounting({
+          analysis,
+          copies,
+          database,
+          startedBy,
+          onSessions: (listener) => sessions.onChange(listener),
+          lastActive: (id) => sessions.known(id)?.summary.lastActiveAt ?? null,
+          ready: store.filled,
+          signal: analysing.signal,
+          now: options.now,
+          log,
+        });
+  const liveNow = startLiveNow({ live, crashes, sessions, roster, reports });
   const badge = keepBadge(liveNow, log);
 
   // The UI frames subscribe to the app's own `sessions.changed`; the backend publishes it to them
@@ -151,11 +249,17 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   reports.onAgents((changed) => {
     host?.events.publish(PROVIDER_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${PROVIDER_CHANGED_EVENT}: ${message(err)}`));
   });
+  settingsView.onChange((changed) => {
+    host?.events.publish(SESSION_SETTINGS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SESSION_SETTINGS_CHANGED_EVENT}: ${message(err)}`));
+  });
+  // What Pomade and Runner tell of ends is followed whether the session is watched or not: the end may be what takes it out.
+  const everySession = { ...sessions, get: sessions.known };
   // Events B and C go to other apps through the connection that is up when they are due.
   const events = startSessionEvents({
-    sessions,
+    sessions: everySession,
     live,
     publish: async (name, payload) => {
+      if (name === SESSION_CLOSED_EVENT && typeof payload.sessionId === "string") analysisRuns?.sessionEnded(payload.sessionId);
       if (host === null) throw new Error("Pomade is not connected");
       await host.events.publish(name, payload);
     },
@@ -164,9 +268,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     now: options.now,
     log,
   });
-  const runs = startRunnerRuns({ live, sessions, events, realPath, log });
-  const titles = startTabTitles({ sessions, log });
-  const settingsPath = locations.dataDir === null || locations.workspace === null ? null : relative(locations.workspace, join(locations.dataDir, SETTINGS_FILE));
+  const moves = startStatusMoves({ sessions: everySession, live, events, crashes, now: options.now, log });
+  const runs = startRunnerRuns({ live, sessions: { ...sessions, list: sessions.allKnown }, events, moves, realPath, log });
+  const titles = startTabTitles({ sessions: everySession, log });
   const skillFolders = startSkillFolderSettings({
     store: records,
     off: noFolders,
@@ -178,6 +282,105 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   skills.onChange((changed) => {
     host?.events.publish(SKILLS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SKILLS_CHANGED_EVENT}: ${message(err)}`));
   });
+  // The graph is in the folder the settings name, and the settings ask the graph whether a folder will do.
+  const graphFolder = createGraphFolder({
+    store: records,
+    off: noSessionSettings,
+    places: { home, workspace: locations.workspace },
+    dataDir: locations.dataDir,
+    settingsPath,
+    stateOf: (folder) => graph.stateOf(folder),
+  });
+  const graph: KnowledgeGraph = openKnowledgeGraph({ folder: graphFolder.folder, workspace: locations.workspace, stateDir: locations.stateDir });
+  const languageProjects = createLanguageProjects({ store: records, off: noSessionSettings, settingsPath });
+  const agentSkills = await placeSkills({ source: options.skillsFolder, workspace: locations.workspace, log });
+  const runSettings = createAnalysisSettings({ store: records, off: noSessionSettings, settingsPath });
+  const schedules = locations.workspace === null ? null : createSchedules({ workspace: locations.workspace, settings: runSettings, skillPath: agentSkills.pathOf, now: options.now, log });
+  const graphFolderNow = (): string | null => {
+    const named = graphFolder.folder();
+    return named.ok ? named.path : null;
+  };
+  /** A project's name as its folder says it; `null`: Pomade does not list it. */
+  const projectName = (id: string): string | null => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null;
+  /** A project as Pomade shows it, by its id or by its folder's name, as the pieces of the graph have it. */
+  const projectShown = (id: string): string | null => {
+    const all = sessions.projects() ?? [];
+    return (all.find((project) => project.id === id) ?? all.find(({ root }) => root.split("/").at(-1) === id))?.name ?? null;
+  };
+  const graphShown = (path: string): string => shownFolder(path, { home, workspace: locations.workspace });
+  const sessionKnown = (id: string): SessionKnown | null => {
+    const session = sessions.known(id);
+    if (session === undefined) return null;
+    const project = projectOf(session);
+    return { name: titleOf(session), agent: session.summary.agent, startedAt: session.summary.startedAt, project: project === null ? null : { id: project, name: projectName(project) ?? project }, listed: sessions.get(id) !== undefined };
+  };
+  const graphReads = createGraphReads({ graph, shown: graphShown, database, sessionKnown, projectShown });
+  const mapSetting = createGraphMapSetting({ store: records, off: noSessionSettings, settingsPath });
+  const graphMaps = createGraphMaps({ graph, setting: mapSetting, stateDir: locations.stateDir, shown: graphShown, sessionKnown, projectShown, now: options.now, log });
+  const mapEpoch = randomUUID();
+  let mapRevision = 0;
+  const unfollowMap = mapSetting.onChange(() => {
+    mapRevision += 1;
+    host?.events.publish(GRAPH_MAP_CHANGED_EVENT, { epoch: mapEpoch, revision: mapRevision }).catch((err: unknown) => log(`could not publish ${GRAPH_MAP_CHANGED_EVENT}: ${message(err)}`));
+  });
+  const graphEpoch = randomUUID();
+  let graphRevision = 0;
+  const graphWatch = watchGraph({
+    folder: graphFolderNow,
+    changed: () => {
+      graphRevision += 1;
+      host?.events.publish(GRAPH_CHANGED_EVENT, { epoch: graphEpoch, revision: graphRevision }).catch((err: unknown) => log(`could not publish ${GRAPH_CHANGED_EVENT}: ${message(err)}`));
+    },
+  });
+  // The settings, and not one of the records.
+  const unfollowSettings = records?.onChange((id) => {
+    if (id === null) graphWatch.look();
+  });
+  const analysisRuns =
+    analysis === null || counting === null || database === null || copies === null || copying === null || schedules === null || locations.workspace === null || locations.dataDir === null
+      ? null
+      : createAnalysisService({
+          analysis,
+          database,
+          counting,
+          graph,
+          graphFolder: graphFolderNow,
+          sessions: { list: () => sessions.list(), known: (id) => sessions.known(id) },
+          copies,
+          copyNow: (id) => copying.copyNow(id),
+          spendingOf: (transcript) => store.spendingOf(transcript),
+          projectName,
+          sessionOfTab: (tabId) => bound.ofTab(tabId)?.sessionId ?? null,
+          settings: runSettings,
+          schedules,
+          languageOff: (project) => languageProjects.offFor(project),
+          workspace: locations.workspace,
+          dataDir: locations.dataDir,
+          skills: agentSkills,
+          now: options.now,
+          log,
+        });
+  // Which projects it reads is in the settings, and which sessions are Done in the records.
+  records?.onChange(() => analysisRuns?.recordsChanged());
+  analysisRuns?.onChange((changed) => {
+    host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
+  });
+  const runNow =
+    analysisRuns === null || schedules === null
+      ? null
+      : createRunNow({
+          service: analysisRuns,
+          schedules,
+          agents: roster,
+          jobsRunning: () => live.entries().flatMap(({ job }) => (job === null ? [] : [job])),
+          launch: async (params) => {
+            if (host === null) throw new HostError("not-ready", "Pomade is not connected");
+            return host.agentTabs.launch(params);
+          },
+          now: options.now,
+        });
+  const analysisStarting = analysisRuns === null || schedules === null || runNow === null ? null : { service: analysisRuns, runNow, schedules };
+  if (analysisRuns !== null) void store.indexed.then(() => analysisRuns.resume()).catch((err: unknown) => log(`analysis: what the last run of the app left is not gone on with: ${message(err)}`));
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
   const limitsFolder = join(locations.stateDir, NEUTRAL_FOLDER);
@@ -214,7 +417,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         host = connected;
         log(`connected to Pomade ${connected.welcome.pomadeVersion}`);
         titles.connect((tabId, title) => connected.agentTabs.setTitle(tabId, title));
-        const open = (id: string) =>
+        // A second click, or another window's, gets the first one's answer.
+        const open = oneAtATime((id) =>
           openSession(
             id,
             {
@@ -222,27 +426,38 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
               resume: (params) => connected.agentTabs.resume(params),
               openAttached: (params) => connected.tabs.openAttached(params),
             },
-            { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, log },
-          );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, realPath, roster, projects: projectReads(connected), open, skills, limits, models, reports, gitKnowsProviders: () => gitKnowsProviders, creation });
+            { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
+          ),
+        );
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
-        badge.connected((count) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, count, urgent: true }));
+        archive?.connected(true);
+        badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
         followPomade(
           connected,
           {
             setProjects: (projects) => sessions.setProjects(projects),
             bind: (sessionId, projectId) => sessions.bind(sessionId, projectId),
-            listTabs: (list) => {
+            listTabs: (list, whole) => {
               tabs.list(list);
               bound.list(list);
               titles.list(list);
+              moves.listTabs(list, whole);
             },
             tabChanged: (tab, changes, session) => {
               tabs.changed(tab, changes.includes("closed"));
+              if (changes.includes("closed")) runNow?.tabClosed(tab.tabId);
               bound.changed(tab, changes.includes("closed"));
               titles.changed(tab, changes, session);
+              moves.tabChanged(tab, changes, session);
             },
-            tabExited: (exited) => events.tabExited(exited),
+            // The event first: it tells the session as its tab left it. Then the crash, so that the moves
+            // find the session as this end leaves it.
+            tabExited: (exited) => {
+              events.tabExited(exited);
+              crashes.tabExited(exited);
+              moves.tabExited(exited);
+            },
             runStarted: (payload) => runs.started(payload),
             runWaiting: (payload) => runs.waiting(payload),
             runFinished: (payload) => runs.finished(payload),
@@ -255,7 +470,10 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       },
       onDisconnect() {
         host = null;
+        archive?.connected(false);
         badge.disconnected();
+        // The moves first: tabs that go with the connection are no tabs the user closed.
+        moves.drop();
         // Pomade's agents end with it; a Pomade that comes back lists its tabs again. Runner's run
         // finished and a provider's reports are not heard while the connection is down, so no run and no
         // provider's session is held across it.
@@ -263,6 +481,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         bound.list([]);
         titles.connect(null);
         runs.drop();
+        runNow?.drop();
         running.drop();
         log("Pomade went away; reconnecting");
       },
@@ -340,12 +559,20 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
 
   return {
     async stop() {
+      analysisRuns?.stop();
+      schedules?.stop();
+      settingsView.stop();
+      analysing.abort();
+      await counting?.ended;
+      await archive?.stop();
+      unfollow?.();
       models.stop();
       codexModels.stop();
       limits.stop();
       modelSettings.stop();
       limitCalls.abort();
       runs.stop();
+      moves.stop();
       running.stop();
       titles.stop();
       skills.stop();
@@ -355,9 +582,18 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       await events.stop();
       connection.stop();
       sessions.stop();
+      await crashes.stop();
       reports.stop();
       roster.stop();
+      sessionSettings.stop();
+      unfollowSettings?.();
+      graphWatch.stop();
+      graphReads.stop();
+      unfollowMap();
+      graphMaps.stop();
+      graph.stop();
       await records?.stop();
+      await copying?.stop();
       await store.stop();
       await removeRunRecord(locations.stateDir, pid);
       log("stopped");

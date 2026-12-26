@@ -14,7 +14,7 @@ import type { SessionUsage, Spent } from "../../shared/usage-by-day.ts";
 import type { PriceTier } from "./prices.ts";
 import { addUsage, costOf, knownCostOf, mergeUsage, totalsOf, type Tokens, type Usage } from "./usage.ts";
 
-const QUARTER_MS = 15 * 60_000;
+export const QUARTER_MS = 15 * 60_000;
 
 /** The key of usage no time is known for: a record without one, before any record with one. */
 export const UNDATED = "undated";
@@ -72,6 +72,14 @@ export function costSince({ turns, beyond }: Spending, from: number): number | n
   let more = 0;
   for (const [quarter, usd] of Object.entries(beyond)) if (since(quarter)) more += usd;
   return known === null && more === 0 ? null : (known ?? 0) + more;
+}
+
+/** What was spent from `from` to `to` (ms), the quarters both fall in included. */
+export function spentBetween({ turns, beyond }: Spending, from: number, to: number): Spent {
+  const within = (quarter: string): boolean => quarter !== UNDATED && Number(quarter) >= quarterOf(from) && Number(quarter) <= quarterOf(to);
+  const usage: Usage = {};
+  for (const [quarter, spent] of Object.entries(turns)) if (within(quarter)) mergeUsage(usage, spent);
+  return spentOf(usage, Object.entries(beyond).reduce((sum, [quarter, usd]) => (within(quarter) ? sum + usd : sum), 0));
 }
 
 /** The dates of `dateOf` on which anything was spent, from `from` (ms) on, the quarter it falls in

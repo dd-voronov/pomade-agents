@@ -64,7 +64,7 @@ async function transcripts(sandbox: Sandbox, ids: readonly string[]): Promise<vo
 
 /** The first mate and its crewmates, one session of the user's, one unattended run, and the seeded sessions. */
 async function seedSessions(pomade: FakePomade, sandbox: Sandbox, reports: ProviderSession[] = THREE): Promise<void> {
-  await expect.poll(async () => (await sessionOf(pomade, SEEDED))?.record?.status).toBe("done");
+  await expect.poll(async () => (await sessionOf(pomade, SEEDED))?.record?.status).toBe("finished");
   await PROVIDER.reportAgent(pomade.fake);
   expect(await PROVIDER.reportSessions(pomade.fake, reports)).toEqual([]);
   await transcripts(sandbox, [MATE, TIMER, CARDS, MINE, RUN]);
@@ -113,7 +113,7 @@ test("a first mate and two crewmates show as three linked sessions with their ma
     await expect(row(frame, id).getByTestId("cell-project")).toHaveText(project);
     await expect(row(frame, id).getByTestId("cell-agent")).toHaveText(`claude${text}`);
     await expect(mark(row(frame, id).getByTestId("cell-agent"))).toHaveAttribute("title", title);
-    await expect(mark(row(frame, id)).getByTestId("provider-icon")).toBeVisible();
+    await expect(row(frame, id).getByTestId("cell-name").getByTestId("kind-icon")).toHaveAttribute("data-kind", "crew");
     await expect(row(frame, id).getByTestId("cell-model")).toHaveText("claude-opus-5-6 · high");
   }
   await expect(mark(row(frame, MINE))).toHaveCount(0);

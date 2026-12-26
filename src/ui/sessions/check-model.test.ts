@@ -92,7 +92,7 @@ describe("changing statuses", () => {
 
   it("changes the known sessions that have another status", () => {
     expect(changing(["n", "u", "r", "gone"], "on-hold", byId).map((s) => s.id)).toEqual(["n", "r"]);
-    expect(changing(["r"], "done", byId)).toEqual([]);
+    expect(changing(["r"], "finished", byId)).toEqual([]);
   });
 
   it("the toast names one session as its row does, cut with …; several by their count", () => {

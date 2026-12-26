@@ -55,7 +55,7 @@ test.describe("hidden sessions", () => {
     await expect(row(alpha, CLEARED)).toHaveCount(0);
     expect(await rowIds(alpha)).toHaveLength(SHOWN);
     await expect(alpha.getByTestId("sessions-count")).toHaveAttribute("data-count", String(SHOWN));
-    await expect(alpha.getByTestId("group-count-done")).toHaveText(String(SHOWN));
+    await expect(alpha.getByTestId("group-count-finished")).toHaveText(String(SHOWN));
     const toggle = alpha.getByTestId("sessions-hidden");
     await expect(toggle).toHaveText("1 hidden");
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -74,10 +74,10 @@ test.describe("hidden sessions", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     const hidden = row(alpha, CLEARED);
     await expect(hidden).toHaveAttribute("data-hidden", "empty");
-    await expect(alpha.getByTestId("group-done").getByTestId("session-row").first()).toHaveAttribute("data-session-id", CLEARED);
+    await expect(alpha.getByTestId("group-finished").getByTestId("session-row").first()).toHaveAttribute("data-session-id", CLEARED);
     await expect(hidden.getByTestId("chip-hidden")).toHaveText("hidden — no messages");
     expect(Number(await hidden.locator(":scope > div").first().evaluate((line) => getComputedStyle(line).opacity))).toBeLessThan(1);
-    await expect(alpha.getByTestId("group-count-done")).toHaveText(String(SHOWN + 1));
+    await expect(alpha.getByTestId("group-count-finished")).toHaveText(String(SHOWN + 1));
     await expect(alpha.getByTestId("sessions-count")).toHaveAttribute("data-count", String(SHOWN));
     await expect(row(alpha, TALKED)).not.toHaveAttribute("data-hidden");
 

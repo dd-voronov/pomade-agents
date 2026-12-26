@@ -98,9 +98,9 @@ test.describe("Claude Code's own total", () => {
     const costOf = (id: string) => row(tab, id).getByTestId("cell-cost");
     await expect(costOf(THOUSANDS), backend.output()).toHaveText("~$9,999.99");
     await expect(costOf(HUNDREDS)).toHaveText("~$212.40");
-    await expect(tab.getByTestId("group-sum-done")).toHaveText(/^~\$10,21\d\.\d\d$/);
+    await expect(tab.getByTestId("group-sum-finished")).toHaveText(/^~\$10,21\d\.\d\d$/);
     const table = tab.getByTestId("sessions-table");
-    const sums = [tab.getByTestId("group-sum-done"), tab.getByTestId("sessions-count")];
+    const sums = [tab.getByTestId("group-sum-finished"), tab.getByTestId("sessions-count")];
 
     let shown = 0;
     for (let width = 1600; width >= 600; width -= 50) {

@@ -1,8 +1,12 @@
-/* The toolbar row, tinted while it acts on checked rows. */
+/* The toolbar row, tinted while it acts on checked rows; as tall as the toolbar at every width. */
+
+.box {
+  container: bulk / inline-size;
+  flex: none;
+}
 
 .bar {
   display: flex;
-  flex: none;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -10,6 +14,14 @@
   padding: 0 var(--space-4);
   border-bottom: 1px solid var(--border);
   background: var(--accent-soft);
+}
+
+.head,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .count {
@@ -53,6 +65,57 @@
   text-overflow: ellipsis;
 }
 
-.spacer {
-  flex: 1;
+.button > svg {
+  flex: none;
+}
+
+.button[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+}
+
+.clear {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Narrow: "Set status" leaves, then the buttons take the second line, then the statuses' words leave; their
+   signs and tooltips stay. */
+@container bulk (max-width: 820px) {
+  .label {
+    display: none;
+  }
+}
+
+@container bulk (max-width: 740px) {
+  .bar {
+    display: grid;
+    grid-template: 28px 28px / minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+    align-content: center;
+    height: 80px;
+  }
+
+  .actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .button {
+    padding: 0 10px;
+  }
+}
+
+@container bulk (max-width: 540px) {
+  .buttonLabel {
+    display: none;
+  }
 }

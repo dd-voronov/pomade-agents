@@ -10,7 +10,7 @@ const session = (id: string, status: SessionStatus = "active"): Session =>
 
 const many = (prefix: string, n: number, status: SessionStatus): Session[] => Array.from({ length: n }, (_, i) => session(`${prefix}${i + 1}`, status));
 
-const groupsOf = (patch: Partial<Groups>): Groups => ({ active: [], "on-hold": [], done: [], "done-skip": [], ...patch });
+const groupsOf = (patch: Partial<Groups>): Groups => ({ active: [], "on-hold": [], finished: [], done: [], "done-skip": [], ...patch });
 
 const ids = (sessions: readonly Session[]): string[] => sessions.map((s) => s.id);
 

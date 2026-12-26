@@ -32,7 +32,7 @@ async function seedFive(sandbox: Sandbox): Promise<void> {
 
 const id = (i: number): string => S[i] as string;
 
-/** Every session has its record (the first run adopted them as Done); all five are made Active. */
+/** Every session has its record (the first run adopted them as Finished); all five are made Active. */
 async function ready(pomade: FakePomade): Promise<void> {
   const set = (params: JsonValue) => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, params);
   await expect.poll(async () => set({ ids: S, status: "active" }).then(() => true, () => false), { timeout: 10_000 }).toBe(true);
@@ -188,8 +188,7 @@ test.describe("changing status at scale", () => {
     await expect(alpha.getByTestId("bulk-count")).toHaveText("2 selected");
 
     await row(alpha, id(4)).getByTestId("row-more").click();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(row(alpha, id(2))).toHaveAttribute("data-status", "done");
     await expect(row(alpha, id(4))).toHaveAttribute("data-status", "done");

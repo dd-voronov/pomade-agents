@@ -2,7 +2,8 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
 import { testSession } from "../shared/test-sessions.ts";
-import { EXIT, SHOW_USAGE, USAGE, parseShow, runCli, type CallFailure, type CommandDeps, type Link } from "./cli.ts";
+import { EXIT, type CallFailure, type CommandDeps, type Link } from "./calls.ts";
+import { SHOW_USAGE, USAGE, parseShow, runCli } from "./cli.ts";
 
 const SESSION = testSession({ id: "s1", record: { id: "s1", provider: "claude-code", agent: "claude", name: "G4 tickets", status: "done" } });
 
@@ -26,6 +27,9 @@ async function run(argv: string[], options: { tabId?: string | null; link?: Excl
     out: (text) => (result.out += text),
     err: (text) => (result.err += text),
     tabId: options.tabId === undefined ? "tab-1" : options.tabId,
+    sessionId: null,
+    read: () => Promise.resolve(null),
+    write: () => Promise.resolve(),
     workspace: () => (options.workspace === undefined ? "/ws" : options.workspace),
     connect: () => {
       result.connected = true;

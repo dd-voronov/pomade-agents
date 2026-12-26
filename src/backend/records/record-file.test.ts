@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentProfile } from "../../shared/roster.ts";
 import type { SessionRecord } from "../../shared/sessions.ts";
-import { parseProfile, parseRecord, parseSettings, renderProfile, renderRecord, rewriteProfile, rewriteRecord, settingsWithAdoptedAt } from "./record-file.ts";
+import { parseProfile, parseRecord, parseSettings, renderProfile, renderRecord, rewriteProfile, rewriteRecord, settingsWithTime } from "./record-file.ts";
 
 const ID = "7b5c3451-0370-4bf9-b6fd-617d56545a78";
 const RECORD: SessionRecord = {
@@ -99,17 +99,21 @@ describe("a session record file", () => {
 
 describe("the settings file", () => {
   it("holds the first run's time", () => {
-    const text = settingsWithAdoptedAt(null, "2026-11-17T10:00:00.000Z");
+    const text = settingsWithTime(null, "adoptedAt", "2026-11-17T10:00:00.000Z");
     expect(text).toBe("adoptedAt: 2026-11-17T10:00:00.000Z\n");
-    expect(settingsWithAdoptedAt("# mine\n", "2026-11-17T10:00:00.000Z")).toBe("# mine\n\nadoptedAt: 2026-11-17T10:00:00.000Z\n");
-    expect(settingsWithAdoptedAt("# mine\nother: 1 # kept\n", "2026-11-17T10:00:00.000Z")).toBe("# mine\nother: 1 # kept\nadoptedAt: 2026-11-17T10:00:00.000Z\n");
-    expect(parseSettings(text)).toEqual({ ok: true, value: { adoptedAt: "2026-11-17T10:00:00.000Z" } });
+    expect(settingsWithTime("# mine\n", "adoptedAt", "2026-11-17T10:00:00.000Z")).toBe("# mine\n\nadoptedAt: 2026-11-17T10:00:00.000Z\n");
+    expect(settingsWithTime("# mine\nother: 1 # kept\n", "adoptedAt", "2026-11-17T10:00:00.000Z")).toBe("# mine\nother: 1 # kept\nadoptedAt: 2026-11-17T10:00:00.000Z\n");
+    expect(parseSettings(text)).toEqual({ ok: true, value: { adoptedAt: "2026-11-17T10:00:00.000Z", finishedSince: null } });
+    const both = settingsWithTime(text, "finishedSince", "2026-11-18T10:00:00.000Z");
+    expect(both).toBe(`${text}finishedSince: 2026-11-18T10:00:00.000Z\n`);
+    expect(parseSettings(both)).toEqual({ ok: true, value: { adoptedAt: "2026-11-17T10:00:00.000Z", finishedSince: "2026-11-18T10:00:00.000Z" } });
+    expect(parseSettings("finishedSince: soon\n")).toEqual({ ok: false, problem: "its finishedSince is not a time" });
   });
 
   it("is no first run yet when empty or without the time", () => {
-    expect(parseSettings("")).toEqual({ ok: true, value: { adoptedAt: null } });
-    expect(parseSettings("# nothing yet\n")).toEqual({ ok: true, value: { adoptedAt: null } });
-    expect(parseSettings("# nothing yet\nother: 1\n")).toEqual({ ok: true, value: { adoptedAt: null } });
+    expect(parseSettings("")).toEqual({ ok: true, value: { adoptedAt: null, finishedSince: null } });
+    expect(parseSettings("# nothing yet\n")).toEqual({ ok: true, value: { adoptedAt: null, finishedSince: null } });
+    expect(parseSettings("# nothing yet\nother: 1\n")).toEqual({ ok: true, value: { adoptedAt: null, finishedSince: null } });
   });
 
   it("is refused when it is not YAML or the time is not a time", () => {

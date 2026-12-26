@@ -4,7 +4,7 @@
 // (ARCHITECTURE §2.7). A state page shows while the stores are read, when the scope has none, or in the
 // table when nothing matches the search and filters. The scope is the project the tab was opened in
 // (`welcome.project`); a tab keeps it. The selection is the tab's route (`useSelection`); the
-// search, the filters, the checked rows, the menus (a row's, Move to project, a filter's) and the
+// search, the filters, the checked rows, the menus (a row's, Move to project, Kind, a filter's) and the
 // toast are the tab's own. A session moved out of the scope leaves the rows, and the panel closes.
 //
 // While a search or filter is on, the rows are its matches, each group showing all of them, and the
@@ -16,7 +16,8 @@
 // work sessions (`Session.work`) of the rest. A group's ~$ sum is of its work sessions too.
 //
 // Keys: ↑ ↓ move the selection in both layouts; Shift+↑↓ check a range from the selected row (the
-// list) or the marked one (the table); Space checks that row; Enter opens or resumes it; Cmd+A
+// list) or the marked one (the table); Space checks that row; Enter opens or resumes it; 1 to 5 set the
+// status in that place on the checked rows, else on that row (in a row's open menu, on what the menu acts on); Cmd+A
 // checks every row shown; F2 renames that row in the panel; `/` focuses the search; Esc clears the
 // checks, then closes the panel.
 
@@ -24,14 +25,20 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ty
 import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type ProjectInfo, type SessionStatus } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { useAnalyze } from "../analysis/data/useAnalyze.ts";
+import { mayAnalyze, menuOfferOf } from "../analysis/results/results-model.ts";
+import { useGlance } from "../analysis/results/useAnalysis.ts";
 import { SearchIcon, SessionsIcon } from "../core/icons.tsx";
-import { sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
+import { sessionOf, sessionResultsRoute, sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
 import { Menu, type MenuAnchor, type MenuEntry } from "../core/Menu.tsx";
 import { StatePage } from "../core/StatePage.tsx";
 import { useBackendInfo } from "../core/useBackendInfo.ts";
 import { useNow } from "../core/useNow.ts";
 import { useProjectList } from "../core/useProjects.ts";
 import { useProviderAgents } from "../core/useProviderAgents.ts";
+import { ALL_PROJECTS } from "../core/useScopeName.ts";
+import { useToast } from "../core/useToast.ts";
+import { isSessionKind, type SessionKind } from "../../shared/session-kinds.ts";
 import type { Session } from "../../shared/sessions.ts";
 import { BulkBar } from "./BulkBar.tsx";
 import { NONE_CHECKED, extended, headerClick, headerState, pruned, targetsOf, toggled as toggledCheck, withAll, withRange, type Checked } from "./check-model.ts";
@@ -40,26 +47,28 @@ import { DetailPanel } from "./DetailPanel.tsx";
 import { WORKSPACE_TARGET, moveTargets, nameToSave } from "./edit-model.ts";
 import { SearchPattern } from "./Highlight.tsx";
 import { isDoubleClick, type RowEvents } from "./row-events.ts";
-import { moveMenuEntries, rowMenuEntries } from "./row-menu.tsx";
+import { KIND_LABELS } from "./kind-model.ts";
+import { KindGlyph } from "./KindIcon.tsx";
+import { kindMenuEntries, moveMenuEntries, rowMenuEntries } from "./row-menu.tsx";
 import { ofGroup, providerName, type ReportedNames } from "./reported-model.ts";
 import { listRows, openTab, revealInTable, step, tableOrder, type PickedTab } from "./selection-model.ts";
 import { Reported } from "./SessionMark.tsx";
 import { SessionsList } from "./SessionsList.tsx";
 import { SessionsTable } from "./SessionsTable.tsx";
-import { NO_FILTERS, STARTED_BY_ME, anyFilter, filterMenu, folderLabel, folderOf, isFiltering, matches, searchPattern, startedByMenu, type Criteria, type FilterKind, type Filters } from "./search-model.ts";
-import { formatHeaderSum, groupByStatus, inScope, isListed, statusOf, workCost, workSessions } from "./table-model.ts";
+import { NO_FILTERS, STARTED_BY_ME, anyFilter, filterMenu, folderLabel, folderOf, isFiltering, kindMenu, matches, searchPattern, startedByMenu, type Criteria, type FilterKind, type Filters } from "./search-model.ts";
+import { formatHeaderSum, groupByStatus, inScope, isListed, statusOf, statusOfKey, workCost, workSessions } from "./table-model.ts";
 import { Toolbar } from "./Toolbar.tsx";
-import { Toast } from "./Toast.tsx";
+import { Toast } from "../core/Toast.tsx";
 import styles from "./SessionsTab.module.css";
 import { useSelection } from "./useSelection.ts";
 import { useDaysActive } from "./useDaysActive.ts";
+import { useKindChange } from "./useKindChange.ts";
 import { useOpenSession } from "./useOpenSession.ts";
 import { useSessionEdits } from "./useSessionEdits.ts";
 import { useSessions } from "./useSessions.ts";
 import { useStatusChange } from "./useStatusChange.ts";
 import { useStatusDrag } from "./useStatusDrag.ts";
 import { useStatusMoves } from "./useStatusMoves.ts";
-import { useToast } from "./useToast.ts";
 
 /** Relative times ("5m") are renewed this often. */
 const CLOCK_MS = 30_000;
@@ -70,8 +79,8 @@ const NO_SESSIONS: readonly Session[] = [];
 /** Every group shows all its rows: a search's or filter's matches are never cut to the latest. */
 const EVERY_STATUS: ReadonlySet<SessionStatus> = new Set(SESSION_STATUSES);
 
-const ALL_LABELS: Record<FilterKind, string> = { project: "All projects", agent: "All agents", startedBy: "Anyone", folder: "All folders" };
-const FILTER_MENU_LABELS: Record<FilterKind, string> = { project: "Project filter", agent: "Agent filter", startedBy: "Started by filter", folder: "Folder filter" };
+const ALL_LABELS: Record<FilterKind, string> = { project: "All projects", agent: "All agents", kind: "All kinds", startedBy: "Anyone", folder: "All folders" };
+const FILTER_MENU_LABELS: Record<FilterKind, string> = { project: "Project filter", agent: "Agent filter", kind: "Kind filter", startedBy: "Started by filter", folder: "Folder filter" };
 
 const toggled = (set: ReadonlySet<SessionStatus>, status: SessionStatus): Set<SessionStatus> => {
   const next = new Set(set);
@@ -92,9 +101,12 @@ function modifiers(event: KeyboardEvent): "none" | "shift" | "command" | "other"
   return event.shiftKey ? "shift" : "none";
 }
 
-/** The menu open now: a row's, Move to project under the detail panel's button, or a filter's
- *  under its button. */
-type OpenMenu = { kind: "row" | "move"; session: string; anchor: MenuAnchor } | { kind: "filter"; filter: FilterKind; anchor: MenuAnchor };
+/** The menu open now: a row's, Move to project under the detail panel's button, Kind — for `ids`, under the
+ *  panel's or the bulk bar's button or in the row menu's place — or a filter's under its button. */
+type OpenMenu =
+  | { kind: "row" | "move"; session: string; anchor: MenuAnchor }
+  | { kind: "kind"; ids: readonly string[]; from: "row" | "panel" | "bulk"; anchor: MenuAnchor }
+  | { kind: "filter"; filter: FilterKind; anchor: MenuAnchor };
 
 export function SessionsTab({ host, route, navigate }: { host: HostClient; route: string; navigate: (route: string) => void }): ReactElement {
   const { copy, update } = useSessions(host);
@@ -115,7 +127,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const now = useNow(CLOCK_MS);
   const scope = host.welcome.project;
   const workspace = scope.id === WORKSPACE_PROJECT_ID;
-  const scopeName = workspace ? "Workspace · all projects" : (names.get(scope.id) ?? scope.name);
+  const scopeName = workspace ? ALL_PROJECTS : (names.get(scope.id) ?? scope.name);
 
   const [selectedId, select] = useSelection(route, navigate);
   const [lastSelected, setLastSelected] = useState<string | null>(null);
@@ -136,6 +148,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const { change, failure, dismiss } = useStatusChange(host, update);
   const { move } = useStatusMoves(change, dismiss, copy?.byId, toasts);
   const edits = useSessionEdits(host, update, toasts);
+  const setKind = useKindChange(host, update, copy?.byId, toasts);
   const openSession = useOpenSession(host, update, names, reported.agents, toasts);
   const openById = (id: string): void => {
     const session = copy?.byId.get(id);
@@ -174,7 +187,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     () => (isFiltering(criteria) ? groupByStatus(scoped.filter((session) => matches(session, criteria)), scope.id) : null),
     [scoped, criteria, scope.id],
   ) ?? groups;
-  const matchTotal = shown.active.length + shown["on-hold"].length + shown.done.length + shown["done-skip"].length;
+  const matchTotal = SESSION_STATUSES.reduce((sum, status) => sum + shown[status].length, 0);
   const shownExpanded = filtering ? EVERY_STATUS : expanded;
   const candidate = selectedId === null ? undefined : copy?.byId.get(selectedId);
   const selected = candidate !== undefined && inTab(candidate) ? candidate : null;
@@ -185,6 +198,13 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     const session = copy?.byId.get(id);
     return session !== undefined && inTab(session) && (!filtering || matches(session, criteria));
   });
+
+  const { analyze } = useAnalyze(host, toasts.show);
+  const menuTargets = menu?.kind === "row" ? targetsOf(menu.session, checked).flatMap((id) => copy?.byId.get(id) ?? []) : NO_SESSIONS;
+  const [menuOne] = menuTargets;
+  // The state of one session is asked for while its menu is open, and of several not at all.
+  const { value: menuGlance } = useGlance(host, menuOne !== undefined && menuTargets.length === 1 && mayAnalyze(menuOne) ? menuOne.id : null);
+  const menuOffer = menuOfferOf(menuTargets, menuGlance);
 
   /** The rows shown, top to bottom: the table's, the matches in the list, or the open status tab's. */
   const shownOrder = (): string[] =>
@@ -248,6 +268,20 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     });
   };
 
+  /** Set the kind of `ids` from the Kind menu; the checks clear as they do for a status. */
+  const setKindOf = (ids: readonly string[], kind: SessionKind | null, from: "row" | "panel" | "bulk"): void => {
+    void setKind(ids, kind).then((ok) => {
+      if (ok && (from === "bulk" || ids.length > 1)) clearChecks();
+    });
+  };
+
+  /** Set `status` on every checked row; the checks clear once it went through. */
+  const setCheckedStatus = (status: SessionStatus): void => {
+    void move([...checked], status, "elsewhere").then((ok) => {
+      if (ok) clearChecks();
+    });
+  };
+
   const drag = useStatusDrag(checked, setStatusOf);
   const closeMenu = useCallback(() => setMenu(null), []);
   const openMove = useCallback((session: string, anchor: DOMRect) => {
@@ -275,22 +309,23 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const clicked = useRef<string | null>(null);
 
   /** A double-click opens the row its first click was on. The first click turns the table into the
-   *  list, so the second may land on another row, or beside the list. */
+   *  list, so the second may land on another row, beside the list, or on a button or a field of the panel, which
+   *  must not get it: taken before any of them. */
   const onTabClick = (event: MouseEvent<HTMLElement>): void => {
-    const target = event.target instanceof Element ? event.target : null;
     if (event.detail <= 1) {
-      if (target?.closest('[data-testid="session-row"]') == null) clicked.current = null;
+      // A click on a row itself sets it, after this.
+      clicked.current = null;
       return;
     }
-    if (!isDoubleClick(event) || clicked.current === null || target?.closest("button, input, textarea, a") != null) return;
+    if (!isDoubleClick(event) || clicked.current === null) return;
+    event.preventDefault();
+    event.stopPropagation();
     openById(clicked.current);
   };
 
   const events: RowEvents = {
     onClick: (id, event) => {
       if (event.detail <= 1) clicked.current = id;
-      // The second click of a double-click: `onTabClick` opens the session.
-      if (isDoubleClick(event)) return;
       if (event.metaKey || event.ctrlKey) {
         setChecked(toggledCheck(checked, id));
         setAnchor(id);
@@ -317,8 +352,26 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || menu !== null || inAField(event.target)) return;
+      if (event.defaultPrevented || inAField(event.target)) return;
       const keys = modifiers(event);
+      const status = keys === "none" && !event.repeat ? statusOfKey(event.key) : null;
+      if (menu !== null) {
+        // The row menu names the key beside each status.
+        if (menu.kind !== "row" || status === null) return;
+        event.preventDefault();
+        closeMenu();
+        setStatusOf(targetsOf(menu.session, checked), status);
+        return;
+      }
+      if (status !== null) {
+        const row = selected?.id ?? lastSelected;
+        if (checked.size > 0) setCheckedStatus(status);
+        // Never on a marked row that a filter or a collapsed group hides.
+        else if (row !== null && (selected !== null || shownOrder().includes(row))) setStatusOf([row], status);
+        else return;
+        event.preventDefault();
+        return;
+      }
       if (event.key === "Escape" && keys === "none") {
         if (checked.size > 0) clearChecks();
         else if (selected !== null) close();
@@ -387,24 +440,30 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const noteOf = (session: Session): string | undefined =>
     noteDraft !== null && noteDraft.session === session.id ? draftNote(noteDraft.text) : session.record?.note;
 
-  const menuSession = menu === null || menu.kind === "filter" ? undefined : copy?.byId.get(menu.session);
+  const menuSession = menu === null || menu.kind === "filter" || menu.kind === "kind" ? undefined : copy?.byId.get(menu.session);
 
   /** A filter's menu: "All …" ("Anyone"), then every value the tab's sessions hold, each with its count. */
   const filterEntries = (kind: FilterKind): MenuEntry[] => {
     const { all, options } =
-      kind === "startedBy" ? startedByMenu(scoped, criteria, (app) => providerName(app, reported.agents)) : filterMenu(kind, scoped, criteria, names);
+      kind === "startedBy"
+        ? startedByMenu(scoped, criteria, (app) => providerName(app, reported.agents))
+        : kind === "kind"
+          ? kindMenu(scoped, criteria)
+          : filterMenu(kind, scoped, criteria, names);
+    const glyph = (key: string): { glyph?: ReactElement } => (kind === "kind" && isSessionKind(key) ? { glyph: <KindGlyph kind={key} /> } : {});
     const set = (value: string | null) => () => setFilters((on) => ({ ...on, [kind]: value }));
     return [
       { kind: "item", id: `filter-${kind}-all`, label: ALL_LABELS[kind], checked: filters[kind] === null, trail: String(all), run: set(null) },
       { kind: "separator" },
       ...options.map(
-        (option): MenuEntry => ({ kind: "item", id: `filter-${kind}-${option.key}`, label: option.label, checked: filters[kind] === option.key, trail: String(option.count), run: set(option.key) }),
+        (option): MenuEntry => ({ kind: "item", id: `filter-${kind}-${option.key}`, label: option.label, checked: filters[kind] === option.key, trail: String(option.count), run: set(option.key), ...glyph(option.key) }),
       ),
     ];
   };
 
   const filterLabels: Record<FilterKind, string | null> = {
     agent: filters.agent,
+    kind: isSessionKind(filters.kind) ? KIND_LABELS[filters.kind] : null,
     startedBy: filters.startedBy === null ? null : `Started by ${filters.startedBy === STARTED_BY_ME ? "Me" : providerName(filters.startedBy, reported.agents)}`,
     folder: filters.folder === null ? null : folderLabel(filters.folder),
     project: filters.project === null ? null : filters.project === WORKSPACE_PROJECT_ID ? WORKSPACE_TARGET : (names.get(filters.project) ?? filters.project),
@@ -467,6 +526,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
         />
         <DetailPanel
           key={selected.id}
+          host={host}
           session={selected}
           now={now}
           names={names}
@@ -479,10 +539,13 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           onSelect={onSelect}
           onFollow={follow}
           onClose={close}
+          results={sessionOf(route)?.results ?? false}
+          onResults={(open) => navigate(open ? sessionResultsRoute(selected.id) : sessionsRoute(selected.id))}
+          onToast={toasts.show}
           onSetStatus={(id, status) => void move([id], status, "panel")}
           saveNote={async (id, note) => {
             const session = copy.byId.get(id);
-            return session !== undefined && (await change([id], "note", statusOf(session), note)) === null;
+            return session !== undefined && (await change([id], "note", statusOf(session), note)).ok;
           }}
           failure={failure}
           onDraftNote={(session, text) => setNoteDraft(text === null ? null : { session, text })}
@@ -498,6 +561,9 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           askMove={moveAsked === selected.id}
           onOpenMove={(anchor) => openMove(selected.id, anchor)}
           onOpen={() => openSession(selected)}
+          kindOpen={menu?.kind === "kind" && menu.from === "panel"}
+          onOpenKind={(at) => setMenu({ kind: "kind", ids: [selected.id], from: "panel", anchor: at })}
+          onDismissCrash={() => edits.dismissCrash(selected.id)}
           daysActive={daysActive}
         />
       </div>
@@ -531,7 +597,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   }
 
   return (
-    <div className={styles.tab} data-checking={checked.size > 0 ? "" : undefined} onClick={onTabClick}>
+    <div className={styles.tab} data-checking={checked.size > 0 ? "" : undefined} onClickCapture={onTabClick}>
       <header className={styles.head}>
         <h1 className={styles.title}>Sessions</h1>
         <span className={styles.scope} data-testid="sessions-scope">
@@ -574,11 +640,9 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
       {checked.size > 0 ? (
         <BulkBar
           count={checked.size}
-          onSetStatus={(status) => {
-            void move([...checked], status, "elsewhere").then((ok) => {
-              if (ok) clearChecks();
-            });
-          }}
+          onSetStatus={setCheckedStatus}
+          kindOpen={menu?.kind === "kind" && menu.from === "bulk"}
+          onOpenKind={(at) => setMenu({ kind: "kind", ids: [...checked], from: "bulk", anchor: at })}
           onClear={clearChecks}
         />
       ) : (
@@ -610,7 +674,24 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           testId="row-menu"
           anchor={menu.anchor}
           onClose={closeMenu}
-          entries={rowMenuEntries(menuSession, targetsOf(menuSession.id, checked), { open: openSession, setStatus: setStatusOf, rename: startRename, move: askMove })}
+          entries={rowMenuEntries(menuSession, targetsOf(menuSession.id, checked), {
+            open: openSession,
+            setStatus: setStatusOf,
+            changeKind: (ids) => setMenu({ kind: "kind", ids, from: "row", anchor: menu.anchor }),
+            dismissCrash: edits.dismissCrash,
+            rename: startRename,
+            move: askMove,
+            analyze: menuOffer === null ? null : { ...menuOffer, run: () => analyze(menuOffer.ids.map((id) => ({ kind: "session", id })), menuOffer.how) },
+          })}
+        />
+      )}
+      {menu?.kind === "kind" && (
+        <Menu
+          label="Kind"
+          testId="kind-menu"
+          anchor={menu.anchor}
+          onClose={closeMenu}
+          entries={kindMenuEntries(menu.ids.flatMap((id) => copy?.byId.get(id) ?? []), (kind) => setKindOf(menu.ids, kind, menu.from))}
         />
       )}
       {menu?.kind === "move" && menuSession !== undefined && (

@@ -1,23 +1,34 @@
 ---
 doc: docs/modules/stores/index.md
 audience: engineers, product
-holds: how the app reads Claude Code and Codex session stores — roots, watching, parsing, the parse index, tokens, context %, cost and the price table
+holds: how the app reads Claude Code and Codex session stores — roots, folders the user added, watching, reading from the app's copies, parsing, the parse index, tokens, context %, cost and the price table — with a summary of the copies and the archive
 kind: reference
 ---
 
 # stores
 
 Turns the agents' transcript files into one `SessionSummary` per session and keeps them current.
-It is the only reader of the transcripts; the `sessions` module takes summaries from it and adds
-records, attribution, live state and what an agent provider reported. Code: `src/backend/stores/`. The summary's shape:
+The `sessions` module takes the summaries and adds
+records, attribution, live state and what an agent provider reported. Code: `src/backend/stores/`, and `src/backend/copies/` and `src/backend/archive/` for the two pages below. The summary's shape:
 [CONTRACTS "Sessions"](../../CONTRACTS.md#sessions); the store's place in the backend:
 [CONTRACTS "Backend"](../../CONTRACTS.md#backend).
 
-## Read-only on the Owner's stores
+| Page | Summary |
+|---|---|
+| [copies](copies.md) | The app's own copy of every session's transcript, made hourly and when a session becomes Done: what it holds, why nothing is lost from it, how a session is put back before a resume, taking sessions in from a Harvester store. |
+| [archive](archive.md) | Off until the user turns it on: removes the originals of Jobs and Background sessions that have been Done for 3 days, once their copies are sure to hold them. Which sessions, when, the steps, and what leaves a session whole. |
 
-The app never writes, renames or deletes anything under `~/.claude`, `~/.codex` or an agent
-folder's `projects/`. Transcripts are opened for reading, read and closed within one call
-(`transcript-file.ts`). The only file the module writes is the parse index in the app's own state
+## What is written into the Owner's stores
+
+The app never changes or renames a transcript under `~/.claude`, `~/.codex` or an agent folder's `projects/`. It touches those
+folders in two cases:
+
+- **It creates files that are gone**, from its own copy, before a resume ([copies](copies.md#putting-back)). Never over a file that is there.
+- **It deletes the originals of old sessions** while the user has the archive on ([archive](archive.md)). A removal that is
+  stopped in the middle is undone from the copy.
+
+The code in `src/backend/stores/` only reads: a transcript is opened, read and closed within one call
+(`transcript-file.ts`), and the only file written is the parse index in the app's own state
 folder. Keep it so: a change that needs a transcript edited is a change to the product, not to this module.
 
 ## Where the stores are (`roots.ts`)
@@ -25,19 +36,44 @@ folder. Keep it so: a change that needs a transcript edited is a change to the p
 | Store | Root | Session file |
 |---|---|---|
 | built-in `claude` | `~/.claude/projects` | `<encoded-cwd>/<sessionId>.jsonl` |
-| folder agent `<name>` | `<workspace>/Agents/<name>/projects` | same |
+| folder agent `<name>`, or an agent provider's own folder | `<workspace>/Agents/<name>/projects` | same |
 | built-in `codex` | `~/.codex/sessions` | `**/rollout-<launch time>-<sessionId>.jsonl` |
+| a folder the user added | anywhere | as its provider's |
 
 - A folder agent is a folder under `<workspace>/Agents/` holding a `CLAUDE.md`, not `_shared`, with
   no "template" in its name (`folderAgentNames`). The roster takes its folder agents from the same
   function, so the two never disagree. Which agent a store's sessions belong to is the roster's
   answer, not the folder's name ([session-data](../sessions/session-data.md) "A session's agent").
+- An agent provider's own folder is one the roster names (`claimedFolders`); it needs no `CLAUDE.md`.
 - Only regular `.jsonl` files at exactly those depths count. Claude's `memory/` is skipped.
 - **Sub-agents' transcripts** are read for what they spent and are no sessions of their own
   (`state.excluded`): Claude Code's in the session's folder (`<sessionId>/subagents/`), and a Codex
   rollout whose `session_meta.source` names a `subagent` ("Sub-agents" below).
 - The session's id is the file name's (Claude: the whole name; Codex: the trailing UUID) unless the
   Codex `session_meta` carries an `id`.
+
+## Folders the user added
+
+A folder on the list ([session settings](../core/session-settings.md#folders-the-user-added)) is a store like the others (`addedRoot`). Its sessions
+are the built-in agent's of their provider, with records and copies as any.
+
+- **They cannot be resumed**, because no agent looks there, and are never archived.
+- **An agent's own folder comes first.** A session that is, or was, in its agent's own folder never gives way to a transcript in an added one.
+- **A folder that is gone for a while**, as with an unplugged disk, leaves its sessions to their copies. **One taken off the list** takes
+  them along; its files, their records and their copies stay.
+- Codex limits are not read from added folders.
+
+## From the copies
+
+A transcript whose original is gone is read from the app's copy of its session ([copies](copies.md)), in its original's place (`held-copies.ts`). The summary is
+the same, with `fromCopy` set.
+
+- **The original wins** while it is there. When it comes back, it is read again.
+- **On a start**, copies come after every original was read, since only then it is known which are gone. What each copy holds is
+  known without unpacking it.
+- **One archive is unpacked at a time**, the sessions' own transcripts before their Claude Code sub-agents'. One whose content was parsed already is not unpacked (`isAllOf`).
+- **A folder that is no agent's any more** is not read, so its sessions come from their copies too.
+- **A file that was put back** counts as written when the original was, not when it was put back.
 
 ## Watching and reading (`session-store.ts`)
 
@@ -59,8 +95,8 @@ folder. Keep it so: a change that needs a transcript edited is a change to the p
   after `since.revision` plus the transcripts gone since, or everything when `since` is missing, from
   another `epoch` (one store run) or ahead of the store. `onChange` notices are coalesced to one per
   150 ms (`NOTIFY_MS`). `indexing` is true until the first walk of every root is parsed; `indexed` resolves then.
-- **Startup log.** One line: sessions, transcripts, milliseconds, malformed lines; a second one when the
-  sub-agents' transcripts are counted.
+- **Startup log.** One line: sessions, transcripts, milliseconds, malformed lines; one when the
+  sub-agents' transcripts are counted, and one for the sessions that come from copies, if any.
 
 ## Parsing
 
@@ -160,7 +196,7 @@ summary's `subAgents` says how much of the two sums it is.
 ## The parse index (`index-file.ts`)
 
 `<stateDir>/session-index.json` (`<userData>/app-state/pomade-agents/`) stores, per transcript, its
-inode, parsed offset and `SessionState`, so a warm start reads only what grew. It is machine-local
+inode, parsed offset and `SessionState` (for one read from a copy, the hash of its content instead of an inode), so a warm start reads only what grew. It is machine-local
 and rebuildable: a missing, corrupt or stale file is a cold start, never an error.
 
 - It is valid only for the parser and prices that wrote it: `PARSER_VERSION` and a fingerprint of
@@ -174,7 +210,7 @@ and rebuildable: a missing, corrupt or stale file is a cold start, never an erro
 
 ## Invariants
 
-- Read-only on every store (above); the only write is the index.
+- `src/backend/stores/` is read-only on every store (above); its only write is the index.
 - Offsets are always just after a newline; a half-written line is never parsed.
 - No descriptor stays open between reads.
 - A sub-agent's transcript (`excluded`) keeps its parse state but has no summary.
@@ -189,10 +225,10 @@ Unit tests beside each file: `claude.test.ts`, `codex.test.ts`, `parser.test.ts`
 `transcript-file.test.ts` (appends, shrunk or replaced files, long lines, gone files),
 `index-file.test.ts` (missing, corrupt and foreign indexes),
 `prices.test.ts`, `roots.test.ts`, `timeline.test.ts` (days, zones, weeks), `sub-agents.test.ts`,
-`recorded.test.ts` (Claude Code's own totals), `session-store.test.ts` (first walk, growth and half-written lines, stores that appear or go away, warm and
+`recorded.test.ts` (Claude Code's own totals), `from-copies.test.ts` (originals gone and back, added folders), `session-store.test.ts` (first walk, growth and half-written lines, stores that appear or go away, warm and
 corrupt-index starts). They
 read the synthetic transcripts in `harness/fixtures/transcripts/` (invented text, the real stores'
 record structure) through `test-helpers.ts`; the e2e sandbox seeds its stores from the same
 fixtures (`e2e/transcripts.ts`, `harness/sandbox.ts`).
 
-Tickets: T-003, T-052, T-057, T-058, T-059, T-062.
+Tickets: T-003, T-052, T-057, T-058, T-059, T-062, T-072, T-073, T-076.

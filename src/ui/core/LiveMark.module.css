@@ -15,13 +15,30 @@
   animation: spin 0.9s linear infinite;
 }
 
+/* Filled, with "!" in it: the largest of the marks. */
 .mark[data-state="needs-you"] {
+  width: 12px;
+  height: 12px;
+  margin: -2px;
   background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
+.mark svg {
+  display: block;
+  fill: none;
+  stroke: var(--accent-contrast);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+/* Filled: there is an answer to read. */
+.mark[data-state="waiting"] {
+  background: var(--warning);
+}
+
+/* Hollow: it was read. */
 .mark[data-state="idle"] {
-  background: var(--text-faint);
+  border: 1.5px solid var(--text-faint);
 }
 
 @keyframes spin {

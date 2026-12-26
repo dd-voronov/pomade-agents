@@ -1,4 +1,5 @@
 .panel {
+  container: live / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -9,8 +10,9 @@
   display: flex;
   flex: none;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
   color: var(--text-faint);
   font-size: var(--fs-xs);
@@ -22,6 +24,7 @@
   font-weight: var(--fw-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .count {
@@ -33,19 +36,20 @@
 .actions {
   display: flex;
   flex: none;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 0 var(--space-4) var(--space-3);
 }
 
 .action {
   display: inline-flex;
-  flex: 1;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 0;
+  min-width: max-content;
   height: 28px;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--panel-raised);
@@ -70,6 +74,13 @@
 .action svg {
   flex: none;
   color: var(--text-muted);
+}
+
+/* Three words fit beside each other in a narrow panel, their icons do not. */
+@container live (max-width: 340px) {
+  .action svg {
+    display: none;
+  }
 }
 
 .body {
@@ -164,7 +175,7 @@
 .runIcon {
   display: flex;
   flex: none;
-  color: var(--badge-fg);
+  color: var(--text-muted);
 }
 
 .lead {
@@ -232,6 +243,11 @@
   font-weight: var(--fw-semibold);
 }
 
+.word[data-state="waiting"] {
+  color: var(--git-modified);
+  font-weight: var(--fw-semibold);
+}
+
 .word[data-state="working"] {
   color: var(--badge-fg);
 }
@@ -240,6 +256,37 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The × stands at the end of the second line, under the time. */
+.crashed {
+  position: relative;
+}
+
+.crashed .line2 {
+  padding-right: 20px;
+}
+
+.dismiss {
+  position: absolute;
+  right: var(--space-3);
+  bottom: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.dismiss:hover {
+  background: var(--active-bg);
+  color: var(--text);
 }
 
 .empty {

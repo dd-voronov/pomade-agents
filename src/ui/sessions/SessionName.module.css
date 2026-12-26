@@ -20,28 +20,40 @@
   color: var(--text-faint);
 }
 
-/* Chips show whole or not at all: those that do not fit wrap onto a clipped second line, and the
-   cap keeps room for the name. */
-.chips {
+/* A chip shows whole or not at all, and one that does not show takes no width: its slot is as wide as the
+   chip while the line holds it beside `--name-room` for the name, else 0. `--start` and `--end` are
+   estimates; a chip a little wider than its estimate wraps away onto a clipped second line, not cut. */
+.slot,
+.markSlot {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  max-width: calc(100% - 84px);
+  box-sizing: border-box;
   height: 16px;
+  margin-left: -6px;
+  padding-left: 6px;
   overflow: hidden;
 }
 
-/* A zero-width first item, so even a lone chip that is too wide wraps away instead of being cut. */
-.chips::before {
+.slot {
+  --left: calc(100% - var(--name-room, 84px));
+
+  flex-wrap: wrap;
+  max-width: max(0px, min((var(--left) - var(--end)) * 999, var(--left) - var(--start)));
+}
+
+/* A zero-width first item, so a lone chip that is too wide wraps away. */
+.slot::before {
   content: "";
   flex: none;
   width: 0;
   height: 16px;
-  margin-right: -6px;
 }
 
 /* A long mark is cut instead: it is the one chip the row must show. */
+.markSlot {
+  max-width: calc(100% - var(--name-room, 84px) - var(--start));
+}
+
 .mark {
   max-width: 100%;
 }

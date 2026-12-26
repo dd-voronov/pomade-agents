@@ -18,6 +18,8 @@ export interface BoundTabs {
   /** The agent tab with this id as Pomade lists it now: the session it names (`null`: none yet);
    *  `null` when Pomade lists no agent tab with this id. */
   ofTab(tabId: string): { sessionId: string | null } | null;
+  /** Every agent tab as last listed or changed, `exited` ones too. */
+  all(): AgentTabInfo[];
   /** The tab bound to the session; `null` when none is. */
   ofSession(sessionId: string): SessionTab | null;
   /** Called with the sessions whose tab changed; returns an unsubscribe function. */
@@ -69,6 +71,8 @@ export function createBoundTabs(): BoundTabs {
       const tab = tabs.get(tabId);
       return tab === undefined ? null : { sessionId: tab.sessionId };
     },
+
+    all: () => [...tabs.values()],
 
     ofSession,
 

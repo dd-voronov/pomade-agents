@@ -220,12 +220,12 @@ export function SearchIcon({ size = 16 }: IconProps): ReactElement {
   );
 }
 
-/** A gear — the app's Settings. */
+/** A cog — the app's Settings. */
 export function GearIcon({ size = 16 }: IconProps): ReactElement {
   return (
     <Glyph size={size}>
       <circle cx="8" cy="8" r="2" />
-      <path d="M8 1.75v2M8 12.25v2M1.75 8h2M12.25 8h2M3.6 3.6L5 5M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4" />
+      <path d="M6.86 3.24L6.93 1.59L9.07 1.59L9.14 3.24A4.9 4.9 0 0 1 10.56 3.82L11.77 2.71L13.29 4.23L12.18 5.44A4.9 4.9 0 0 1 12.76 6.86L14.41 6.93L14.41 9.07L12.76 9.14A4.9 4.9 0 0 1 12.18 10.56L13.29 11.77L11.77 13.29L10.56 12.18A4.9 4.9 0 0 1 9.14 12.76L9.07 14.41L6.93 14.41L6.86 12.76A4.9 4.9 0 0 1 5.44 12.18L4.23 13.29L2.71 11.77L3.82 10.56A4.9 4.9 0 0 1 3.24 9.14L1.59 9.07L1.59 6.93L3.24 6.86A4.9 4.9 0 0 1 3.82 5.44L2.71 4.23L4.23 2.71L5.44 3.82A4.9 4.9 0 0 1 6.86 3.24Z" />
     </Glyph>
   );
 }
@@ -314,6 +314,104 @@ export function RefreshIcon({ size = 16 }: IconProps): ReactElement {
     <Glyph size={size}>
       <path d="M13 8a5 5 0 1 1-1.6-3.7" />
       <path d="M13 2.75V5.5h-2.75" />
+    </Glyph>
+  );
+}
+
+/** A person — a session the user works in. */
+export function PersonIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <circle cx="8" cy="5.25" r="2.5" />
+      <path d="M3.25 13.25c0-2.5 2.1-4 4.75-4s4.75 1.5 4.75 4" />
+    </Glyph>
+  );
+}
+
+/** A ship's wheel — a session Crew runs. */
+export function WheelIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <circle cx="8" cy="8" r="4" />
+      <circle cx="8" cy="8" r="1" />
+      <path d="M8 1.25V7M8 9v5.75M1.25 8H7M9 8h5.75M3.25 3.25l4 4M8.75 8.75l4 4M12.75 3.25l-4 4M7.25 8.75l-4 4" />
+    </Glyph>
+  );
+}
+
+/** Code brackets — a session a script started. */
+export function ScriptIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M4.75 4.75L1.5 8l3.25 3.25M11.25 4.75L14.5 8l-3.25 3.25M9.25 3.5l-2.5 9" />
+    </Glyph>
+  );
+}
+
+/** A flask — a session that is a test. */
+export function FlaskIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M6 2h4M6.75 2v4.25L3 12.5c-.4.8.1 1.5 1 1.5h8c.9 0 1.4-.7 1-1.5L9.25 6.25V2M4.75 10h6.5" />
+    </Glyph>
+  );
+}
+
+/** A line with its points — Analysis. */
+export function AnalysisIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M2.5 13.5h11M4.6 9l1.9-2.1M8.4 7l1.5 1.3M11.3 7.8l1.3-3" />
+      <circle cx="3.8" cy="9.9" r="1.2" />
+      <circle cx="7.4" cy="6" r="1.2" />
+      <circle cx="10.8" cy="9" r="1.2" />
+      <circle cx="13" cy="3.7" r="1.2" />
+    </Glyph>
+  );
+}
+
+/** A flag — marked as wrong. */
+export function FlagIcon({ size = 14 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M4 14V2.5M4 3h8l-1.8 2.75L12 8.5H4" />
+    </Glyph>
+  );
+}
+
+/** Two sheets — copy. */
+export function CopyIcon({ size = 14 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.2" />
+      <path d="M3.5 10.5h-.3c-.4 0-.7-.3-.7-.7V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v.3" />
+    </Glyph>
+  );
+}
+
+/** An arrow into a tray — drop a document here. */
+export function DropIcon({ size = 14 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M8 2.5v7M5.25 7L8 9.75 10.75 7M2.75 10.5v2c0 .55.45 1 1 1h8.5c.55 0 1-.45 1-1v-2" />
+    </Glyph>
+  );
+}
+
+/** An arrow to the right — what one thing becomes. */
+export function ArrowIcon({ size = 12 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M2.5 8h11M9.5 4l4 4-4 4" />
+    </Glyph>
+  );
+}
+
+/** A hash — a topic of the graph. */
+export function TopicIcon({ size = 12 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M6.5 2.5L5 13.5M11 2.5L9.5 13.5M2.75 6h11M2.25 10h11" />
     </Glyph>
   );
 }

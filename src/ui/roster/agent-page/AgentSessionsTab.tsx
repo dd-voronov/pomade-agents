@@ -7,12 +7,15 @@ import { useMemo, useRef, useState, type ReactElement } from "react";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import { CaretIcon, SessionsIcon } from "../../core/icons.tsx";
+import { shownLive } from "../../core/live.ts";
 import { LiveMark } from "../../core/LiveMark.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../../core/Menu.tsx";
 import { agentSessionsRoute, sessionsFilterRoute } from "../../core/routes.ts";
 import { useNow } from "../../core/useNow.ts";
 import { WORKSPACE_TARGET } from "../../sessions/edit-model.ts";
-import { STATUS_SHORT_LABELS, formatAgo, formatMoney, formatStamp, liveTitle, projectLabel, rowName, statusOf } from "../../sessions/table-model.ts";
+import { KindIcon } from "../../sessions/KindIcon.tsx";
+import { StatusMark } from "../../sessions/StatusGroup.tsx";
+import { STATUS_LABELS, formatAgo, formatMoney, formatStamp, liveTitle, projectLabel, rowName, statusOf } from "../../sessions/table-model.ts";
 import { useSessions } from "../../sessions/useSessions.ts";
 import type { AgentContext } from "./agent-context.ts";
 import { agentSessions } from "./agent-sessions-model.ts";
@@ -94,10 +97,15 @@ export function AgentSessionsTab({ context }: { context: AgentContext }): ReactE
           const status = statusOf(session);
           return (
             <div key={session.id} className={rows.row} data-status={status} data-testid="agent-session-row" data-session-id={session.id}>
-              <span className={rows.status} data-status={status} title={STATUS_SHORT_LABELS[status]} />
-              <span className={rows.live}>{live !== null && <LiveMark state={session.live} title={live} />}</span>
-              <span className={rows.name} data-unnamed={name.unnamed ? "" : undefined} title={name.text} data-testid="agent-session-name">
-                {name.text}
+              <span className={rows.status} role="img" aria-label={STATUS_LABELS[status]} title={STATUS_LABELS[status]} data-testid="agent-session-status" data-status={status}>
+                <StatusMark status={status} />
+              </span>
+              <span className={rows.live}>{live !== null && <LiveMark state={shownLive(session)} title={live} />}</span>
+              <span className={rows.named}>
+                <KindIcon session={session} />
+                <span className={rows.name} data-unnamed={name.unnamed ? "" : undefined} title={name.text} data-testid="agent-session-name">
+                  {name.text}
+                </span>
               </span>
               <span className={rows.project} title={projectLabel(session, names)}>
                 {projectLabel(session, names)}

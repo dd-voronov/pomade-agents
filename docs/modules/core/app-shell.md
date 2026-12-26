@@ -30,7 +30,7 @@ Rules easy to break:
   `apps.open`, which only a visible frame may call), `files.read` (the Settings page's folder picker)
   and `project.write` (connecting an agent to a project: the project's own agents setting).
 - `outsideWorkspace` lists `~/.claude/`, `~/.codex/`, `~/.zshrc`, the paths outside the workspace the
-  backend reads; Pomade shows them at install. A new path outside the workspace goes here.
+  backend uses; Pomade shows them at install. A transcript folder the user adds may lie anywhere and is only read. A new path outside the workspace goes here.
 - One strip icon, `agents`, action `panel`. There is no tab icon: the tab is opened by the app.
 
 ## Surfaces and routing
@@ -45,19 +45,22 @@ Rules easy to break:
 | `connected` | `Hosted`: the view `viewFor(welcome.surface, route)` names |
 
 `viewFor` (`routes.ts`) picks the view from the route's first segment: the **panel** is always Live
-now, whatever the route; a **tab** shows Settings for `settings`, Roster for `roster` and `roster/…`,
-else Sessions (including `""` and unknown routes). `routes.ts` also builds and reads every route
+now, whatever the route; a **tab** shows Settings for `settings`, Roster for `roster` and `roster/…`, Numbers for `numbers`, a page of
+the Analysis for `analysis/…` (an unknown one is Suggestions), else Sessions (including `""` and unknown routes). `routes.ts` also builds and reads every route
 below a view, so no feature parses a route itself:
 
 | Route | Shows | Built / read by |
 |---|---|---|
 | `sessions` | the Sessions tab | `SESSIONS_ROUTE` |
 | `sessions/<id>` | the Sessions tab with that session selected; the id is URI-encoded, and anything not exactly one segment selects nothing | `sessionsRoute`, `selectedSessionOf` |
+| `sessions/<id>/results` | the same with the session's analysis results open | `sessionResultsRoute`, `sessionOf` |
 | `sessions?agent=<id>&project=<id>&startedBy=<app id>` | the Sessions tab with its Agent, Project and Started by filters preset; any key may be absent | `sessionsFilterRoute`, `sessionsPresetOf` |
 | `roster` | the Roster | `ROSTER_ROUTE` |
 | `roster/new`, `roster/new?clone=<id>` | the New agent page, empty or as a clone; `new` never names an agent | `newAgentRoute`, `isNewAgentRoute`, `cloneSourceOf` |
 | `roster/<agent>/<tab>` | an agent's page on one of `AGENT_TABS` (`overview`, `skills`, `projects`, `model`, `permissions`, `memory`, `sessions`); no tab or an unknown one opens Overview | `agentRoute`, `agentPageOf` |
 | `roster/<agent>/sessions?project=<id>` | the agent's Sessions tab filtered to one project | `agentSessionsRoute`, `agentProjectOf` |
+| `numbers` | the Numbers page of the Sessions area | `NUMBERS_ROUTE` |
+| `analysis/<page>`, `analysis/<page>/<target>` | a page of the Analysis (`suggestions`, `graph`, `runs`), with one suggestion or node of the graph open | `analysisRoute`, `analysisPageOf` |
 | `settings` | the app's Settings page | `SETTINGS_ROUTE` |
 
 Table of surfaces, routes and views: [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes).
@@ -65,14 +68,16 @@ Table of surfaces, routes and views: [CONTRACTS "Surfaces and routes"](../../CON
 How a frame's route moves (`useRoute.ts`, `TabView.tsx`, `openTab.ts`):
 
 - `useRoute(host)` starts at `welcome.route` and follows `host.onRouteChange` — the routes Pomade
-  navigates the frame to (the panel's Sessions and Roster buttons, a restored tab).
+  navigates the frame to (the panel's Sessions, Roster and Analysis buttons, a restored tab).
 - `navigate(route)` is the tab **navigating itself**: it sets the view at once and records the route
   with `tabs.setRoute`, so a reload or a Pomade restart reopens the tab there. Pomade sends no
-  `route.changed` back; do not wait for one. The Sessions | Roster switch and the gear (`TabView`),
+  `route.changed` back; do not wait for one. The switch of areas and the gear (`TabView`),
   the session selection (`sessions/useSelection.ts`) and every link inside the Roster use it.
 - `openTab(host, route)` is the panel opening or focusing **the project's one app tab** at a route
-  (`tabs.openApp`). Pomade keeps one such tab per project, so both views live in it and the frame
+  (`tabs.openApp`). Pomade keeps one such tab per project, so every view lives in it and the frame
   stays loaded while the route changes.
+- **To open a thing on another page**, a page calls `useOpenTarget`, which also finds the right tab
+  ([how](../analysis/ui.md#opening-something-on-another-page)).
 - A tab's scope is the project it was opened in (`welcome.project`). A panel has none; it follows
   the project in front (`useActiveProject`: the welcome's, then each `project.changed`).
 
@@ -83,24 +88,24 @@ on `SIGTERM`/`SIGINT`. `startBackend` wires the parts in this order and returns 
 
 1. Resolve locations; write the run record; log the start.
 2. Open the record store, start the roster and read it once — Pomade asks for `roster.list` the
-   moment the backend serves, and the first answer must be whole — then start the session store
+   moment the backend serves, and the first answer must be whole. Open the transcript copies and the session settings, then start the session store
    (indexing the agents' stores), which asks the roster whose each store is
    ([session-data](../sessions/session-data.md) "A session's agent").
 3. Start the skill-folder settings (`settings/settings.ts`, on the record store's `settings.yaml`)
    and the skills catalog on top of them and the roster; build agent creation (`roster/create-agent.ts`)
    when a workspace and its app data are there — it connects projects and launches the first tab
    through whichever Pomade connection is up.
-4. Build the live state, bound tabs, the providers of this launch and their reports
-   (`sessions/provider-starts.ts`, `reports.ts`), session data, Live now, badge, session events,
+4. Build the live state, the crashes, bound tabs, the providers of this launch and their reports
+   (`sessions/provider-starts.ts`, `reports.ts`), session data, the copying, the archive, Live now, badge, session events, the status moves,
    Runner runs and tab titles. The `onChange` hooks publish `sessions.changed`, `roster.changed`,
-   `liveNow.changed`, `provider.changed`, `skills.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
+   `liveNow.changed`, `provider.changed`, `sessionSettings.changed`, `skills.changed`, `analysis.changed`, `graph.changed` and `roster.creating` through whichever Pomade connection is up; with none, the
    notice is dropped (a UI frame lives only inside a running Pomade and reads everything when it
    loads). Start the model settings, the limits and the model choice ([limits](limits.md)), which
    publish `limits.changed` and `models.changed`; the first round of reads starts here, and nothing
    waits for it.
 5. `stayConnected` (`pomade-kit/node`): on every connection it asks `host.info` which launch of
    Pomade it is, serves the API (`createApi`, `interfaces`) and publishes `provider.ready`, and sets the tab-title writer, the badge and `followPomade` (projects,
-   agent tabs, Runner's runs). On disconnect it forgets the tabs and runs (Pomade's agents end with
+   agent tabs, Runner's runs). On disconnect it forgets the tabs, the runs and the sessions providers run themselves (Pomade's agents end with
    it) and waits; a returning Pomade lists its tabs again. A refused connection is logged.
 
 Lifecycle with Pomade: Pomade starts the backend with the app (and restarts one that crashed),
@@ -126,8 +131,8 @@ the Pomade smoke's "installed" run catches.
 
 | Place | Source | Holds |
 |---|---|---|
-| State folder | `POMADE_APP_STATE` — `<userData>/app-state/pomade-agents/`. Required and absolute; without it the backend refuses to start (exit 1) | machine-local: the run record `backend.json` (`run-record.ts`), the parse index `session-index.json`, the providers that reported in this launch of Pomade `providers.json`, the empty folder `neutral/` the limits are read in |
-| Data folder | `<POMADE_WORKSPACE>/Apps/pomade-agents/`; `null` when no workspace is open | synced with the workspace: `sessions/<id>.yaml`, `agents/<id>/agent.yaml`, `settings.yaml`, and what agent providers reported, `reports/<session id>.yaml` and `providers/<app id>.yaml` |
+| State folder | `POMADE_APP_STATE` — `<userData>/app-state/pomade-agents/`. Required and absolute; without it the backend refuses to start (exit 1) | machine-local: the run record `backend.json` (`run-record.ts`), the parse index `session-index.json`, the providers that reported in this launch of Pomade `providers.json`, the archive's ledger `archive.json`, the crashes nobody has seen to `crashes.json`, the empty folder `neutral/` the limits are read in |
+| Data folder | `<POMADE_WORKSPACE>/Apps/pomade-agents/`; `null` when no workspace is open | synced with the workspace: `sessions/<id>.yaml`, `agents/<id>/agent.yaml`, `settings.yaml`, and what agent providers reported, `reports/<session id>.yaml` and `providers/<app id>.yaml`; and out of git, `sessions/<agent>/`, the app's copies of the transcripts |
 | Home | `HOME` | the built-in agents' stores (`~/.claude`, `~/.codex`) and `~/.zshrc` |
 
 Rules: caches never go in the data folder (it syncs across devices); the app writes the data folder
@@ -149,7 +154,7 @@ the frame is light. The frame stays blank until the handshake answers (or 1.5 s 
 
 ## Shared UI pieces (`src/ui/core/`)
 
-Used by `sessions` and `roster`; change one here and every surface changes.
+Used by `sessions`, `roster` and `analysis`; change one here and every surface changes.
 
 - **`Menu`** — the context menu: entries in a raised box over a transparent scrim, opened at a
   point (right-click) or under an element (⋯, a ▾ button), kept inside the window. Entry kinds:
@@ -162,15 +167,19 @@ Used by `sessions` and `roster`; change one here and every surface changes.
   Items are `menu-item-<id>` in tests; a checked item is a `menuitemradio`.
 - **`Switch`** — an on/off switch (`role="switch"`); locked, it shows its state, takes no clicks
   and its tooltip says why.
-- **`LiveMark`** — the live-state mark (spinner Working, red dot Needs you, grey dot Idle, nothing for
+- **`LiveMark`** — the live-state mark (red disc with "!" Needs you, smaller amber dot Waiting, spinner Working, grey ring Idle, nothing for
   Closed), always round so it never reads as a status's square. Words come from `live.ts`
   (`LIVE_LABELS`).
 - **`StatePage`** — the one shape of every empty or unavailable state: glyph, title, one or two
   sentences, at most one button; `tone` (`neutral`, `warning`) and `size` (`regular`, `compact` for the
   panel). `NoHost` and `Rejected` are `StatePage`s.
 - **`BackendStatus`** — the panel's "Background: running / connecting… / not answering" line.
-- **`TabView`** — the tab's bar (the Sessions | Roster switch, and the gear that opens Settings)
-  and its view area.
+- **`TabView`** — the tab's bar and its view area. The bar has the gear that opens Settings and the switch of **areas** (`Areas.tsx`, `areas-model.ts`):
+  Sessions (Table, Numbers), Roster, Analysis (Suggestions, Graph, Runs). The open area holds its pages; an area comes back at the page it was left on while the
+  tab is loaded. The number beside Suggestions is what waits for a decision, asked for only while the Analysis is open. With less room the icons go, then the gaps, then the number.
+- **`Button`** (`primary`, `danger` or plain), **`FilterButton`** with **`FilterMenu`** (a search field from 12 options on), **`Popup`** (a box with controls, kept in the
+  window; Esc closes it wherever the focus is), **`Toast`** with `useToast` (one line, Undo).
+- **`useAnswer`** — one method of the app's backend, asked again on its events and while there is no answer; `callOwn` for a single call.
 - **`copyText`** (`clipboard.ts`) — copies a text from a frame: `navigator.clipboard`, else the
   browser's copy of a selected field.
 - **`icons.tsx`** — the app's inline SVG icons; a new glyph goes here, not in a feature folder.
@@ -189,8 +198,9 @@ Used by `sessions` and `roster`; change one here and every surface changes.
 
 The app's own settings are one page (`src/ui/settings/SettingsPage.tsx`, route `settings`) and one
 file, `<workspace>/Apps/pomade-agents/settings.yaml`. The gear that opens it is titled **Settings —
-accounts, models, skill folders**. The page holds **Accounts** and **Models by difficulty**
-(`ModelChoice.tsx`, rules in [limits](limits.md#settings)), then the skill folders. It lists the **skill folders** — the
+sessions, archive, accounts, models, skill folders**. The page holds **Sessions to watch**, **Transcript folders** and **Archive**
+([session settings](session-settings.md#the-page)), **Accounts** and **Models by difficulty**
+(`ModelChoice.tsx`, rules in [limits](limits.md#settings)), **Analysis** ([its UI](../analysis/ui.md)), then the skill folders. It lists the **skill folders** — the
 workspace folders the skills catalog reads, subfolders included — each with its skill count and
 the links that point into it ("5 links from 3 agents"). **Add folder…** goes through Pomade's
 folder picker; **Remove** first warns, naming the agents, when links depend on the folder, and
@@ -215,6 +225,6 @@ Interfaces: [CONTRACTS "Skills"](../../CONTRACTS.md#skills) and
 
 Tests that touch this page's parts: `routes.test.ts`, `skill-folders.test.ts`,
 `settings-copy.test.ts`, `model-settings.test.ts`, `model-choice-copy.test.ts` (unit); the e2e specs
-`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `model-choice` ([Testing](testing.md)).
+`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `session-settings-page`, `model-choice`, `analysis-frame` ([Testing](testing.md)).
 
-Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062, T-071, T-073, T-074, T-076, T-093.

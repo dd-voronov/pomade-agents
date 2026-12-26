@@ -1,0 +1,92 @@
+.room {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.row {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--active-bg);
+}
+
+/* The row's own width, measured also while the one button stands in its place. */
+.measured {
+  position: absolute;
+  height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.state:hover {
+  color: var(--text);
+}
+
+.state[aria-pressed="true"] {
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  cursor: default;
+}
+
+/* The bold word's room is kept, so nothing moves when another state is chosen. */
+.word {
+  display: inline-grid;
+}
+
+.word::after {
+  height: 0;
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  content: attr(data-text);
+  visibility: hidden;
+}
+
+.count {
+  color: var(--text-faint);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.count[data-bad],
+.alarm {
+  color: var(--danger);
+  font-weight: var(--fw-semibold);
+}
+
+/* The one button looks as a filter's beside it. */
+.one {
+  composes: button from "../../core/FilterButton.module.css";
+  flex: none;
+}
+
+.one > svg {
+  margin-right: -4px;
+  color: var(--text-faint);
+}
+
+.alarm {
+  padding-left: 6px;
+  border-left: 1px solid var(--border-strong);
+}

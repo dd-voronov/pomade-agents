@@ -1,10 +1,16 @@
 import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
+import type { PreparedText, SessionFacts } from "../../shared/analysis.ts";
+import type { GraphMaps } from "../analysis/graph/map/map.ts";
+import { isNumbersAnswer } from "../../shared/numbers.ts";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
 import type { AgentProfile, RosterEntry } from "../../shared/roster.ts";
+import type { GraphSettings } from "../../shared/graph-settings.ts";
+import type { SessionSettings } from "../../shared/session-settings.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
+import { AnalysisError, type Analysis } from "../analysis/analysis.ts";
 import { parse } from "../stores/test-helpers.ts";
 import type { Spending } from "../stores/timeline.ts";
 import { createApi, type ApiSources } from "./api.ts";
@@ -34,6 +40,8 @@ const PROFILE: AgentProfile = {
 const LIMITS: LimitsAnswer = { epoch: "m", revision: 3, reading: false, checkedAt: null, problem: null, accounts: [], agents: [{ agent: "claude", state: "signed-out", account: null }] };
 const REFUSED: ModelChoice = { chosen: false, code: "not-signed-in", resetsAt: null, reason: "Nobody." };
 const MODEL_SETTINGS: ModelSettings = { off: null, levels: STARTING_MAP, automatic: {}, now: { low: REFUSED, medium: REFUSED, high: REFUSED, premium: REFUSED }, limits: LIMITS };
+const SESSION_SETTINGS: SessionSettings = { off: null, indexing: false, watch: "all", sessions: { all: 2, workspace: 1 }, folders: [], archive: { on: false, afterDays: 3, oldEnough: 0, archived: 0, freedBytes: 0, left: [], waiting: null } };
+const GRAPH_SETTINGS: GraphSettings = { off: null, folder: { path: "/ws/Knowledge/02-Graphs/Test", shown: "Knowledge/02-Graphs/Test" }, usual: true, state: "new", problem: null, signals: 0, entities: 0, links: 0 };
 const AGENTS: Record<string, { profile: AgentProfile; orphan: boolean }> = {
   claude: { profile: PROFILE, orphan: false },
   codex: { profile: { ...PROFILE, id: "codex", provider: "codex", configDir: "~/.codex", command: "codex" }, orphan: false },
@@ -46,7 +54,20 @@ const TABS: Record<string, { sessionId: string | null }> = { bound: { sessionId:
 const LISTED_AGENTS = ["claude", "codex", "locked"];
 const VISIBLE: Record<string, string[]> = { alpha: ["*"], beta: ["codex", "quiet", "ghost"], gamma: [] };
 
-function api(entries: string[] = [], profilesOff: string | null = null) {
+/** Answers for the listed session "a"; what else is asked for has no copy. */
+const ANALYSIS: Analysis = {
+  facts: (id) => (id === "a" ? Promise.resolve({ id } as SessionFacts) : Promise.reject(new AnalysisError("no-copy", "No copy yet."))),
+  text: (params) => {
+    if (params.id !== "a") return Promise.reject(new AnalysisError("no-copy", "No copy yet."));
+    if ((params.from ?? 0) > 10) return Promise.reject(new AnalysisError("bad-from", "Only 10 lines."));
+    return Promise.resolve({ ...params } as unknown as PreparedText);
+  },
+  unread: () => Promise.reject(new Error("not called")),
+  said: () => Promise.reject(new Error("not called")),
+  spentOnWork: () => Promise.reject(new Error("not called")),
+};
+
+function api(entries: string[] = [], profilesOff: string | null = null, analysis: Analysis | null = ANALYSIS) {
   const calls: unknown[][] = [];
   const sessions: ApiSources["sessions"] = {
     answer: (since) => {
@@ -55,6 +76,10 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
     changeStatus: (ids, status, note) => {
       calls.push(["changeStatus", ids, status, note]);
+      return Promise.resolve(ids.map((id) => testSession({ id })));
+    },
+    setKind: (ids, kind) => {
+      calls.push(["setKind", ids, kind]);
       return Promise.resolve(ids.map((id) => testSession({ id })));
     },
     rename: (id, name) => {
@@ -67,6 +92,7 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
     list: () => LISTED,
     get: (id) => LISTED.find((s) => s.id === id),
+    known: (id) => LISTED.find((s) => s.id === id),
   };
   const reports: ApiSources["reports"] = {
     reportAgent: (app, params) => {
@@ -126,7 +152,13 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
     },
   };
   const tabs: ApiSources["tabs"] = { ofTab: (tabId) => TABS[tabId] ?? null };
-  return { handlers: createApi({ info, sessions, usage, live, tabs, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [] }) }, realPath: (p) => Promise.resolve(p), reports, gitKnowsProviders: () => true, roster, projects, open: (id) => {
+  return { handlers: createApi({ info, bringBack: (id) => {
+    calls.push(["bringBack", id]);
+    return Promise.resolve();
+  }, sessions, usage, live, tabs, crashes: { dismiss: (id) => {
+    calls.push(["dismiss", id]);
+    return Promise.resolve();
+  } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, analysisStarting: null, counting: null, now: () => new Date("2026-11-18T12:00:00.000Z"), gitKnowsProviders: () => true, roster, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
   }, limits: { answer: () => LIMITS, refresh: () => {
@@ -156,7 +188,37 @@ function api(entries: string[] = [], profilesOff: string | null = null) {
       calls.push(["setLevelModel", params]);
       return Promise.resolve(MODEL_SETTINGS);
     },
-  } }), calls };
+  }, sessionSettings: {
+    read: () => Promise.resolve(SESSION_SETTINGS),
+    setWatch: (watch) => {
+      calls.push(["setWatch", watch]);
+      return Promise.resolve(SESSION_SETTINGS);
+    },
+    addFolder: (folder) => {
+      calls.push(["addFolder", folder]);
+      return Promise.resolve({ ok: false, reason: "It is not a folder." });
+    },
+    removeFolder: (path) => {
+      calls.push(["removeFolder", path]);
+      return Promise.resolve(SESSION_SETTINGS);
+    },
+    setArchive: (on) => {
+      calls.push(["setArchive", on]);
+      return Promise.resolve(SESSION_SETTINGS);
+    },
+  }, languageProjects: {
+    read: () => ({ off: null, switchedOff: [] }),
+    set: (project, on) => {
+      calls.push(["setLanguage", project, on]);
+      return Promise.resolve({ off: null, switchedOff: [...project] });
+    },
+  }, graphFolder: {
+    read: () => Promise.resolve(GRAPH_SETTINGS),
+    set: (folder) => {
+      calls.push(["setGraphFolder", folder]);
+      return Promise.resolve({ ok: true, settings: GRAPH_SETTINGS });
+    },
+  }, graphReads: { lately: () => Promise.reject(new Error("not called")), search: () => Promise.reject(new Error("not called")), node: () => Promise.reject(new Error("not called")) }, graphMaps: {} as Omit<GraphMaps, "stop"> }), calls };
 }
 
 const call = (method: string, params: unknown): unknown => {
@@ -166,6 +228,50 @@ const call = (method: string, params: unknown): unknown => {
   return handler(params as never, { from: "pomade-agents" });
 };
 
+describe("the graph's folder", () => {
+  it("is answered, and set to a typed path or back to the usual one", async () => {
+    const { handlers, calls } = api();
+    const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, { from: "pomade-agents" });
+    await expect(run("settings.graph", {})).resolves.toBe(GRAPH_SETTINGS);
+    void run("settings.setGraphFolder", { folder: "~/graph" });
+    void run("settings.setGraphFolder", { folder: null });
+    expect(calls).toEqual([["setGraphFolder", "~/graph"], ["setGraphFolder", null]]);
+    for (const params of [{}, { folder: " " }, { folder: 1 }, []]) expect(() => run("settings.setGraphFolder", params), JSON.stringify(params)).toThrow(HostError);
+  });
+});
+
+describe("the language switch", () => {
+  it("is read, and set for one project", () => {
+    const { handlers, calls } = api();
+    const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, { from: "pomade-agents" });
+    expect(run("settings.language", {})).toEqual({ off: null, switchedOff: [] });
+    void run("settings.setLanguage", { project: "alpha", on: false });
+    void run("settings.setLanguage", { project: ["alpha", "beta"], on: true });
+    expect(calls).toEqual([["setLanguage", ["alpha"], false], ["setLanguage", ["alpha", "beta"], true]]);
+    for (const params of [{}, { project: "alpha" }, { project: "", on: true }, { project: [], on: true }, { project: ["alpha", ""], on: true }, { project: "alpha", on: "no" }]) expect(() => run("settings.setLanguage", params), JSON.stringify(params)).toThrow(HostError);
+  });
+});
+
+describe("the analysis of a session", () => {
+  it("passes on which session, which stream and from where", async () => {
+    expect(await call("analysis.facts", { id: "a" })).toEqual({ id: "a" });
+    expect(await call("analysis.text", { id: "a" })).toEqual({ id: "a" });
+    expect(await call("analysis.text", { id: "a", stream: "work", from: 7, more: 1 })).toEqual({ id: "a", stream: "work", from: 7 });
+  });
+
+  it("tells a session without a copy from an id nobody knows, a place past the end, and no workspace", async () => {
+    await expect(call("analysis.facts", { id: "b" })).rejects.toMatchObject({ code: "not-ready", message: "No copy yet." });
+    await expect(call("analysis.text", { id: "ghost" })).rejects.toMatchObject({ code: "not-found" });
+    await expect(call("analysis.text", { id: "a", from: 11 })).rejects.toMatchObject({ code: "invalid-params", message: "Only 10 lines." });
+    const { handlers } = api([], null, null);
+    await expect(handlers["analysis.facts"]?.({ id: "a" }, { from: "pomade-agents" })).rejects.toMatchObject({ code: "not-ready" });
+  });
+
+  it.each([[{}], [{ id: "a", stream: "all" }], [{ id: "a", from: -1 }], [{ id: "a", from: 1.5 }], [{ id: "a", from: "3" }]])("refuses %j", (params) => {
+    expect(() => call("analysis.text", params)).toThrow(expect.objectContaining({ code: "invalid-params" }) as Error);
+  });
+});
+
 describe("the API's params", () => {
   it("answers the limits as last read, and has them read when asked", () => {
     const { handlers, calls } = api();
@@ -174,6 +280,15 @@ describe("the API's params", () => {
     expect(calls).toEqual([]);
     expect(handlers["limits.refresh"]?.({}, ctx)).toEqual({ ...LIMITS, reading: true });
     expect(calls).toEqual([["refresh"]]);
+  });
+
+  it("dismisses the crash of a session it knows, and answers the session", async () => {
+    const { handlers, calls } = api();
+    const dismiss = async (id: unknown): Promise<unknown> => handlers["sessions.dismissCrash"]?.({ id } as never, { from: "pomade-agents" });
+    expect(await dismiss("a")).toMatchObject({ sessions: [{ id: "a" }] });
+    await expect(dismiss("nope")).rejects.toMatchObject({ code: "not-found" });
+    await expect(dismiss("")).rejects.toMatchObject({ code: "invalid-params" });
+    expect(calls).toEqual([["dismiss", "a"]]);
   });
 
   it("takes a provider's reports as its caller's, whatever the params say", async () => {
@@ -188,7 +303,7 @@ describe("the API's params", () => {
     expect(handlers["provider.agents"]?.({}, ctx)).toEqual({ epoch: "p", revision: 0, agents: [] });
   });
 
-  it("passes a well-formed choice and well-formed model settings on, and refuses the rest", () => {
+  it("passes a well-formed choice and well-formed model settings on, and refuses the rest", async () => {
     const { handlers, calls } = api();
     const ctx = { from: "pomade-crew" };
     const run = (method: string, params: unknown): unknown => handlers[method]?.(params as never, ctx);
@@ -198,12 +313,21 @@ describe("the API's params", () => {
     void run("settings.setAccount", { account: "a", name: "", automatic: false });
     void run("settings.setLevelModel", { level: "low", model: "fable" });
     expect(run("settings.modelChoice", {})).toBe(MODEL_SETTINGS);
+    await expect(run("settings.sessions", {})).resolves.toBe(SESSION_SETTINGS);
+    void run("settings.setWatch", { watch: "workspace" });
+    await expect(run("settings.addTranscriptFolder", { folder: "~/old/projects" })).resolves.toEqual({ ok: false, reason: "It is not a folder." });
+    void run("settings.removeTranscriptFolder", { path: "/old/projects" });
+    void run("settings.setArchive", { on: true });
     expect(calls).toEqual([
       ["choose", {}],
       ["choose", { level: "premium", agents: ["claude"], model: "opus[1m]" }],
       ["setAccount", { account: "a", name: " Work " }],
       ["setAccount", { account: "a", name: "", automatic: false }],
       ["setLevelModel", { level: "low", model: "fable" }],
+      ["setWatch", "workspace"],
+      ["addFolder", "~/old/projects"],
+      ["removeFolder", "/old/projects"],
+      ["setArchive", true],
     ]);
     for (const [method, params] of [
       ["models.choose", []],
@@ -219,10 +343,16 @@ describe("the API's params", () => {
       ["settings.setAccount", { account: "a", automatic: "yes" }],
       ["settings.setLevelModel", { level: "low", model: "opus[1m]" }],
       ["settings.setLevelModel", { level: "x", model: "opus" }],
+      ["settings.setWatch", { watch: "some" }],
+      ["settings.addTranscriptFolder", { folder: " " }],
+      ["settings.addTranscriptFolder", {}],
+      ["settings.removeTranscriptFolder", { path: 1 }],
+      ["settings.setArchive", { on: "true" }],
+      ["settings.setArchive", {}],
     ] as const) {
       expect(() => run(method, params), JSON.stringify(params)).toThrow(HostError);
     }
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(9);
   });
 
   it("puts a project's agents to the choice and the project roster, and fails for a project that is not there", async () => {
@@ -253,6 +383,9 @@ describe("the API's params", () => {
     expect(await handlers["sessions.setStatus"]?.({ ids: ["a", "b", "a"], status: "on-hold", note: "why" }, ctx)).toMatchObject({ sessions: [{ id: "a" }, { id: "b" }] });
     await handlers["sessions.setStatus"]?.({ ids: ["a"], status: "done" }, ctx);
     await handlers["sessions.setStatus"]?.({ ids: ["a"], status: "done", note: null }, ctx);
+    await handlers["sessions.setStatus"]?.({ ids: ["a"], status: "finished" }, ctx);
+    expect(await handlers["sessions.setKind"]?.({ ids: ["a", "b", "a"], kind: "test" }, ctx)).toMatchObject({ sessions: [{ id: "a" }, { id: "b" }] });
+    await handlers["sessions.setKind"]?.({ ids: ["a"], kind: null }, ctx);
     expect(await handlers["sessions.rename"]?.({ id: "a", name: null }, ctx)).toMatchObject({ sessions: [{ id: "a" }] });
     await handlers["sessions.moveToProject"]?.({ id: "a", project: "__workspace__" }, ctx);
     expect(await handlers["sessions.open"]?.({ id: "a" }, ctx)).toMatchObject({ opened: "resumed", tabId: "t1", session: { id: "a" } });
@@ -262,6 +395,9 @@ describe("the API's params", () => {
       ["changeStatus", ["a", "b"], "on-hold", "why"],
       ["changeStatus", ["a"], "done", undefined],
       ["changeStatus", ["a"], "done", null],
+      ["changeStatus", ["a"], "finished", undefined],
+      ["setKind", ["a", "b"], "test"],
+      ["setKind", ["a"], null],
       ["rename", "a", null],
       ["moveToProject", "a", "__workspace__"],
       ["open", "a"],
@@ -274,9 +410,12 @@ describe("the API's params", () => {
     ["sessions.setStatus", null],
     ["sessions.setStatus", { ids: [], status: "done" }],
     ["sessions.setStatus", { ids: ["a", 1], status: "done" }],
-    ["sessions.setStatus", { ids: ["a"], status: "finished" }],
+    ["sessions.setStatus", { ids: ["a"], status: "over" }],
     ["sessions.setStatus", { ids: ["a"], status: "done", note: "two\nlines" }],
     ["sessions.setStatus", { ids: ["a"], status: "done", note: "x".repeat(501) }],
+    ["sessions.setKind", { ids: ["a"] }],
+    ["sessions.setKind", { ids: ["a"], kind: "mine" }],
+    ["sessions.setKind", { ids: [], kind: null }],
     ["sessions.rename", { id: "a" }],
     ["sessions.open", { id: "" }],
     ["sessions.open", null],
@@ -370,6 +509,20 @@ describe("the API's params", () => {
     },
   );
 
+  it("answers the numbers of a period, by project or of one", async () => {
+    const week = await call("sessions.numbers", { period: "this-week", timeZone: "UTC" });
+    expect(isNumbersAnswer(week)).toBe(true);
+    expect(week).toMatchObject({ epoch: "e", revision: 0, total: { costUsd: 1, sessions: 1, uncounted: 1 }, projects: [{ project: "__workspace__", costUsd: 1 }], uncounted: { withoutCopy: 1 } });
+    expect(await call("sessions.numbers", { period: "all", timeZone: "UTC", project: "alpha" })).toMatchObject({ total: { sessions: 0 }, projects: [], split: "kind" });
+  });
+
+  it.each([null, {}, { period: "today", timeZone: "UTC" }, { period: "all" }, { period: "all", timeZone: "Mars/Olympus" }, { period: "all", timeZone: "UTC", project: "" }, { period: "all", timeZone: "UTC", project: null }])(
+    "refuses sessions.numbers with %j as invalid-params",
+    async (params) => {
+      await expect(Promise.resolve().then(() => call("sessions.numbers", params))).rejects.toMatchObject({ code: "invalid-params" });
+    },
+  );
+
   it.each([null, {}, { tabId: "" }, { tabId: 3 }])("refuses sessions.ofTab with %j as invalid-params", async (params) => {
     await expect(Promise.resolve().then(() => call("sessions.ofTab", params))).rejects.toMatchObject({ code: "invalid-params" });
   });
@@ -399,6 +552,14 @@ describe("the API's params", () => {
 describe("the roster API", () => {
   const ctx = { from: "pomade-runner" };
   const spec = async (params: unknown): Promise<unknown> => api().handlers["roster.launchSpec"]?.(params as never, ctx);
+
+  it("puts a session's files back before it answers the line that resumes it, and only then", async () => {
+    const { handlers, calls } = api();
+    await handlers["roster.launchSpec"]?.({ agent: "claude", mode: "normal", resume: "abc-1" }, ctx);
+    await handlers["roster.launchSpec"]?.({ agent: "claude", mode: "normal" }, ctx);
+    await Promise.resolve(handlers["roster.launchSpec"]?.({ agent: "claude", mode: "no-such", resume: "abc-2" }, ctx)).catch(() => undefined);
+    expect(calls).toEqual([["bringBack", "abc-1"]]);
+  });
 
   it("answers a launch spec per mode, new, with a session id, resuming, with a prompt", async () => {
     expect(await spec({ agent: "claude", mode: "normal" })).toEqual({ command: "claude", args: [], line: "claude", sessionId: null, exit: "/exit" });

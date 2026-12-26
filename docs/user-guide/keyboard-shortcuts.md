@@ -23,6 +23,7 @@ closed.
 | Space | Check or uncheck the key row |
 | Cmd+A | Check every row shown |
 | Enter | **Open tab** / **Resume** the key row; for a session that has a page in the app that runs it, open that page |
+| 1 2 3 4 5 | Set the status of the checked rows, or of the key row when none is checked: Active, On hold, Finished, Done, Done–skip/Failed. In a row's open menu: of the rows the menu acts on |
 | F2 | Rename the key row in the panel |
 | / | Focus the search field and select its text |
 | Esc | Clear the checks; with none, close the panel |
@@ -49,7 +50,7 @@ closed.
 
 ## Menus
 
-The row menu, **Move to project**, the filter menus, and the Roster's **Start session ▾**, ⋯, **Re-link ▾**,
+The row menu, **Move to project**, **Kind**, the filter menus, and the Roster's **Start session ▾**, ⋯, **Re-link ▾**,
 **Add skill** and model menus.
 
 | Keys | What it does |
@@ -84,10 +85,10 @@ The row menu, **Move to project**, the filter menus, and the Roster's **Start se
 
 | Shortcut | Source |
 |---|---|
-| Esc, `/`, F2, Enter, Cmd+A, Space, ↑ ↓, Shift+↑↓ | `src/ui/sessions/SessionsTab.tsx:322`, `:329`, `:335`, `:343`, `:350`, `:356`, `:364` |
-| Click, Cmd+click, Shift+click, double-click | `src/ui/sessions/SessionsTab.tsx:279` (`onTabClick`), `:290` (`events.onClick`), `:305` (`events.onCheck`) |
-| Search field's Esc and ↓ | `src/ui/sessions/Toolbar.tsx:40`, `:44` |
-| Name and note fields | `src/ui/sessions/DetailPanel.tsx:147`, `:234` |
+| 1 to 5, Esc, `/`, F2, Enter, Cmd+A, Space, ↑ ↓, Shift+↑↓ | `src/ui/sessions/SessionsTab.tsx` (`onKeyDown`) |
+| Click, Cmd+click, Shift+click, double-click | `src/ui/sessions/SessionsTab.tsx` (`onTabClick`, `events.onClick`, `events.onCheck`) |
+| Search field's Esc and ↓ | `src/ui/sessions/Toolbar.tsx` (`onKeyDown`) |
+| Name and note fields | `src/ui/sessions/DetailPanel.tsx` (`NameField`, `NoteField`) |
 | Menus | `src/ui/core/Menu.tsx:103` |
 | Role line, tag field | `src/ui/roster/profile-edit/RoleLine.tsx:97`, `src/ui/roster/profile-edit/TagList.tsx:98`, `:106` |
 | New agent page's fields | `src/ui/roster/new-agent/NewAgentPage.tsx:154`, `:160` |

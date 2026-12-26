@@ -10,7 +10,8 @@ import type { SessionState } from "./session-state.ts";
 
 const NEWLINE = 0x0a;
 
-const APPLY: Record<SessionProvider, (state: SessionState, record: unknown, counting: Counting) => void> = {
+/** Applies one record, whichever agent wrote it. */
+export const APPLY: Record<SessionProvider, (state: SessionState, record: unknown, counting: Counting) => void> = {
   "claude-code": applyClaudeRecord,
   codex: applyCodexRecord,
 };

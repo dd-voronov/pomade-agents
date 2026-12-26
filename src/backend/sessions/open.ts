@@ -1,16 +1,16 @@
 // Open / Resume (ARCHITECTURE §2.1; `sessions.open`): the user is back in a session in one action.
 //
 // - A session bound to an agent tab Pomade lists (`Session.tab`) → that tab is focused
-//   (`agentTabs.focus`); a tab that left the list meanwhile is resumed past.
+//   (`agentTabs.focus`); a tab that left the list meanwhile is resumed past, and so is the dead one a
+//   crashed agent left (`Session.crashedAt`).
 // - A session running unattended in a Runner agent run, with no tab → the run's attached terminal
 //   opens (`tabs.openAttached`); a second agent on the transcript would interleave it.
 // - A session whose provider named a page for it (`reported.page`) → refused: it is worked with there, and a
 //   resume would put a second agent on it. A backend cannot open another app's page; the Sessions tab does.
 // - A session its provider runs now, in no tab and with no page → refused, for the same reason.
-// - Otherwise → it resumes in a new agent tab (`agentTabs.resume`) with its agent, in the first
+// - Otherwise → its files are put back when its original is gone (`bringBack`), and it resumes in a new agent tab (`agentTabs.resume`) with its agent, in the first
 //   project it shows in (the Workspace project when none) and its start folder, workspace-relative
-//   — the folder its agent's store keys it by. A status other than Active then becomes Active
-//   through `SessionData.changeStatus`.
+//   — the folder its agent's store keys it by. Its status stays: the agent's next turn makes it Active.
 //
 // A refusal changes nothing: an unknown session, a session with no messages (hidden as empty; its
 // bound tab is still focused), an agent the roster does not answer for, a start
@@ -37,17 +37,16 @@ export interface OpenHost {
 }
 
 export interface OpenSources {
-  sessions: Pick<SessionData, "get" | "changeStatus">;
+  sessions: Pick<SessionData, "get">;
   live: Pick<LiveState, "entries">;
   roster: Pick<Roster, "agent">;
   /** The workspace's root as Pomade names it and with symlinks resolved; `null` without one. */
   workspace: string | null;
   workspaceReal: string | null;
   realPath: RealPath;
-  log: (line: string) => void;
+  /** Puts the session's files back where its agent looks for them, when they are gone. */
+  bringBack: (id: string) => Promise<void>;
 }
-
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** `folder` relative to `root` when it is `root` or inside it; `null` otherwise. */
 function inside(folder: string, root: string): string | null {
@@ -75,7 +74,7 @@ async function folderOf(session: Session, { workspace, workspaceReal, realPath }
 }
 
 export async function openSession(id: string, host: OpenHost, sources: OpenSources): Promise<SessionsOpenResult> {
-  const { sessions, live, roster, log } = sources;
+  const { sessions, live, roster } = sources;
   const now = (): Session => {
     const session = sessions.get(id);
     if (session === undefined) throw new HostError("not-found", "Its transcript is gone.");
@@ -83,7 +82,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
   };
   const session = now();
 
-  if (session.tab !== null) {
+  if (session.tab !== null && session.crashedAt === null) {
     try {
       await host.focus(session.tab.tabId);
       return { opened: "tab", tabId: session.tab.tabId, session: now() };
@@ -122,6 +121,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
     projectId: session.attribution.projects[0] ?? WORKSPACE_PROJECT_ID,
     ...(cwd === undefined ? {} : { cwd }),
   };
+  await sources.bringBack(id);
   let tabId: string;
   try {
     ({ tabId } = await host.resume(params));
@@ -133,13 +133,5 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
     throw err;
   }
 
-  const status = session.record?.status;
-  if (status !== undefined && status !== "active") {
-    try {
-      await sessions.changeStatus([id], "active");
-    } catch (err) {
-      log(`sessions: resumed ${id} but could not set it Active: ${message(err)}`);
-    }
-  }
   return { opened: "resumed", tabId, session: now() };
 }

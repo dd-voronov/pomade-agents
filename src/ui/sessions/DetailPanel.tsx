@@ -1,17 +1,22 @@
 // The detail panel (ARCHITECTURE §2.7 "List with the detail panel"): one session's name — renamed in
-// place — its live state and since when (Closed: when it was last active), Open tab / Resume — or the page its provider named — (with its hint), Rename and Move to project (not for a group's), what its provider
-// reported with a link to the session that started it, its marker notes, its status as four buttons with the one-line note under them, the
-// facts, the sessions it started, and its first message, last message and last agent answer. A refused change says so
+// place — its live state and since when (Closed: when it was last active; crashed: when, with Dismiss), Open tab / Resume — or the page its provider named — (with its hint), Rename and Move to project (not for a group's), what its provider
+// reported with a link to the session that started it, its marker notes, its status as five buttons with why the app moved it and the one-line note under them, the
+// facts with its kind, a button that opens the Kind menu, what the analysis found in it (`SessionResults`), the sessions it started, and its first message, last message and last agent answer. A refused change says so
 // under the note.
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { SESSION_STATUSES, type SessionStatus } from "pomade-kit/protocol";
+import type { HostClient } from "pomade-kit/sdk";
 
+import { SessionResults } from "../analysis/results/SessionResults.tsx";
 import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
+import { shownLive } from "../core/live.ts";
+import type { ShowToast } from "../core/useToast.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
+import { withoutPasteTags } from "../../shared/paste-tags.ts";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
 import { ClampedText } from "./ClampedText.tsx";
-import { openHint, openKind, openLabel, openTooltip } from "./open-model.ts";
+import { openHint, openKind, openLabel, openRefusal, openTooltip } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import {
   CLAMP_LINES,
@@ -25,15 +30,18 @@ import {
   subAgentsShare,
   type MarkerNote,
 } from "./detail-model.ts";
+import { KIND_LABELS, kindTooltip, moveText } from "./kind-model.ts";
+import { KindGlyph } from "./KindIcon.tsx";
 import { canMove, ofGroup } from "./reported-model.ts";
 import { ReportedNote, StartedSessions } from "./StartedBy.tsx";
 import { StatusMark } from "./StatusGroup.tsx";
-import { STATUS_LABELS, STATUS_SHORT_LABELS, formatMoney, formatStamp, liveTitle, projectLabel, statusOf } from "./table-model.ts";
+import { STATUS_LABELS, STATUS_SHORT_LABELS, formatMoney, formatStamp, liveTitle, projectLabel, statusKey, statusOf } from "./table-model.ts";
 import type { Failure } from "./useStatusChange.ts";
 import { ContextMeter, Unknown } from "./Values.tsx";
 import styles from "./DetailPanel.module.css";
 
 export interface DetailPanelProps {
+  host: HostClient;
   session: Session;
   now: Date;
   /** Project names by id. */
@@ -48,6 +56,11 @@ export interface DetailPanelProps {
   /** Show a session this tab may not list: the one that started this one, or one it started. */
   onFollow: (id: string) => void;
   onClose: () => void;
+  /** What the analysis found in the session is open, as the tab's route says. */
+  results: boolean;
+  onResults: (open: boolean) => void;
+  /** The tab's toast, for what the analysis part changes. */
+  onToast: ShowToast;
   /** Set the session's status (a toast with Undo follows). */
   onSetStatus: (session: string, status: SessionStatus) => void;
   /** Save the session's note — `null` removes it; resolves `false` when it was refused. */
@@ -70,20 +83,32 @@ export interface DetailPanelProps {
   onOpenMove: (anchor: DOMRect) => void;
   /** Open the session's page or tab, or resume it. */
   onOpen: () => void;
+  /** The Kind menu is open under the panel's button. */
+  kindOpen: boolean;
+  /** Open the Kind menu under `anchor`, the button's box. */
+  onOpenKind: (anchor: DOMRect) => void;
+  /** Take note of the session's crash. */
+  onDismissCrash: () => void;
   /** The days a group's session spent anything on; `null` while not known. */
   daysActive: number | null;
 }
 
-function LiveLine({ session, now }: { session: Session; now: Date }): ReactElement {
+function LiveLine({ session, now, onDismissCrash }: Pick<DetailPanelProps, "session" | "now" | "onDismissCrash">): ReactElement {
   const line = liveLine(session, now);
   const title = liveTitle(session, now);
+  const state = shownLive(session);
   return (
-    <p className={styles.sub} data-testid="detail-live" data-state={session.live}>
-      {title !== null && <LiveMark state={session.live} title={title} />}
-      <span className={styles.liveWord} data-state={session.live}>
+    <p className={styles.sub} data-testid="detail-live" data-state={state}>
+      {title !== null && <LiveMark state={state} title={title} />}
+      <span className={styles.liveWord} data-state={state}>
         {line.state}
       </span>
       {line.when !== "" && <span>· {line.when}</span>}
+      {session.crashedAt !== null && (
+        <button type="button" className={styles.link} title="Clear the red mark and take it off Live now. The status stays." data-testid="detail-dismiss" onClick={onDismissCrash}>
+          Dismiss
+        </button>
+      )}
     </p>
   );
 }
@@ -193,7 +218,7 @@ function Actions({ session, moveOpen, askMove, onStartRename, onOpenMove, onOpen
   const open = openKind(session);
   return (
     <div className={styles.actions}>
-      <button type="button" className={`${styles.action} ${styles.primary}`} title={openTooltip(session)} data-testid="detail-open" data-open={open} onClick={onOpen}>
+      <button type="button" className={`${styles.action} ${styles.primary}`} disabled={openRefusal(session) !== null} title={openTooltip(session)} data-testid="detail-open" data-open={open} onClick={onOpen}>
         <OpenGlyph kind={open} />
         <span className={styles.actionLabel}>{openLabel(session)}</span>
       </button>
@@ -288,7 +313,7 @@ function StatusButtons({ session, onSetStatus }: Pick<DetailPanelProps, "session
           type="button"
           className={styles.segment}
           aria-pressed={status === current}
-          title={status === current ? `${STATUS_LABELS[status]} — the session's status` : `Set the status to ${STATUS_LABELS[status]}`}
+          title={status === current ? `${STATUS_LABELS[status]} — the session's status` : `Set the status to ${STATUS_LABELS[status]} (${statusKey(status)})`}
           data-testid={`status-${status}`}
           onClick={() => {
             if (status !== current) onSetStatus(session.id, status);
@@ -302,11 +327,28 @@ function StatusButtons({ session, onSetStatus }: Pick<DetailPanelProps, "session
   );
 }
 
-function Facts({ session, now, names, workspaceRoots, daysActive }: Pick<DetailPanelProps, "session" | "now" | "names" | "workspaceRoots" | "daysActive">): ReactElement {
+function Facts({ session, now, names, workspaceRoots, daysActive, kindOpen, onOpenKind }: Pick<DetailPanelProps, "session" | "now" | "names" | "workspaceRoots" | "daysActive" | "kindOpen" | "onOpenKind">): ReactElement {
   const { summary } = session;
   const folder = startedIn(session, workspaceRoots);
   return (
     <dl className={styles.facts} data-testid="facts">
+      <dt>Kind</dt>
+      <dd data-testid="fact-kind">
+        <button
+          type="button"
+          className={styles.kind}
+          aria-haspopup="menu"
+          aria-expanded={kindOpen}
+          title={`${kindTooltip(session)}. Click to change it`}
+          data-testid="detail-kind"
+          onClick={(event) => onOpenKind(event.currentTarget.getBoundingClientRect())}
+        >
+          <KindGlyph kind={session.kind} />
+          {KIND_LABELS[session.kind]}
+          <CaretIcon />
+        </button>
+        {session.kindByHand && <span className={styles.faint}>set by you</span>}
+      </dd>
       <dt>Project</dt>
       <dd data-testid="fact-project">{projectLabel(session, names)}</dd>
       <dt>Started in</dt>
@@ -379,7 +421,7 @@ function Messages({ session }: { session: Session }): ReactElement {
     <>
       <section className={styles.section}>
         <h3 className={styles.label}>First message</h3>
-        {firstMessage === null ? none("No message from you yet.", "first-message") : <ClampedText text={firstMessage.text} lines={CLAMP_LINES.user} from="user" testId="first-message" />}
+        {firstMessage === null ? none("No message from you yet.", "first-message") : <ClampedText text={withoutPasteTags(firstMessage.text)} lines={CLAMP_LINES.user} from="user" testId="first-message" />}
       </section>
       <section className={styles.section}>
         <h3 className={styles.label}>Last message</h3>
@@ -387,7 +429,7 @@ function Messages({ session }: { session: Session }): ReactElement {
           ? none("Same as the first — the session has one message from you.", "last-message")
           : lastMessage === null
             ? none("No message from you yet.", "last-message")
-            : <ClampedText text={lastMessage.text} lines={CLAMP_LINES.user} from="user" testId="last-message" />}
+            : <ClampedText text={withoutPasteTags(lastMessage.text)} lines={CLAMP_LINES.user} from="user" testId="last-message" />}
       </section>
       <section className={styles.section}>
         <h3 className={styles.label}>Last agent answer</h3>
@@ -402,6 +444,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
   const name = detailName(session);
   const notes = markerNotes(session, byId, names, inTab);
   const hint = openHint(session);
+  const moved = moveText(session, now);
   return (
     <aside className={styles.panel} aria-label="Session details" data-testid="detail-panel" data-session-id={session.id}>
       <div className={styles.inner}>
@@ -417,7 +460,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
             <CloseIcon />
           </button>
         </div>
-        <LiveLine session={session} now={now} />
+        <LiveLine session={session} now={now} onDismissCrash={props.onDismissCrash} />
         <Actions session={session} moveOpen={props.moveOpen} askMove={props.askMove} onStartRename={props.onStartRename} onOpenMove={props.onOpenMove} onOpen={props.onOpen} />
         {hint !== null && (
           <p className={styles.hint} data-testid="detail-open-hint">
@@ -429,6 +472,11 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
         <section className={styles.section}>
           <h3 className={styles.label}>Status</h3>
           <StatusButtons session={session} onSetStatus={props.onSetStatus} />
+          {moved !== null && (
+            <p className={styles.moved} title="The app set this status by itself" data-testid="status-move">
+              {moved}
+            </p>
+          )}
           <NoteField session={session} saveNote={props.saveNote} onDraftNote={props.onDraftNote} />
           {failure !== null && failure.sessions.includes(session.id) && (
             <p className={styles.failure} role="alert" title={failure.reason} data-testid="change-failure">
@@ -440,6 +488,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
         <section className={styles.section}>
           <Facts {...props} />
         </section>
+        <SessionResults key={session.id} host={props.host} session={session} open={props.results} onOpen={props.onResults} show={props.onToast} />
         <StartedSessions session={session} byId={byId} onFollow={onFollow} now={now} />
         <Messages session={session} />
       </div>

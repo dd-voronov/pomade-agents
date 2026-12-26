@@ -7,6 +7,7 @@ import { contextPercent, type Session, type TimedText } from "../shared/sessions
 
 export const STATUS_WORDS: Record<SessionStatus, string> = {
   active: "Active",
+  finished: "Finished",
   "on-hold": "On hold",
   done: "Done",
   "done-skip": "Done–skip/Failed",
@@ -103,7 +104,7 @@ export function sessionText(session: Session, projectNames: ReadonlyMap<string, 
     ["cost", costLine(session)],
     ["context", summary.context === null ? null : `${contextPercent(summary.context)}% of ${COUNT.format(summary.context.window)}`],
     ["runner job", record?.startedByRunner?.job ?? null],
-    ["transcript", summary.transcript],
+    ["transcript", summary.fromCopy ? `${summary.transcript} (gone; read from the app’s copy)` : summary.transcript],
     ["id", session.id],
   ];
   const name = record?.name ?? "Unnamed session";

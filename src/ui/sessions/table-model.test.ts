@@ -10,6 +10,7 @@ import {
   ROW_PADDING,
   byActivity,
   chipsOf,
+  chipWidth,
   columnTemplate,
   columnsFor,
   contextLevel,
@@ -28,6 +29,8 @@ import {
   projectLabel,
   rowName,
   shownRows,
+  statusKey,
+  statusOfKey,
   sinceStamp,
   statusOf,
   unknownReason,
@@ -69,8 +72,8 @@ describe("scope", () => {
 });
 
 describe("status groups and order", () => {
-  it("a session without a record is Done", () => {
-    expect(statusOf(session("x", { status: null }))).toBe("done");
+  it("a session without a record is Finished", () => {
+    expect(statusOf(session("x", { status: null }))).toBe("finished");
     expect(statusOf(session("x", { status: "on-hold" }))).toBe("on-hold");
   });
 
@@ -93,7 +96,7 @@ describe("status groups and order", () => {
     );
     expect(groups.active.map((s) => s.id)).toEqual(["new", "a-tie", "b-tie", "old", "bad", "none"]);
     expect(groups["on-hold"].map((s) => s.id)).toEqual(["held"]);
-    expect(groups.done.map((s) => s.id)).toEqual(["adopting"]);
+    expect(groups.finished.map((s) => s.id)).toEqual(["adopting"]);
     expect(groups["done-skip"].map((s) => s.id)).toEqual(["skipped"]);
     expect(byActivity(rows[0]!, rows[0]!)).toBe(0);
   });
@@ -239,8 +242,18 @@ describe("relative time", () => {
     expect(liveTitle(testSession({ live: "working", liveSince: since }), now)).toBe("Working since 09:05");
     expect(liveTitle(testSession({ live: "needs-you", liveSince: since }), now)).toBe("Needs you since 09:05");
     expect(liveTitle(testSession({ live: "idle", liveSince: since }), now)).toBe("Idle since 09:05");
+    expect(liveTitle(testSession({ live: "idle", waiting: true, liveSince: since }), now)).toBe("Waiting since 09:05");
     expect(liveTitle(testSession({ live: "idle", liveSince: null }), now)).toBe("Idle");
     expect(liveTitle(testSession({ live: "closed", liveSince: since }), now)).toBeNull();
+    expect(liveTitle(testSession({ live: "closed", crashedAt: at(2026, 10, 17, 14, 50) }), now)).toBe("Needs you since 14:50, when its agent crashed");
+  });
+});
+
+describe("the status keys", () => {
+  it("are the statuses' places in the list, and no other key", () => {
+    expect(["1", "2", "3", "4", "5"].map(statusOfKey)).toEqual(["active", "on-hold", "finished", "done", "done-skip"]);
+    expect(["0", "6", "a", ""].map(statusOfKey)).toEqual([null, null, null, null]);
+    expect(statusKey("finished")).toBe("3");
   });
 });
 
@@ -250,6 +263,8 @@ describe("a row's texts", () => {
     expect(rowName(named)).toEqual({ text: "G4 tickets", unnamed: false });
     const unnamed = testSession({ id: "u", summary: testSummary({ id: "u", firstMessage: { text: "  Plan the\n  sessions table ", at: null } }) });
     expect(rowName(unnamed)).toEqual({ text: "Plan the sessions table", unnamed: true });
+    const pasted = testSession({ id: "p", summary: testSummary({ id: "p", firstMessage: { text: '<pasted_content id="d113">\nNotes of the evening\n</pasted_content id="d113">', at: null } }) });
+    expect(rowName(pasted)).toEqual({ text: "Notes of the evening", unnamed: true });
     expect(rowName(testSession({ id: "e" }))).toEqual({ text: "No message yet", unnamed: true });
     expect(rowName(testSession({ id: "r", record: null }))).toEqual({ text: "No message yet", unnamed: true });
   });
@@ -273,6 +288,14 @@ describe("a row's texts", () => {
       { kind: "outside-pomade", text: "outside Pomade", tooltip: "Started outside Pomade: no tab, no live state" },
     ]);
     expect(chipsOf({ ...all, record, hidden: "empty" }, names).map((chip) => chip.text)).toEqual(["hidden — no messages", "nightly", "shared folder", "outside Pomade"]);
+    for (const kind of ["job", "background", "test", "crew"] as const) expect(chipsOf({ ...all, record, kind }, names).map((chip) => chip.kind)).toEqual(["runner", "shared-folder"]);
+  });
+
+  it("a chip's width grows with its text, more for capitals and wide letters", () => {
+    expect(chipWidth("")).toBe(18);
+    expect(chipWidth("shared folder")).toBe(96);
+    expect(chipWidth("AB")).toBe(33);
+    expect(chipWidth("日本")).toBe(40);
   });
 });
 

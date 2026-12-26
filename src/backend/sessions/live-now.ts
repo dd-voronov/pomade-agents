@@ -1,8 +1,10 @@
 // The Live now panel's rows and the Agents icon's badge (ARCHITECTURE §2.8; docs/CONTRACTS.md "Live
 // now"), from the live state the backend already keeps: one row per live agent tab, with its
 // session's name and first message and its agent (the session's, once known) with the roster's name, and one per Runner agent run while
-// it runs, with its job and its attached terminal (`runner-runs.ts`). The backend keeps the badge — the
-// number of Needs you rows — because it runs from Pomade's start, while the panel's frame exists
+// it runs, with its job and its attached terminal (`runner-runs.ts`). A tab at rest whose last turn the
+// user has not looked at is Waiting. A session whose agent crashed (`crashes.ts`) keeps a row, Needs you,
+// until it is resumed or dismissed. The backend keeps the badge — the
+// number of Needs you rows, or with none of them the Waiting ones — because it runs from Pomade's start, while the panel's frame exists
 // only once its icon was shown.
 //
 // A session an agent provider reported (`reports.ts`), in a tab or run by the provider itself
@@ -11,15 +13,20 @@
 // the badge either: its provider tells the user of it. The report is read where it is kept, as a session
 // has one before its transcript. One its provider runs while a tab holds it too is the tab's row.
 //
-// Rows are built again whenever the live entries, the sessions, the reports or the roster change; a
+// Rows are built again whenever the live entries, the crashes, the sessions, the reports or the roster change; a
 // different answer is a new revision, which `onChange` hears and `liveNow.changed` tells the frames.
 
 import { randomUUID } from "node:crypto";
 
-import type { LiveNowAnswer, LiveNowChanged, LiveRow, StartedRole } from "../../shared/live-now.ts";
-import { liveRowKey, needsYouCount } from "../../shared/live-now.ts";
+import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
+
+import type { LiveNowAnswer, LiveNowChanged, LiveRow, LiveRowState, StartedRole } from "../../shared/live-now.ts";
+import { countRows, liveRowKey } from "../../shared/live-now.ts";
 import { worksForGroup, type SessionReport } from "../../shared/providers.ts";
+import { titleFrom } from "../../shared/session-title.ts";
+import type { Session } from "../../shared/sessions.ts";
 import type { Roster } from "../roster/roster.ts";
+import type { Crashes } from "./crashes.ts";
 import type { LiveEntry, LiveState } from "./live-state.ts";
 import type { Reports } from "./reports.ts";
 import { runOfKey } from "./runner-runs.ts";
@@ -27,6 +34,7 @@ import type { SessionData } from "./session-data.ts";
 
 export interface LiveNowOptions {
   live: Pick<LiveState, "entries" | "ofSession" | "onEntries">;
+  crashes: Pick<Crashes, "sessionIds" | "onChange">;
   sessions: Pick<SessionData, "get" | "onChange">;
   roster: Pick<Roster, "answer" | "onChange">;
   /** What agent providers reported of their sessions. */
@@ -35,22 +43,25 @@ export interface LiveNowOptions {
 
 export interface LiveNow {
   answer(): LiveNowAnswer;
-  /** The Needs you rows now. */
-  needsYou(): number;
   /** Called with the new revision whenever the answer changes; returns an unsubscribe function. */
   onChange(listener: (changed: LiveNowChanged) => void): () => void;
   stop(): void;
 }
 
-/** A first message as one line. */
-const oneLine = (text: string): string | null => text.replace(/\s+/g, " ").trim() || null;
+const stateOf = ({ state, waiting }: LiveEntry): LiveRowState => (waiting ? "waiting" : state);
+
+/** What a row shows of a session: its name and its first message as a title. */
+const textsOf = (session: Session | undefined): { name: string | null; firstMessage: string | null } => ({
+  name: session?.record?.name ?? null,
+  firstMessage: titleFrom(session?.summary.firstMessage?.text),
+});
 
 /** Who is at work in a reported session: the same over that one's sessions. */
 const memberKey = ({ app, member }: Pick<SessionReport, "app" | "member">): string => JSON.stringify([app, member]);
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions): LiveNow {
+export function startLiveNow({ live, crashes, sessions, roster, reports }: LiveNowOptions): LiveNow {
   const epoch = randomUUID();
   let revision = 0;
   let rows: LiveRow[] = [];
@@ -123,7 +134,7 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
         sessionId: entry.sessionId,
         agent,
         agentName,
-        state: entry.state,
+        state: stateOf(entry),
         since: entry.since,
         app: report.app,
         role: report.role,
@@ -133,7 +144,6 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
       };
     }
     if (entry.source === "provider") return null;
-    const first = session?.summary.firstMessage?.text;
     return {
       kind: "tab",
       tabId: entry.key,
@@ -141,10 +151,27 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
       sessionId: entry.sessionId,
       agent,
       agentName,
-      state: entry.state,
+      state: stateOf(entry),
       since: entry.since,
-      name: session?.record?.name ?? null,
-      firstMessage: first === undefined ? null : oneLine(first),
+      ...textsOf(session),
+    };
+  };
+
+  /** The row of a session whose agent crashed; `null` for one with no messages, which nothing can resume,
+   *  and one whose crash its session does not carry: it runs again, or its provider tells of it. */
+  const crashedRow = (id: string, names: ReadonlyMap<string, string>): LiveRow | null => {
+    const session = sessions.get(id);
+    if (session === undefined || session.crashedAt === null || session.hidden !== null) return null;
+    const { agent } = session.summary;
+    return {
+      kind: "crashed",
+      sessionId: id,
+      project: session.attribution.projects[0] ?? WORKSPACE_PROJECT_ID,
+      agent,
+      agentName: names.get(agent) ?? agent,
+      state: "needs-you",
+      since: session.crashedAt,
+      ...textsOf(session),
     };
   };
 
@@ -158,8 +185,8 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
       return { entry, report: report === null ? null : reports.describe(report) };
     });
     const started = startedBy(new Set(entries.flatMap(({ report }) => (report !== null && worksForGroup(report) ? [memberKey(report)] : []))));
-    const next = entries
-      .flatMap(({ entry, report }) => rowOf(entry, report, names, started) ?? [])
+    const next = [...entries.map(({ entry, report }) => rowOf(entry, report, names, started)), ...crashes.sessionIds().map((id) => crashedRow(id, names))]
+      .filter((row) => row !== null)
       .map((row) => [liveRowKey(row), row] as const)
       .sort(([a], [b]) => byText(a, b))
       .map(([, row]) => row);
@@ -184,12 +211,11 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
     });
   };
 
-  const unsubscribe = [live.onEntries(build), sessions.onChange(() => build()), roster.onChange(() => build()), reports.onSession(buildSoon)];
+  const unsubscribe = [live.onEntries(build), crashes.onChange(build), sessions.onChange(() => build()), roster.onChange(() => build()), reports.onSession(buildSoon)];
   build();
 
   return {
-    answer: () => ({ epoch, revision, rows }),
-    needsYou: () => needsYouCount(rows),
+    answer: () => ({ epoch, revision, rows, ...countRows(rows) }),
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -202,8 +228,17 @@ export function startLiveNow({ live, sessions, roster, reports }: LiveNowOptions
   };
 }
 
+/** The Agents icon's badge: red (`urgent`) counts Needs you; only when nothing needs the user, amber and
+ *  hollow (`waiting`) counts Waiting. A count of 0 is no badge. */
+export type Badge = { count: number; urgent?: true; waiting?: true };
+
+export function badgeOf({ needsYou, waiting }: Pick<LiveNowAnswer, "needsYou" | "waiting">): Badge {
+  if (needsYou > 0) return { count: needsYou, urgent: true };
+  return waiting > 0 ? { count: waiting, waiting: true } : { count: 0 };
+}
+
 /** Sets the Agents icon's badge through the connection that is up. */
-export type SetBadge = (count: number) => Promise<void>;
+export type SetBadge = (badge: Badge) => Promise<void>;
 
 export interface LiveBadge {
   /** A new connection: Pomade shows no badge of the app's now (a restarted Pomade, a restarted app). */
@@ -215,35 +250,37 @@ export interface LiveBadge {
   stop(): void;
 }
 
-/** The badge kept at `needsYou()` while a connection is up: set when it changes, cleared at 0. */
-export function keepBadge(liveNow: Pick<LiveNow, "needsYou" | "onChange">, log: (line: string) => void): LiveBadge {
+const sameBadge = (a: Badge, b: Badge): boolean => a.count === b.count && a.urgent === b.urgent && a.waiting === b.waiting;
+
+/** The badge kept at `badgeOf` the rows while a connection is up: set when it changes, cleared at 0. */
+export function keepBadge(liveNow: Pick<LiveNow, "answer" | "onChange">, log: (line: string) => void): LiveBadge {
   let set: SetBadge | null = null;
   /** What Pomade shows now. */
-  let shown = 0;
+  let shown: Badge = { count: 0 };
 
-  const send = (count: number): void => {
+  const send = (badge: Badge): void => {
     if (set === null) return;
-    shown = count;
-    set(count).catch((err: unknown) => log(`could not set the badge: ${err instanceof Error ? err.message : String(err)}`));
+    shown = badge;
+    set(badge).catch((err: unknown) => log(`could not set the badge: ${err instanceof Error ? err.message : String(err)}`));
   };
   const follow = (): void => {
-    const count = liveNow.needsYou();
-    if (count !== shown) send(count);
+    const badge = badgeOf(liveNow.answer());
+    if (!sameBadge(badge, shown)) send(badge);
   };
   const unsubscribe = liveNow.onChange(follow);
 
   return {
     connected(next) {
       set = next;
-      shown = 0;
+      shown = { count: 0 };
       follow();
     },
     disconnected() {
       set = null;
     },
     ready() {
-      const count = liveNow.needsYou();
-      if (count > 0) send(count);
+      const badge = badgeOf(liveNow.answer());
+      if (badge.count > 0) send(badge);
     },
     stop() {
       unsubscribe();

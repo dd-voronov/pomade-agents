@@ -18,6 +18,8 @@ const SUMMARY: SessionSummary = {
   provider: "codex",
   agent: "codex",
   transcript: "/h/.codex/sessions/r.jsonl",
+  fromCopy: false,
+  addedFolder: null,
   cwd: "/w",
   branch: null,
   startedAt: "2026-11-17T10:00:00.000Z",
@@ -31,6 +33,9 @@ const SUMMARY: SessionSummary = {
   firstMessage: { text: "Fix it", at: "2026-11-17T10:00:00.000Z" },
   lastMessage: { text: "Thanks", at: null },
   lastAnswer: null,
+  prompts: 1,
+  turnAt: null,
+  unattended: false,
   malformedLines: 0,
 };
 

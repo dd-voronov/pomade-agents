@@ -44,6 +44,10 @@ describe("the panel's head", () => {
     expect(liveLine(testSession({ live: "idle", liveSince: null }), NOW)).toEqual({ state: "Idle", when: "" });
   });
 
+  it("says when a session's agent crashed", () => {
+    expect(liveLine(testSession({ live: "closed", crashedAt: local(17, 14, 50) }), NOW)).toEqual({ state: "Needs you", when: "crashed today, 14:50" });
+  });
+
   it("says when a Closed session was last active", () => {
     const closed = (lastActiveAt: string | null): Session => testSession({ summary: testSummary({ lastActiveAt }), live: "closed", liveSince: local(17, 14, 0) });
     expect(liveLine(closed(local(17, 9, 5)), NOW)).toEqual({ state: "Closed", when: "last active today, 09:05" });
@@ -69,6 +73,8 @@ describe("marker notes", () => {
       { kind: "shared-folder", projects: "Alpha and Alpha twin" },
       { kind: "outside-pomade" },
     ]);
+    const outside = (kind: Session["kind"]): string[] => markerNotes(testSession({ kind, record: { ...record, outsidePomade: true } }), byId, NAMES, () => true).map((note) => note.kind);
+    expect((["yours", "background", "test", "job"] as const).map(outside)).toEqual([["outside-pomade"], ["outside-pomade"], ["outside-pomade"], []]);
   });
 
   it("link a fork's parent only when this tab lists it, and name it only when it is known", () => {

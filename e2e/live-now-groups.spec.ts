@@ -83,7 +83,7 @@ test("a first mate with two live crewmates is one row with their number; the cre
   // Only the user's own session is left under the projects; the section stands above them.
   await expect(panel.getByTestId("live-group-head")).toHaveText(["Alphacurrent1"]);
   await expect(panel.getByTestId("live-row")).toHaveCount(1);
-  await expect(panel.getByTestId("live-now-count")).toHaveText("2 running · 1 needs you");
+  await expect(panel.getByTestId("live-now-count")).toHaveText("1 needs you");
   const top = async (testId: string): Promise<number> => (await panel.getByTestId(testId).first().boundingBox())?.y ?? Number.NaN;
   expect(await top("live-role")).toBeLessThan(await top("live-group"));
 

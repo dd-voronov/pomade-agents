@@ -1,0 +1,367 @@
+/* The row: words that open the editor, and the time beside them. */
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.opener {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.opener:hover {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
+.opener[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.opener > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opener > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.input {
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.input[data-bad] {
+  border-color: var(--danger);
+}
+
+.input[data-bad]:focus {
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.time {
+  flex: none;
+  width: 54px;
+  padding: 0 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.field > .time {
+  height: 24px;
+}
+
+.number {
+  width: 48px;
+  padding: 0 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The editor, in the measures of Runner's job form. */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--active-bg);
+}
+
+.seg button {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button[aria-pressed="true"] {
+  background: var(--panel-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--border);
+}
+
+.sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.line,
+.times,
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+
+.line {
+  min-height: 28px;
+}
+
+.checks {
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.days {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.day {
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.day:hover {
+  border-color: var(--text-faint);
+  color: var(--text);
+}
+
+.day[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, 32px);
+  gap: 3px;
+}
+
+.month .day {
+  width: auto;
+  height: 26px;
+  font-weight: var(--fw-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.lastDay {
+  grid-column: span 4;
+}
+
+.timeItem {
+  position: relative;
+  display: inline-flex;
+}
+
+.timeItem[data-many] .time {
+  width: 72px;
+  padding: 0 22px 0 8px;
+}
+
+.remove {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.add,
+.addDay {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.add:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.addDay {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.addDay:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.select {
+  position: relative;
+  display: inline-flex;
+}
+
+.select select {
+  padding-right: 26px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.select > svg {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.check i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--accent-active);
+  color: var(--accent-contrast);
+}
+
+.words {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+
+.words[data-bad] {
+  background: var(--danger-soft);
+}
+
+.words > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--badge-fg);
+}
+
+.words[data-bad] > svg {
+  color: var(--danger);
+}
+
+.words > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.words b {
+  display: block;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  line-height: 19px;
+}
+
+.words span {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}

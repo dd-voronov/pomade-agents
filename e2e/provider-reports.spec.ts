@@ -51,7 +51,7 @@ async function agents(pomade: FakePomade): Promise<ReportedAgent[] | null> {
 }
 
 /** The first run is over: a session started from now on is Active. */
-const ready = (pomade: FakePomade, backend: BackendProcess): Promise<void> => expect.poll(() => statusOf(pomade, SEEDED), { message: backend.output() }).toBe("done");
+const ready = (pomade: FakePomade, backend: BackendProcess): Promise<void> => expect.poll(() => statusOf(pomade, SEEDED), { message: backend.output() }).toBe("finished");
 
 /** A session of the built-in `claude`, prompted in the project `alpha`'s folder a moment after now. */
 async function transcript(sandbox: Sandbox, id: string): Promise<void> {
@@ -95,21 +95,34 @@ test("three reported sessions keep role, project and link over a restart, stay c
   expect(counts).toMatchObject({ week: { sessions: 3 }, projects: [{ project: "beta", sessions: 2 }, { project: "__workspace__", sessions: 1 }] });
 
   const dataDir = join(sandbox.workspace, "Apps", manifest.id);
-  const files = await sandbox.snapshot(dataDir);
+  // The copies of the transcripts are made meanwhile, and their facts counted into the analysis database, whatever is reported.
+  const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !/^(sessions\/[^/]+\/|\.gitignore$|analysis\.sqlite)/.test(path)));
+  // A session shows before its record is on the disk: the last one may still be written.
+  let files = await kept();
+  await expect
+    .poll(
+      async () => {
+        const before = files;
+        files = await kept();
+        return JSON.stringify(files) === JSON.stringify(before);
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
   const { revision } = await sessions(pomade);
   await PROVIDER.reportAgent(pomade.fake);
   expect(await PROVIDER.reportSessions(pomade.fake, THREE)).toEqual([]);
   // The change notice's window passes with nothing in it.
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect((await sessions(pomade)).revision).toBe(revision);
-  expect(await sandbox.snapshot(dataDir)).toEqual(files);
+  expect(await kept()).toEqual(files);
 
   await backend.stop();
   await expect.poll(() => pomade.backendCount()).toBe(0);
   const again = spawnBackend(sandbox, { entry: BUILT_BACKEND, pomade });
   try {
     await expect.poll(now, { message: again.output() }).toEqual(expected);
-    expect(await sandbox.snapshot(dataDir)).toEqual(files);
+    expect(await kept()).toEqual(files);
   } finally {
     await again.stop();
   }

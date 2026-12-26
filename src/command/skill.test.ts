@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { SESSION_RECORD_KEYS } from "../shared/sessions.ts";
 import { testSession, testSummary } from "../shared/test-sessions.ts";
 import { isWorkSession } from "../shared/work-sessions.ts";
-import { EXIT, RECORDS_FOLDER } from "./cli.ts";
+import { EXIT, RECORDS_FOLDER } from "./calls.ts";
 
 const SKILL = readFileSync(new URL("../../public/skills/pomade-agents-sessions/SKILL.md", import.meta.url), "utf8");
 

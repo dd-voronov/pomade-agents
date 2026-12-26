@@ -53,7 +53,7 @@ describe("the session store", () => {
   }
 
   async function start(): Promise<SessionStore> {
-    store = await startSessionStore({ home, workspace, stateDir, agents, log: (line) => lines.push(line) });
+    store = await startSessionStore({ home, workspace, stateDir, agents, copies: null, log: (line) => lines.push(line) });
     return store;
   }
 
@@ -258,8 +258,22 @@ describe("the session store", () => {
   });
 
   it("runs with no home and no workspace: nothing to index", async () => {
-    store = await startSessionStore({ home: null, workspace: null, stateDir, agents, log: () => undefined });
+    store = await startSessionStore({ home: null, workspace: null, stateDir, agents, copies: null, log: () => undefined });
     await store.indexed;
     expect(store.answer()).toMatchObject({ summaries: [], indexing: false });
+  });
+
+  it("reads a transcript once more on demand: what it holds is in the answer when that resolves", async () => {
+    const s = await start();
+    await s.indexed;
+    const last = (): string | undefined => s.answer().summaries.find((x) => x.transcript === claudeFile())?.lastMessage?.text;
+    for (const text of ["First", "Second"]) {
+      await appendFile(claudeFile(), `${JSON.stringify({ type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, timestamp: "2026-11-11T08:00:00.000Z" })}\n`);
+      await s.reread(claudeFile());
+      expect(last()).toBe(text);
+    }
+    await s.reread("/no/such.jsonl");
+    await s.stop();
+    await s.reread(claudeFile());
   });
 });

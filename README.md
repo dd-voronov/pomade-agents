@@ -19,10 +19,14 @@ Node 22.18 or newer.
 | `npm run install-app` | builds, then `pomade apps install dist` — into the dev Pomade (HOST-API §2 "Which Pomade") |
 | `npm run dev` | builds, dev-links `dist/` into Pomade (`pomade apps link dist`) and rebuilds on every change; `pomade apps unlink pomade-agents` removes the link |
 | `npm run dev:fake` | the app without Pomade: a fake Pomade hosts the UI (Vite dev server) and the backend (from source, restarted on change) in a throwaway sandbox |
+| `npm run try:pomade` | a real Pomade on made-up sessions, to click around in: a throwaway home and workspace and a stand-in agent. It prints what is in it and how to stop. Needs a built Pomade checkout, as `e2e:pomade` does |
 | `npm run lint` · `npm run typecheck` | ESLint (type-aware) · `tsc` over the UI, Node and e2e programs |
 | `npm run test:unit` | vitest |
 | `npm run e2e` | Playwright against the fake Pomade, with the built backend |
-| `npm run e2e:pomade` | the smoke spec inside a real Pomade — dev-linked, then installed. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>` |
+| `npm run e2e:pomade` | the specs inside a real Pomade. Needs a built Pomade checkout: the sibling `../Pomade`, or `POMADE_REPO=<path>`. With `RUNNER_DIST=<path>`, a built Runner's `dist/`, also those with the real Runner app |
+
+`node scripts/take-in-harvester.ts <Harvester store> <sessions folder> <session id>...` takes the named sessions from a
+Harvester store into the app's copies in `<workspace>/Apps/pomade-agents/sessions`, each into its agent's folder, and prints what each copy holds. It only reads that store.
 
 The `pomade` command is found on `PATH` (Pomade's own terminals have it), else at
 `../Pomade/bin/pomade`; `POMADE_BIN` overrides both.
@@ -38,17 +42,23 @@ two checkouts run their e2e at the same time.
 |---|---|
 | `public/` | `manifest.json` — the single source of the app's id, version and API list —, the strip icon and the third-party notices |
 | `src/shared/` | what the UI and the backend share: the API's method names and shapes |
-| `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces |
+| `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's areas and pages, empty and unavailable states, shared UI pieces |
 | `src/ui/sessions/` · `src/ui/roster/` | the Live now panel and the Sessions view · the Roster view |
+| `src/ui/analysis/` | the pages of the analysis: suggestions, graph, runs, numbers |
 | `src/ui/limits/` · `src/backend/limits/` | the accounts' usage limits: shown · read through the user's own `claude` and `codex`; the choice of a model by them |
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching |
+| `src/backend/copies/` | the app's own copies of the transcripts: made every hour, put back, taken in from a Harvester store |
+| `src/backend/archive/` | the archive: removes the originals of old sessions once their copies hold them |
+| `src/backend/settings/` · `src/ui/settings/` | the app's settings in `settings.yaml` · the Settings page |
+| `src/backend/roster/` | the agents: `agent.yaml`, launch specs, creating agents, skill links |
 | `src/backend/records/` | the app's data files: session records, agent profiles, agent providers' reports and `settings.yaml` — read, written, watched |
-| `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution, what agent providers report |
+| `src/backend/sessions/` | sessions joined: summaries + records + projects; first-run adoption, record rules, project attribution, status moves, kinds, crashes, live state, what agent providers report |
 | `src/backend/interfaces/` | the API the backend serves through Pomade's broker, and what it follows of Pomade (projects, agent tabs) |
+| `src/command/` | the `pomade-agents` command |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade |
-| `scripts/` | `dev`, `dev:fake` and the `pomade` command runner |
+| `scripts/` | `dev`, `dev:fake`, `try:pomade`, the `pomade` command runner, `take-in-harvester.ts`, and `measure-map.ts` (how long the map of a made-up graph of 50,000 nodes takes) |
 
 ## Test isolation
 
