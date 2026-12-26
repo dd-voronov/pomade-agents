@@ -101,7 +101,7 @@ const ITEMS: ListItem[] = [
   documentItem(LETTER, "waiting", at(18, 14, 5)),
   analyzed("twonames", "Search: one place under two names", "alpha", at(18, 14, 10), 3, 1, 99_900_000, 99_900_000),
   documentItem(SPEECH, "analysed", at(18, 3, 41), { spent: tokens(31_000) }),
-  analyzed("tiles", "Drag a question to its place", "quizlab", at(18, 3, 30), 3, 0, 233_000),
+  { ...analyzed("tiles", "Drag a question to its place", "quizlab", at(18, 3, 30), 3, 0, 233_000), notes: 2 },
   ...TITLES.map((title, i) => analyzed(`more-${i}`, title, PROJECTS[i % PROJECTS.length]?.id ?? null, at(17 - Math.floor(i / 6), 3, 50 - i), i % 4, i % 3, 90_000 + i * 7000)),
   item("short", "Rename one button", "bakery", "skipped", at(17, 10), { streams: [stream("knowledge", "skipped", { reason: "the user said only 6 words in it" }), stream("language", "skipped", { reason: "the user said only 6 words in it" })] }),
 ];
@@ -198,10 +198,10 @@ class Backend {
     const answers: Record<string, (params: never) => unknown> = {
       [ANALYSIS_LIST_METHOD]: () => this.list(),
       [ANALYSIS_RESULTS_METHOD]: (source: SourceRef) => this.results(source),
-      [ANALYSIS_GLANCE_METHOD]: ({ id }: SourceRef) => ({ item: this.items.find(({ source }) => source.id === id) ?? null, gave: { pieces: 3, language: 0, suggestions: 1 }, failedAt: null, left: [], since: SINCE, next: this.next }) satisfies AnalysisGlance,
+      [ANALYSIS_GLANCE_METHOD]: ({ id }: SourceRef) => ({ item: this.items.find(({ source }) => source.id === id) ?? null, gave: { pieces: 3, language: 0, suggestions: 1, notes: 0 }, failedAt: null, left: [], since: SINCE, next: this.next }) satisfies AnalysisGlance,
       [ANALYSIS_DOCUMENTS_METHOD]: () => ({ folder: "/Users/me/Workspace/documents", shown: "documents", documents: this.documents }),
       [ANALYSIS_SCHEDULE_METHOD]: () => schedule,
-      [SUGGESTIONS_METHOD]: () => ({ suggestions: [suggestion], totals: { new: 1, accepted: 0, applied: 0, refused: 0 }, waiting: [], lastRun: null, running: null }),
+      [SUGGESTIONS_METHOD]: () => ({ suggestions: [suggestion], totals: { new: 1, accepted: 0, applied: 0, refused: 0 }, waiting: [], unread: { sessions: 0, failed: 0, why: null }, lastRun: null, running: null }),
       [SETTINGS_GRAPH_METHOD]: () => ({ off: null, folder: { path: "/Users/me/Workspace/Projects/atlas/data", shown: "Projects/atlas/data/" }, usual: false, state: this.graph, problem: this.graph === "refused" ? "It holds other files." : null, signals: 0, entities: 0, links: 0 }) satisfies GraphSettings,
       [SESSIONS_GET_METHOD]: ({ id }: { id: string }) => ({ session: SESSIONS.find((one) => one.id === id) }),
       [SESSIONS_LIST_METHOD]: () => ({ epoch: "spec", revision: 1, full: true, sessions: SESSIONS, removed: [], indexing: false, recordsOff: null }),
@@ -314,7 +314,7 @@ test.describe("every state", () => {
     await expect(row(tab, "avatars").getByTestId("run-say")).toHaveText("Step 3 of 6: Knowledge");
     await expect(row(tab, "offlinemsg").getByTestId("run-say")).toHaveText("Done today, 11:02");
     await expect(row(tab, LETTER).getByTestId("run-say")).toHaveText("Dropped today, 14:05");
-    await expect(row(tab, "tiles").getByTestId("run-say")).toHaveText("3 pieces · 1 suggestion");
+    await expect(row(tab, "tiles").getByTestId("run-say")).toHaveText("3 pieces · 1 suggestion · 2 notes for later");
     expect(await names(tab, "analyzed")).toHaveLength(10);
     await tab.getByTestId("runs-analyzed").getByTestId("show-all").click();
     expect(await names(tab, "analyzed")).toHaveLength(19);

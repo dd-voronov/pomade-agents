@@ -10,14 +10,16 @@ import { activityOf, eachOnce, heldMs, testsMs } from "./activity.ts";
 import { POLLING } from "./codex-reader.ts";
 import { tokensOf, type ToolCall } from "./reading.ts";
 import type { SessionRead } from "./session-reader.ts";
-import { joined, spanBetween, without } from "./spans.ts";
+import { joined, lengthOf, spanBetween, without, type Span } from "./spans.ts";
 import type { SubAgentWork, ToolRun } from "./sub-agent-work.ts";
 import { cut, isTestRun, oneLine } from "./tools.ts";
 
 /** Which rules count. Raise it when the same transcript gives other facts: those kept are then counted again. */
-export const FACTS_RULES = 2;
+export const FACTS_RULES = 3;
 
 const COMMAND_SHOWN = 200;
+/** The beginning of a task says what it is about; whole ones run to pages. */
+const TASK_SHOWN = 600;
 const DIALOGS = new Set(["AskUserQuestion", "request_user_input"]);
 
 export const wordsIn = (text: string): number => text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
@@ -137,10 +139,29 @@ export function factsOf(source: FactsSource, { reading, state, turns, lines }: S
     activity,
     tools: [...tools.values()].sort((a, b) => b.calls - a.calls || (a.name < b.name ? -1 : 1)),
     testRuns,
-    subAgents: subAgents.map(({ id, state: sub }): SubAgentFacts => {
+    subAgents: subAgents.map(({ id, state: sub, work }): SubAgentFacts => {
       const spent = wholeUsage(sub.timeline);
-      const name = reading.agents.get(id);
-      return { id, name: name === undefined || name === "" ? null : hide(name), models: Object.keys(spent), endedAt: sub.lastActiveAt, ...spentOf(spent) };
+      const start = reading.agents.get(id);
+      const startedAt = start?.call?.at ?? (work.spans[0] === undefined ? null : new Date(work.spans[0][0]).toISOString());
+      // Its transcript may begin with its parent's.
+      const from = startedAt === null ? -Infinity : Date.parse(startedAt);
+      const own = work.runs.filter(({ at }) => at === null || Date.parse(at) >= from);
+      const tests = own.filter(({ command }) => command !== undefined && isTestRun(command));
+      const task = oneLine(hide(start?.task ?? work.task ?? ""));
+      return {
+        id,
+        name: start === undefined || start.name === "" ? null : hide(start.name),
+        task: task === "" ? null : cut(task, TASK_SHOWN),
+        models: Object.keys(spent),
+        startedAt,
+        endedAt: sub.lastActiveAt,
+        workedMs: lengthOf(joined(work.spans.flatMap(([begin, end]): Span[] => (end > from ? [[Math.max(begin, from), end]] : [])))),
+        tools: own.length,
+        toolsFailed: own.filter(({ failed }) => failed).length,
+        tests: { runs: tests.length, failed: tests.filter(({ failed }) => failed).length, ms: testsMs(tests) },
+        failed: work.failed || start?.call?.result?.failed === true,
+        ...spentOf(spent),
+      };
     }),
     compactions: reading.compactions,
     ...seen,

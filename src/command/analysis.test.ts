@@ -27,7 +27,7 @@ const FACTS: SessionFacts = {
   activity: [],
   tools: Array.from({ length: 10 }, (_, i) => ({ name: `T${i}`, calls: 10 - i, failed: i === 0 ? 2 : 0, ms: 0, tokens: 0 })),
   testRuns: [{ line: 5, at: null, what: "npm test", ms: 60_000, failed: true, background: false }],
-  subAgents: [{ id: "a1", name: "Cards", models: [], endedAt: null, tokens, costUsd: null }],
+  subAgents: [{ id: "a1", name: "Cards", task: null, models: [], startedAt: null, endedAt: null, workedMs: 0, tools: 0, toolsFailed: 0, tests: { runs: 0, failed: 0, ms: 0 }, failed: false, tokens, costUsd: null }],
   compactions: [],
   clears: 1,
   refusals: 2,

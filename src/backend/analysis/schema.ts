@@ -312,6 +312,36 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE runs ADD COLUMN agents INTEGER;
   ALTER TABLE runs ADD COLUMN models TEXT CHECK (json_valid(models));
   `,
+  `
+  -- Weak signs of the work stream that were not worth a suggestion yet: the next runs get them.
+  CREATE TABLE notes (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    -- NULL: everywhere.
+    project TEXT,
+    -- The suggestion that should hold already and was not followed.
+    about INTEGER REFERENCES suggestions (id),
+    -- The suggestion that was made of it: it is closed.
+    suggestion INTEGER REFERENCES suggestions (id),
+    work INTEGER NOT NULL REFERENCES work (id),
+    made_at TEXT NOT NULL
+  ) STRICT;
+
+  -- Each time a note was seen, the first one too, and each time a suggestion was seen again after it was made.
+  CREATE TABLE sightings (
+    id INTEGER PRIMARY KEY,
+    note INTEGER REFERENCES notes (id),
+    suggestion INTEGER REFERENCES suggestions (id),
+    proof TEXT NOT NULL CHECK (json_valid(proof)),
+    -- What the suggestion's strength was before, when this raised it.
+    strength_before TEXT,
+    work INTEGER NOT NULL REFERENCES work (id),
+    seen_at TEXT NOT NULL,
+    CHECK ((note IS NULL) <> (suggestion IS NULL))
+  ) STRICT;
+  CREATE INDEX sightings_by_note ON sightings (note);
+  CREATE INDEX sightings_by_suggestion ON sightings (suggestion);
+  `,
 ];
 
 /** The version this app reads and writes. */

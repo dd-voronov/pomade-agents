@@ -65,7 +65,7 @@ export const firstOnes = (): Suggestion[] => [
     why: "In “Map tiles stay gray offline” the agent said “fixed” three times. Each time the user took the phone, looked, and came back. In “Photos load slowly on phones” it was the same with one photo.",
     proof: [
       quote("tiles", "Third time you tell me it’s fixed. I don’t like how this goes."), quote("tiles", "You said fixed, and on my phone it is gray. Always try it on a phone with no network first."), quote("photos", "Two seconds, on her phone, not on yours."),
-      number("tiles", "messages", 38), number("tiles", "testMin", 114), number("tiles", "minutes", 9, 210),
+      number("tiles", "messages", 38), number("tiles", "testMin", 114), number("tiles", "minutes", 9, 210), { kind: "number", session: sessionId("tiles"), number: "costUsd", value: 12.4, line: null, subAgent: "a1" },
     ],
   }),
   suggestion("Ask the open questions one at a time, before building", "Before building something new, ask the open questions one at a time. Give your own suggestion with each. Start only when they are answered.", { strength: "strong", proof: [quote("exam", "Short questions first, then build."), quote("lending", "Go through the cases with me one by one first."), quote("library", "Ask me the questions before, one after another.")] }),
@@ -98,6 +98,7 @@ export const PAIRS: [SignalTold, SignalTold][] = [
   ],
 ];
 
+export const NONE_UNREAD: Suggestions["unread"] = { sessions: 0, failed: 0, why: null };
 export const runTold = (more: Partial<RunTold> = {}): RunTold => ({
   run: 1, session: null, streams: ["work"], options: {}, startedAt: day(17, 18, 40), endedAt: day(17, 18, 50), endedHow: "ended", sources: { project: 1 }, steps: { done: 1, failed: 0, stopped: 0, running: 0 }, spent: null, ...more,
 });
@@ -107,7 +108,7 @@ export interface StandIn {
   host: HostClient;
   suggestions: Suggestion[];
   pairs: [SignalTold, SignalTold][];
-  runs: Pick<Suggestions, "waiting" | "lastRun" | "running">;
+  runs: Pick<Suggestions, "waiting" | "unread" | "lastRun" | "running">;
   schedule: AnalysisSchedule;
   /** By method, or by method and suggestion (`analysis.apply 3`): what it fails with. */
   failing: Map<string, HostError>;
@@ -128,7 +129,7 @@ export async function standIn(pomade: FakePomade): Promise<StandIn> {
   const open = new Map<string, [SignalTold, SignalTold]>();
   const it: StandIn = {
     host, suggestions: firstOnes(), pairs: [...PAIRS],
-    runs: { waiting: [{ project: "atlas", sessions: 1 }], lastRun: runTold(), running: null },
+    runs: { waiting: [{ project: "atlas", sessions: 1 }], unread: NONE_UNREAD, lastRun: runTold(), running: null },
     schedule: { noRunner: null, sessions: job(), sessionsPerRun: 10, work: job(), aim: "effort", models: FIRST_MODELS, agents: 4, off: null },
     failing: new Map(), held: new Map(), calls: [],
     changed: () => host.events.publish(ANALYSIS_CHANGED_EVENT, { epoch: "stand-in", revision: ++revision }).then(() => undefined),

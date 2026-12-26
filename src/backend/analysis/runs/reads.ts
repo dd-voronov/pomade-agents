@@ -22,6 +22,7 @@ import {
 import type { TokenTotals } from "../../../shared/sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { notedBy, notesBySession } from "../work/notes.ts";
 import { suggestionsOf } from "../work/suggestions.ts";
 import { READING, readingShown, readingsOf } from "./again.ts";
 import type { GraphNow } from "./graph-now.ts";
@@ -80,6 +81,8 @@ interface Known {
   spent: Map<string, Spent[]>;
   counts: Map<string, Counts>;
   due: Map<string, Due>;
+  /** By session. */
+  notes: ReadonlyMap<string, number>;
   /** Those a run that goes on has begun with and has more to give out of. */
   goingOn: ReadonlySet<string>;
 }
@@ -108,6 +111,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
       spent,
       counts: new Map([...kinds].map(({ def, kind }) => [`${def.stream} ${kind}`, def.counts(db, kind)])),
       due,
+      notes: notesBySession(db),
       goingOn: new Set(
         rows(
           db,
@@ -157,6 +161,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
     const state = SOURCE_STATES.find((one) => streams.some((stream) => stream.state === one)) ?? "waiting";
     // Facts are counted again with every copy, which changes nothing of what was found.
     const changedAt = progress.filter(({ stream, failed }) => stream !== "facts" || failed).map(({ updatedAt }) => updatedAt).sort().at(-1) ?? null;
+    const notes = source.kind === "session" ? known.notes.get(source.id) : undefined;
     return {
       source,
       ...about(source),
@@ -165,6 +170,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
       ...(known.goingOn.has(sourceKey(source)) ? { goesOn: true as const } : {}),
       at: state === "waiting" ? (waits[0]?.candidate.readyAt ?? changedAt) : changedAt,
       streams,
+      ...(notes === undefined ? {} : { notes }),
       spent: sumSpent(known.spent.get(sourceKey(source)) ?? []),
     };
   };
@@ -184,6 +190,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
       sources: Object.fromEntries(rows(db, "SELECT source_kind, count(*) AS n FROM run_sources WHERE run = ? GROUP BY source_kind", id).map((one) => [String(one.source_kind), Number(one.n)])),
       ...(failed === 0 ? {} : { failedSources: failed }),
       steps: { done: works.get("done") ?? 0, failed: works.get("failed") ?? 0, stopped: works.get("stopped") ?? 0, running: works.get("given") ?? 0 },
+      ...(streams.includes("work") ? { gave: { suggestions: Number(row(db, "SELECT count(*) AS n FROM suggestions s JOIN work w ON w.id = s.work WHERE w.run = ?", id)?.n), ...notedBy(db, id) } } : {}),
       spent: session === null ? null : spentBetween(session, startedAt, endedAt ?? now().toISOString()),
     };
   };
@@ -243,6 +250,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
           contradictions: finds.filter(({ verdict }) => verdict === "contradicts").map(({ text: what, reason }) => text(reason) ?? String(what)),
           language: Number(row(db, "SELECT count(*) AS n FROM language_finds l JOIN work w ON w.piece = l.piece AND w.step = 'language' AND w.state = 'done' WHERE w.run = ?", run)?.n),
           suggestions: rows(db, "SELECT s.title FROM suggestions s JOIN work w ON w.id = s.work WHERE w.run = ? ORDER BY s.id", run).map(({ title }) => String(title)),
+          ...notedBy(db, run),
           failed: failed.map((r) => ({ source: ref(r), title: about(ref(r)).title, step: text(r.step), reason: text(r.failure) ?? "not known" })),
         };
       });
@@ -374,6 +382,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
             pieces: count("finds f JOIN pieces p ON p.id = f.piece WHERE f.decision = 'keep'", "knowledge"),
             language: count("language_finds l JOIN pieces p ON p.id = l.piece WHERE 1", "language"),
             suggestions: source.kind === "session" ? suggestionsOf(db, source.id).length : 0,
+            notes: source.kind === "session" ? (known.notes.get(source.id) ?? 0) : 0,
           },
           failedAt: text(row(db, "SELECT max(w.ended_at) AS at FROM work w JOIN pieces p ON p.id = w.piece WHERE w.state = 'failed' AND p.source_kind = ? AND p.source_id = ?", source.kind, source.id)?.at),
           left,

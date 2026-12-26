@@ -158,8 +158,8 @@ export function SuggestionsPage({ host, route, navigate }: PageProps): ReactElem
   const pairs = (contradictions.value?.pairs ?? []).filter((pair) => filter === null || pair.some((piece) => placeOf(piece, sessions, names).ids.includes(filter)));
   const options: StateOption<SuggestionState>[] = [
     { id: "new", label: "To decide", count: of.new.length + pairs.length, title: "Suggestions and contradictions that wait for your decision" },
-    { id: "accepted", label: "To apply", count: of.accepted.length, title: "Accepted, and not yet in your documents" },
-    { id: "applied", label: "Applied", count: of.applied.length, title: "In your documents" },
+    { id: "accepted", label: "To apply", count: of.accepted.length, title: "Accepted, and not yet in effect" },
+    { id: "applied", label: "Applied", count: of.applied.length, title: "In effect" },
     { id: "refused", label: "Refused", count: of.refused.length, title: "They stay here. The next run reads them, so that it does not suggest the same again" },
   ];
   const card = (one: SuggestionTold): ReactElement => (
@@ -246,7 +246,7 @@ export function SuggestionsPage({ host, route, navigate }: PageProps): ReactElem
               <Decided
                 key={`${state} ${shownTarget ?? ""}`}
                 testId={`section-${state}`}
-                none={state === "applied" ? "Nothing is applied yet. Mark a suggestion under To apply once it is in your documents." : "You refused none."}
+                none={state === "applied" ? "Nothing is applied yet. Mark a suggestion under To apply once it is in effect." : "You refused none."}
                 list={of[state]}
                 target={shownTarget}
                 card={card}

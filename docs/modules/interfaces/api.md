@@ -238,7 +238,7 @@ without is kept and listed nowhere.
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the page Suggestions (`retry`, `contradictions`, `settle`); the Runs page (`ask`, `retry`, `list`, `results`, `mark`); the part Analysis of a session's panel; the command; the tab's bar for its number |
 | `analysis.glance` | what there is to say of one source in a line | the part Analysis of a session's panel; the menu of a session's row |
-| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for how to work, and what the user makes of them ([Suggestions](../../CONTRACTS.md#suggestions)) | the page Suggestions; the command; the tab's bar for its number |
+| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent`, `notes` | the suggestions for how to work, what the user makes of them, and the notes ([Suggestions](../../CONTRACTS.md#suggestions)) | the page Suggestions; the command; the tab's bar for its number |
 | `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command; the part Analysis of a session's panel |
 | `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command; the Runs page (`documents`, `addDocument`) |
 
@@ -315,7 +315,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `analysis-answers.ts` | the guards of what the methods of the analysis answer, for the UI |
 | `analysis-runs.ts` | the methods of the runs, `analysis.changed`, their shapes, `RUN_LIMIT`, `SOURCE_KINDS`, `SOURCE_STATES` |
 | `language.ts` | the language methods, the find types, the documents' and the switch's shapes |
-| `suggestions.ts` | the methods of the suggestions, their shapes, `STRENGTHS`, `SUGGESTION_STATES` |
+| `suggestions.ts` | the methods of the suggestions and the notes, their shapes, `STRENGTHS`, `SUGGESTION_STATES`, `NOTE_STATES` |
 | `providers.ts` | `provider.agents`, `provider.changed`, `provider.ready`, `SessionReport`, `ReportedAgent`, `startedByChain`, `worksForGroup`, guards |
 | `live-now.ts` | `liveNow.list`, `liveNow.changed`, the row types (tab, run, group, crashed), the strip icon `LIVE_NOW_ICON` |
 | `roster.ts` | roster method names, `roster.changed`, `roster.creating`, `AgentProfile`, `RosterEntry`, `LaunchSpec`, the creation, edit, model, connection and orphan shapes, `CREATE_STEP_IDS`, `CLONED_ENTRIES`, limits (`ROLE_MAX`, `TAG_MAX`, `PROFILE_TEXT_MAX`), guards |

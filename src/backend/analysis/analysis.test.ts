@@ -162,7 +162,9 @@ describe("the facts of a session", () => {
       { line: 10, at: minute(10), what: "npm run e2e", ms: 10 * 60_000, failed: false, background: true },
     ]);
     expect(facts.tools.map(({ name, calls, failed }) => [name, calls, failed])).toEqual([["Bash", 2, 1], ["Agent", 1, 0], ["AskUserQuestion", 1, 0]]);
-    expect(facts.subAgents).toMatchObject([{ id: "a1", name: "Check the cards", models: ["claude-opus-5-6"], tokens: { input: 1000, output: 500 } }]);
+    expect(facts.subAgents).toMatchObject([{ id: "a1", name: "Check the cards", models: ["claude-opus-5-6"], tokens: { input: 1000, output: 500 },
+      // From the call that started it, though its transcript begins before; the nine minutes it waited are left out.
+      task: "Look", startedAt: minute(4), workedMs: 12 * 60_000, tools: 1, toolsFailed: 1, tests: { runs: 1, failed: 1, ms: 11 * 60_000 }, failed: false }]);
   });
 
   it("have the tokens, the cost, the turns' sum and the times the session store has", async () => {

@@ -124,7 +124,7 @@ test("the number beside Suggestions is what waits for a decision, and follows ev
   const told = (id: string): object => ({ id, type: "fact", text: id, said: null, quote: null, recurrence: 1, entities: [], sessions: [] });
   const host = await inBackendsPlace(pomade);
   await host.api.serve({
-    [SUGGESTIONS_METHOD]: () => ({ suggestions: [], totals, waiting: [], lastRun: null, running: null }) satisfies Suggestions,
+    [SUGGESTIONS_METHOD]: () => ({ suggestions: [], totals, waiting: [], unread: { sessions: 0, failed: 0, why: null }, lastRun: null, running: null }) satisfies Suggestions,
     [ANALYSIS_CONTRADICTIONS_METHOD]: () => ({ pairs: Array.from({ length: pairs }, (_, i) => [told(`a${i}`), told(`b${i}`)]) }) as JsonValue,
   });
   try {

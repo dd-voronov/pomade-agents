@@ -10,7 +10,7 @@ import { ALL_THAT_WAIT } from "../../../shared/analysis-runs.ts";
 import type { AnalysisChanged, AnalysisGlance, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunEnded, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
 import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
-import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
+import type { AcceptParams, ForAgent, Notes, NotesParams, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
 import { titleFrom } from "../../../shared/session-title.ts";
 import { readsOf } from "../../../shared/session-reads.ts";
 import type { Session } from "../../../shared/sessions.ts";
@@ -26,6 +26,7 @@ import { documentsFolder } from "../documents/folder.ts";
 import { documentsSource } from "../documents/source.ts";
 import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
 import { howWeWork } from "../work/how-we-work.ts";
+import { notesTold } from "../work/notes.ts";
 import { suggestionStore } from "../work/suggestions.ts";
 import { readAgain } from "./again.ts";
 import { graphNow } from "./graph-now.ts";
@@ -90,6 +91,7 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   apply(id: number): Suggestion;
   takeBack(id: number): Suggestion;
   forAgent(project: string | null): ForAgent;
+  notes(params: NotesParams): Notes;
   languageFinds(params: LanguageFindsParams): Promise<LanguageFinds>;
   documents(): Promise<DocumentsTold>;
   addDocument(params: AddDocumentParams): Promise<AddDocumentResult>;
@@ -170,19 +172,20 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     },
     now,
   });
+  const knowledge = knowledgeStream({
+    graph,
+    graphFolder,
+    sources: [source],
+    sessionFor: (id) => {
+      const session = sessions.known(id);
+      if (session === undefined) throw new RunError("not-now", `The app knows no session ${id} any more`);
+      const { summary } = session;
+      const project = projectOf(session);
+      return { agent: summary.agent, date: (summary.startedAt ?? summary.lastActiveAt ?? now().toISOString()).slice(0, 10), project: project === null ? null : (projectName(project) ?? project), look: readsOf(session).user ? "all" : "findings" };
+    },
+  });
   const streams = [
-    knowledgeStream({
-      graph,
-      graphFolder,
-      sources: [source],
-      sessionFor: (id) => {
-        const session = sessions.known(id);
-        if (session === undefined) throw new RunError("not-now", `The app knows no session ${id} any more`);
-        const { summary } = session;
-        const project = projectOf(session);
-        return { agent: summary.agent, date: (summary.startedAt ?? summary.lastActiveAt ?? now().toISOString()).slice(0, 10), project: project === null ? null : (projectName(project) ?? project), look: readsOf(session).user ? "all" : "findings" };
-      },
-    }),
+    knowledge,
     work.stream,
     languageStream({
       sources: [source, documents.source],
@@ -227,6 +230,10 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
   const suggested = suggestionStore({
     database,
     projectName: nameOf,
+    projectOf: (id) => {
+      const session = sessions.known(id);
+      return session === undefined ? null : (projectOf(session) ?? WORKSPACE_PROJECT_ID);
+    },
     sessionName: (id) => {
       const session = sessions.known(id);
       return session === undefined ? null : titleOf(session);
@@ -288,7 +295,8 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       return done.value;
     },
     async suggestions(params) {
-      return { ...suggested.list(params), waiting: await work.waiting(), ...reads.runsOf("work") };
+      const { waiting, unread } = await work.waiting();
+      return { ...suggested.list(params), waiting, unread: { ...unread, why: (await knowledge.blocked?.()) ?? null }, ...reads.runsOf("work") };
     },
     suggestion: suggested.get,
     accept: suggested.accept,
@@ -296,6 +304,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     apply: suggested.apply,
     takeBack: suggested.takeBack,
     forAgent: suggested.forAgent,
+    notes: (params) => notesTold(database, params, now()),
     job: (write) => schedules.definition(write),
     languageFinds: languageFinds({ database, about, documents: () => documents.abouts() }),
     documents: async () => ({ folder: folder.path, shown: relative(workspace, folder.path), documents: await documents.list() }),

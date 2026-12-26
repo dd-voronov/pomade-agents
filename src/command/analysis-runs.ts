@@ -33,7 +33,7 @@ import {
 } from "../shared/analysis-runs.ts";
 import { AGENT_MODELS, MODEL_STEPS } from "../shared/analysis-models.ts";
 import { AIMS, AIM_OPTION } from "../shared/analysis-starting.ts";
-import { SUGGESTION_STATES } from "../shared/suggestions.ts";
+import { NOTE_STATES, SUGGESTION_STATES } from "../shared/suggestions.ts";
 import { HELP, SOURCE_OPTIONS, agentsIn, asking, limitIn, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
 import { STEPS_FOLDER, pathInside } from "./steps-folder.ts";
 import { STARTING_COMMANDS } from "./analysis-starting.ts";
@@ -138,20 +138,23 @@ The user's language:
   about-document --document <name> [--for <text>] [--situation <text>]
                       change what is said about one
 
-Suggestions for how to work, which the stream work makes; none of this changes a document:
+Suggestions for how to work, which the stream work makes; none of this puts one into effect:
   suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>]
                       what was suggested, how many sessions wait to be looked at, the last run.
                       States: ${SUGGESTION_STATES.join(", ")}
+  notes [--state <state>]… [--project <id> | --everywhere] [--limit <n>]
+                      weak signs that were not worth a suggestion, with their proof; the next
+                      runs get the open ones. States: ${NOTE_STATES.join(", ")}
   suggestion --id <n>    one with its proof and all that became of it
   accept --id <n> [--text <text>]
                       accept it, perhaps in your own wording
   refuse --id <n> [--reason <text>] [--in-docs]
                       refuse it: why, or that the documents say it already
-  apply --id <n>      an accepted one is in its document now
+  apply --id <n>      an accepted one is in effect now, in whatever form
   take-back --id <n>  undo the last of these steps
   to-apply --project <id> | --everywhere
-                      the accepted ones with their proof, as one text for the agent that
-                      puts them into the documents
+                      the accepted ones with their proof, as one text for an agent that
+                      helps to put them into effect
 
 Streams: ${STREAMS.join(", ")}. Each command prints JSON, but for job and to-apply.
 

@@ -89,7 +89,7 @@ does not ask in vain. Every few minutes it answers all the same, and the lead lo
 <tr><td><b>Run now</b>, on the page Runs</td><td>what waits, up to the number of sessions per run in Settings: 10 at first, or all. A document counts as one</td><td rowspan="2">an agent in a tab the app opens</td></tr>
 <tr><td><b>Analyze a session</b>, on the page Runs; <b>Analyze now</b>, at the session</td><td>that session, also one that is not Done or was read before</td></tr>
 <tr><td>A schedule, through Runner</td><td>what waits, as with Run now. Off at first; daily at 3:00 until you set another time</td><td rowspan="2">the agent of the Runner job</td></tr>
-<tr><td>A schedule for how we work</td><td>projects with sessions that became Done since the last look. Off at first; Sundays at 4:00 until you set another time</td></tr>
+<tr><td>A schedule for how we work</td><td>projects with sessions that became Done since the last look, once knowledge has read them. Off at first; Sundays at 4:00 until you set another time</td></tr>
 <tr><td><b>Run optimization</b>, on the page Suggestions</td><td>the same, at once</td><td>an agent in a tab the app opens</td></tr>
 </tbody></table></div>
 <p>How we work is always a run of its own; no other stream runs in it. The other agent streams share a run.</p>
@@ -102,7 +102,7 @@ does not ask in vain. Every few minutes it answers all the same, and the lead lo
 <tr><td><b>Review</b><br><code>analysis-review</code></td><td>the finds; the piece, to read around each; the 5 known pieces of knowledge most like each find</td><td>for each find: keep, perhaps in better words; drop, with a reason; or the same as another</td><td>one decision for each find; a drop has its reason; every entity is known or handed in</td><td>Opus</td><td>100,000 tokens of text, finds and known pieces; given when all its finder got is handed in</td><td>side by side</td></tr>
 <tr><td><b>Compare</b><br><code>analysis-merge</code></td><td>the kept finds; up to 12 similar pieces of knowledge for each. Not the text</td><td>verdicts: new, a repeat, replaces or contradicts a known one; links between entities</td><td>a verdict on every find that is much like something known; targets exist and are not replaced already; the whole change is tried before it is written</td><td>Opus</td><td>70,000 tokens of finds and known pieces; given when full, or when no more can come in this run</td><td>one batch, over all runs, one work after another; the pieces of a session in their order</td></tr>
 <tr><td><b>Language</b><br><code>analysis-language</code></td><td>one piece of the conversation or document; agents' drafts you changed; habits named before</td><td>up to 40 finds: mistakes, more natural or richer words, structure, your style</td><td>each quote is your own words, not an agent's, an app's or a paste; a better wording differs from the quote; a style names its situation</td><td>Opus</td><td>90,000 tokens of text</td><td>side by side</td></tr>
-<tr><td><b>Suggest</b> (how we work)<br><code>analysis-work</code></td><td>up to 20 sessions of one project: their numbers and what stands out, what you said about working, earlier suggestions with your refusals</td><td>up to 5 suggestions, each with its proof</td><td>quotes stand in the session; numbers are those the app counted; "strong" has your own words or two sessions; none repeats an earlier one</td><td>Opus</td><td>one work</td><td>one, over all projects</td></tr>
+<tr><td><b>Suggest</b> (how we work)<br><code>analysis-work</code></td><td>up to 20 sessions of one project: their numbers and what stands out, their costly sub-agents, what you said about working, earlier suggestions with your refusals, notes of earlier runs</td><td>up to 5 suggestions and 5 notes of weak signs, each with its proof; more proof for earlier ones</td><td>quotes stand in the session; numbers are those the app counted; "strong" has your own words or two sessions; none repeats an earlier one</td><td>Opus</td><td>one work</td><td>one, over all projects</td></tr>
 </tbody></table></div>
 <p>A batch has 8 works at most: those of one session first, then of the same project, then others. A work over the limit goes alone. The lead is on Sonnet at first. You choose the models in Settings, or for one run by telling the lead; an agent that is no Claude
 uses its own.</p>
@@ -138,7 +138,7 @@ uses its own.</p>
 <tr><td>Your messages</td><td>whole</td><td>whole; what is judged</td><td>whole, with how long they took to come</td><td>messages and words counted</td></tr>
 <tr><td>The agent's replies and remarks</td><td>whole</td><td>whole; to know what you answered and what you changed</td><td>whole</td><td>no</td></tr>
 <tr><td>Tools and commands</td><td>one line for those between two texts</td><td>no</td><td>one line, with the time they took</td><td>calls, time, tokens, test runs</td></tr>
-<tr><td>Sub-agents' reports</td><td>whole</td><td>no</td><td>whole</td><td>number, tokens, cost, time</td></tr>
+<tr><td>Sub-agents' reports</td><td>whole</td><td>no</td><td>whole</td><td>number, task, tokens, cost, time, tools, tests, failures</td></tr>
 <tr><td>Texts of an app in your place</td><td>whole</td><td>one line that says there was one</td><td>whole</td><td>not counted as your words</td></tr>
 <tr><td>Refusals</td><td>with your words</td><td>with your words</td><td>with your words</td><td>counted</td></tr>
 <tr><td>Interruptions, failures</td><td>in short</td><td>no</td><td>in short</td><td>counted</td></tr>
@@ -159,6 +159,7 @@ uses its own.</p>
 </tbody></table></div>
 <ul>
 <li>Agents read a session by themselves once it is Done, watched, and became Done after the app began to analyze. The facts are counted of every session with a copy, Done or not.</li>
+<li>How we work takes only Done sessions, and each only after knowledge has read or skipped it. One that waits for that is counted on the page Suggestions.</li>
 <li>One in which you said fewer than 20 words is skipped, unless you ask for it.</li>
 <li>Language can be switched off for a project in Settings.</li>
 </ul>
@@ -278,17 +279,18 @@ across(3, 10);
 
 // 5 Improve
 box(1, 11, "ai", "How we work", ["what cost time, effort or tokens,", "and why; what went well"]);
-box(4, 11, "you", "Run optimization", ["by hand or on a schedule; for speed,", "your effort or tokens"]);
-box(1, 12, "store", "Suggestions", ["analysis.sqlite: up to 5 at a go,", "each with quotes and numbers"]);
+box(4, 11, "you", "Run optimization", ["by hand or on a schedule: the Done", "sessions that knowledge has read"]);
+box(1, 12, "store", "Suggestions, notes", ["analysis.sqlite, with quotes and", "numbers; a note is a weak sign"]);
 box(2, 12, "you", "You decide", ["accept, change the words, or", "refuse with a reason"]);
 box(3, 12, "you", "You apply it", ["yourself, or hand the accepted ones", "to an agent as one text"]);
-box(4, 12, "store", "Agreement docs", ["CLAUDE.md, skills, a project's rules;", "the app changes none of them"]);
+box(4, 12, "store", "In effect", ["a rule in a document, a skill, a hook,", "a setting; none made by the app"]);
 down(1, 7, 11);
 labels.push(`<text class="l" x="${cx(1) + 8}" y="${mid(9) - 6}">numbers, and</text><text class="l" x="${cx(1) + 8}" y="${mid(9) + 7}">what stands out</text>`);
 arrow([[x(2), mid(4) + 20], [x(2) - GAP / 2, mid(4) + 20], [x(2) - GAP / 2, bottom(10) + 34], [right(1) - 30, bottom(10) + 34], [right(1) - 30, y(11)]], "the text, only where a signal points", [x(2) - GAP / 2 - 6, bottom(9) + 10], true);
 arrow([[cx(3), bottom(10)], [cx(3), mid(11) - 14], [right(1), mid(11) - 14]], "what you said about working; what each session was about", [right(1) + 14, mid(11) - 20]);
 arrow([[x(4), mid(11) + 16], [right(1), mid(11) + 16]], "what to optimize for: speed, effort or tokens", [right(1) + 14, mid(11) + 10]);
 down(1, 11, 12);
+arrow([[right(1) - 30, y(12)], [right(1) - 30, bottom(11)]], "notes and earlier ones, for the next run", [right(1) - 22, bottom(11) + 24]);
 across(1, 12);
 across(2, 12, "if yes");
 across(3, 12);

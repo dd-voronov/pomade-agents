@@ -26,6 +26,10 @@ export interface ToolRun {
 export interface SubAgentWork {
   spans: Span[];
   runs: ToolRun[];
+  /** The first words written to it; `null`: Codex encrypts them. */
+  task: string | null;
+  /** Its last record is an error of the provider's. */
+  failed: boolean;
 }
 
 type Shape = Record<string, unknown>;
@@ -45,6 +49,8 @@ export function watchWork(provider: SessionProvider): WorkWatch {
   const runs = new Map<string, ToolRun>();
   /** It ended its turn, or none began yet. */
   let idle = true;
+  let task: string | null = null;
+  let failed = false;
 
   const works = (at: number): void => {
     const last = spans.at(-1);
@@ -64,10 +70,16 @@ export function watchWork(provider: SessionProvider): WorkWatch {
     const blocks = isObject(record.message) ? objects(record.message.content) : [];
     if (record.type === "assistant") {
       works(ms);
+      failed = record.isApiErrorMessage === true;
       for (const block of blocks) if (block.type === "tool_use") begins(textOf(block.id), textOf(block.name) || "?", at, claudeUse(textOf(block.name), block.input).command);
     } else if (record.type === "user") {
       const results = blocks.filter((block) => block.type === "tool_result");
-      if (results.length === 0) idle = true;
+      if (results.length === 0) {
+        idle = true;
+        const said = isObject(record.message) && typeof record.message.content === "string" ? record.message.content : blocks.map((block) => textOf(block.text)).join("\n");
+        if (said.trim() !== "") task ??= said;
+      }
+      failed = false;
       works(ms);
       for (const block of results) ends(textOf(block.tool_use_id), at, block.is_error === true);
     }
@@ -75,6 +87,8 @@ export function watchWork(provider: SessionProvider): WorkWatch {
   const codex = ({ payload }: Shape, at: string | null, ms: number): void => {
     if (!isObject(payload)) return;
     works(ms);
+    if (payload.type === "error") failed = true;
+    else if (payload.type === "task_started" || payload.type === "function_call" || payload.type === "custom_tool_call") failed = false;
     if (payload.type === "task_complete" || payload.type === "turn_aborted") idle = true;
     else if (payload.type === "function_call" || payload.type === "custom_tool_call") {
       const name = textOf(payload.name) || "?";
@@ -101,7 +115,7 @@ export function watchWork(provider: SessionProvider): WorkWatch {
         (provider === "codex" ? codex : claude)(record, textOf(record.timestamp), ms);
       }
     },
-    done: () => ({ spans, runs: [...runs.values()] }),
+    done: () => ({ spans, runs: [...runs.values()], task, failed }),
   };
 }
 

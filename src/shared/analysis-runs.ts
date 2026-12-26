@@ -162,6 +162,9 @@ export type HandInAnswer =
 export type FailParams = { works: number[]; reason: string };
 export type Failed = { works: { work: number; /** False: it was no agent's any more, and stays as it is. */ gaveUp: boolean; /** It is not tried again by itself. */ final: boolean }[] };
 
+/** How many suggestions and notes of earlier runs got more proof. */
+export type AddedProof = { suggestions: number; notes: number };
+
 /** What came of a run, for its agent to tell the user. */
 export type RunEnded = {
   run: number;
@@ -174,6 +177,9 @@ export type RunEnded = {
   language: number;
   /** The titles of what was suggested. */
   suggestions: string[];
+  /** New notes: weak signs kept for the next runs. */
+  notes: number;
+  added: AddedProof;
   /** What was given up or could not be read. */
   failed: { source: SourceRef; title: string | null; step: string | null; reason: string }[];
 };
@@ -218,6 +224,8 @@ export type ListItem = {
   /** When something last happened to it here; for one that waits, since when it is due. ISO 8601. */
   at: string | null;
   streams: StreamState[];
+  /** Of a session: notes for the next runs of the stream `work` with a proof from it; absent: none. */
+  notes?: number;
   /** What the agents of its steps spent, as far as that is known. */
   spent: Spent | null;
 };
@@ -236,6 +244,8 @@ export type RunTold = {
   /** In how many of them a step failed; absent: in none. */
   failedSources?: number;
   steps: { done: number; failed: number; stopped: number; running: number };
+  /** Of a run of the stream `work`: what came of it. */
+  gave?: { suggestions: number; notes: number; added: AddedProof };
   /** What the session that led it spent meanwhile, sub-agents included, to the quarter of an hour; `null`: not known. */
   spent: Spent | null;
 };
@@ -359,8 +369,8 @@ export type AnalysisResults = {
 export type AnalysisGlance = {
   /** `null`: it was not read, and does not wait. */
   item: ListItem | null;
-  /** What came of the reading that holds now (`AnalysisResults.shown`), pieces the review kept, and the suggestions with a proof from it. */
-  gave: { pieces: number; language: number; suggestions: number };
+  /** What came of the reading that holds now (`AnalysisResults.shown`), pieces the review kept, and the suggestions and notes with a proof from it. */
+  gave: { pieces: number; language: number; suggestions: number; notes: number };
   /** When a step of it failed last, ISO 8601. */
   failedAt: string | null;
   /** The streams that cannot run now, as in `RunStarted`. */

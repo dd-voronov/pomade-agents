@@ -100,7 +100,7 @@ export function claudeReader(gathering: Gathering): TranscriptReader {
     told.add(key);
     return true;
   };
-  const agentName = (id: string): string => gathering.agents.get(id) || id.slice(0, 8);
+  const agentName = (id: string): string => gathering.agents.get(id)?.name || id.slice(0, 8);
 
   const report = (raw: string, name: string): void => {
     const text = reportText(raw);
@@ -231,7 +231,7 @@ export function claudeReader(gathering: Gathering): TranscriptReader {
     if (isObject(result) && typeof result.backgroundTaskId === "string") Object.assign(call, { background: true, result: null });
     if (name === "Read") gathering.load("file", textOf(input.file_path), text.length);
     if (name === "Agent" || name === "Task") {
-      if (isObject(result) && typeof result.agentId === "string") gathering.agents.set(result.agentId, use.what[0] ?? "");
+      if (isObject(result) && typeof result.agentId === "string") gathering.agents.set(result.agentId, { name: use.what[0] ?? "", call, task: textOf(input.prompt) });
       report(text, use.what[0] ?? "");
     }
     if (COMMENT_TOOL_RE.test(name)) comments(text);

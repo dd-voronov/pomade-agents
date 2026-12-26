@@ -20,9 +20,9 @@ import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
 import { SUGGESTIONS_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_APPLY_METHOD, SUGGESTION_METHOD, SUGGESTION_REFUSE_METHOD, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, tabFrameElement, test, type Shell } from "./fixtures.ts";
-import { NOW, PROJECTS, day, runTold, sessionId, standIn, suggestion, type StandIn } from "./suggestions-stand-in.ts";
+import { NONE_UNREAD, NOW, PROJECTS, day, runTold, sessionId, standIn, suggestion, type StandIn } from "./suggestions-stand-in.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
-import { firstIn } from "./given-works.ts";
+import { firstIn, readFirst } from "./given-works.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -255,7 +255,7 @@ test.describe("over a stand-in for the backend", () => {
   });
 
   test("the head: what for, when, and the run", async ({ page, openShell, pomade }) => {
-    from.runs = { waiting: [{ project: "atlas", sessions: 2, failed: "Claude’s limit for the week was reached" }, { project: "tools", sessions: 1 }], lastRun: runTold({ steps: { done: 0, failed: 1, stopped: 0, running: 0 } }), running: null };
+    from.runs = { waiting: [{ project: "atlas", sessions: 2, failed: "Claude’s limit for the week was reached" }, { project: "tools", sessions: 1 }], unread: NONE_UNREAD, lastRun: runTold({ steps: { done: 0, failed: 1, stopped: 0, running: 0 } }), running: null };
     await open(page, openShell, pomade);
     await expect(tab.getByTestId("optimize-failed")).toHaveText("The last optimization failed (yesterday, 18:40): Claude’s limit for the week was reached.");
     await expect(tab.getByTestId("optimize-news")).toHaveText("3 new sessions since the last time");
@@ -290,10 +290,30 @@ test.describe("over a stand-in for the backend", () => {
     from.runs = { ...from.runs, lastRun: now, running: now };
     await from.changed();
     await expect(tab.getByTestId("optimize-news")).toHaveText("Reads 3 sessions");
-    from.runs = { waiting: [], lastRun: runTold({ run: 2 }), running: null };
+    from.runs = { waiting: [], unread: NONE_UNREAD, lastRun: runTold({ run: 2 }), running: null };
     await from.changed();
     await expect(tab.getByTestId("optimize-news")).toHaveText("No new sessions since the last time");
     await expect(run).toBeDisabled();
+
+    // Those the analysis has to read first are told of apart, and alone they are nothing to run for.
+    from.runs = { waiting: [{ project: "atlas", sessions: 3 }], unread: { sessions: 2, failed: 0, why: null }, lastRun: runTold({ run: 2 }), running: null };
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toHaveText("3 new sessions since the last time, 2 more not analyzed yet");
+    await expect(run).toBeEnabled();
+    await shoot(page, "some-unread");
+    from.runs = { ...from.runs, waiting: [] };
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toHaveText("2 Done sessions are not analyzed yet: run the analysis first, in Runs");
+    await expect(run).toBeDisabled();
+    await shoot(page, "only-unread");
+    from.runs = { ...from.runs, unread: { sessions: 2, failed: 2, why: null } };
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toHaveText("2 Done sessions are not analyzed yet: try them again in Runs");
+    // A run that only noted something says so, as nothing else on the page does.
+    from.runs = { ...from.runs, unread: NONE_UNREAD, lastRun: runTold({ run: 2, gave: { suggestions: 0, notes: 2, added: { suggestions: 1, notes: 0 } } }) };
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toHaveText("No new sessions. Last time: 0 suggestions, 2 notes for later, more proof for 1");
+    await shoot(page, "only-notes");
 
     from.schedule = { ...from.schedule, noRunner: "Runner is not installed", off: null };
     await page.reload();
@@ -339,7 +359,7 @@ test.describe("over a stand-in for the backend", () => {
 
   test("nothing yet, nothing readable, and hundreds", async ({ page, openShell, pomade }) => {
     from.suggestions = [];
-    from.runs = { waiting: [], lastRun: null, running: null };
+    from.runs = { waiting: [], unread: NONE_UNREAD, lastRun: null, running: null };
     from.failing.set(ANALYSIS_CONTRADICTIONS_METHOD, new HostError("not-ready", "The graph’s folder is not there"));
     await open(page, openShell, pomade);
     await expect(tab.getByTestId("suggestions-empty")).toContainText("No suggestions yet");
@@ -397,9 +417,17 @@ test.describe("over a stand-in for the backend", () => {
     await from.changed();
     await expect(tab.getByTestId("optimize-failed")).toHaveCount(0);
     await all("running");
+    from.runs = { waiting: [], unread: { sessions: 14, failed: 3, why: null }, lastRun: runTold({ run: 2 }), running: null };
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toContainText("run the analysis first, in Runs");
+    await all("unread");
+    from.runs = { ...from.runs, unread: NONE_UNREAD, lastRun: runTold({ run: 2, gave: { suggestions: 0, notes: 2, added: { suggestions: 1, notes: 3 } } }) };
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toContainText("2 notes for later");
+    await all("notes");
     from.suggestions = [];
     from.pairs = [];
-    from.runs = { waiting: [], lastRun: null, running: null };
+    from.runs = { waiting: [], unread: NONE_UNREAD, lastRun: null, running: null };
     await from.changed();
     await expect(tab.getByTestId("suggestions-empty")).toBeVisible();
     await all("first-day");
@@ -440,7 +468,10 @@ test.describe("through the built backend", () => {
 
     const tab = (await openShell(page)).tabFrame("alpha");
     pomade.fake.openAppTab({ projectId: "alpha", route: "analysis/suggestions" });
-    await expect(tab.getByTestId("optimize-news")).toHaveText("1 new session", { timeout: 15_000 });
+    await expect(tab.getByTestId("optimize-news")).toHaveText("1 Done session is not analyzed yet: run the analysis first, in Runs", { timeout: 15_000 });
+    await expect(tab.getByTestId("optimize-run")).toBeDisabled();
+    await readFirst(as);
+    await expect(tab.getByTestId("optimize-news")).toHaveText("1 new session");
     await expect(tab.getByTestId("schedule")).toBeDisabled();
     await expect(tab.getByTestId("contradiction")).toContainText("Choir");
 

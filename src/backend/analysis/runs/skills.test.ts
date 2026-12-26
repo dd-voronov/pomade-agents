@@ -13,9 +13,9 @@ import { STRENGTHS } from "../../../shared/suggestions.ts";
 import { VERDICTS } from "../../../shared/graph-page.ts";
 import { ENTITY_TYPES, SIGNAL_TYPES } from "../graph/shape.ts";
 import { EDGES, NODES, edge, putGraph, signal } from "../graph/test-rig.ts";
-import { claude, minute } from "../test-transcripts.ts";
+import { claude, minute, type Rec } from "../test-transcripts.ts";
 import { FIND_KEYS } from "./language.ts";
-import { ID, OTHER, given, openRig, session, type Rig } from "./test-rig.ts";
+import { ID, OTHER, doAll, given, openRig, session, type Rig } from "./test-rig.ts";
 
 const skill = (name: string): string => readFileSync(new URL(`../../../../public/skills/analysis-${name}/SKILL.md`, import.meta.url), "utf8");
 /** The result a skill shows. */
@@ -66,7 +66,7 @@ const next = async (step: string): Promise<{ work: number; keys: Set<string> }> 
   const { material, files } = await rig.service.work(work);
   return { work, keys: keysOf({ material, files }) };
 };
-const handIn = async (work: number, result: unknown): Promise<void> => expect(await rig.service.handIn({ work, result: result as JsonValue })).toMatchObject({ ok: true });
+const handIn = async (work: number, result: unknown): Promise<void> => expect(await rig.service.handIn({ work, result: result as JsonValue })).toEqual(expect.objectContaining({ ok: true }));
 
 it("extract", async () => {
   const { work, keys } = await next("extract");
@@ -110,15 +110,36 @@ it("merge", async () => {
 it("work", async () => {
   const session = "0c085000-0000-4000-8000-0000000000a1";
   const { typed, says, uses, result } = claude;
-  await rig.put(session, [typed("Mend the menu."), says("I will run the tests."), typed("Fine, but only the tests you need, please."), says("All of them, to be sure."), uses("t1", "Bash", { command: "npm test" }), { ...result("t1", "ok"), timestamp: minute(17) }]);
+  const work = async (): Promise<{ work: number; keys: Set<string> }> => {
+    ({ run } = await rig.service.start({ streams: ["work"], options: { optimiseFor: "speed" } }));
+    return next("suggest");
+  };
+  const readFirst = async (): Promise<void> => {
+    const { run: its } = await rig.service.start({ streams: ["knowledge"] });
+    await doAll(rig.service, its, { extract: { finds: [] } });
+    rig.service.end(its);
+  };
+  rig.service.end(run);
+  // The suggestion and the note of an earlier run that the example adds to.
+  await rig.put(OTHER, [typed("Mend the list of the cards, please."), uses("t1", "Bash", { command: "npm test" }), { ...result("t1", "ok"), timestamp: minute(9) }]);
+  await readFirst();
+  const proof = [{ session: OTHER, number: "testMin", value: 7 }];
+  await handIn((await work()).work, { suggestions: [{ title: "Say how long it takes", text: "Tell the user in one line how long a command will hold them up.", why: "Nobody knew.", for: "project", strength: "fair", proof }], notes: [{ text: "One helper did the work of three.", for: "project", proof }] });
+  rig.service.end(run);
+  const helper = { ...(says("Looked.").message as Rec), id: "msg_sub", usage: { input_tokens: 0, output_tokens: 100_000 } };
+  await rig.put(
+    session,
+    [typed("Mend the menu."), says("I will run the tests."), typed("Fine, but only the tests you need, please."), says("All of them, to be sure."), uses("t1", "Bash", { command: "npm test" }), { ...result("t1", "ok"), timestamp: minute(17) }, uses("t2", "Agent", { description: "Look", prompt: "Look at the menu" }), result("t2", "Fine.", { result: { agentId: "a1" } })],
+    { subAgents: { a1: [typed("Look at the menu"), { type: "assistant", timestamp: minute(20), message: helper }] } },
+  );
+  await readFirst();
   const rule = signal("sig-000200", "The user wants only the tests that are needed.", { signal_type: "preference" });
   await putGraph(rig.graphFolder, [...NODES, { id: session, class: "entity", entity_type: "session", name: "Session" }, rule], [...EDGES, edge("sig-000200", "extracted_from", session), edge("sig-000200", "about", "quizlab")]);
-  rig.service.end(run);
-  ({ run } = await rig.service.start({ streams: ["work"], options: { optimiseFor: "speed" } }));
-  const { work, keys } = await next("suggest");
+  const { work: id, keys } = await work();
   for (const word of named("work").filter((one) => !["speed", "effort", "tokens", "null"].includes(one))) expect([...keys, "material", "noNumbers", "refused", "state"], word).toContain(word);
   expect(column("work", "`strength`")).toEqual([...STRENGTHS]);
-  await handIn(work, shown("work"));
+  await handIn(id, shown("work"));
+  expect(rig.service.end(run)).toMatchObject({ suggestions: ["Run the whole test suite once, at the end"], notes: 1, added: { suggestions: 1, notes: 1 } });
 });
 
 it("language", async () => {
@@ -145,7 +166,7 @@ it("language", async () => {
 it("run", async () => {
   const [started, given] = [await rig.service.start({}), await rig.service.next({ run })];
   const ended = rig.service.end(run);
-  for (const word of ["run", "waiting", "skillNotes", "left", "options", "then", "assignments", "works", "step", "model", "task", "out", "read", "knowledge", "new", "repeat", "replaces", "contradictions", "language", "suggestions", "failed", "reason"]) {
+  for (const word of ["run", "waiting", "skillNotes", "left", "options", "then", "assignments", "works", "step", "model", "task", "out", "read", "knowledge", "new", "repeat", "replaces", "contradictions", "language", "suggestions", "notes", "added", "failed", "reason"]) {
     expect(skill("run")).toMatch(new RegExp(`\`<?${word}>?\``));
     expect([...keysOf([started, given, { ...ended, failed: [{ reason: "" }] }])]).toContain(word);
   }

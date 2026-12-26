@@ -36,10 +36,11 @@ export function keepSuggestion(db: DatabaseSync, { title, text: rule, why, proje
 type Row = Record<string, unknown>;
 const stepOf = (r: Row): SuggestionStep => ({ state: r.state as SuggestionStep["state"], at: String(r.at), text: text(r.text), reason: text(r.reason), inDocs: r.in_docs === 1, takenBackAt: text(r.taken_back_at) });
 
-const wholeOf = (r: Row, steps: SuggestionStep[]): Suggestion => {
+/** `added`: the proof of the runs after the one that made it. */
+const wholeOf = (r: Row, steps: SuggestionStep[], added: readonly Row[]): Suggestion => {
   const live = steps.filter(({ takenBackAt }) => takenBackAt === null);
   const last = live.at(-1);
-  const proof = parsed<Proof[]>(r.proof) ?? [];
+  const proof = [r, ...added].flatMap((one) => parsed<Proof[]>(one.proof) ?? []);
   return {
     id: Number(r.id),
     title: String(r.title),
@@ -65,12 +66,13 @@ const wholeOf = (r: Row, steps: SuggestionStep[]): Suggestion => {
 /** Every suggestion, the oldest first. */
 export function allSuggestions(db: DatabaseSync): Suggestion[] {
   const steps = groupBy(rows(db, "SELECT * FROM suggestion_steps ORDER BY id"), (r) => Number(r.suggestion));
-  return rows(db, "SELECT s.*, w.run, w.skill FROM suggestions s LEFT JOIN work w ON w.id = s.work ORDER BY s.id").map((r) => wholeOf(r, (steps.get(Number(r.id)) ?? []).map(stepOf)));
+  const added = groupBy(rows(db, "SELECT * FROM sightings WHERE suggestion IS NOT NULL ORDER BY id"), (r) => Number(r.suggestion));
+  return rows(db, "SELECT s.*, w.run, w.skill FROM suggestions s LEFT JOIN work w ON w.id = s.work ORDER BY s.id").map((r) => wholeOf(r, (steps.get(Number(r.id)) ?? []).map(stepOf), added.get(Number(r.id)) ?? []));
 }
 export function suggestionIn(db: DatabaseSync, id: number): Suggestion {
   const found = row(db, "SELECT s.*, w.run, w.skill FROM suggestions s LEFT JOIN work w ON w.id = s.work WHERE s.id = ?", id);
   if (found === undefined) throw new RunError("unknown", `There is no suggestion ${id}`);
-  return wholeOf(found, rows(db, "SELECT * FROM suggestion_steps WHERE suggestion = ? ORDER BY id", id).map(stepOf));
+  return wholeOf(found, rows(db, "SELECT * FROM suggestion_steps WHERE suggestion = ? ORDER BY id", id).map(stepOf), rows(db, "SELECT * FROM sightings WHERE suggestion = ? ORDER BY id", id));
 }
 
 /** One as a list has it. */
@@ -95,13 +97,15 @@ export interface SuggestionStoreOptions {
   database: AnalysisDatabase;
   /** What to call a project. */
   projectName: (id: string) => string;
+  /** The project of a session; `null`: the session is not known any more. */
+  projectOf: (session: string) => string | null;
   /** What to call a session. */
   sessionName: (id: string) => string | null;
   changed: () => void;
   now: () => Date;
 }
 
-export function suggestionStore({ database, projectName, sessionName, changed, now }: SuggestionStoreOptions): SuggestionStore {
+export function suggestionStore({ database, projectName, projectOf, sessionName, changed, now }: SuggestionStoreOptions): SuggestionStore {
   /** Take one a step on: `make` gives the step, `null` when it is there already. */
   const step = (id: number, make: (now: Suggestion) => Pick<SuggestionStep, "state"> & Partial<SuggestionStep> | null): Suggestion => {
     const [after, made] = database.use((db) =>
@@ -119,6 +123,11 @@ export function suggestionStore({ database, projectName, sessionName, changed, n
   };
   const from = ({ id, state }: Suggestion, allowed: readonly SuggestionState[], what: string): void => {
     if (!allowed.includes(state)) throw new RunError("not-now", `Suggestion ${id} is ${state}, so it cannot be ${what}${state === "new" ? "" : "; take that back first"}`);
+  };
+
+  const foundIn = ({ sessions, project }: Suggestion): string[] => {
+    const known = sessions.map(projectOf).filter((id) => id !== null);
+    return [...new Set(known.length === 0 && project !== null ? [project] : known)].map(projectName);
   };
 
   return {
@@ -161,7 +170,7 @@ export function suggestionStore({ database, projectName, sessionName, changed, n
     },
     forAgent(project) {
       const all = database.use(allSuggestions).filter((one) => one.project === project && one.state === "accepted");
-      return { project, ids: all.map(({ id }) => id), text: textForAgent(project === null ? null : projectName(project), all, sessionName) };
+      return { project, ids: all.map(({ id }) => id), text: textForAgent(all, { sessionName, foundIn }) };
     },
   };
 }

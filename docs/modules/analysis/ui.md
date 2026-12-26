@@ -97,7 +97,7 @@ A session the app does not know, and a tab that does not open, are told in a toa
 ## Suggestions: `suggestions/`
 
 `useMoves.ts` lays the steps on their way over the answer and sends them one after another, so a step and its Undo never cross. `model.ts` has the
-order and the texts; `Optimize.tsx` is the head, `Card.tsx`, `ToApply.tsx` and `Contradiction.tsx` the lists. A route's target is taken once: it sets the state,
+order and the texts; `Optimize.tsx` is the head: its news line (`newsText`) says how many sessions are new, how many wait for the analysis to read them, and what the last run gave when that was no suggestion; `Card.tsx`, `ToApply.tsx` and `Contradiction.tsx` the lists. A route's target is taken once: it sets the state,
 clears a filter that hides it, opens the card and scrolls to it. Choosing another state goes back to the plain route. *Apply all* applies one by one, each for itself.
 
 ## Runs: `runs/`

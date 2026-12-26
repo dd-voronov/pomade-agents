@@ -1,4 +1,4 @@
-// To apply: the accepted suggestions by where they go. The app writes no document: a group is copied for an agent, or put in by hand, and ticked.
+// To apply: the accepted suggestions by what they are for. The app puts none into effect: a group is copied for an agent, or seen to by hand, and ticked.
 
 import type { ReactElement } from "react";
 
@@ -24,7 +24,7 @@ export interface ToApplyProps {
 export function ToApply({ list, names, now, target, onCopy, onApply, onBack }: ToApplyProps): ReactElement {
   return (
     <section data-testid="section-accepted">
-      <p className={styles.hint}>The app changes no document. Put these in yourself, or copy them for an agent who knows the project.</p>
+      <p className={styles.hint}>The app changes nothing itself. Put these into effect yourself, or copy them for an agent who helps you with it.</p>
       {list.length === 0 && <p className={styles.nothing}>Nothing to apply. What you accept comes here.</p>}
       {groupsToApply(list, names).map(({ project, name, list: its }) => (
         <section key={project ?? ""} className={styles.group} aria-label={name} data-testid="apply-group">
@@ -35,7 +35,7 @@ export function ToApply({ list, names, now, target, onCopy, onApply, onBack }: T
                 <CopyIcon />
               </Button>
               <Button
-                title="All of them are in the documents now"
+                title="All of them are in effect now"
                 data-testid="apply-all"
                 onClick={(event) => {
                   focusNext(event.currentTarget.closest<HTMLElement>("section"));
@@ -74,7 +74,7 @@ export function ToApply({ list, names, now, target, onCopy, onApply, onBack }: T
                     Take back
                   </button>
                   <Button
-                    title="It is in the documents now"
+                    title="It is in effect now"
                     data-landing=""
                     data-testid="apply"
                     onClick={(event) => {

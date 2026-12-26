@@ -15,7 +15,7 @@ const told = (id: number, more: Partial<SuggestionTold> = {}): SuggestionTold =>
 });
 const run = (more: Partial<RunTold> = {}): RunTold => ({ run: 1, session: null, streams: ["work"], options: {}, startedAt: at(17), endedAt: at(17, 10), endedHow: "ended", sources: {}, steps: { done: 1, failed: 0, stopped: 0, running: 0 }, spent: null, ...more });
 const steps = (more: Partial<RunTold["steps"]>): RunTold["steps"] => ({ done: 0, failed: 0, stopped: 0, running: 0, ...more });
-const answer = (more: Partial<Suggestions> = {}): Suggestions => ({ suggestions: [], totals: { new: 0, accepted: 0, applied: 0, refused: 0 }, waiting: [], lastRun: null, running: null, ...more });
+const answer = (more: Partial<Suggestions> = {}): Suggestions => ({ suggestions: [], totals: { new: 0, accepted: 0, applied: 0, refused: 0 }, waiting: [], unread: { sessions: 0, failed: 0, why: null }, lastRun: null, running: null, ...more });
 const ids = (all: readonly { id: number }[]): number[] => all.map(({ id }) => id);
 
 describe("the lists", () => {
@@ -60,12 +60,30 @@ it("a refusal says why, or nothing", () => {
 
 describe("the runs", () => {
   const waiting = [{ project: "atlas", sessions: 2 }, { project: "quiz", sessions: 1 }];
+  const news = (more: Partial<Suggestions>): string => newsText(answer(more)).text;
   it("tell what is new", () => {
-    expect(newsText(answer())).toBe("No session is analyzed yet");
-    expect(newsText(answer({ waiting }))).toBe("3 new sessions");
-    expect(newsText(answer({ lastRun: run() }))).toBe("No new sessions since the last time");
-    expect(newsText(answer({ lastRun: run(), waiting: [{ project: "quiz", sessions: 1 }] }))).toBe("1 new session since the last time");
+    expect(news({})).toBe("No session is analyzed yet");
+    expect(news({ waiting })).toBe("3 new sessions");
+    expect(news({ lastRun: run() })).toBe("No new sessions since the last time");
+    expect(news({ lastRun: run(), waiting: [{ project: "quiz", sessions: 1 }] })).toBe("1 new session since the last time");
     expect(freshSessions(answer({ waiting }))).toBe(3);
+  });
+
+  it("tell which Done sessions have to be analyzed first, and what stands in the way", () => {
+    const unread = (sessions: number, failed = 0, why: string | null = null): Suggestions["unread"] => ({ sessions, failed, why });
+    expect(newsText(answer({ lastRun: run(), waiting, unread: unread(2) }))).toEqual({ text: "3 new sessions since the last time, 2 more not analyzed yet", why: null });
+    expect(newsText(answer({ waiting, unread: unread(2, 1) }))).toEqual({ text: "3 new sessions, 2 more not analyzed yet", why: "1 could not be analyzed. Try it again in Runs." });
+    expect(news({ lastRun: run(), unread: unread(1) })).toBe("1 Done session is not analyzed yet: run the analysis first, in Runs");
+    expect(news({ unread: unread(3, 1) })).toBe("3 Done sessions are not analyzed yet: run the analysis first, in Runs");
+    expect(news({ unread: unread(2, 2) })).toBe("2 Done sessions are not analyzed yet: try them again in Runs");
+    expect(newsText(answer({ unread: unread(2, 0, "The knowledge graph cannot be written") }))).toEqual({ text: "2 Done sessions are not analyzed yet, and the analysis cannot run", why: "The knowledge graph cannot be written." });
+  });
+
+  it("tell what came of the last one when there is no suggestion to see", () => {
+    const gave = (suggestions: number, notes: number, added = { suggestions: 0, notes: 0 }): string => news({ lastRun: run({ gave: { suggestions, notes, added } }) });
+    expect(gave(0, 2)).toBe("No new sessions. Last time: 0 suggestions, 2 notes for later");
+    expect(gave(0, 1, { suggestions: 1, notes: 2 })).toBe("No new sessions. Last time: 0 suggestions, 1 note for later, more proof for 3");
+    expect([gave(0, 0), gave(1, 2)]).toEqual(Array(2).fill("No new sessions since the last time"));
   });
 
   it("tell what failed, until it is made good", () => {
@@ -94,12 +112,16 @@ describe("the runs", () => {
 });
 
 it("a counted proof reads as a number with its words", () => {
-  const read = (number: string, value: number, line: number | null = null): string => Object.values(numberProof({ kind: "number", session: "s", number, value, line })).join(" ");
+  const read = (number: string, value: number, line: number | null = null, more: { subAgent?: string } = {}): string => Object.values(numberProof({ kind: "number", session: "s", number, value, line, ...more })).join(" ");
   expect(read("testMin", 9)).toBe("9m of waiting for tests");
   expect(read("testRuns", 1)).toBe("1 test run");
   expect(read("testRuns", 14)).toBe("14 test runs");
   expect(read("tokensK", 1234.5)).toBe("1.2M tokens, cached ones included");
+  expect(read("tokensK", 90, 12)).toBe("90K tokens at one point");
+  expect(read("newK", 1234.5)).toBe("1.2M new tokens");
+  expect(read("subAgentsShare", 0.67)).toBe("67% of the cost by sub-agents");
   expect(read("costUsd", 4.2)).toBe("~$4.20 estimated cost");
+  expect(read("costUsd", 4.2, null, { subAgent: "a1" })).toBe("~$4.20 estimated cost of one sub-agent");
   expect(read("minutes", 95, 12)).toBe("1h 35m for one test run");
   expect(read("workedMin", 31, 12)).toBe("31m of work in one turn");
   expect(read("newerOne", 7)).toBe("7 newerOne");

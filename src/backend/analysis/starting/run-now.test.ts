@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { startsAnalysis } from "../../../shared/analysis-starting.ts";
-import { ID, OTHER, TALK, openRig, session, wholeRun, type Rig } from "../runs/test-rig.ts";
+import { ID, OTHER, TALK, doAll, openRig, session, wholeRun, type Rig } from "../runs/test-rig.ts";
 import { createRunNow, type RunNow, type RunNowOptions } from "./run-now.ts";
 
 let root: string;
@@ -136,6 +136,11 @@ it("opens a tab for how we work beside the other, with what it optimises for, an
   await expect(now.run({ what: "work" })).rejects.toThrow("Nothing waits");
   await rig.put(ID, TALK);
   await now.run({});
+  // The other has to be through with the session first.
+  await expect(now.run({ what: "work" })).rejects.toThrow("Nothing waits");
+  const { run } = await rig.service.start({ streams: ["knowledge"] });
+  await doAll(rig.service, run);
+  rig.service.end(run);
   const { launch: params } = await now.run({ what: "work", aim: "tokens" });
   expect(params.prompt).toContain("pomade-agents analysis start --stream work --set optimiseFor=tokens\n");
   now.drop();

@@ -16,7 +16,7 @@ An agent of a [run](runs.md) follows one skill, a page it reads whole. The maste
 | `analysis-review` | reads the finds, and the text around each | what stays, in which words; which known piece a find reminds of |
 | `analysis-merge` | reads the finds and up to 12 known pieces like each, no text | new, a repeat, a replacement, a contradiction |
 | `analysis-language` | reads one piece of a conversation, or a document of the user's | whose words each text has; what a native speaker would write another way; the user's own style and its situation |
-| `analysis-work` | reads the numbers of a project's new sessions, what was said about working and the earlier suggestions; of a conversation only the stretch a signal points to | what cost time, effort or tokens and why, what went well and why; the few rules worth suggesting, and how strong their proof is ([how we work](how-we-work.md)) |
+| `analysis-work` | reads the numbers of a project's new sessions and their costly sub-agents, what was said about working, the earlier suggestions and notes; of a conversation only the stretch a signal points to | what cost time, effort or tokens and why, what went well and why; the few changes worth suggesting, how strong their proof is, and what weak signs to note ([how we work](how-we-work.md)) |
 
 - **What the app does is not in them:** cutting the text, finding the day of a quote, looking for similar pieces, writing the graph. A skill has the judgement, the command and the JSON.
 - **A sub-agent gets one text,** the `task` of its assignment, which the app writes: the numbers of its works and the path of its skill, so it needs no loading of skills. Claude Code and Codex both can follow them.

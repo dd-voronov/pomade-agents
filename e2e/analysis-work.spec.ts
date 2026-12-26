@@ -6,12 +6,12 @@ import { join } from "node:path";
 
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
-import type { AnalysisResults, HandInAnswer, NextPrinted, RunStarted, WorkAnswer } from "../src/shared/analysis-runs.ts";
+import type { AnalysisResults, HandInAnswer, NextPrinted, RunEnded, RunStarted, WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
-import { SUGGESTIONS_METHOD, type Suggestion, type Suggestions } from "../src/shared/suggestions.ts";
+import { SUGGESTIONS_METHOD, type Notes, type Suggestion, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
-import { firstIn } from "./given-works.ts";
+import { firstIn, readFirst } from "./given-works.ts";
 
 const TALK = "0c085000-0000-4000-8000-0000000000f1";
 const LATER_TALK = "0c085000-0000-4000-8000-0000000000f2";
@@ -61,7 +61,14 @@ test("a finished session becomes a suggestion with checked proof, which the user
   const handIn = (work: string, ...suggestions: unknown[]): Promise<CommandRun> => command(["hand-in", "--work", work, "--skill", "1"], JSON.stringify({ suggestions }));
   const finish = async (id: string): Promise<void> => {
     await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [id], status: "done" });
-    await expect.poll(async () => ((await pomade.fake.callApi(SUGGESTIONS_METHOD, {})) as Suggestions).waiting, { message: backend.output(), timeout: 15_000 }).toEqual([{ project: "alpha", sessions: 1 }]);
+    const now = async (): Promise<Pick<Suggestions, "waiting" | "unread">> => {
+      const { waiting, unread } = (await pomade.fake.callApi(SUGGESTIONS_METHOD, {})) as Suggestions;
+      return { waiting, unread };
+    };
+    // What was said in it is read first, which is another stream's.
+    await expect.poll(now, { message: backend.output(), timeout: 15_000 }).toEqual({ waiting: [], unread: { sessions: 1, failed: 0, why: null } });
+    await readFirst(told);
+    expect(await now()).toEqual({ waiting: [{ project: "alpha", sessions: 1 }], unread: { sessions: 0, failed: 0, why: null } });
   };
 
   await apiServed(pomade, () => backend.output());
@@ -123,7 +130,10 @@ test("a finished session becomes a suggestion with checked proof, which the user
   const repeated = await handIn(again, SUGGESTION);
   expect(repeated).toMatchObject({ code: 8 });
   expect(repeated.stderr).toContain("again: leave it out");
-  expect(await handIn(again)).toMatchObject({ code: 0 });
-  await told(["end", "--run", String(second.run)]);
+  // What it saw and did not suggest is kept for the next one.
+  const note = { text: "The agent waits for tests without a word on what it waits for.", for: "project", proof: [{ session: LATER_TALK, number: "testMin", value: 12 }] };
+  expect(await command(["hand-in", "--work", again], JSON.stringify({ suggestions: [], notes: [note] }))).toMatchObject({ code: 0 });
+  expect(await told<RunEnded>(["end", "--run", String(second.run)])).toMatchObject({ suggestions: [], notes: 1, added: { suggestions: 0, notes: 0 } });
+  expect(await told<Notes>(["notes", "--project", "alpha", "--state", "open"])).toMatchObject({ notes: [{ text: note.text, times: 1, sessions: [LATER_TALK] }] });
   expect(await told<Suggestions>(["suggestions"])).toMatchObject({ waiting: [], totals: { refused: 1, new: 0 }, running: null });
 });

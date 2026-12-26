@@ -115,9 +115,9 @@ pomade-agents analysis start --help                         # and the commands f
 
 ### Suggestions for how you work
 
-A second kind of run looks at how the work went, not at what was said: long waits, costly stretches, rules you had to say twice, sessions that went well. It suggests a few rules for the documents your agents
-read, each with quotes and numbers from your sessions. Start it with `pomade-agents analysis run --for work --aim speed`, or with `effort` (what you have to do yourself) or `tokens`; it opens an agent tab that
-does the work. It covers what you finished since the last such run. Let the usual run read those sessions first: the rules you said come from there.
+A second kind of run looks at how the work went, not at what was said: long waits, costly stretches, rules you had to say twice, sessions that went well. It suggests a few rules or changes,
+each with quotes and numbers from your sessions. Start it with `pomade-agents analysis run --for work --aim speed`, or with `effort` (what you have to do yourself) or `tokens`; it opens an agent tab that
+does the work. It covers what became Done since the last such run, once the usual run has read it: the rules you said come from there.
 
 ```
 pomade-agents analysis schedule --for work --on             # once a week by itself; --weekly fri@18:00, --aim effort
@@ -127,13 +127,15 @@ pomade-agents analysis suggestion --id <n>                  # one, with why and 
 pomade-agents analysis accept --id <n> --text "…"           # accept it, in your own words if you like
 pomade-agents analysis refuse --id <n> --reason "…"         # refuse it, or --in-docs: your documents say it already
 pomade-agents analysis to-apply --project <id>              # the accepted ones as one text: give it to an agent
-pomade-agents analysis apply --id <n>                       # it is in the document now
+pomade-agents analysis apply --id <n>                       # it is in effect now, in whatever form
 pomade-agents analysis take-back --id <n>                   # undo the last of these
+pomade-agents analysis notes --state open                   # weak signs that were not worth a suggestion yet
 ```
 
-- **No document is changed by the app.** An agent you give the text to does that, and ticks each.
+- **The app puts nothing into effect.** An agent you give the text to helps you decide how, does it, and marks each.
+- **Notes** are what an agent saw and did not suggest. The next runs get them, so a second case can make a suggestion of one. One that nobody sees again for 90 days is not given any more.
 - **How strong is a suggestion?** `strong`: you said yourself that you want it so, or two sessions show the same cause. `fair`: one session shows the cause and what it cost. `weak`: it could have another reason too.
-- **What you refused is not suggested again,** and the reason you give is read by the next agent.
+- **What you refused is not suggested again,** and the reason you give is read by the next agent. If your documents say it already and it is not followed all the same, you find a note about it.
 
 ## The record files
 

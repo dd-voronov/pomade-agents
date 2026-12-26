@@ -1,7 +1,9 @@
 // `pomade-agents analysis suggestions | accept | refuse | …`: the suggestions for how to work and what the user makes of them
-// (docs/CONTRACTS.md "Suggestions"). None of them changes a document.
+// (docs/CONTRACTS.md "Suggestions"). None of them puts a suggestion into effect.
 
 import {
+  NOTES_METHOD,
+  NOTE_STATES,
   SUGGESTIONS_FOR_AGENT_METHOD,
   SUGGESTIONS_METHOD,
   SUGGESTION_ACCEPT_METHOD,
@@ -22,6 +24,12 @@ function projectIn(what: string, options: Options): string | null | undefined {
   return options.has("--everywhere") ? null : project;
 }
 
+function statesIn(options: Options, all: readonly string[]): string[] {
+  const states = options.all("--state");
+  if (!states.every((state) => all.includes(state))) throw usageFailure(`--state is one of ${all.join(", ")}`, HELP);
+  return states;
+}
+
 /** A command that takes only the number of a suggestion. */
 const byId =
   (what: string, method: string) =>
@@ -31,12 +39,18 @@ const byId =
 export const SUGGESTION_COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Doing>> = {
   suggestions(args) {
     const options = parse("suggestions", args, ["--project", "--session", "--limit"], ["--state"], ["--everywhere"]);
-    const states = options.all("--state");
-    if (!states.every((state) => (SUGGESTION_STATES as readonly string[]).includes(state))) throw usageFailure(`--state is one of ${SUGGESTION_STATES.join(", ")}`, HELP);
+    const states = statesIn(options, SUGGESTION_STATES);
     const project = projectIn("suggestions", options);
     const session = options.one("--session");
     const limit = options.number("--limit", 5000);
     return printed(SUGGESTIONS_METHOD, { ...(states.length === 0 ? {} : { states }), ...(project === undefined ? {} : { project }), ...(session === undefined ? {} : { session }), ...(limit === undefined ? {} : { limit }) });
+  },
+  notes(args) {
+    const options = parse("notes", args, ["--project", "--limit"], ["--state"], ["--everywhere"]);
+    const states = statesIn(options, NOTE_STATES);
+    const project = projectIn("notes", options);
+    const limit = options.number("--limit", 5000);
+    return printed(NOTES_METHOD, { ...(states.length === 0 ? {} : { states }), ...(project === undefined ? {} : { project }), ...(limit === undefined ? {} : { limit }) });
   },
   suggestion: byId("suggestion", SUGGESTION_METHOD),
   accept(args) {

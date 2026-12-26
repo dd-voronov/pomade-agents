@@ -11,9 +11,12 @@ export const isRunning = ({ state, goesOn }: Pick<ListItem, "state" | "goesOn">)
 /** Only its facts failed, which the app counts without an agent. */
 export const onlyFactsFailed = ({ state, streams }: Pick<ListItem, "state" | "streams">): boolean => state === "failed" && streams.every((one) => one.state !== "failed" || one.stream === "facts");
 
-/** "12 pieces · 5 language finds · 2 suggestions". */
-export function gaveText({ pieces, language, suggestions }: AnalysisGlance["gave"]): string {
-  const parts = [pieces > 0 && countText(pieces, "piece"), language > 0 && countText(language, "language find"), suggestions > 0 && countText(suggestions, "suggestion")].filter((part) => part !== false);
+/** What was not worth a suggestion yet. */
+export const notesText = (n: number): string => `${countText(n, "note")} for later`;
+
+/** "12 pieces · 5 language finds · 2 suggestions · 1 note for later". */
+export function gaveText({ pieces, language, suggestions, notes }: AnalysisGlance["gave"]): string {
+  const parts = [pieces > 0 && countText(pieces, "piece"), language > 0 && countText(language, "language find"), suggestions > 0 && countText(suggestions, "suggestion"), notes > 0 && notesText(notes)].filter((part) => part !== false);
   return parts.length === 0 ? "Nothing worth keeping" : parts.join(" · ");
 }
 

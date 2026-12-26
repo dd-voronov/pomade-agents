@@ -163,6 +163,7 @@
     "analysis.apply",
     "analysis.takeBack",
     "analysis.forAgent",
+    "analysis.notes",
     "graph.map",
     "graph.mapTiles",
     "graph.mapTopics",

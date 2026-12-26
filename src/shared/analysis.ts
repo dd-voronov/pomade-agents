@@ -161,9 +161,22 @@ export type TestRunFacts = {
 
 export type SubAgentFacts = {
   id: string;
+  /** What it was called when it was started. */
   name: string | null;
+  /** The beginning of its task, in one line, secrets hidden; `null`: not known, as with Codex, which encrypts it. */
+  task: string | null;
   models: string[];
+  startedAt: string | null;
   endedAt: string | null;
+  /** When it worked: the time it waited to be set to work again is left out. */
+  workedMs: number;
+  /** The tools it called, and how many of the calls failed. */
+  tools: number;
+  toolsFailed: number;
+  /** `ms`: how long tests ran; those that ran at once count once. */
+  tests: { runs: number; failed: number; ms: number };
+  /** It ended with an error in place of a report. */
+  failed: boolean;
 } & Spent;
 
 /** Something that was put into the context: `tokens` estimated, over all the times it was. */

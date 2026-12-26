@@ -15,7 +15,7 @@ import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from ".
 import { SUGGESTIONS_FOR_AGENT_METHOD, SUGGESTIONS_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_METHOD, SUGGESTION_TAKE_BACK_METHOD, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
-import { firstIn } from "./given-works.ts";
+import { firstIn, readFirst } from "./given-works.ts";
 
 const TALK = "0c090000-0000-4000-8000-0000000000f1";
 const LEAD = "0c090000-0000-4000-8000-0000000000f2";
@@ -98,7 +98,10 @@ test("Run now for how we work goes from the tab to a suggestion, by the set aim,
   await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then((found) => (found as { session: Session }).session.record?.status, () => null), { message: backend.output() }).toBe("finished");
   await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analyzed");
   await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
-  await expect.poll(async () => (await as<Suggestions>(["suggestions"])).waiting, { message: backend.output(), timeout: 15_000 }).toEqual([{ project: "alpha", sessions: 1 }]);
+  await expect.poll(async () => (await as<Suggestions>(["suggestions"])).unread.sessions, { message: backend.output(), timeout: 15_000 }).toBe(1);
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analyzed");
+  await readFirst(as);
+  expect((await as<Suggestions>(["suggestions"])).waiting).toEqual([{ project: "alpha", sessions: 1 }]);
 
   await mkdir(join(sandbox.workspace, "Apps/pomade-runner"), { recursive: true });
   expect(await as<AnalysisSchedule>(["schedule", "--for", "work", "--on", "--weekly", "fri@18:00", "--aim", "effort"])).toMatchObject({ sessions: { exists: false }, work: { exists: true, on: true, schedule: { weekly: { days: ["fri"], at: "18:00" } } }, aim: "effort" });

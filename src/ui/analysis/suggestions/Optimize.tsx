@@ -66,6 +66,7 @@ export function Optimize({ host, value, now, show }: OptimizeProps): ReactElemen
   };
 
   const off = schedule === null ? null : offText(schedule);
+  const news = value === null ? null : newsText(value);
   return (
     <div className={styles.optimize} data-testid="optimize">
       <div className={styles.optimizeRow}>
@@ -97,14 +98,14 @@ export function Optimize({ host, value, now, show }: OptimizeProps): ReactElemen
         />
       </div>
       <div className={styles.optimizeRow}>
-        <span className={styles.news} role="status" data-testid="optimize-news">
+        <span className={styles.news} role="status" title={running || starting ? undefined : (news?.why ?? undefined)} data-testid="optimize-news">
           {running || starting ? (
             <>
               <LiveMark state="working" title="Running" />
               {starting ? "The agent starts" : fresh === 0 ? "Running" : `Reads ${countText(fresh, "session")}`}
             </>
           ) : (
-            value !== null && newsText(value)
+            news?.text
           )}
         </span>
         <Button kind="primary" disabled={value === null || asking || running || starting || fresh === 0} data-testid="optimize-run" onClick={() => void run()}>

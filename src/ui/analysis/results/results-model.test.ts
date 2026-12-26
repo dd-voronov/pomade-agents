@@ -11,7 +11,7 @@ const SINCE = local(14, 9);
 const session = (patch: object = {}): Session => ({ id: "a", kind: "yours", reported: null, summary: { firstMessage: { text: "Read the questions aloud" } }, record: { status: "done", moved: { to: "done", at: local(20, 9) } }, ...patch }) as unknown as Session;
 const stream = (patch: Partial<StreamState> = {}): StreamState => ({ stream: "knowledge", state: "waiting", readAt: null, counts: {}, ...patch }) as StreamState;
 const item = (state: ListItem["state"], ...streams: Partial<StreamState>[]): ListItem => ({ source: { kind: "session", id: "a" }, title: "A", project: null, state, asked: false, at: local(26, 3, 7), streams: streams.map(stream), spent: null }) as unknown as ListItem;
-const glance = (found: ListItem | null, patch: Partial<AnalysisGlance> = {}): AnalysisGlance => ({ item: found, gave: { pieces: 0, language: 0, suggestions: 0 }, failedAt: null, left: [], since: SINCE, next: null, ...patch });
+const glance = (found: ListItem | null, patch: Partial<AnalysisGlance> = {}): AnalysisGlance => ({ item: found, gave: { pieces: 0, language: 0, suggestions: 0, notes: 0 }, failedAt: null, left: [], since: SINCE, next: null, ...patch });
 const says = (of: Session, seen: AnalysisGlance): string | null => {
   const line = lineOf(of, seen, NOW);
   return line === null ? null : `${line.head}. ${line.why}`;

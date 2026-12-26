@@ -82,13 +82,14 @@ the days of any time zone are sums of whole ones (`activity.ts`). A turn that go
 
 **Sub-agents' work** (`sub-agent-work.ts`). A sub-agent works from what set it to work up to its last record before the next such message. The time in which only sub-agents
 worked is `subAgentsMs`: several at once count once, and what lies within a turn of the session's own agent is in `workedMs` already. Their tools are in `activity`,
-and their tests in `testsMs`; `tools`, `testRuns` and `turns` are the session's own agent's.
+and their tests in `testsMs`; `tools`, `testRuns` and `turns` are the session's own agent's. Each of `subAgents` has its own: from the call that
+set it to work, with what it was told, its time, tools, tests, and whether it ended in an error. What stands in its transcript from before that call is the lead's, and is left out.
 
 ## The database
 
 `<workspace>/Apps/pomade-agents/analysis.sqlite` (`database.ts`, tables in `schema.ts`), through `node:sqlite`. It is made at the backend's first start. The facts of a session are kept there
 and counted again when its copy, the rules (`FACTS_RULES`) or what is known of its start changed ([in the background](numbers.md#counting-in-the-background)). While the file cannot be used, facts are
-counted for each answer and the reason is in the log. The rest is how far each stream is, the runs with their works, what was found, the texts of the user's [documents](runs.md#documents), and what the user made of the suggestions.
+counted for each answer and the reason is in the log. The rest is how far each stream is, the runs with their works, what was found, the texts of the user's [documents](runs.md#documents), the suggestions with what the user made of them, and the [notes](how-we-work.md#notes-and-more-proof).
 
 - Opened for each use, and written with the rollback journal: one file, which a sync or a restore may replace at any time.
 - A damaged file, another program's, and one of a newer version are left as they are.

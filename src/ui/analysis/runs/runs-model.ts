@@ -68,9 +68,9 @@ export function titleOf({ source, title }: Pick<ListItem, "source" | "title">, s
   return title ?? (source.kind === "document" ? source.id : session === undefined ? `Session ${source.id.slice(0, 8)}` : rowName(session).text);
 }
 
-function gaveOf(streams: readonly StreamState[], suggestions: number): string {
+function gaveOf({ streams, notes = 0 }: ListItem, suggestions: number): string {
   const of = (stream: StreamState["stream"], what: string): number => streams.find((one) => one.stream === stream)?.counts[what] ?? 0;
-  return gaveText({ pieces: of("knowledge", "kept"), language: of("language", "finds"), suggestions });
+  return gaveText({ pieces: of("knowledge", "kept"), language: of("language", "finds"), suggestions, notes });
 }
 
 function failedText(streams: readonly StreamState[]): string {
@@ -108,7 +108,7 @@ export function sayOf(item: ListItem, session: Session | undefined, suggestions:
     case "waiting":
       return waitingText(item, session, now);
     case "analyzed":
-      return gaveOf(item.streams, suggestions);
+      return gaveOf(item, suggestions);
     case "skipped":
       return capital(toUser(item.streams.find(({ reason }) => reason !== undefined)?.reason ?? "Left out"));
   }

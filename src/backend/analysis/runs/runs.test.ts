@@ -397,6 +397,8 @@ describe("work", () => {
       contradictions: [],
       language: 0,
       suggestions: [],
+      notes: 0,
+      added: { suggestions: 0, notes: 0 },
       failed: [{ source: second?.source, title: `Session ${second?.source.id.slice(-2)}`, step: "extract", reason: "no luck" }],
     });
   });

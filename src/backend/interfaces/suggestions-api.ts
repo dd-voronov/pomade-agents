@@ -3,6 +3,8 @@
 import type { ApiHandler } from "pomade-kit/sdk";
 
 import {
+  NOTES_METHOD,
+  NOTE_STATES,
   SUGGESTIONS_FOR_AGENT_METHOD,
   SUGGESTIONS_METHOD,
   SUGGESTION_ACCEPT_METHOD,
@@ -11,6 +13,8 @@ import {
   SUGGESTION_REFUSE_METHOD,
   SUGGESTION_STATES,
   SUGGESTION_TAKE_BACK_METHOD,
+  type NoteState,
+  type NotesParams,
   type RefuseParams,
   type SuggestionState,
   type SuggestionsParams,
@@ -24,12 +28,21 @@ function projectOf(value: unknown): string | null {
   return value;
 }
 
+function statesOf<T extends string>({ states }: Record<string, unknown>, all: readonly T[]): { states?: T[] } {
+  if (states === undefined) return {};
+  if (!Array.isArray(states) || !states.every((state) => (all as readonly unknown[]).includes(state))) throw wrong(`"states" must be a list of ${all.join(", ")}`);
+  return { states: states as T[] };
+}
+
+function notesParams(raw: unknown): NotesParams {
+  const params = paramsOf(raw ?? {});
+  return { ...statesOf<NoteState>(params, NOTE_STATES), ...(params.project === undefined ? {} : { project: projectOf(params.project) }), ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }) };
+}
+
 function listParams(raw: unknown): SuggestionsParams {
   const params = paramsOf(raw ?? {});
-  const { states } = params;
-  if (states !== undefined && (!Array.isArray(states) || !states.every((state) => (SUGGESTION_STATES as readonly unknown[]).includes(state)))) throw wrong(`"states" must be a list of ${SUGGESTION_STATES.join(", ")}`);
   return {
-    ...(states === undefined ? {} : { states: states as SuggestionState[] }),
+    ...statesOf<SuggestionState>(params, SUGGESTION_STATES),
     ...(params.project === undefined ? {} : { project: projectOf(params.project) }),
     ...(params.session === undefined ? {} : { session: textOf(params, "session") }),
     ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }),
@@ -61,5 +74,6 @@ export function suggestionHandlers(service: AnalysisService | null): Record<stri
       if (params.project === undefined) throw wrong('"project" must be the id of a project, or null for everywhere');
       return from.forAgent(projectOf(params.project));
     }),
+    [NOTES_METHOD]: answer((from, raw) => from.notes(notesParams(raw))),
   };
 }

@@ -32,6 +32,15 @@ export interface ToolCall {
   silent: boolean;
 }
 
+/** How a sub-agent was started. */
+export interface AgentStart {
+  /** What for, in a few words; empty: not told. */
+  name: string;
+  /** The call that started it, with what it was told to do; absent: the transcript does not say. */
+  call?: ToolCall;
+  task?: string;
+}
+
 export type ReadEvent = SaidEntry | ToolCall;
 
 export interface Reading {
@@ -39,8 +48,8 @@ export interface Reading {
   /** Without what is a copy of another session's, as `compactions`. */
   loaded: LoadedFacts[];
   compactions: CompactionFacts[];
-  /** Sub-agent's id → what it was started for. */
-  agents: ReadonlyMap<string, string>;
+  /** By the sub-agent's id. */
+  agents: ReadonlyMap<string, AgentStart>;
   /** The last line that is a copy of another session's: this one is a fork of it. 0: none. */
   copiedThrough: number;
   secrets: Secrets;
@@ -63,7 +72,7 @@ export function createGathering(authorship: Authorship) {
   const events: ReadEvent[] = [];
   const loaded = new Map<string, LoadedFacts & { chars: number }>();
   const compactions: CompactionFacts[] = [];
-  const agents = new Map<string, string>();
+  const agents = new Map<string, AgentStart>();
   const secrets = createSecrets();
   const before: SaidBefore = createSaidBefore();
   let line = 0;

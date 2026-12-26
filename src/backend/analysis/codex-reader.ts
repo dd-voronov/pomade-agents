@@ -172,7 +172,7 @@ export function codexReader(gathering: Gathering): TranscriptReader {
         return gathering.said({ kind: "system", author: "system", text: `the user took back the last ${turns === 1 ? "turn" : `${turns} turns`}: the agent does not have ${turns === 1 ? "it" : "them"} any more` });
       }
       case "sub_agent_activity":
-        if (typeof payload.agent_thread_id === "string" && typeof payload.agent_path === "string") gathering.agents.set(payload.agent_thread_id, payload.agent_path);
+        if (typeof payload.agent_thread_id === "string" && typeof payload.agent_path === "string") gathering.agents.set(payload.agent_thread_id, { name: payload.agent_path });
         return;
       case "context_compacted":
         return compacted(line);

@@ -16,11 +16,13 @@ how to work. Open it with **Analysis**, in the Agents icon's panel or at the top
 What to do differently, with the proof from your sessions.
 
 - **To decide:** accept one as it is or in your own words (**Edit and accept…**), or refuse it with a reason; the next run reads your reasons.
-- **To apply:** the accepted ones. The app changes no document. Put them in yourself, or copy a group for an agent with its copy icon, then click
-  **Applied** or **Apply all**.
+- **To apply:** the accepted ones. The app changes nothing itself. Put them into effect yourself, or copy a group for an agent with its copy icon. The text asks the agent to help you decide how: a rule in a document,
+  clearer words for one that is there, or a change of a skill, tool or setting. Then click **Applied** or **Apply all**.
 - **Contradictions,** under To decide: two pieces of the graph that cannot both hold. Pick the one that does, or say **Both hold**.
-- **Run optimization** looks at the sessions that became Done since the last time. Choose what it is for: speed, your effort or tokens. The switch lets it run by
+- **Run optimization** looks at the sessions that became Done since the last time. The usual analysis has to read them first: the line below says how many still wait for that, and with only such ones the button is off. Choose what it is for: speed, your effort or tokens. The switch lets it run by
   itself (needs Runner).
+- **Notes for later:** a weak sign that is not worth a suggestion yet. The next runs get it and look for more of it, so a second case can make a suggestion. More proof also goes to suggestions you have not decided on. An agent or you can list
+  the notes with [a command](agents-and-scripts.md#suggestions-for-how-you-work).
 
 The number beside **Suggestions** at the top counts what waits for your decision.
 
@@ -110,6 +112,7 @@ the run until you answer it. Allow what a run needs once, in the `.claude/settin
       "Bash(pomade-agents analysis facts *)",
       "Bash(pomade-agents analysis contradictions *)",
       "Bash(pomade-agents analysis suggestions *)",
+      "Bash(pomade-agents analysis notes *)",
       "Read(//tmp/pomade-analysis/**)",
       "Edit(//tmp/pomade-analysis/**)",
       "Bash(rm -r /tmp/pomade-analysis/*)"

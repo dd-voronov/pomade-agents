@@ -49,7 +49,7 @@ export const isAnalysisResults = (v: unknown): v is AnalysisResults =>
   })(v);
 
 export const isAnalysisGlance = (v: unknown): v is AnalysisGlance =>
-  has({ item: or(isItem), gave: has({ pieces: isNumber, language: isNumber, suggestions: isNumber }), failedAt: or(isText), left: isLeft, since: isText, next: or(isText) })(v);
+  has({ item: or(isItem), gave: has({ pieces: isNumber, language: isNumber, suggestions: isNumber, notes: isNumber }), failedAt: or(isText), left: isLeft, since: isText, next: or(isText) })(v);
 
 export const isMarked = (v: unknown): v is Marked => has({ mark: or(isObject), signal: or(isText), status: or(isText) })(v);
 
@@ -64,7 +64,7 @@ export const isAnalysisSchedule = (v: unknown): v is AnalysisSchedule =>
 export const isRunNowAnswer = (v: unknown): v is RunNowAnswer => has({ tabId: isText, launch: isObject, left: isLeft, sources: areAsked })(v);
 
 export const isSuggestions = (v: unknown): v is Suggestions =>
-  has({ suggestions: all(isTold), totals: each(isNumber), waiting: all(has({ project: isText, sessions: isNumber })), lastRun: or(isRun), running: or(isRun) })(v);
+  has({ suggestions: all(isTold), totals: each(isNumber), waiting: all(has({ project: isText, sessions: isNumber })), unread: has({ sessions: isNumber, failed: isNumber, why: or(isText) }), lastRun: or(isRun), running: or(isRun) })(v);
 export const isSuggestion = (v: unknown): v is Suggestion => isTold(v) && has({ why: isText, proof: all(has({ kind: isText, session: isText })), unlike: all(isObject), steps: all(isObject) })(v);
 export const isForAgent = (v: unknown): v is ForAgent => has({ project: or(isText), ids: all(isNumber), text: isText })(v);
 
