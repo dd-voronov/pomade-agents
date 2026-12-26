@@ -74,7 +74,7 @@ test("each area holds its pages and comes back where it was left; the route of e
   await expect.poll(() => routeOf(pomade)).toBe("analysis/suggestions");
   for (const name of ["Graph", "Runs"]) {
     await tab.getByTestId(`page-analysis-${name.toLowerCase()}`).click();
-    await expect(tab.getByRole("heading", { name })).toBeVisible();
+    await expect(tab.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(tab.getByTestId("page-scope")).toHaveText("Workspace · all projects");
     await expect.poll(() => routeOf(pomade)).toBe(`analysis/${name.toLowerCase()}`);
   }
@@ -82,13 +82,13 @@ test("each area holds its pages and comes back where it was left; the route of e
   await tab.getByTestId("view-sessions").click();
   await expect(tab.getByRole("heading", { name: "Numbers" })).toBeVisible();
   await tab.getByTestId("view-analysis").click();
-  await expect(tab.getByRole("heading", { name: "Runs" })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
   await expect.poll(() => routeOf(pomade)).toBe("analysis/runs");
 
   await tabFrameElement(page, "alpha").evaluate((frame: HTMLIFrameElement) => {
     frame.src = frame.src;
   });
-  await expect(tab.getByRole("heading", { name: "Runs" })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
 });
 
 test("a route opens its page, with a target too; one nobody knows falls back", async ({ page, openShell, pomade }) => {
