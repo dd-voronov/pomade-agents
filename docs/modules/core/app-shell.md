@@ -45,19 +45,22 @@ Rules easy to break:
 | `connected` | `Hosted`: the view `viewFor(welcome.surface, route)` names |
 
 `viewFor` (`routes.ts`) picks the view from the route's first segment: the **panel** is always Live
-now, whatever the route; a **tab** shows Settings for `settings`, Roster for `roster` and `roster/…`,
-else Sessions (including `""` and unknown routes). `routes.ts` also builds and reads every route
+now, whatever the route; a **tab** shows Settings for `settings`, Roster for `roster` and `roster/…`, Numbers for `numbers`, a page of
+the Analysis for `analysis/…` (an unknown one is Suggestions), else Sessions (including `""` and unknown routes). `routes.ts` also builds and reads every route
 below a view, so no feature parses a route itself:
 
 | Route | Shows | Built / read by |
 |---|---|---|
 | `sessions` | the Sessions tab | `SESSIONS_ROUTE` |
 | `sessions/<id>` | the Sessions tab with that session selected; the id is URI-encoded, and anything not exactly one segment selects nothing | `sessionsRoute`, `selectedSessionOf` |
+| `sessions/<id>/results` | the same with the session's analysis results open | `sessionResultsRoute`, `sessionOf` |
 | `sessions?agent=<id>&project=<id>&startedBy=<app id>` | the Sessions tab with its Agent, Project and Started by filters preset; any key may be absent | `sessionsFilterRoute`, `sessionsPresetOf` |
 | `roster` | the Roster | `ROSTER_ROUTE` |
 | `roster/new`, `roster/new?clone=<id>` | the New agent page, empty or as a clone; `new` never names an agent | `newAgentRoute`, `isNewAgentRoute`, `cloneSourceOf` |
 | `roster/<agent>/<tab>` | an agent's page on one of `AGENT_TABS` (`overview`, `skills`, `projects`, `model`, `permissions`, `memory`, `sessions`); no tab or an unknown one opens Overview | `agentRoute`, `agentPageOf` |
 | `roster/<agent>/sessions?project=<id>` | the agent's Sessions tab filtered to one project | `agentSessionsRoute`, `agentProjectOf` |
+| `numbers` | the Numbers page of the Sessions area | `NUMBERS_ROUTE` |
+| `analysis/<page>`, `analysis/<page>/<target>` | a page of the Analysis (`suggestions`, `graph`, `runs`), with one suggestion or node of the graph open | `analysisRoute`, `analysisPageOf` |
 | `settings` | the app's Settings page | `SETTINGS_ROUTE` |
 
 Table of surfaces, routes and views: [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes).
@@ -65,14 +68,16 @@ Table of surfaces, routes and views: [CONTRACTS "Surfaces and routes"](../../CON
 How a frame's route moves (`useRoute.ts`, `TabView.tsx`, `openTab.ts`):
 
 - `useRoute(host)` starts at `welcome.route` and follows `host.onRouteChange` — the routes Pomade
-  navigates the frame to (the panel's Sessions and Roster buttons, a restored tab).
+  navigates the frame to (the panel's Sessions, Roster and Analysis buttons, a restored tab).
 - `navigate(route)` is the tab **navigating itself**: it sets the view at once and records the route
   with `tabs.setRoute`, so a reload or a Pomade restart reopens the tab there. Pomade sends no
-  `route.changed` back; do not wait for one. The Sessions | Roster switch and the gear (`TabView`),
+  `route.changed` back; do not wait for one. The switch of areas and the gear (`TabView`),
   the session selection (`sessions/useSelection.ts`) and every link inside the Roster use it.
 - `openTab(host, route)` is the panel opening or focusing **the project's one app tab** at a route
-  (`tabs.openApp`). Pomade keeps one such tab per project, so both views live in it and the frame
+  (`tabs.openApp`). Pomade keeps one such tab per project, so every view lives in it and the frame
   stays loaded while the route changes.
+- **To open a thing on another page**, a page calls `useOpenTarget`, which also finds the right tab
+  ([how](../analysis/ui.md#opening-something-on-another-page)).
 - A tab's scope is the project it was opened in (`welcome.project`). A panel has none; it follows
   the project in front (`useActiveProject`: the welcome's, then each `project.changed`).
 
@@ -149,7 +154,7 @@ the frame is light. The frame stays blank until the handshake answers (or 1.5 s 
 
 ## Shared UI pieces (`src/ui/core/`)
 
-Used by `sessions` and `roster`; change one here and every surface changes.
+Used by `sessions`, `roster` and `analysis`; change one here and every surface changes.
 
 - **`Menu`** — the context menu: entries in a raised box over a transparent scrim, opened at a
   point (right-click) or under an element (⋯, a ▾ button), kept inside the window. Entry kinds:
@@ -169,8 +174,12 @@ Used by `sessions` and `roster`; change one here and every surface changes.
   sentences, at most one button; `tone` (`neutral`, `warning`) and `size` (`regular`, `compact` for the
   panel). `NoHost` and `Rejected` are `StatePage`s.
 - **`BackendStatus`** — the panel's "Background: running / connecting… / not answering" line.
-- **`TabView`** — the tab's bar (the Sessions | Roster switch, and the gear that opens Settings)
-  and its view area.
+- **`TabView`** — the tab's bar and its view area. The bar has the gear that opens Settings and the switch of **areas** (`Areas.tsx`, `areas-model.ts`):
+  Sessions (Table, Numbers), Roster, Analysis (Suggestions, Graph, Runs). The open area holds its pages; an area comes back at the page it was left on while the
+  tab is loaded. The number beside Suggestions is what waits for a decision, asked for only while the Analysis is open. With less room the icons go, then the gaps, then the number.
+- **`Button`** (`primary`, `danger` or plain), **`FilterButton`** with **`FilterMenu`** (a search field from 12 options on), **`Popup`** (a box with controls, kept in the
+  window; Esc closes it wherever the focus is), **`Toast`** with `useToast` (one line, Undo).
+- **`useAnswer`** — one method of the app's backend, asked again on its events and while there is no answer; `callOwn` for a single call.
 - **`copyText`** (`clipboard.ts`) — copies a text from a frame: `navigator.clipboard`, else the
   browser's copy of a selected field.
 - **`icons.tsx`** — the app's inline SVG icons; a new glyph goes here, not in a feature folder.
@@ -191,7 +200,7 @@ The app's own settings are one page (`src/ui/settings/SettingsPage.tsx`, route `
 file, `<workspace>/Apps/pomade-agents/settings.yaml`. The gear that opens it is titled **Settings —
 sessions, archive, accounts, models, skill folders**. The page holds **Sessions to watch**, **Transcript folders** and **Archive**
 ([session settings](session-settings.md#the-page)), **Accounts** and **Models by difficulty**
-(`ModelChoice.tsx`, rules in [limits](limits.md#settings)), then the skill folders. It lists the **skill folders** — the
+(`ModelChoice.tsx`, rules in [limits](limits.md#settings)), **Analysis** ([its UI](../analysis/ui.md)), then the skill folders. It lists the **skill folders** — the
 workspace folders the skills catalog reads, subfolders included — each with its skill count and
 the links that point into it ("5 links from 3 agents"). **Add folder…** goes through Pomade's
 folder picker; **Remove** first warns, naming the agents, when links depend on the folder, and
@@ -216,6 +225,6 @@ Interfaces: [CONTRACTS "Skills"](../../CONTRACTS.md#skills) and
 
 Tests that touch this page's parts: `routes.test.ts`, `skill-folders.test.ts`,
 `settings-copy.test.ts`, `model-settings.test.ts`, `model-choice-copy.test.ts` (unit); the e2e specs
-`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `session-settings-page`, `model-choice` ([Testing](testing.md)).
+`no-host`, `panel`, `tabs`, `look`, `backend`, `settings`, `session-settings-page`, `model-choice`, `analysis-frame` ([Testing](testing.md)).
 
-Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062, T-071, T-073, T-074, T-076.
+Tickets: T-002, T-029, T-031, T-032, T-035, T-053, T-060, T-061, T-062, T-071, T-073, T-074, T-076, T-093.

@@ -60,7 +60,8 @@ Every key: [CONTRACTS](CONTRACTS.md) "Manifest".
 ### 1.4 Surfaces
 
 - The **Agents icon** in Pomade's left strip opens the **Live now** panel (§2.8).
-- The panel's two buttons, **Sessions** and **Roster**, open or focus those wide tabs.
+- The panel's three buttons, **Sessions**, **Roster** and **Analysis**, open or focus the wide tab there.
+- The tab's bar has three areas: Sessions (Table, Numbers), Roster, and Analysis (Suggestions, Graph, Runs).
 - With the app installed, Pomade's clock icon opens the Sessions tab, and the "+" menu takes its
   agents from the roster (§3.7).
 
@@ -73,11 +74,12 @@ A module is a real area of the app with a home in the code; the module map is
 |---|---|---|
 | `public/` | `manifest.json` — the single source of the app's id, version and API list —, the strip icon, the format skill (`skills/pomade-agents-sessions/`), the skills of the analysis (`skills/analysis-*/`) | `core`, `interfaces`, `analysis` |
 | `src/shared/` | what the UI and the backend share: the API's method names and shapes | `interfaces` |
-| `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces | `core` |
+| `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's areas and pages, empty and unavailable states, shared UI pieces | `core` |
 | `src/ui/sessions/` | the Live now panel and the Sessions view | `sessions` |
 | `src/ui/roster/` | the Roster view, the agent's page, the New agent page | `roster` |
 | `src/ui/limits/` | the accounts' limits: the Roster header's blocks and popover, Live now's section | `core` |
 | `src/ui/settings/` | the app's Settings page | `core` |
+| `src/ui/analysis/` | the pages of the analysis, their shared parts and hooks | `analysis` |
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade | `core` |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching | `stores` |
 | `src/backend/records/` | the app's data files: session records, agent profiles, agent providers' reports and `settings.yaml` — read, written, watched | `sessions` |
@@ -567,7 +569,7 @@ that is there (§2.10) has an entry too.
 - **Header:** the agent count, providers' agents included; this week's work sessions (§2.9) and ~$ across agents,
   each session once: a provider's are in the numbers of the agents that ran them; the accounts'
   limits (§3.9); the view switch; **New agent**; the gear of the app's Settings (§3.8) sits at the
-  right of the Sessions | Roster bar. In a narrow tab This week goes first, then the count, then
+  right of the tab's bar. In a narrow tab This week goes first, then the count, then
   accounts from the end ("+2" says how many), then New agent's label.
 - **Order:** the built-ins first, then the providers' agents, then by id. Hidden agents are in their own collapsible section
   at the end. An orphan and an agent with an unusable `agent.yaml` stay in place, marked.
@@ -711,7 +713,7 @@ project's own settings.
 ### 3.8 Settings and skill folders
 
 The app's own settings: a page at route `settings`, opened by the gear at the right of the
-Sessions | Roster bar, kept in `settings.yaml` (§4).
+tab's bar, kept in `settings.yaml` (§4).
 
 - **Accounts** and **Models by difficulty:** what the choice of a model follows (§3.10).
 - **Skill folders:** the workspace folders the skills catalog reads, subfolders included —

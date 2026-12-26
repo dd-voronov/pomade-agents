@@ -17,7 +17,7 @@ Built by the backend (`backend/sessions/live-now.ts`, `startLiveNow`) from the l
 "Live state and bound tabs"), not by the UI:
 
 - **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `waiting`, `idle`; `exited` is not live). Waiting is an idle tab whose last turn the user has not seen. The tab is bound to
-  a session no provider reported or not yet prompted. Carries the session's name and first message (one line), the agent's
+  a session no provider reported or not yet prompted. Carries the session's name and first message (one line, without a paste's tags), the agent's
   roster id (`agent`) and roster name (`agentName`, its id when the roster has none) and `since`.
 - **Run row** — one per Runner agent run from its run started to its run finished: Needs you while Runner says it waits (`run.waiting`), else Working, titled
   by the job's name, with the run's attached terminal when Runner named it ([session-data](session-data.md)
@@ -42,7 +42,7 @@ The answer is unordered; the panel orders it.
 `live-now-model.ts` (pure) and `LiveNowPanel.tsx`.
 
 - **Header** — "Live now" and what calls the user, "2 need you · 1 waiting"; with neither, "5 running" (`headerCount`); empty with nothing running.
-- **Buttons** — "Sessions" and "Roster" open or focus the app's one wide tab at that route
+- **Buttons** — "Sessions", "Roster" and "Analysis" open or focus the app's one wide tab at that route
   (`openTab` → `tabs.openApp({ route })`, no project named, so Pomade picks); a failure is logged to the console.
 - **Role sections** — on top, one per provider and role over the group rows (`roleSections`), titled with the
   role's own label for several and their number, by app id then title; inside, `byUrgency`. The head is

@@ -7,7 +7,7 @@ kind: reference
 
 # Settings
 
-Click the gear at the right of the **Sessions | Roster** bar. The page holds the Agents app's own
+Click the gear at the right of the bar at the top of the Agents tab. The page holds the Agents app's own
 settings, kept in `Apps/pomade-agents/settings.yaml` in your workspace, so they travel with it.
 
 ## Sessions to watch

@@ -19,7 +19,7 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
 ## Pages
 
 - [App shell](app-shell.md) — the manifest and its capabilities; the two surfaces (side panel =
-  Live now, tab = Sessions | Roster | Settings) and the route table that picks the view and what
+  Live now, tab = Sessions, Roster, Analysis or Settings) and the route table that picks the view and what
   it shows; how the tab navigates itself;
   the backend process — what it starts, how Pomade starts and stops it, how it survives Pomade going
   away — and the folders it uses (`POMADE_APP_STATE`, `<workspace>/Apps/pomade-agents/`, `HOME`);
