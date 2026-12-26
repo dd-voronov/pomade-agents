@@ -43,10 +43,10 @@ function lately(params: { group?: string; after?: string }): GraphLately {
   const start = of === version ? (from ?? 0) : 0;
   const pieces = Array.from({ length: Math.max(0, Math.min(2, length - start)) }, (_, i) => {
     const id = `${params.group ?? "all"} v${version} #${start + i + 1}`;
-    return { id, type: "fact", text: id, status: "active", quote: null, date: null, dateFrom: null, projects: null, projectsFrom: null, session: null, sessionCount: 0, topics: [], outcome: null, change: { what: "added", at: null, atFrom: null, session: null, by: null } } as const;
+    return { id, type: "fact", text: id, status: "active", quote: null, date: null, dateFrom: null, projects: null, projectsFrom: null, session: null, sessionCount: 0, topics: [], contradicts: false, outcome: null, change: { what: "added", at: null, atFrom: null, session: null, by: null } } as const;
   });
   const next = start + 2 < length ? `${version}:${start + 2}` : null;
-  return { folder: null, state: "ready", problem: null, signals: length, entities: 0, links: 0, databaseProblem: null, total: length, next, startedOver: of !== version, by: null, pieces: pieces.map((piece) => ({ ...piece, topics: [] })) };
+  return { folder: null, state: "ready", problem: null, signals: length, entities: 0, links: 0, databaseProblem: null, total: length, topics: [], topicsTotal: 0, next, startedOver: of !== version, by: null, pieces: pieces.map((piece) => ({ ...piece, topics: [] })) };
 }
 
 const RUNS: AnalysisList = { totals: { waiting: 3, running: 0, analysed: 1200, failed: 2, skipped: 0 }, lastRun: null, running: [], next: { sessions: null, work: null }, items: [], since: "2026-12-01T00:00:00.000Z", skillNotes: [] };
@@ -65,7 +65,7 @@ const host = {
   apps: {
     call: async (_app: string, method: string, params: JsonValue) => {
       parts.asked.push({ method, params });
-      await new Promise((done) => setTimeout(done, 30));
+      await new Promise((done) => setTimeout(done, 300));
       if (parts.refuse !== null) throw new HostError("io-error", parts.refuse);
       if (method === GRAPH_LATELY_METHOD) return lately(params as { group?: string });
       if (method === ANALYSIS_LIST_METHOD) return RUNS;

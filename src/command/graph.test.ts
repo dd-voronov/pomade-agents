@@ -39,7 +39,9 @@ describe("pomade-agents graph", () => {
     [["lately", "--by", "project"], "graph.lately", { by: "project" }],
     [["lately", "--group", "for all"], "graph.lately", { group: "for all" }],
     [["lately", "--limit", "3", "--after=3.0123456789ab"], "graph.lately", { limit: 3, after: "3.0123456789ab" }],
+    [["lately", "--orphans"], "graph.lately", { orphans: true }],
     [["search"], "graph.search", {}],
+    [["search", "oboe", "--orphans"], "graph.search", { text: "oboe", orphans: true }],
     [["search", "read", "aloud", "--type", "fact", "--type=decision", "--project", "quizlab", "--from", "2026-09-01", "--replaced"], "graph.search", { text: "read aloud", types: ["fact", "decision"], project: "quizlab", from: "2026-09-01", replaced: true }],
     [["show", "sig-000001", "--limit", "5"], "graph.node", { id: "sig-000001", limit: 5 }],
   ])("%j asks %s", async (args, method, params) => {

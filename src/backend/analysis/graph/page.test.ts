@@ -285,7 +285,7 @@ describe("search", () => {
       expect(ids(found.items).slice(0, 3), text).toEqual(["sig-000006", "sig-000002", "sig-000001"]);
       expect(found.leftOut, text).toMatchObject({ replaced: 1, disputed: 1 });
     }
-    expect(await search({ text: "quizl" })).toMatchObject({ topic: null, topics: [{ id: "quizlab", signals: 5 }] });
+    expect(await search({ text: "quizl" })).toMatchObject({ topic: null, topics: [{ id: "quizlab", signals: 4 }], topicsTotal: 1 });
     expect(ids((await search({ topic: "quizlab", text: "file" })).items)).toEqual(["sig-000002"]);
     expect(ids((await search({ topic: NAMED })).items)).toEqual(["sig-000002"]);
     expect(await search({ text: NAMED })).toMatchObject({ topic: { id: NAMED, type: "session" }, items: [{ id: "sig-000002" }] });
@@ -328,6 +328,140 @@ describe("search", () => {
     expect(ids((await search({ text: "lamp" })).items)).toEqual(["sig-000007"]);
     expect(ids((await search({ text: "door" })).items)).toEqual(["sig-000004"]);
   });
+});
+
+describe("a search as the page shows it", () => {
+  it("tells what happened to each last, and goes by that when asked", async () => {
+    keep(BARE, "2026-12-02T03:00:00.000Z", [["sig-000004", "new"]]);
+    const { items } = await search({ replaced: true, order: "changed" });
+    const all = (await oneList()).pieces.filter(({ status }) => status !== "disputed");
+    expect(items.map(({ id, change, outcome }) => [id, change, outcome])).toEqual(all.map(({ id, change, outcome }) => [id, change, outcome]));
+    expect(ids(items)[0]).toBe("sig-000004");
+    expect(ids((await search({ replaced: true })).items)[0]).toBe("sig-000006");
+  });
+
+  it("finds only what is marked as wrong, a replaced one with a mark too, or only what has no date", async () => {
+    database.use((db) => db.prepare("INSERT INTO marks (kind, id, graph, marked_at) VALUES ('signal', 'sig-000003', ?, '2026-12-04T09:00:00.000Z')").run(folder));
+    expect(ids((await search({ disputed: "only", order: "changed" })).items)).toEqual(["sig-000003", "sig-000005"]);
+    expect(ids((await search({ replaced: true })).items)).not.toContain("sig-000003");
+    expect(ids((await search({ undated: true })).items)).toEqual(["sig-000004"]);
+  });
+
+  it("says of which a contradiction is open", async () => {
+    const open = async (): Promise<string[]> => ids((await search({})).items.filter(({ contradicts }) => contradicts)).sort();
+    expect(await open()).toEqual(["sig-000001", "sig-000006"]);
+    await graph.bothHold(["sig-000001", "sig-000006"], true);
+    expect(await open()).toEqual([]);
+  });
+
+  it("goes in groups, each whole and in the order of its first result, over the pages", async () => {
+    const params = { replaced: true, order: "changed", by: "project" } as const;
+    const whole = await search(params);
+    expect(whole.items.map(({ id, group }) => [group, id])).toEqual([
+      ["quizlab", "sig-000001"], ["quizlab", "sig-000002"], ["quizlab", "sig-000003"], ["quizlab", "sig-000007"], ["p-1", "sig-000006"], ["gone-project", "sig-000002"], ["for all", "sig-000004"],
+    ]);
+    expect(whole.total).toBe(6);
+    expect(whole.groups.map(({ group, items, session }) => [group, items, session])).toEqual([["quizlab", 4, null], ["p-1", 1, null], ["gone-project", 1, null], ["for all", 1, null]]);
+    const first = await search({ ...params, limit: 3 });
+    const second = await search({ ...params, limit: 3, after: first.next ?? "" });
+    expect([first.groups, second.groups.map(({ group, items }) => [group, items])]).toEqual([[whole.groups[0]], [["quizlab", 4], ["p-1", 1], ["gone-project", 1]]]);
+
+    const bySessions = await search({ ...params, by: "session" });
+    expect(bySessions.groups.map(({ session, project, items }) => [session?.id, project === null || typeof project === "string" ? project : project.id, items])).toEqual([[OLD, "quizlab", 3], [KNOWN, "p-1", 1], [NAMED, null, 1], [BARE, "everywhere", 1]]);
+    expect((await search({})).items.every(({ group }) => group === null)).toBe(true);
+  });
+
+  it("gives all of a person, by name and as a topic, page by page and through the filters, however many", async () => {
+    const many = Array.from({ length: 1205 }, (_, i) => `sig-${String(i + 1).padStart(6, "0")}`);
+    await putGraph(
+      folder,
+      [entity("nora", "persona", "Nora"), entity("quizlab", "app", "QuizLab"), entity(BARE, "session", "A talk"), ...many.map((id, i) => signal(id, `Text ${i}`, i % 5 === 0 ? { signal_type: "idea", projects: ["quizlab"], said: "2026-12-01" } : {}))],
+      many.flatMap((id) => from(id, BARE, "nora")),
+    );
+    for (const asked of [{ text: "Nora" }, { topic: "nora" }]) {
+      const seen = new Set<string>();
+      let after: string | undefined;
+      do {
+        const page = await search({ ...asked, order: "changed", limit: 200, ...(after === undefined ? {} : { after }) });
+        for (const { id } of page.items) seen.add(id);
+        after = page.next ?? undefined;
+      } while (after !== undefined);
+      expect(seen.size, JSON.stringify(asked)).toBe(1205);
+      for (const filter of [{ types: ["idea"] }, { project: "quizlab" }, { from: "2026-11-30" }]) expect((await search({ ...asked, ...filter })).total, JSON.stringify([asked, filter])).toBe(241);
+    }
+    expect((await search({ text: "nor" })).topics).toEqual([{ id: "nora", name: "Nora", type: "persona", signals: 1205 }]);
+    // Linked to one person alone is linked.
+    expect((await search({ orphans: true })).total).toBe(0);
+  });
+});
+
+describe("orphans", () => {
+  const LONELY = [
+    ...NODES,
+    entity("oboe", "tool", "Oboe"),
+    entity("kiln", "project", "Kiln"),
+    entity("harp", "tool", "Harp"),
+    signal("sig-000008", "Somebody hums while reading.", { signal_type: "habit", said: "2026-12-01", projects: ["quizlab"] }),
+    signal("sig-000009", "Nobody knows what this lamp is about."),
+  ];
+  // The two signals are about their own session alone. The harp is linked to one person, the kiln only to itself.
+  const LINKS = [...EDGES, ...from("sig-000008", BARE, BARE), ...from("sig-000009", BARE, BARE), edge("nora", "plays", "harp", "sig-000001"), edge("kiln", "part_of", "kiln", "sig-000001")];
+  beforeEach(() => putGraph(folder, LONELY, LINKS));
+
+  it("are the signals and entities linked to nothing, the session aside", async () => {
+    const found = await search({ orphans: true, order: "changed" });
+    expect(ids(found.items).sort()).toEqual(["sig-000008", "sig-000009"]);
+    expect(found.topics).toEqual([{ id: "kiln", name: "Kiln", type: "project", signals: 0 }, { id: "oboe", name: "Oboe", type: "tool", signals: 0 }]);
+    expect(found).toMatchObject({ total: 2, topicsTotal: 2 });
+    // About another session is linked.
+    await putGraph(folder, LONELY, [...LINKS, edge("sig-000009", "involves", KNOWN)]);
+    expect(ids((await search({ orphans: true })).items)).toEqual(["sig-000008"]);
+  });
+
+  it("go with words and every filter; an entity has only its name", async () => {
+    expect(await search({ orphans: true, text: "ob" })).toMatchObject({ topics: [{ id: "oboe" }], items: [], topicsTotal: 1 });
+    expect(await search({ orphans: true, text: "quizl" })).toMatchObject({ topics: [], topicsTotal: 0 });
+    expect(await search({ orphans: true, text: "lamp" })).toMatchObject({ topics: [], total: 1 });
+    const filters: [GraphSearchParams, string][] = [[{ project: "quizlab" }, "sig-000008"], [{ types: ["habit"] }, "sig-000008"], [{ from: "2026-11-30" }, "sig-000008"], [{ undated: true }, "sig-000009"]];
+    for (const [params, expected] of filters) {
+      const found = await search({ orphans: true, ...params });
+      expect([ids(found.items), found.topics], JSON.stringify(params)).toEqual([[expected], []]);
+    }
+    await graph.dispute("sig-000009", true);
+    expect(await search({ orphans: true, disputed: "only" })).toMatchObject({ items: [{ id: "sig-000009" }], total: 1, topics: [] });
+  });
+
+  it("come page by page, the entities first", async () => {
+    const first = await search({ orphans: true, limit: 3 });
+    const second = await search({ orphans: true, limit: 3, after: first.next ?? "" });
+    expect([first, second].map(({ topics, items, topicsTotal, total }) => [topics.length, items.length, topicsTotal, total])).toEqual([[2, 1, 2, 2], [0, 1, 2, 2]]);
+    expect(second.next).toBeNull();
+  });
+
+  it("are what was added lately too, as one list and in groups", async () => {
+    const list = await oneList({ orphans: true });
+    expect([ids(list.pieces).sort(), ids(list.topics), list.total, list.topicsTotal]).toEqual([["sig-000008", "sig-000009"], ["kiln", "oboe"], 2, 2]);
+    const sessions = await bySession({ orphans: true });
+    expect([sessions.sessions.map(({ signals }) => ids(signals)), sessions.topicsTotal]).toEqual([[["sig-000008", "sig-000009"]], 2]);
+    expect((await byProject({ orphans: true })).projects.map(({ group, pieces }) => [group, ids(pieces)])).toEqual([["not known", ["sig-000009"]], ["quizlab", ["sig-000008"]]]);
+    expect(await oneList({ orphans: true, group: "quizlab" })).toMatchObject({ pieces: [{ id: "sig-000008" }], topics: [], topicsTotal: 0 });
+    expect(await oneList({})).toMatchObject({ topics: [], topicsTotal: 0 });
+  });
+
+  it("are found fast in a large graph", async () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => `sig-${String(i + 1).padStart(6, "0")}`);
+    const topics = Array.from({ length: 2000 }, (_, i) => `topic-${i}`);
+    await putGraph(
+      folder,
+      [entity(BARE, "session", "A talk"), ...topics.map((id) => entity(id, "concept", id)), ...many.map((id, i) => signal(id, `Text ${i} of many`))],
+      many.flatMap((id, i) => from(id, BARE, i % 10 === 0 ? BARE : `topic-${i % 1000}`)),
+    );
+    await oneList({ limit: 1 });
+    const began = performance.now();
+    expect(await search({ orphans: true, order: "changed", by: "project" })).toMatchObject({ total: 2000, topicsTotal: 1100 });
+    // Far above what it takes, for a loaded machine: a walk that is quadratic takes minutes.
+    expect(performance.now() - began).toBeLessThan(3000);
+  }, 30_000);
 });
 
 describe("a node", () => {
@@ -373,7 +507,7 @@ describe("a node", () => {
 
   it("is a topic with its count, its latest signals and other topics; or a session; or none", async () => {
     expect(await reads.node({ id: "quizlab", limit: 1 })).toMatchObject({
-      node: { kind: "entity", type: "app", aka: ["Quiz Laboratory"], note: "a quiz app", signals: { active: 3, replaced: 1, disputed: 1 }, session: null },
+      node: { kind: "entity", type: "app", aka: ["Quiz Laboratory"], note: "a quiz app", signals: { active: 3, replaced: 1, disputed: 1 }, types: [{ type: "fact", signals: 3 }, { type: "decision", signals: 1 }], session: null },
       neighbours: { linked: { items: [] }, alike: { items: [] }, topics: { items: [{ id: "nora", rels: ["uses"] }], more: 1 }, latest: { items: [{ id: "sig-000006", date: "2026-10-05", dateFrom: "session" }], more: 2 } },
     });
     expect((await reads.node({ id: "sqlite" })).neighbours?.links).toContainEqual({ from: "quizlab", to: "sqlite", rel: "built_with", evidence: { id: "sig-000098", there: false } });

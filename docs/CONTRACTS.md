@@ -1941,16 +1941,17 @@ type SignalRow = {
   session: { id: string; name: string; date: string | null; agent: string | null; inApp: boolean } | null;  // the first; inApp: it can be opened
   sessionCount: number;
   topics: { id: string; name: string; type: string }[];     // what it is about, then what else takes part
+  contradicts: boolean;                                     // a contradiction with another signal is open
 };
 ```
 
 | Method | Params → answer, beside `GraphSeen` |
 |---|---|
-| `graph.lately` | `{ by?, group?, after?, limit? }` → `{ by, total, next, startedOver, databaseProblem }` and, as `by` says, one of the three below |
+| `graph.lately` | `{ by?, group?, orphans?, after?, limit? }` → `{ by, total, topics, topicsTotal, next, startedOver, databaseProblem }` and, as `by` says, one of the three below |
 | … without `by` | `by: null, pieces`: one list of the signals added or changed last. `limit` 50, at most 200. `group`: only those of one group of `by: "project"`. Each is a `SignalRow` with `outcome` and `change` |
 | … `by: "project"` | `projects`: of each `project` (`{ id, name }`, `"everywhere"`, or `null`: not known), `group` (what the parameter `group` takes), its newest 20 `pieces`, as above, and `more`. `limit` 10 groups, at most 50 |
 | … `by: "session"` | `sessions`: of each `session`, `addedAt`, at most 100 `signals` in the order they came in, each a `SignalRow` with `outcome`, and `more`. `limit` 10, at most 50 |
-| `graph.search` | `{ text?, topic?, project?, types?, from?, to?, replaced?, disputed?, after?, limit? }` → `{ topic, topics, items, total, leftOut, choices, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `matches`: ranges in `text` and `quote` |
+| `graph.search` | `{ text?, topic?, project?, types?, from?, to?, undated?, replaced?, disputed?, orphans?, order?, by?, after?, limit? }` → `{ topic, topics, topicsTotal, items, total, groups, leftOut, choices, databaseProblem, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `outcome`, `change`, `matches` (ranges in `text` and `quote`) and `group` |
 | `graph.node` | `{ id, limit? }` → `{ node, neighbours, databaseProblem }`. `limit` 12 of each group, at most 50 |
 
 - **Missing is `null`:** a quote, a date, a project; a node that is gone; the signal a link names (`evidence: { id, there: false }`). A graph that is new or refused gives empty lists.
@@ -1963,14 +1964,19 @@ type SignalRow = {
 - **Lately:** newest first by these times, a day before its hours; what has none comes last. Of the same time, what stands later in the file comes first. By project, a signal is in the group of each project it holds for, and
   the groups go by their newest one. By session, a session goes by when the app added its finds, else by its day.
 - **`text`:** every word must match, in the text, the quote or the names of the topics, by its stem; the last one also as the beginning of a word. No sign has a meaning. The id of a signal gives that signal,
-  whatever its status and the filters. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant.
+  whatever its status and the filters. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant, a person as any other, each with how many `signals` it has beside the disputed ones.
 - **`topic`:** only what is linked to that entity; a session's id: what comes from it.
-- **Filters:** `project` an id as rows and `choices` have it, `types`, `from` and `to` (days, both included). Replaced and disputed signals only with `replaced` and `disputed`; `leftOut` counts those left out, and
+- **Filters:** `project` an id as rows and `choices` have it, `types`, `from` and `to` (days, both included), `undated`: only those without a date. Replaced and disputed signals only with `replaced` and `disputed`, and with `disputed: "only"` no others. One that was replaced and then marked as wrong counts as disputed here; `leftOut` counts those left out, and
   with a period those without a date.
-- **Order of a search:** the topic the text names, then the best match, then the newest.
+- **`orphans`:** only what is linked to nothing: signals with no link but to sessions they come from (every signal of a graph is `about` something, so such a one is about its own session), and
+  entities with no link at all, sessions left out. The entities are the `topics` of the answer, `topicsTotal` of them; they come first, over as many pages as it takes. A `text` is looked for in their names. An entity has no
+  project, type or date, so with `project`, `types`, `from`, `to`, `undated`, `disputed: "only"`, `topic` or `group` only signals are found.
+- **Order of a search:** the topic the text names, then the best match, then the newest: by `date`, or with `order: "changed"` by `change`, as lately.
+- **A search in groups:** with `by` (`project`, `session`) the items of a group stand together and the group with the first result comes first; the pages go through the items. `groups` tells those of this page:
+  `{ group, session, project, items }`, `items` on all pages. By session, that is the row's `session`. A signal that holds for several projects is in each; `total` counts it once.
 - **Pages:** `next` is passed as `after`. When the list is another one by then, its first page comes again with `startedOver`.
 - **A signal's neighbours:** `linked` (signals: `replaces`, `contradicts`, `replaced`, `supports`, `supported`; `bothHold`), `topics` (`rels`), and `alike`: signals that hold and share a topic, the most alike
-  first, with `likeness` (0 to 1) and the topics `shared`. **An entity's:** `topics` and `latest`, its newest signals that hold; how many it has is `node.signals`. Each group says in `more` how many there was
+  first, with `likeness` (0 to 1) and the topics `shared`. **An entity's:** `topics` and `latest`, its newest signals that hold; how many it has is `node.signals`, and `node.types` by type without the disputed ones. Each group says in `more` how many there was
   no room for. `links`: every link among them all, once.
 - **The app's database** gives outcomes, `addedAt` and `mark` (the user's note). While it cannot be used they are `null`, and `databaseProblem` says why.
 - **Change notice — `graph.changed`** `{ epoch, revision }`: the graph's files changed, by the app or any other program, or the settings name another folder. What the database gives changes with `analysis.changed`.
@@ -2163,8 +2169,8 @@ pomade-agents analysis contradictions · settle --holds <signal> --gives <signal
 pomade-agents analysis suggestions [--state <state>]… [--project <id> | --everywhere] [--session <id>] [--limit <n>] · suggestion --id <n>
 pomade-agents analysis accept --id <n> [--text <text>] · refuse --id <n> [--reason <text>] [--in-docs] · apply --id <n> · take-back --id <n>
 pomade-agents analysis to-apply --project <id> | --everywhere
-pomade-agents graph lately [--by session|project | --group <group>] [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
-pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--limit <n>] [--after <mark>]
+pomade-agents graph lately [--by session|project | --group <group>] [--orphans] [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
+pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--orphans] [--limit <n>] [--after <mark>]
 pomade-agents --help · pomade-agents <command> --help
 ```
 

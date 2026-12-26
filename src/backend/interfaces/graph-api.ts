@@ -35,6 +35,8 @@ const isAnyText = (v: unknown): v is string => typeof v === "string" && v.length
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every(isText);
 const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
 const isGroups = (v: unknown): v is LatelyGroups => (LATELY_GROUPS as readonly unknown[]).includes(v);
+const isDisputed = (v: unknown): v is boolean | "only" => isFlag(v) || v === "only";
+const isOrder = (v: unknown): v is "changed" => v === "changed";
 const isDay = (v: unknown): v is string => isDate(v) && v.length === 10;
 
 const textIn = <K extends string>(params: Params, key: K): Partial<Record<K, string>> => given(params, key, isText, `a text of at most ${TEXT_MAX} characters`);
@@ -47,7 +49,7 @@ function latelyParams(raw: unknown): GraphLatelyParams {
   const params = paramsOf(raw ?? {});
   const { by } = given(params, "by", isGroups, `one of ${LATELY_GROUPS.join(", ")}`);
   if (by !== undefined && params.group !== undefined) throw wrong('"group" goes without "by"');
-  return { ...(by === undefined ? {} : { by }), ...textIn(params, "group"), ...textIn(params, "after"), ...limitIn(params, by === undefined ? LATELY_MAX : LATELY_GROUPS_MAX) };
+  return { ...(by === undefined ? {} : { by }), ...textIn(params, "group"), ...flagIn(params, "orphans"), ...textIn(params, "after"), ...limitIn(params, by === undefined ? LATELY_MAX : LATELY_GROUPS_MAX) };
 }
 function searchParams(raw: unknown): GraphSearchParams {
   const params = paramsOf(raw ?? {});
@@ -60,7 +62,11 @@ function searchParams(raw: unknown): GraphSearchParams {
     ...dayIn(params, "from"),
     ...dayIn(params, "to"),
     ...flagIn(params, "replaced"),
-    ...flagIn(params, "disputed"),
+    ...given(params, "disputed", isDisputed, 'true, false or "only"'),
+    ...flagIn(params, "undated"),
+    ...flagIn(params, "orphans"),
+    ...given(params, "order", isOrder, '"changed"'),
+    ...given(params, "by", isGroups, `one of ${LATELY_GROUPS.join(", ")}`),
     ...textIn(params, "after"),
     ...limitIn(params, SEARCH_MAX),
   };

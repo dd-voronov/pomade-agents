@@ -55,6 +55,8 @@ export type SessionNamed = {
   /** The app lists the session: it can be opened. */
   inApp: boolean;
 };
+/** `signals`: how many are linked to it, those marked as wrong left out. */
+export type TopicCounted = TopicNamed & { signals: number };
 export type SignalNamed = { id: string; type: string; text: string; status: string };
 
 export type SignalRow = SignalNamed & {
@@ -71,6 +73,8 @@ export type SignalRow = SignalNamed & {
   sessionCount: number;
   /** What it is about, then what else takes part. */
   topics: TopicNamed[];
+  /** It and another signal contradict each other, and the user has not settled it. */
+  contradicts: boolean;
 };
 
 export type GraphLatelyParams = {
@@ -78,6 +82,8 @@ export type GraphLatelyParams = {
   by?: LatelyGroups;
   /** Without `by`: only the pieces of this group (`LatelyProject.group`). */
   group?: string;
+  /** Only what is linked to nothing, neither to a signal nor to an entity; the sessions a signal comes from do not count. */
+  orphans?: boolean;
   after?: string;
   /** Pieces a page, 1 to 200, absent 50; with `by` groups a page, 1 to 50, absent 10. */
   limit?: number;
@@ -127,6 +133,10 @@ export type GraphLately = GraphSeen &
   GraphPage & {
     /** Pieces or groups in all. */
     total: number;
+    /** With `orphans` the entities that are linked to nothing; else empty. */
+    topics: TopicCounted[];
+    /** Of these in all: they come before the pieces or groups, over as many pages as it takes. */
+    topicsTotal: number;
     /** Why outcomes and the times of the app are missing although it may know them: its database cannot be used. */
     databaseProblem: string | null;
   } & ({ by: null; pieces: LatelyPiece[] } | { by: "session"; sessions: LatelySession[] } | { by: "project"; projects: LatelyProject[] });
@@ -142,29 +152,55 @@ export type GraphSearchParams = {
   /** Days, both included. */
   from?: string;
   to?: string;
-  /** Signals that were replaced, or marked as wrong, too. */
+  /** Signals that were replaced too. */
   replaced?: boolean;
-  disputed?: boolean;
+  /** Signals the user marked as wrong too; `only`: these and no others. */
+  disputed?: boolean | "only";
+  /** Only signals without a date. */
+  undated?: boolean;
+  /** As `GraphLatelyParams.orphans`. An entity has no project, type or date: with one of these filters only signals are found. */
+  orphans?: boolean;
+  /** What is newer, where the words match as well: absent, by `SignalRow.date`; `changed`, by the last change. */
+  order?: "changed";
+  /** In groups, the one with the first result first. A signal that holds for several projects is in each. */
+  by?: LatelyGroups;
   after?: string;
   /** Rows a page, 1 to 200; absent: 50. */
   limit?: number;
 };
 /** Where the words matched: from (included) and to (not included), in UTF-16 units, in order, none within another. */
 export type Matches = { text: [number, number][]; quote: [number, number][] };
-export type FoundRow = SignalRow & { matches: Matches };
+/** `group`: with `by`, the one of `GraphFound.groups` it stands in; else `null`. */
+export type FoundRow = LatelyPiece & { matches: Matches; group: string | null };
+export type FoundGroup = {
+  group: string;
+  /** By session; `null`: signals that come from none. */
+  session: SessionNamed | null;
+  /** By project, as `LatelyProject.project`; by session what its first result holds for, `null` when that is several. */
+  project: LatelyProject["project"];
+  /** Results in it, on all pages. */
+  items: number;
+};
 export type GraphFound = GraphSeen &
   GraphPage & {
     /** The entity all of whose signals are in the result: `topic` of the params, or the one that `text` names. A session, too. */
     topic: TopicNamed | null;
-    /** Entities the text may mean, at most 8, with how many signals are linked to each. */
-    topics: (TopicNamed & { signals: number })[];
+    /** Entities the text may mean, at most 8; with `orphans` those that are linked to nothing, page by page, before the signals. */
+    topics: TopicCounted[];
+    /** Entities in all, over all pages. */
+    topicsTotal: number;
     /** With a topic its signals first; then the best match first, else the newest. */
     items: FoundRow[];
+    /** Signals in all, each once. */
     total: number;
+    /** With `by`: the groups of `items`, in their order. */
+    groups: FoundGroup[];
     /** What matches and is left out: replaced and disputed ones not asked for, and, with a period, those without a date. */
     leftOut: { replaced: number; disputed: number; undated: number };
     /** What the filters can be set to, with how many signals of the graph each has, the most first. */
     choices: { types: { type: string; signals: number }[]; projects: (ProjectNamed & { signals: number })[] };
+    /** As in `GraphLately`. */
+    databaseProblem: string | null;
   };
 
 export type GraphNodeParams = {
@@ -195,6 +231,8 @@ export type EntityWhole = TopicNamed & {
   note: string | null;
   /** Signals linked to it, by status. */
   signals: { active: number; replaced: number; disputed: number };
+  /** The same by type, without the disputed ones; the most first. */
+  types: { type: string; signals: number }[];
   /** Of a session. */
   session: SessionNamed | null;
 };
