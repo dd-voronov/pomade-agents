@@ -30,9 +30,9 @@ The number beside **Suggestions** at the top counts what waits for your decision
 
 Everything the analysis has kept, of all projects, the newest change on top. The folder it comes from stands at the right; click it to change the folder in Settings.
 
-- **Search** finds pieces, quotes, topics and people, and narrows by [session and outcome](#search-by-session-and-outcome). Click a row with # to see all that is linked to it; the filters work there too.
+- **Search** finds pieces, their reasons, what was refused, quotes, topics and people, and narrows by [session and outcome](#search-by-session-and-outcome). Click a row with # to see all that is linked to it; the filters work there too.
 - **Wrong** shows what you marked as wrong, **Orphans** what is linked to nothing.
-- Click a piece, then its neighbors. **Back** goes the same way back.
+- Click a piece to see it whole: under its text, **Why** and **Refused** if a session told them, and **For one occasion only** if it is no lasting rule. Then click its neighbors. **Back** goes the same way back.
 - Keys: `/` search, `↑` `↓` through the list, `Esc` closes.
 
 ### Search by session and outcome
@@ -87,7 +87,7 @@ When the analysis last ran, when it runs next, and every session and document by
 
 ## What the analysis gave
 
-Under a session's facts, **Analysis** says in one line what was found, or why there is nothing yet. Click it to see the knowledge with your words as proof,
+Under a session's facts, **Analysis** says in one line what was found, or why there is nothing yet. Click it to see the knowledge with its reasons and your words as proof,
 your language beside better words, the facts, and the suggestions that came from this session.
 
 - With more than 5 pieces, the first 4 show, then **Open full list in a new tab**: the tab **Agents · Graph** with all pieces of this session. The session stays where it is.
