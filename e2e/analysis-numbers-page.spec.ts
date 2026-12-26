@@ -157,7 +157,8 @@ const stubbed = test.extend<{ stub: Stub }>({
 
 interface Opened {
   tab: FrameLocator;
-  shoot: (name: string, width?: number) => Promise<void>;
+  /** `act`: what to do once the page has its size. */
+  shoot: (name: string, width?: number, act?: () => Promise<void>) => Promise<void>;
 }
 
 /** The page in the tab of `projectId`, its frame as large as the page's window. */
@@ -178,7 +179,7 @@ async function opened(page: Page, pomade: FakePomade, openShell: (page: Page) =>
   return {
     tab,
     /** All of the page in one picture, checked for text that is cut without an ellipsis and for anything that sticks out. */
-    async shoot(name, width = 1440) {
+    async shoot(name, width = 1440, act) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await at(width, 900);
       const height = await tab.getByTestId("numbers").evaluate((el) => {
@@ -187,6 +188,7 @@ async function opened(page: Page, pomade: FakePomade, openShell: (page: Page) =>
       });
       await page.setViewportSize({ width: 1440, height: 900 + height });
       await at(width, 900 + height);
+      await act?.();
       await expect.poll(() => cutIn(tab), name).toEqual([]);
       await frame.screenshot({ path: `${ARTIFACTS}/${name}.png`, animations: "disabled" });
       await at(null, null);
@@ -271,7 +273,7 @@ stubbed("a week tells its numbers under the pointer and by the keyboard, and all
   await weeks.nth(4).hover();
   await expect(tip).toContainText("Week of Oct 26");
   await expect(tip).toContainText("~$34.31Atlas");
-  await shoot("numbers-tooltip-560", 560);
+  for (const width of [1440, 560, 440]) await shoot(`numbers-tooltip-${width}`, width, () => weeks.nth(width === 440 ? 8 : 4).hover());
   await tab.getByRole("heading", { name: "Numbers", exact: true }).hover();
   await expect(tip).toHaveCount(0);
 
@@ -302,7 +304,11 @@ stubbed("a week tells its numbers under the pointer and by the keyboard, and all
   await expect(table.getByRole("row").nth(8)).toContainText("—");
   await shoot("numbers-weeks-table");
   await shoot("numbers-weeks-table-560", 560);
-  await shoot("numbers-weeks-table-440", 440);
+  await shoot("numbers-weeks-table-440", 440, async () => {
+    // The sum of a week is in sight whatever is scrolled.
+    const sum = await table.getByRole("row").nth(1).getByRole("cell").last().boundingBox();
+    expect((sum?.x ?? 999) + (sum?.width ?? 999)).toBeLessThanOrEqual(440);
+  });
   await tab.getByTestId("weeks-table").click();
   await expect(weeks).toHaveCount(12);
 });
@@ -358,7 +364,7 @@ stubbed("a project keeps its color; those without one stand together", async ({ 
   await shoot("numbers-many");
   await tab.getByTestId("week").nth(58).hover();
   await expect(tab.getByTestId("week-tip")).toContainText("Other projects");
-  await shoot("numbers-many-440", 440);
+  await shoot("numbers-many-440", 440, () => tab.getByTestId("week").nth(31).hover());
 
   await tabFrameElement(page, WORKSPACE_PROJECT_ID).evaluate((frame: HTMLIFrameElement) => {
     frame.src = frame.src;

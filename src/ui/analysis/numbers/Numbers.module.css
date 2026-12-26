@@ -611,8 +611,23 @@
   .compared > span {
     display: none;
   }
-  .splits th:first-child {
-    width: 30%;
+  :is(.projects, .splits table) th:first-child {
+    width: 29%;
+  }
+
+  /* The week and its sum stay while the projects between them are scrolled. */
+  .weekTable :is(th, td):is(:first-child, :last-child) {
+    position: sticky;
+    left: 0;
+    background: var(--panel-raised);
+  }
+
+  .weekTable :is(th, td):last-child {
+    right: 0;
+    left: auto;
+    padding-left: var(--space-2);
+    /* What is cut there fades out, so that no part of a number reads as a whole one. */
+    box-shadow: -14px 0 10px var(--panel-raised);
   }
   .splits :is(th, td) {
     padding-left: var(--space-2);
