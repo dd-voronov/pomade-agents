@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { GraphMaps } from "../backend/analysis/graph/map/map.ts";
 import { skillProblems } from "../../scripts/build-folder.ts";
 import { createApi } from "../backend/interfaces/api.ts";
+import { ANALYSIS_PAGES, NUMBERS_ROUTE, ROSTER_ROUTE, analysisPageOf, analysisRoute, viewFor } from "../ui/core/routes.ts";
 import { API_METHODS } from "./api.ts";
 import { ANALYSIS_CHANGED_EVENT } from "./analysis-runs.ts";
 import { GRAPH_MAP_CHANGED_EVENT } from "./graph-map.ts";
@@ -49,6 +50,15 @@ describe("manifest.json", () => {
       publish: ["sessions.changed", ROSTER_CHANGED_EVENT, LIVE_NOW_CHANGED_EVENT, SESSION_TURN_FINISHED_EVENT, SESSION_CLOSED_EVENT, SESSION_STATUS_CHANGED_EVENT, SKILLS_CHANGED_EVENT, ROSTER_CREATING_EVENT, LIMITS_CHANGED_EVENT, MODELS_CHANGED_EVENT, SESSION_SETTINGS_CHANGED_EVENT, PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT, ANALYSIS_CHANGED_EVENT, GRAPH_CHANGED_EVENT, GRAPH_MAP_CHANGED_EVENT],
       subscribe: ["pomade-agents:sessions.changed", "pomade-agents:roster.changed", `pomade-agents:${LIVE_NOW_CHANGED_EVENT}`, "pomade.ready", "app.backend", "project.created", "project.renamed", "project.removed", "project.updated", "agentTab.changed", "agentTab.exited", RUN_STARTED_EVENT, RUN_FINISHED_EVENT, RUN_WAITING_EVENT, `pomade-agents:${SKILLS_CHANGED_EVENT}`, `pomade-agents:${ROSTER_CREATING_EVENT}`, `pomade-agents:${LIMITS_CHANGED_EVENT}`, `pomade-agents:${MODELS_CHANGED_EVENT}`, `pomade-agents:${SESSION_SETTINGS_CHANGED_EVENT}`, `pomade-agents:${PROVIDER_CHANGED_EVENT}`, `pomade-agents:${ANALYSIS_CHANGED_EVENT}`, `pomade-agents:${GRAPH_CHANGED_EVENT}`, `pomade-agents:${GRAPH_MAP_CHANGED_EVENT}`],
     });
+  });
+
+  it("names each page of the wide tab for Pomade to open, in the order of the bar, by a route that renders it", () => {
+    const parsed = parseManifest(raw);
+    if (!parsed.ok) throw new Error(parsed.message);
+    const views = parsed.manifest.tabViews ?? [];
+    expect(views.map(({ route }) => route)).toEqual(["", NUMBERS_ROUTE, ROSTER_ROUTE, ...ANALYSIS_PAGES.map((page) => analysisRoute(page))]);
+    expect(views.map(({ id, route }) => [id, analysisPageOf(route)?.page ?? viewFor("tab", route)])).toEqual(views.map(({ id }) => [id, id]));
+    expect(views.every(({ tab }) => tab === undefined)).toBe(true);
   });
 
   it("carries the package's version", () => {

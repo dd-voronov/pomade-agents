@@ -51,6 +51,7 @@ How the app is tested: [testing](modules/core/testing.md). The scripts and the g
 `public/manifest.json`:
 - id `pomade-agents`, backend `with-pomade`
 - one strip icon: Agents → fills the panel with Live now
+- tab views, the pages Pomade can open the wide tab at: Sessions, Numbers, Roster, Suggestions, Graph, Runs; none has a tab of its own
 - command `pomade-agents`
 - published events (§6)
 - paths outside the workspace: `~/.claude/` (built-in Claude Code store, skills, settings),
