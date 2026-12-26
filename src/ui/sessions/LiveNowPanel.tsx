@@ -23,7 +23,8 @@ import { LIVE_LABELS } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import { openTab } from "../core/openTab.ts";
 import { ProviderIcon } from "../core/ProviderIcon.tsx";
-import { ROSTER_ROUTE, SESSIONS_ROUTE, analysisRoute, sessionsRoute } from "../core/routes.ts";
+import { ROSTER_ROUTE, SESSIONS_ROUTE, analysisRoute, sessionsRoute, withSessionsProject } from "../core/routes.ts";
+import { ALL_SESSIONS, openAllProjectsTab } from "../core/sessions-project.ts";
 import { useActiveProject } from "../core/useActiveProject.ts";
 import { useNow } from "../core/useNow.ts";
 import { useProjects } from "../core/useProjects.ts";
@@ -186,11 +187,16 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   const activate = (project: string): void => {
     host.project.activate(project).catch(() => undefined);
   };
+  /** In the project in front, whose own tab lists all sessions only in the Workspace. */
+  const showSession = (id: string): Promise<unknown> => {
+    const route = sessionsRoute(id);
+    return active.id === WORKSPACE_PROJECT_ID ? host.tabs.openApp({ route: withSessionsProject(route, ALL_SESSIONS) }) : openAllProjectsTab(host, route);
+  };
   const openGroupRow = (row: LiveGroupRow): void => {
     const open = {
       page: () => (row.page === null ? Promise.resolve() : host.apps.open(row.app, row.page)),
       tab: () => (row.tabId === null ? Promise.resolve() : host.agentTabs.focus(row.tabId)),
-      session: () => host.tabs.openApp({ route: sessionsRoute(row.sessionId), projectId: WORKSPACE_PROJECT_ID }),
+      session: () => showSession(row.sessionId),
     }[groupRowTarget(row)];
     open().catch((err: unknown) => show(notOpenedText(row), null, err instanceof Error ? err.message : String(err)));
   };

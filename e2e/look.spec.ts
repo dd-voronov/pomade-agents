@@ -226,7 +226,7 @@ test.describe("the list with the detail panel", () => {
 test.describe("search and filters", () => {
   test.use({ seed: { into: seedDetailLook } });
 
-  test("a search with snippets, a filter menu, the grouped list, nothing matching, the Workspace's Project menu and the bulk bar", async ({ page, openShell, pomade, backend }) => {
+  test("a search with snippets, a filter menu, the grouped list, nothing matching, the menu of projects and the bulk bar", async ({ page, openShell, pomade, backend }) => {
     const set = (list: string[], status: string, note?: string) => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, note === undefined ? { ids: list, status } : { ids: list, status, note });
     await expect.poll(async () => set([...ALPHA, ...BETA, DETAIL], "done").then(() => true, () => false), { timeout: 10_000 }).toBe(true);
     await set([ALPHA[0] ?? "", ALPHA[1] ?? "", ALPHA[3] ?? "", SEEDED_CLAUDE, DETAIL], "active");
@@ -274,8 +274,8 @@ test.describe("search and filters", () => {
     await workspace.getByTestId("filter-folder").click();
     await page.screenshot({ path: `${ARTIFACTS}/search-workspace-folder-menu.png` });
     await page.keyboard.press("Escape");
-    await workspace.getByTestId("filter-project").click();
-    await workspace.getByTestId("menu-item-filter-project-beta").click();
+    await workspace.getByTestId("sessions-scope").click();
+    await workspace.getByTestId("menu-item-scope-beta").click();
     await workspace.getByTestId("filter-agent").click();
     await page.screenshot({ path: `${ARTIFACTS}/search-workspace-filtered.png` });
     expect(backend.running()).toBe(true);

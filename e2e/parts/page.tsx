@@ -157,7 +157,7 @@ if (root === null) throw new Error("no #root");
 applyTheme("light");
 createRoot(root).render(
   <StrictMode>
-    <OpenTargets host={host} navigate={(route) => parts.opened.push(route)}>
+    <OpenTargets host={host} project="alpha" navigate={(route) => parts.opened.push(route)}>
       <Parts />
     </OpenTargets>
   </StrictMode>,

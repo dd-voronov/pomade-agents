@@ -13,7 +13,7 @@ import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { providerModes, type RosterAgent } from "pomade-kit/protocol";
 
 import type { Sandbox } from "../harness/sandbox.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { allProjectsFrame, expect, test, type Shell } from "./fixtures.ts";
 import { ROSTER_PROJECTS, agentSession } from "./roster-fixtures.ts";
 
 const SHOTS = process.env.RELINK_SESSION_SHOTS;
@@ -84,8 +84,8 @@ async function relink(roster: FrameLocator): Promise<void> {
 /** The Agent filter's entry for `agent`. */
 const agentItem = (frame: FrameLocator, agent: string): Locator => frame.locator(`[data-testid="menu-item-filter-agent-${agent}"]`);
 
-test("re-linking the orphan to its renamed folder gives it back its sessions: the card's last activity and counts, the Agent filter under its id, the records", async ({ page, openShell, sandbox, backend }) => {
-  const { shell, roster } = await openRoster(page, openShell);
+test("re-linking the orphan to its renamed folder gives it back its sessions: the card's last activity and counts, the Agent filter under its id, the records", async ({ page, openShell, pomade, sandbox, backend }) => {
+  const { roster } = await openRoster(page, openShell);
   await expect(roster.getByTestId(`agent-last-${AGENT}`), backend.output()).toHaveText("now");
   const before = await activity(roster, AGENT);
   expect(before[1]).toMatch(/^\d+ sessions?/);
@@ -105,7 +105,7 @@ test("re-linking the orphan to its renamed folder gives it back its sessions: th
 
   // The Sessions action's preset, and the Agent filter: the agent once, under its id, with all its sessions.
   await roster.getByTestId(`agent-sessions-${AGENT}`).click();
-  const sessions = shell.tabFrame("__workspace__");
+  const sessions = await allProjectsFrame(page, pomade, "agents");
   await expect(sessions.getByTestId("filter-agent")).toHaveText(AGENT);
   await expect(sessions.getByTestId("session-row")).toHaveCount(SESSIONS.length);
   await sessions.getByTestId("filter-agent").click();

@@ -252,13 +252,13 @@ test("a page whose first question is refused says why, and fills in with the nex
   await expect(pieces(page)).toHaveCount(2);
 });
 
-test("a target opens in this tab, a session of another project in the Workspace's, and one that is gone is told", async ({ page }) => {
+test("a target opens in this tab, a session of another project in the app's second tab, and one that is gone is told", async ({ page }) => {
   const opened = (): Promise<unknown[]> => page.evaluate(() => window.parts.opened);
   await page.getByTestId("open-piece").click();
   await page.getByTestId("open-alpha").click();
   await expect.poll(opened).toEqual(["analysis/graph/sig-0012", "sessions/alpha/results"]);
   await page.getByTestId("open-beta").click();
-  await expect.poll(async () => (await opened()).at(-1)).toEqual({ route: "sessions/beta/results", projectId: "__workspace__" });
+  await expect.poll(async () => (await opened()).at(-1)).toEqual({ route: "sessions/beta/results?project=__all__", key: "all-projects", title: "Agents · All projects" });
   await page.getByTestId("open-gone").click();
   await expect(page.getByTestId("toast-text")).toHaveText("The app does not know this session anymore.");
   expect(await opened()).toHaveLength(3);

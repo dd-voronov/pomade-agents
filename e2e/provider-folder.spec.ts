@@ -14,7 +14,7 @@ import { checkRosterList, type ProviderAgent, type ProviderSession } from "pomad
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { ROSTER_LIST_METHOD, ROSTER_UNCLAIMED_FOLDERS_METHOD, isUnclaimedFoldersAnswer } from "../src/shared/roster.ts";
-import { apiServed, expect, test } from "./fixtures.ts";
+import { allProjectsFrame, apiServed, expect, test } from "./fixtures.ts";
 import { answer, projectFolder, prompt } from "./transcripts.ts";
 
 const SHOTS = process.env.PROVIDER_SHOTS;
@@ -79,7 +79,7 @@ test("a claimed folder is no agent to start, and its sessions count once, under 
 
   // Its sessions, the one it has not told of too.
   await tab.getByTestId("provider-sessions-harbor").click();
-  await expect(shell.tabFrame("__workspace__").getByTestId("session-row")).toHaveCount(2);
+  await expect((await allProjectsFrame(page, pomade, "alpha")).getByTestId("session-row")).toHaveCount(2);
   await shoot(page, "sessions");
 });
 

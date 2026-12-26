@@ -6,7 +6,7 @@ import { Suspense, lazy, useDeferredValue, useEffect, useLayoutEffect, useMemo, 
 import type { GraphSeen } from "../../../shared/graph-page.ts";
 import { AnalysisIcon, FolderIcon, WarningIcon } from "../../core/icons.tsx";
 import { useOpenTarget } from "../../core/open-target.ts";
-import type { PageProps } from "../../core/page.ts";
+import { usePageShown, type PageProps } from "../../core/page.ts";
 import { SETTINGS_ROUTE, analysisPageOf, graphKeysOf, graphRoute } from "../../core/routes.ts";
 import { StatePage } from "../../core/StatePage.tsx";
 import { Toast } from "../../core/Toast.tsx";
@@ -70,6 +70,7 @@ function Folder({ seen: { folder, state, signals }, onClick }: { seen: GraphSeen
 export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   const now = useNow(60_000);
   const open = useOpenTarget();
+  const isShown = usePageShown();
   const { toast, show } = useToast();
   const selected = analysisPageOf(route)?.target ?? null;
   const [look, setLook] = useLook(route, selected, navigate);
@@ -91,8 +92,8 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   const to = (node: string | null): void => navigate(graphRoute(node, keys));
   // A route that says nothing of the keys, such as the page's own in the bar, leaves the search as it was.
   useEffect(() => {
-    if (view === "list" && keys.length > 0 && !inRoute) navigate(graphRoute(selected, keys));
-  }, [view, keys, inRoute, selected, navigate]);
+    if (isShown && view === "list" && keys.length > 0 && !inRoute) navigate(graphRoute(selected, keys));
+  }, [isShown, view, keys, inRoute, selected, navigate]);
   const [goTo, setGoTo] = useState<{ id: string; turn: number } | null>(null);
   const showView = (next: GraphView): void => {
     setGoTo(null);
@@ -123,7 +124,7 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   }, [selected]);
 
   useEffect(() => {
-    if (view === "map") return;
+    if (view === "map" || !isShown) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const at = event.target instanceof HTMLElement ? event.target : null;

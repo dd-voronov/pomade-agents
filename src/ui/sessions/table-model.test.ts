@@ -4,6 +4,7 @@ import type { SessionStatus } from "pomade-kit/protocol";
 import type { Session } from "../../shared/sessions.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import { isWorkSession } from "../../shared/work-sessions.ts";
+import { ALL_SESSIONS } from "../core/sessions-project.ts";
 import {
   COLUMN_WIDTH,
   NAME_MIN_WIDTH,
@@ -59,7 +60,8 @@ describe("scope", () => {
     expect([alpha, shared, bucket].filter((s) => inScope(s, "alpha")).map((s) => s.id)).toEqual(["a", "s"]);
     expect([alpha, shared, bucket].filter((s) => inScope(s, "twin")).map((s) => s.id)).toEqual(["s"]);
     expect([alpha, shared, bucket].filter((s) => inScope(s, "beta"))).toEqual([]);
-    expect([alpha, shared, bucket].filter((s) => inScope(s, "__workspace__")).map((s) => s.id)).toEqual(["a", "s", "w"]);
+    expect([alpha, shared, bucket].filter((s) => inScope(s, "__workspace__")).map((s) => s.id)).toEqual(["w"]);
+    expect([alpha, shared, bucket].filter((s) => inScope(s, ALL_SESSIONS)).map((s) => s.id)).toEqual(["a", "s", "w"]);
   });
 
   it("lists a hidden session only while the hidden ones are shown, and only in its scope", () => {

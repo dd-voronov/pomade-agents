@@ -18,7 +18,7 @@ import { ANALYSIS_ASK_METHOD, ANALYSIS_LIST_METHOD, type AnalysisList, type Next
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_KIND_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
-import { apiServed, expect, tabFrameElement, test } from "./fixtures.ts";
+import { apiServed, expect, graphFrame, tabFrameElement, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
@@ -282,7 +282,7 @@ test("the results of a session are one line, open to all that was found, and eac
     [undefined, undefined, "alpha", `sessions/${TALK}/results`],
     ["graph", "Agents · Graph", "alpha", `analysis/graph?session-id=${TALK}`],
   ]);
-  const list = tabFrameElement(page, "alpha").last().contentFrame();
+  const list = await graphFrame(page, pomade, "alpha");
   await expect(list.getByTestId("list-head")).toHaveText(/^All from .*6$/);
   await expect(list.getByTestId("piece-row")).toHaveCount(6);
 });

@@ -6,6 +6,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 
+import { watchSize } from "../../core/watch-size.ts";
 import { ProjectSwatch } from "../ProjectSwatch.tsx";
 import { NAME_MAX_WIDTH, connectedTitle, connectedTotal, cutName, fitCount, type ConnectedProject } from "./connected-model.ts";
 import styles from "./ConnectedTo.module.css";
@@ -66,9 +67,7 @@ export function ConnectedTo({ agent, agentName, ranked, projects, max, onOpen }:
       setFit((prev) => (prev.named === count && prev.labels.length === cut.length && prev.labels.every((label, i) => label === cut[i]) ? prev : { named: count, labels: cut }));
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(column);
-    return () => observer.disconnect();
+    return watchSize([column], measure);
   }, [candidates, ranked.length]);
 
   const title = connectedTitle(ranked, agentName);

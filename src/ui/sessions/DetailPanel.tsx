@@ -13,6 +13,7 @@ import { CaretIcon, CloseIcon, CopyIcon, FolderIcon, ForkIcon, InfoIcon, MoveIco
 import { copyText } from "../core/clipboard.ts";
 import { shownLive } from "../core/live.ts";
 import type { ShowToast } from "../core/useToast.ts";
+import { watchSize } from "../core/watch-size.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import { withoutPasteTags } from "../../shared/paste-tags.ts";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
@@ -465,9 +466,7 @@ function useHeadRoom(): RefObject<HTMLDivElement> {
   useLayoutEffect(() => {
     const box = head.current;
     if (box === null) return;
-    const observer = new ResizeObserver(() => box.parentElement?.style.setProperty("--card-head", `calc(${box.offsetHeight}px + var(--space-3))`));
-    observer.observe(box);
-    return () => observer.disconnect();
+    return watchSize([box], () => box.parentElement?.style.setProperty("--card-head", `calc(${box.offsetHeight}px + var(--space-3))`));
   }, []);
   return head;
 }

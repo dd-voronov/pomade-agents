@@ -149,10 +149,17 @@ test("without a page, a click focuses the tab, or opens the session when the tab
   expect(pomade.fake.openedTabs).toEqual([]);
 
   await panel.locator('[data-testid="live-group-row"][data-tab="tab-mate"]').click();
-  await expect.poll(() => pomade.fake.openedTabs).toEqual([expect.objectContaining({ kind: "app", projectId: "__workspace__", route: `sessions/${MATE}` })]);
+  await expect.poll(() => pomade.fake.openedTabs).toEqual([expect.objectContaining({ kind: "app", projectId: "alpha", route: `sessions/${MATE}?project=__all__` })]);
+  expect(pomade.fake.activeProject.id).toBe("alpha");
   expect(pomade.fake.focusedAgentTabs).toEqual(["tab-own"]);
   expect(pomade.fake.openedPages).toEqual([]);
   await expect(panel.getByTestId("live-now-failed")).toHaveCount(0);
+
+  // The Workspace's tab lists every session itself.
+  pomade.fake.setActiveProject(null);
+  await panel.locator('[data-testid="live-group-row"][data-tab="tab-mate"]').click();
+  await expect.poll(() => pomade.fake.openedTabs).toHaveLength(2);
+  expect(pomade.fake.openedTabs[1]).toEqual({ kind: "app", projectId: "__workspace__", route: `sessions/${MATE}?project=__all__` });
 });
 
 test("what a provider reports shows as text, and several roles are counted together", async ({ page, openShell, pomade, backend }) => {

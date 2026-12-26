@@ -1,5 +1,5 @@
 // The Sessions tab's toolbar (ARCHITECTURE §2.7 "Both layouts"): the search field, the filter buttons —
-// Project (the Workspace's tab only), Agent, Kind, Started by, Folder — each opening its menu, and while a search or
+// Agent, Kind, Started by, Folder — each opening its menu, and while a search or
 // filter is on, "Clear" and the match count. The bulk bar takes its place while rows are checked. In a
 // narrow tab the search field takes a line of its own over the filters.
 //
@@ -18,8 +18,6 @@ export interface ToolbarProps {
   onQuery: (query: string) => void;
   /** ↓ in the search field: go to the first row. */
   onLeaveDown: () => void;
-  /** The Workspace's tab: a Project filter too. */
-  workspace: boolean;
   /** What each filter is set to, as its button names it — "Started by …" in full; `null`: off. */
   labels: Record<FilterKind, string | null>;
   /** The filter whose menu is open. */
@@ -30,16 +28,15 @@ export interface ToolbarProps {
   onClear: () => void;
 }
 
-const FILTER_NAMES: Record<FilterKind, string> = { project: "Project", agent: "Agent", kind: "Kind", startedBy: "Started by", folder: "Folder" };
+const FILTER_NAMES: Record<FilterKind, string> = { agent: "Agent", kind: "Kind", startedBy: "Started by", folder: "Folder" };
 const FILTER_TOOLTIPS: Record<FilterKind, string> = {
-  project: "Show one project's sessions",
   agent: "Show one agent's sessions",
   kind: "Show one kind of session: Yours, Crew, Job, Background or Test",
   startedBy: "Show the sessions you or one app started",
   folder: "Show the sessions started in one folder",
 };
 
-export function Toolbar({ searchRef, query, onQuery, onLeaveDown, workspace, labels, openFilter, onOpenFilter, matches, onClear }: ToolbarProps): ReactElement {
+export function Toolbar({ searchRef, query, onQuery, onLeaveDown, labels, openFilter, onOpenFilter, matches, onClear }: ToolbarProps): ReactElement {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -105,7 +102,6 @@ export function Toolbar({ searchRef, query, onQuery, onLeaveDown, workspace, lab
           )}
         </label>
         <div className={styles.filters}>
-          {workspace && filter("project")}
           {filter("agent")}
           {filter("kind")}
           {filter("startedBy")}

@@ -15,7 +15,7 @@ import type { Sandbox } from "../harness/sandbox.ts";
 import { RUN_STARTED_EVENT, type AgentRunStarted } from "../src/shared/runner-events.ts";
 import { SESSIONS_LIST_METHOD, SESSIONS_OPEN_METHOD, SESSIONS_RENAME_METHOD, isSessionsAnswer, type Session } from "../src/shared/sessions.ts";
 import { sessionsFilterRoute, sessionsRoute } from "../src/ui/core/routes.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { allProjectsFrame, expect, test, type Shell } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const SEEDED = "5b0e8f52-3c1d-4a7e-9f21-6d8c0b4a7e13";
@@ -143,7 +143,7 @@ test("a first mate and two crewmates show as three linked sessions with their ma
   await panel.getByTestId("started-by").click();
   await expect(panel).toHaveAttribute("data-session-id", MATE);
 
-  // A project's tab does not list the first mate: the link opens it in the Workspace's tab.
+  // A project's tab does not list the first mate: the link opens it in the app's second tab, in the same project.
   pomade.fake.setActiveProject("beta");
   await shell.panel.getByTestId("open-sessions").click();
   const beta = shell.tabFrame("beta");
@@ -151,8 +151,9 @@ test("a first mate and two crewmates show as three linked sessions with their ma
   expect(await rowIds(beta)).toEqual([TIMER]);
   await row(beta, TIMER).click();
   await beta.getByTestId("started-by").click();
-  await expect.poll(() => pomade.fake.openedTabs.at(-1)).toEqual({ kind: "app", projectId: "__workspace__", route: sessionsRoute(MATE) });
-  await expect(panel).toHaveAttribute("data-session-id", MATE);
+  await expect.poll(() => pomade.fake.openedTabs.at(-1)).toMatchObject({ kind: "app", projectId: "beta", route: `${sessionsRoute(MATE)}?project=__all__` });
+  expect(pomade.fake.activeProject.id).toBe("beta");
+  await expect((await allProjectsFrame(page, pomade, "beta")).getByTestId("detail-panel")).toHaveAttribute("data-session-id", MATE);
 });
 
 test("a table too narrow for the Agent column shows the mark after the name", async ({ page, openShell, pomade, sandbox, backend }) => {

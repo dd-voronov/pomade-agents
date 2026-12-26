@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { usePageShown } from "../../core/page.ts";
 import { graphKeysOf, graphRoute } from "../../core/routes.ts";
 import { NO_FILTERS, type GraphView, type Look } from "./graph-model.ts";
 import { joined, sameKeys } from "./search-keys.ts";
@@ -34,9 +35,11 @@ export function useLook(route: string, selected: string | null, navigate: (route
     setAt(route);
     setLook(lookAt(route, look));
   }
+  // Of two visits on the tab's way back, the one that shows is the last one.
+  const isShown = usePageShown();
   useEffect(() => {
-    kept.look = look;
-  }, [look]);
+    if (isShown) kept.look = look;
+  }, [isShown, look]);
   const change = (next: Partial<Look>): void => {
     setLook({ ...look, ...next });
     if (next.keys !== undefined && !sameKeys(next.keys, look.keys)) navigate(graphRoute(selected, next.keys));

@@ -1,6 +1,6 @@
 // Sessions: this agent's sessions across every project — the latest of them, newest first — with a
-// Project filter and Open in Sessions, which opens the Sessions tab of the Workspace with the agent
-// (and the project) as filters. The data is the Sessions tab's: the same `sessions.list` copy and
+// Project filter and Open in Sessions, which opens the list of Sessions filtered to the agent, of the project chosen
+// here or of all. The data is the Sessions tab's: the same `sessions.list` copy and
 // the same row values.
 
 import { useMemo, useRef, useState, type ReactElement } from "react";
@@ -10,7 +10,9 @@ import { CaretIcon, SessionsIcon } from "../../core/icons.tsx";
 import { shownLive } from "../../core/live.ts";
 import { LiveMark } from "../../core/LiveMark.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../../core/Menu.tsx";
-import { agentSessionsRoute, sessionsFilterRoute } from "../../core/routes.ts";
+import { useOpenTarget } from "../../core/open-target.ts";
+import { agentSessionsRoute } from "../../core/routes.ts";
+import { ALL_SESSIONS } from "../../core/sessions-project.ts";
 import { useNow } from "../../core/useNow.ts";
 import { WORKSPACE_TARGET } from "../../sessions/edit-model.ts";
 import { KindIcon } from "../../sessions/KindIcon.tsx";
@@ -27,7 +29,7 @@ import rows from "./sessions-tab.module.css";
 const CLOCK_MS = 30_000;
 
 export function AgentSessionsTab({ context }: { context: AgentContext }): ReactElement {
-  const { host, entry, projects, show, navigate, sessionsProject: project } = context;
+  const { host, entry, projects, navigate, sessionsProject: project } = context;
   const { copy } = useSessions(host);
   const now = useNow(CLOCK_MS);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
@@ -45,12 +47,8 @@ export function AgentSessionsTab({ context }: { context: AgentContext }): ReactE
     ...listed.projects.options.map((option): MenuEntry => ({ kind: "item", id: `project-${option.key}`, label: option.label, checked: project === option.key, trail: String(option.count), run: () => setProject(option.key) })),
   ];
 
-  const openInSessions = (): void => {
-    const route = sessionsFilterRoute({ agent: entry.id, ...(project === null ? {} : { project }) });
-    host.tabs.openApp({ route, projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => {
-      show("Sessions was not opened.", null, err instanceof Error ? err.message : String(err));
-    });
-  };
+  const open = useOpenTarget();
+  const openInSessions = (): void => open({ kind: "sessions", preset: { agent: entry.id }, project: project ?? ALL_SESSIONS });
 
   return (
     <Section

@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 
 import { TAGS_MAX, TAG_MAX } from "../../../shared/roster.ts";
 import { CloseIcon, PlusIcon } from "../../core/icons.tsx";
+import { watchSize } from "../../core/watch-size.ts";
 import { tagsFull, withTags, withoutTag } from "./profile-edit-model.ts";
 import styles from "./TagList.module.css";
 
@@ -46,9 +47,7 @@ export function TagList({ tags, editable, onSave, add = "always", oneRow = false
     if (!oneRow || el === null) return;
     const measure = (): void => setCut(el.scrollWidth > el.clientWidth + 0.5);
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return watchSize([el], measure);
   }, [oneRow, shown]);
 
   const save = (next: readonly string[]): void => {

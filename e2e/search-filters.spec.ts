@@ -1,9 +1,8 @@
 // Search and filters in the Sessions tab through the built backend and the fake Pomade: the search
 // finds a session by a word from its name, messages, last agent answer or note, marks the word and
 // adds a snippet line for a match the row does not show; a search shows every match, the list
-// shows them grouped; the Agent, Folder and (in the Workspace's tab) Project filters narrow the
-// rows, their menus counting each choice; nothing matching shows the empty state, and Clear
-// restores the table. The bulk bar takes the toolbar's row.
+// shows them grouped; the Agent and Folder filters narrow the rows, their menus counting each
+// choice; nothing matching shows the empty state, and Clear restores the table. The bulk bar takes the toolbar's row.
 
 import type { FrameLocator, Locator, Page } from "@playwright/test";
 import type { JsonValue } from "pomade-kit/protocol";
@@ -154,7 +153,6 @@ test.describe("search and filters", () => {
     const alpha = await openSessions(page, openShell, pomade, "alpha");
     const all = 4 + 2 + 14;
     await expect(alpha.getByTestId("sessions-count")).toHaveAttribute("data-count", String(all));
-    await expect(alpha.getByTestId("filter-project")).toHaveCount(0);
 
     // The menu counts each agent's sessions.
     await alpha.getByTestId("filter-agent").click();
@@ -193,22 +191,23 @@ test.describe("search and filters", () => {
     expect(backend.running()).toBe(true);
   });
 
-  test("the Workspace's tab: a Project filter with the Workspace bucket, folders relative to the workspace", async ({ page, openShell, pomade, backend }) => {
+  test("all projects and those of no project: folders relative to the workspace, which another choice clears", async ({ page, openShell, pomade, backend }) => {
     await ready(pomade);
     const workspace = await openSessions(page, openShell, pomade, null);
-    await workspace.getByTestId("filter-project").click();
-    await expect(workspace.getByTestId("filter-menu").getByRole("menuitemradio")).toHaveText(["All projects22", "Alpha20", "Beta1", "Workspace (no project)1"]);
-    await menuItem(workspace, "filter-project-__workspace__").click();
+    const scope = workspace.getByTestId("sessions-scope");
+    await scope.click();
+    await expect(workspace.getByTestId("scope-menu").getByRole("menuitemradio")).toHaveText(["All projects", "Alpha", "Beta", "Workspace (no project)"]);
+    await menuItem(workspace, "scope-__workspace__").click();
     await expect.poll(() => rowIds(workspace)).toEqual([IN_BUCKET]);
-    await expect(workspace.getByTestId("filter-project")).toHaveText("Workspace (no project)");
+    await expect(scope).toHaveText("Workspace (no project)");
 
-    // The Folder menu counts under the Project filter: Alpha's folders have none.
     await workspace.getByTestId("filter-folder").click();
-    await expect(menuItem(workspace, "filter-folder-w:Projects/alpha/docs")).toHaveText("Projects/alpha/docs0");
-    await expect(menuItem(workspace, "filter-folder-a:/elsewhere")).toHaveText("/elsewhere1");
-    await page.keyboard.press("Escape");
-    await workspace.getByTestId("filter-project").click();
-    await menuItem(workspace, "filter-project-all").click();
+    await expect(workspace.getByTestId("filter-menu").getByRole("menuitemradio")).toHaveText(["All folders1", "/elsewhere1"]);
+    await menuItem(workspace, "filter-folder-a:/elsewhere").click();
+    await expect(workspace.getByTestId("match-count")).toHaveText("1 match");
+    await scope.click();
+    await menuItem(workspace, "scope-__all__").click();
+    await expect(workspace.getByTestId("match-count")).toHaveCount(0);
     await workspace.getByTestId("filter-folder").click();
     await menuItem(workspace, "filter-folder-w:Projects/alpha/docs").click();
     await expect.poll(() => rowIds(workspace)).toEqual([IN_DOCS]);

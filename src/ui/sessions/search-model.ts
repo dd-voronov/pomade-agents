@@ -155,8 +155,8 @@ function workspaceRelative(cwd: string, workspaceRoots: readonly string[]): stri
   return null;
 }
 
-/** A session's start folder as the Folder filter names it: in a project's tab relative to the
- *  project (as the backend resolves it, `folderInProject`), in the Workspace's tab relative to the
+/** A session's start folder as the Folder filter names it: in a project's list relative to the
+ *  project (as the backend resolves it, `folderInProject`), in any other (`workspaceScope`) relative to the
  *  workspace — from the recorded folder, else from the project's folder (`projectRoot`) and the
  *  folder in it; else as recorded. `workspaceRoots`: the workspace's root as Pomade names it and
  *  with symlinks resolved. */
@@ -174,19 +174,18 @@ export function folderOf(session: Session, workspaceScope: boolean, workspaceRoo
 
 // ── Filters ─────────────────────────────────────────────────────────────────
 
-export type FilterKind = "agent" | "folder" | "project" | "startedBy" | "kind";
+export type FilterKind = "agent" | "folder" | "startedBy" | "kind";
 
 /** The Started by filter's value for the sessions the user started: no app has this id. */
 export const STARTED_BY_ME = "__me__";
 
-/** The filters that are on: an agent (roster id), a folder (`Folder.key`), a project (stable id, or
- *  `WORKSPACE_PROJECT_ID` for the Workspace bucket), who started the session (a provider's app id, or
+/** The filters that are on: an agent (roster id), a folder (`Folder.key`), who started the session (a provider's app id, or
  *  `STARTED_BY_ME`), a kind (`SessionKind`); `null` for off. */
 export type Filters = Record<FilterKind, string | null>;
 
-export const NO_FILTERS: Filters = { agent: null, folder: null, project: null, startedBy: null, kind: null };
+export const NO_FILTERS: Filters = { agent: null, folder: null, startedBy: null, kind: null };
 
-/** The places a session shows in, as the Project filter knows them. */
+/** The places a session shows in, as the agent page's Project filter knows them. */
 export function projectsOf(session: Session): readonly string[] {
   const { projects } = session.attribution;
   return projects.length === 0 ? [WORKSPACE_PROJECT_ID] : projects;
@@ -218,9 +217,8 @@ export function isFiltering(criteria: Pick<Criteria, "pattern" | "filters">): bo
 
 /** True when the session passes the search and every filter that is on, but `skip`. */
 export function matches(session: Session, criteria: Criteria, skip: FilterKind | null = null): boolean {
-  const { agent, folder, project, startedBy, kind } = criteria.filters;
+  const { agent, folder, startedBy, kind } = criteria.filters;
   if (skip !== "agent" && agent !== null && session.summary.agent !== agent) return false;
-  if (skip !== "project" && project !== null && !projectsOf(session).includes(project)) return false;
   if (skip !== "startedBy" && startedBy !== null && startedByOf(session) !== startedBy) return false;
   if (skip !== "kind" && kind !== null && session.kind !== kind) return false;
   if (skip !== "folder" && folder !== null && criteria.folder(session).key !== folder) return false;
@@ -271,7 +269,7 @@ export function kindMenu(sessions: readonly Session[], criteria: Criteria): Filt
  *  paths, the absolute ones and "no folder recorded";
  *  projects in the order of `names` (Projects panel order), one `names` lacks after them, then the
  *  Workspace bucket. */
-export function filterMenu(kind: Exclude<FilterKind, "startedBy" | "kind">, sessions: readonly Session[], criteria: Criteria, names: ReadonlyMap<string, string>): FilterMenu {
+export function filterMenu(kind: "agent" | "folder" | "project", sessions: readonly Session[], criteria: Criteria, names: ReadonlyMap<string, string>): FilterMenu {
   const labels = new Map<string, string>();
   const counts = new Map<string, number>();
   let all = 0;
@@ -282,7 +280,7 @@ export function filterMenu(kind: Exclude<FilterKind, "startedBy" | "kind">, sess
         : kind === "folder"
           ? [criteria.folder(session)]
           : projectsOf(session).map((id) => ({ key: id, label: id === WORKSPACE_PROJECT_ID ? WORKSPACE_TARGET : (names.get(id) ?? id) }));
-    const counted = matches(session, criteria, kind);
+    const counted = matches(session, criteria, kind === "project" ? null : kind);
     if (counted) all += 1;
     for (const { key, label } of keys) {
       labels.set(key, label);

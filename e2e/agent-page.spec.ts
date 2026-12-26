@@ -2,7 +2,7 @@
 // agent's page shows each tab from its folder's files and the tab survives a reload; role and tags
 // are edited in place into `agent.yaml` without moving anything around them; Open CLAUDE.md /
 // agent.yaml / settings.json / a memory file reach Pomade's editor; Open in Sessions opens the
-// Workspace's Sessions tab with the agent as its filter; the header's controls stay inside it at
+// app's second tab with the agent as its filter; the header's controls stay inside it at
 // every width.
 
 import { mkdirSync } from "node:fs";
@@ -16,7 +16,7 @@ import type { Sandbox } from "../harness/sandbox.ts";
 import { ROSTER_AGENTS_METHOD, claudeFolderName, isRosterAgentsAnswer } from "../src/shared/roster.ts";
 import { agentRoute, type AgentTab } from "../src/ui/core/routes.ts";
 import { agentName } from "../src/backend/roster/first-sight.ts";
-import { expect, type Shell, tabFrameElement, tabFrameOf, test } from "./fixtures.ts";
+import { allProjectsFrame, expect, type Shell, tabFrameElement, tabFrameOf, test } from "./fixtures.ts";
 import { answer, projectFolder, prompt, seedIntoProject } from "./transcripts.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
@@ -122,7 +122,7 @@ test("the folder agent's page shows each tab from its folder's files, and a relo
   expect(backend.running()).toBe(true);
 });
 
-test("the Sessions tab filters by project, and Open in Sessions opens the Workspace's Sessions tab on the agent and the project", async ({ page, openShell, pomade }) => {
+test("the Sessions tab filters by project, and Open in Sessions opens the second tab on the agent and the project", async ({ page, openShell, pomade }) => {
   await openPage(page, openShell, pomade, LIBRA, "sessions");
   const frame = frameOf(page);
   await expect(frame.getByTestId("agent-session-row")).toHaveCount(3);
@@ -142,20 +142,23 @@ test("the Sessions tab filters by project, and Open in Sessions opens the Worksp
   const before = pomade.fake.openedTabs.length;
   await frame.getByTestId("open-in-sessions").click();
   await expect.poll(() => pomade.fake.openedTabs.length).toBe(before + 1);
-  expect(pomade.fake.openedTabs.at(-1)).toEqual({ kind: "app", projectId: "__workspace__", route: "sessions?agent=claude-libra&project=beta" });
-  const workspace = tabFrameOf(page, "__workspace__");
-  await expect(workspace.getByTestId("page-sessions")).toHaveAttribute("aria-current", "page");
-  await expect(workspace.getByTestId("session-row")).toHaveCount(1);
-  await expect(workspace.getByTestId("session-name")).toHaveText("Tidy Beta's wiki links");
+  expect(pomade.fake.openedTabs.at(-1)).toMatchObject({ kind: "app", projectId: "alpha", route: "sessions?agent=claude-libra&project=beta" });
+  expect(pomade.fake.activeProject.id).toBe("alpha");
+  const second = await allProjectsFrame(page, pomade, "alpha");
+  await expect(second.getByTestId("sessions-scope")).toHaveText("Beta");
+  await expect(second.getByTestId("page-sessions")).toHaveAttribute("aria-current", "page");
+  await expect(second.getByTestId("session-row")).toHaveCount(1);
+  await expect(second.getByTestId("session-name")).toHaveText("Tidy Beta's wiki links");
 });
 
 test("Open in Sessions with no project names only the agent", async ({ page, openShell, pomade }) => {
   await openPage(page, openShell, pomade, LIBRA, "sessions");
   const frame = frameOf(page);
   await frame.getByTestId("open-in-sessions").click();
-  await expect.poll(() => pomade.fake.openedTabs.at(-1)).toEqual({ kind: "app", projectId: "__workspace__", route: "sessions?agent=claude-libra" });
-  const workspace = tabFrameOf(page, "__workspace__");
-  await expect(workspace.getByTestId("session-row")).toHaveCount(3);
+  await expect.poll(() => pomade.fake.openedTabs.at(-1)).toMatchObject({ kind: "app", projectId: "alpha", route: "sessions?agent=claude-libra&project=__all__" });
+  const second = await allProjectsFrame(page, pomade, "alpha");
+  await expect(second.getByTestId("sessions-scope")).toHaveText("All projects");
+  await expect(second.getByTestId("session-row")).toHaveCount(3);
 });
 
 test("role and tags are edited in place into agent.yaml, and hovering or editing never moves anything", async ({ page, openShell, pomade, sandbox, backend }) => {
@@ -289,6 +292,7 @@ test("Open CLAUDE.md, agent.yaml, settings.json and a memory file open in Pomade
   await frame.getByTestId("open-agent-yaml").click();
   await expect.poll(opened).toHaveLength(2);
   expect(opened()[1]).toEqual({ kind: "file", projectId: "alpha", path: "Apps/pomade-agents/agents/claude-libra/agent.yaml" });
+  expect(pomade.fake.activeProject.id).toBe("alpha");
 
   await frame.getByTestId("agent-more").click();
   await frame.getByTestId("menu-item-open-claude-md").click();

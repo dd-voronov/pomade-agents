@@ -6,6 +6,8 @@
 
 import { useLayoutEffect, type RefObject } from "react";
 
+import { watchSize } from "../../core/watch-size.ts";
+
 export function fitHeader(head: HTMLElement): void {
   const parts = (name: string): HTMLElement[] => [...head.querySelectorAll<HTMLElement>(`[data-fit="${name}"]`)];
   const show = (name: string, shown: boolean): void => parts(name).forEach((el) => (el.hidden = !shown));
@@ -41,8 +43,6 @@ export function useHeaderFit(head: RefObject<HTMLElement>): void {
   useLayoutEffect(() => {
     const element = head.current;
     if (element === null) return;
-    const observer = new ResizeObserver(() => fitHeader(element));
-    observer.observe(element);
-    return () => observer.disconnect();
+    return watchSize([element], () => fitHeader(element));
   }, [head]);
 }

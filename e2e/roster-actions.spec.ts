@@ -1,6 +1,6 @@
 // The Roster's actions (ARCHITECTURE §3.3, T-021), on a card and a list row, over the real backend and the
 // fake Pomade: Start session ▾ (the mode, then connected projects, the others, the Workspace) launches
-// the agent there; Sessions opens the Workspace's Sessions tab on the agent; the ⋯ menu hides an agent
+// the agent there; Sessions opens the app's second tab on the agent; the ⋯ menu hides an agent
 // from the "+" menu (with Undo) and opens its files; the role line and the tags are edited on the card
 // without moving it; an orphan is re-linked to an unclaimed agent folder or its profile removed.
 // `ROSTER_ACTION_SHOTS=<folder>` also writes screenshots of every surface.
@@ -104,13 +104,13 @@ test("a launch Pomade refuses says so in a toast", async ({ page, openShell, pom
   expect(pomade.fake.openedAgentTabs).toHaveLength(0);
 });
 
-test("Sessions opens the Workspace's Sessions tab with the Agent filter; Open › and the ⋯ menu's Open agent page open its page — in both views", async ({ page, openShell, pomade, backend }) => {
+test("Sessions opens the app's second tab with the Agent filter; Open › and the ⋯ menu's Open agent page open its page — in both views", async ({ page, openShell, pomade, backend }) => {
   const tab = await openRoster(page, openShell);
   await expect(tab.getByTestId("agent-card-claude-libra"), backend.output()).toBeVisible();
   const apps = (): unknown[] => pomade.fake.openedTabs.filter((t) => t.kind === "app" && t.route.startsWith("sessions"));
 
   await tab.getByTestId("agent-sessions-claude-libra").click();
-  await expect.poll(apps).toEqual([expect.objectContaining({ projectId: "__workspace__", route: "sessions?agent=claude-libra" })]);
+  await expect.poll(apps).toEqual([expect.objectContaining({ projectId: "agents", route: "sessions?agent=claude-libra&project=__all__" })]);
   await tabButton(page, pomade, "agents").click();
 
   await tab.getByTestId("roster-view-list").click();
@@ -120,7 +120,8 @@ test("Sessions opens the Workspace's Sessions tab with the Agent filter; Open �
   await shoot(page, "more-menu-list");
   await menu.getByTestId("menu-item-sessions").click();
   await expect.poll(apps).toHaveLength(2);
-  expect(apps()[1]).toMatchObject({ projectId: "__workspace__", route: "sessions?agent=claude-pm" });
+  expect(apps()[1]).toMatchObject({ projectId: "agents", route: "sessions?agent=claude-pm&project=__all__" });
+  expect(pomade.fake.activeProject.id).toBe("agents");
   await tabButton(page, pomade, "agents").click();
 
   await tab.getByTestId("agent-more-claude-pm").click();

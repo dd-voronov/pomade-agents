@@ -38,7 +38,7 @@ export interface ListRowProps {
 export function ListRow({ session, workspace, names, fork, now, selected, marks, events, note }: ListRowProps): ReactElement {
   const { summary } = session;
   const meta = rowMeta(session, workspace, names);
-  /** Where the agent is in `meta`: the project comes first in the Workspace's tab. */
+  /** Where the agent is in `meta`: the project comes first in the list of all projects. */
   const agentAt = workspace ? 1 : 0;
   const live = liveTitle(session, now);
   return (

@@ -23,6 +23,32 @@
   overflow: auto;
 }
 
+/* The way back, after the areas. */
+.back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2) 0 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.back:hover {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
 /* The app's Settings (ARCHITECTURE §3.8), at the bar's right end. */
 .gear {
   display: inline-flex;
@@ -48,4 +74,16 @@
 .gear[aria-current="page"] {
   background: var(--active-bg);
   color: var(--text);
+}
+
+@container bar (max-width: 720px) {
+  .back {
+    justify-content: center;
+    width: 24px;
+    padding: 0;
+  }
+
+  .back > span {
+    display: none;
+  }
 }

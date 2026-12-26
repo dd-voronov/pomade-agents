@@ -5,6 +5,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 
+import { watchSize } from "../core/watch-size.ts";
 import { Highlighted } from "./Highlight.tsx";
 import styles from "./DetailPanel.module.css";
 
@@ -26,9 +27,7 @@ export function ClampedText({ text, lines, from, testId }: ClampedTextProps): Re
     if (element === null || expanded) return;
     const measure = (): void => setOverflows(element.scrollHeight > element.clientHeight + 1);
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    return watchSize([element], measure);
   }, [expanded, text]);
 
   return (

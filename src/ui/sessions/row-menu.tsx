@@ -2,7 +2,7 @@
 // it was opened on (no Move to project for one reported for a group; Dismiss for a crashed one), then Set status and
 // Change kind. The first ones show only when the menu acts on that session alone; Set status, Change kind and Analyze act on
 // every checked session when the row is one of several checked. Also the Move to project and the Kind menus themselves,
-// which the detail panel's buttons open too.
+// which the detail panel's buttons open too, and the menu beside the title of Sessions.
 
 import type { SessionStatus } from "pomade-kit/protocol";
 import { SESSION_STATUSES } from "pomade-kit/protocol";
@@ -17,6 +17,7 @@ import { KindGlyph } from "./KindIcon.tsx";
 import { openKind, openLabel, openRefusal } from "./open-model.ts";
 import { OpenGlyph } from "./OpenGlyph.tsx";
 import { canMove } from "./reported-model.ts";
+import { scopeOptions } from "./scope-model.ts";
 import { StatusMark } from "./StatusGroup.tsx";
 import { STATUS_LABELS, statusKey, statusOf } from "./table-model.ts";
 
@@ -114,5 +115,17 @@ export function moveMenuEntries(session: Session, targets: readonly MoveTarget[]
         },
       }),
     ),
+  ];
+}
+
+/** Whose sessions to list: `scope` is the choice now. */
+export function scopeMenuEntries(projects: readonly { id: string; name: string }[], scope: string, choose: (scope: string) => void, search: { value: string; onChange: (query: string) => void }): MenuEntry[] {
+  const { searched, all, found } = scopeOptions(projects, search.value);
+  const item = ({ id, label }: { id: string; label: string }): MenuEntry => ({ kind: "item", id: `scope-${id}`, label, checked: id === scope, run: () => choose(id) });
+  return [
+    ...(searched ? [{ kind: "search" as const, placeholder: "Search projects", ...search }] : []),
+    ...(all === null ? [] : [item(all), { kind: "separator" as const }]),
+    ...found.map(item),
+    ...(found.length === 0 ? [{ kind: "note" as const, text: "Nothing found" }] : []),
   ];
 }

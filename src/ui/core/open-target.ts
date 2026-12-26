@@ -4,11 +4,13 @@
 import { createContext, useContext } from "react";
 
 import type { Outcome } from "../../shared/graph-page.ts";
-import { SETTINGS_ROUTE, analysisRoute, graphRoute, sessionResultsRoute, sessionsRoute, type AnalysisPage } from "./routes.ts";
+import { SETTINGS_ROUTE, analysisRoute, graphRoute, sessionResultsRoute, sessionsFilterRoute, sessionsRoute, type AnalysisPage, type SessionsPreset } from "./routes.ts";
 
 export type Target =
   /** A session in the Sessions area; `results`: with what the analysis found in it open. */
   | { kind: "session"; id: string; results?: boolean }
+  /** The list of Sessions with filters on: a project's, those of no project (`WORKSPACE_PROJECT_ID`), or all (`ALL_SESSIONS`). */
+  | { kind: "sessions"; preset: SessionsPreset; project: string }
   /** A piece, a topic or a session of the knowledge graph, by its id there. */
   | { kind: "piece"; id: string }
   /** What came from a session, in the Graph's list; `outcome`: only what became this. `apart`: in the tab the app keeps for it, so the page that
@@ -23,6 +25,8 @@ export function targetRoute(target: Target): string {
   switch (target.kind) {
     case "session":
       return target.results === true ? sessionResultsRoute(target.id) : sessionsRoute(target.id);
+    case "sessions":
+      return sessionsFilterRoute({ ...target.preset, project: target.project });
     case "piece":
       return analysisRoute("graph", target.id);
     case "graph":

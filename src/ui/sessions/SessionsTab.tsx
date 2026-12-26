@@ -2,8 +2,9 @@
 // filters) or, while rows are checked, the bulk bar in its row, then — while no session is
 // selected — the table of the scope's sessions, or — once one is — the list with the detail panel
 // (ARCHITECTURE §2.7). A state page shows while the stores are read, when the scope has none, or in the
-// table when nothing matches the search and filters. The scope is the project the tab was opened in
-// (`welcome.project`); a tab keeps it. The selection is the tab's route (`useSelection`); the
+// table when nothing matches the search and filters. The scope is whose sessions are listed: the tab's own
+// project (`welcome.project`) until another, all of them or those of none are chosen beside the title
+// (`core/sessions-project.ts`). The scope and the selection (`useSelection`) are the tab's route; the
 // search, the filters, the checked rows, the menus (a row's, Move to project, Kind, a filter's) and the
 // toast are the tab's own. A session moved out of the scope leaves the rows, and the panel closes.
 //
@@ -28,15 +29,17 @@ import type { HostClient } from "pomade-kit/sdk";
 import { useAnalyze } from "../analysis/data/useAnalyze.ts";
 import { mayAnalyze, menuOfferOf } from "../analysis/results/results-model.ts";
 import { useGlance } from "../analysis/results/useAnalysis.ts";
-import { SearchIcon, SessionsIcon } from "../core/icons.tsx";
-import { sessionOf, sessionResultsRoute, sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
+import { CaretIcon, SearchIcon, SessionsIcon } from "../core/icons.tsx";
+import { useOpenTarget } from "../core/open-target.ts";
+import { usePageShown } from "../core/page.ts";
+import { SESSIONS_ROUTE, sessionOf, sessionResultsRoute, sessionsPresetOf, sessionsProjectOf, sessionsRoute, withSessionsProject } from "../core/routes.ts";
+import { ALL_SESSIONS, ownChoice } from "../core/sessions-project.ts";
 import { Menu, type MenuAnchor, type MenuEntry } from "../core/Menu.tsx";
 import { StatePage } from "../core/StatePage.tsx";
 import { useBackendInfo } from "../core/useBackendInfo.ts";
 import { useNow } from "../core/useNow.ts";
 import { useProjectList } from "../core/useProjects.ts";
 import { useProviderAgents } from "../core/useProviderAgents.ts";
-import { ALL_PROJECTS } from "../core/useScopeName.ts";
 import { useToast } from "../core/useToast.ts";
 import { isSessionKind, type SessionKind } from "../../shared/session-kinds.ts";
 import type { Session } from "../../shared/sessions.ts";
@@ -44,13 +47,14 @@ import { BulkBar } from "./BulkBar.tsx";
 import { NONE_CHECKED, extended, headerClick, headerState, pruned, targetsOf, toggled as toggledCheck, withAll, withRange, type Checked } from "./check-model.ts";
 import { draftNote } from "./detail-model.ts";
 import { DetailPanel } from "./DetailPanel.tsx";
-import { WORKSPACE_TARGET, moveTargets, nameToSave } from "./edit-model.ts";
+import { moveTargets, nameToSave } from "./edit-model.ts";
 import { SearchPattern } from "./Highlight.tsx";
 import { isDoubleClick, type RowEvents } from "./row-events.ts";
 import { KIND_LABELS } from "./kind-model.ts";
 import { KindGlyph } from "./KindIcon.tsx";
-import { kindMenuEntries, moveMenuEntries, rowMenuEntries } from "./row-menu.tsx";
+import { kindMenuEntries, moveMenuEntries, rowMenuEntries, scopeMenuEntries } from "./row-menu.tsx";
 import { ofGroup, providerName, type ReportedNames } from "./reported-model.ts";
+import { scopeLabel } from "./scope-model.ts";
 import { listRows, openTab, revealInTable, step, tableOrder, type PickedTab } from "./selection-model.ts";
 import { Reported } from "./SessionMark.tsx";
 import { SessionsList } from "./SessionsList.tsx";
@@ -79,8 +83,8 @@ const NO_SESSIONS: readonly Session[] = [];
 /** Every group shows all its rows: a search's or filter's matches are never cut to the latest. */
 const EVERY_STATUS: ReadonlySet<SessionStatus> = new Set(SESSION_STATUSES);
 
-const ALL_LABELS: Record<FilterKind, string> = { project: "All projects", agent: "All agents", kind: "All kinds", startedBy: "Anyone", folder: "All folders" };
-const FILTER_MENU_LABELS: Record<FilterKind, string> = { project: "Project filter", agent: "Agent filter", kind: "Kind filter", startedBy: "Started by filter", folder: "Folder filter" };
+const ALL_LABELS: Record<FilterKind, string> = { agent: "All agents", kind: "All kinds", startedBy: "Anyone", folder: "All folders" };
+const FILTER_MENU_LABELS: Record<FilterKind, string> = { agent: "Agent filter", kind: "Kind filter", startedBy: "Started by filter", folder: "Folder filter" };
 
 const toggled = (set: ReadonlySet<SessionStatus>, status: SessionStatus): Set<SessionStatus> => {
   const next = new Set(set);
@@ -101,12 +105,14 @@ function modifiers(event: KeyboardEvent): "none" | "shift" | "command" | "other"
   return event.shiftKey ? "shift" : "none";
 }
 
-/** The menu open now: a row's, Move to project under the detail panel's button, Kind — for `ids`, under the
+/** The menu open now: the title's, a row's, Move to project under the detail panel's button, Kind — for `ids`, under the
  *  panel's or the bulk bar's button or in the row menu's place — or a filter's under its button. */
 type OpenMenu =
   | { kind: "row" | "move"; session: string; anchor: MenuAnchor }
   | { kind: "kind"; ids: readonly string[]; from: "row" | "panel" | "bulk"; anchor: MenuAnchor }
-  | { kind: "filter"; filter: FilterKind; anchor: MenuAnchor };
+  | { kind: "filter"; filter: FilterKind; anchor: MenuAnchor }
+  /** Whose sessions to list, with what is typed in its search. */
+  | { kind: "project"; query: string; anchor: MenuAnchor };
 
 export function SessionsTab({ host, route, navigate }: { host: HostClient; route: string; navigate: (route: string) => void }): ReactElement {
   const { copy, update } = useSessions(host);
@@ -125,9 +131,11 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     return [...new Set([workspaceReal, workspace].filter((root) => root !== null))];
   }, [backend]);
   const now = useNow(CLOCK_MS);
-  const scope = host.welcome.project;
-  const workspace = scope.id === WORKSPACE_PROJECT_ID;
-  const scopeName = workspace ? ALL_PROJECTS : (names.get(scope.id) ?? scope.name);
+  const openTarget = useOpenTarget();
+  const isShown = usePageShown();
+  const scope = sessionsProjectOf(route) ?? ownChoice(host.welcome);
+  const everything = scope === ALL_SESSIONS;
+  const scopeName = scopeLabel(scope, names, host.welcome.project);
 
   const [selectedId, select] = useSelection(route, navigate);
   const [lastSelected, setLastSelected] = useState<string | null>(null);
@@ -156,40 +164,57 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   };
 
   const [query, setQuery] = useState("");
-  // A route may preset the agent, project and Started by filters (`sessions?agent=…`: the agent page's Open in Sessions).
+  // A route may preset the agent and Started by filters (`sessions?agent=…`: the agent page's Open in Sessions).
   const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTERS, ...sessionsPresetOf(route) }));
   useEffect(() => {
     const preset = sessionsPresetOf(route);
     if (preset !== null) setFilters({ ...NO_FILTERS, ...preset });
   }, [route]);
   const [showHidden, setShowHidden] = useState(false);
+  // What was picked among other sessions goes with them, and folders are named after the scope. The search and the other filters stay.
+  const [listed, setListed] = useState(scope);
+  if (listed !== scope) {
+    setListed(scope);
+    setFilters((on) => ({ ...on, folder: null }));
+    setChecked(NONE_CHECKED);
+    setAnchor(null);
+    setLastSelected(null);
+    setMenu(null);
+    setRenaming(null);
+  }
   const searchRef = useRef<HTMLInputElement>(null);
   const pattern = useMemo(() => searchPattern(query), [query]);
   // Typing stays quick over thousands of sessions: the rows follow the field when React has time.
   const rowsPattern = useDeferredValue(pattern);
 
-  const inTab = useCallback((session: Session) => isListed(session, scope.id, showHidden), [scope.id, showHidden]);
-  const inScopeAll = useMemo(() => (copy === null ? NO_SESSIONS : [...copy.byId.values()].filter((session) => inScope(session, scope.id))), [copy, scope.id]);
+  const inTab = useCallback((session: Session) => isListed(session, scope, showHidden), [scope, showHidden]);
+  const inScopeAll = useMemo(() => (copy === null ? NO_SESSIONS : [...copy.byId.values()].filter((session) => inScope(session, scope))), [copy, scope]);
   /** The sessions the tab lists: the scope's, the hidden ones only while they are shown. */
   const scoped = useMemo(() => inScopeAll.filter(inTab), [inScopeAll, inTab]);
-  const groups = groupByStatus(scoped, scope.id);
+  const groups = groupByStatus(scoped, scope);
   /** The work sessions the header counts and sums: never a hidden one. */
   const counted = useMemo(() => workSessions(inScopeAll.filter((session) => session.hidden === null)), [inScopeAll]);
   const count = counted.length;
   const hiddenCount = inScopeAll.filter((session) => session.hidden !== null).length;
   const criteria: Criteria = useMemo(
-    () => ({ pattern: rowsPattern, filters, folder: (session) => folderOf(session, workspace, workspaceRoots) }),
-    [rowsPattern, filters, workspace, workspaceRoots],
+    () => ({ pattern: rowsPattern, filters, folder: (session) => folderOf(session, everything || scope === WORKSPACE_PROJECT_ID, workspaceRoots) }),
+    [rowsPattern, filters, everything, scope, workspaceRoots],
   );
   const filtering = isFiltering(criteria);
   /** The rows the tab shows: the scope's sessions, or a search's or filter's matches. */
   const shown = useMemo(
-    () => (isFiltering(criteria) ? groupByStatus(scoped.filter((session) => matches(session, criteria)), scope.id) : null),
-    [scoped, criteria, scope.id],
+    () => (isFiltering(criteria) ? groupByStatus(scoped.filter((session) => matches(session, criteria)), scope) : null),
+    [scoped, criteria, scope],
   ) ?? groups;
   const matchTotal = SESSION_STATUSES.reduce((sum, status) => sum + shown[status].length, 0);
   const shownExpanded = filtering ? EVERY_STATUS : expanded;
   const candidate = selectedId === null ? undefined : copy?.byId.get(selectedId);
+  // A hidden session that a link or a reload opens brings the hidden ones into the list, once: they can be hidden again.
+  const [arrived, setArrived] = useState<string | null>(null);
+  if (arrived !== (candidate?.id ?? null)) {
+    setArrived(candidate?.id ?? null);
+    if (candidate !== undefined && candidate.hidden !== null) setShowHidden(true);
+  }
   const selected = candidate !== undefined && inTab(candidate) ? candidate : null;
   const tab = selected === null ? null : openTab(selected, picked);
   const daysActive = useDaysActive(host, selected !== null && ofGroup(selected) ? selected : null);
@@ -225,14 +250,17 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     select(id);
   };
 
-  /** Show a session of the chain of who started whom: here when the tab lists it, else in the Workspace's
-   *  tab, which lists every one. */
+  /** Show a session of the chain of who started whom: here when it is of the scope, else where a link to it leads. */
   const follow = (id: string): void => {
     const session = copy?.byId.get(id);
-    if (session !== undefined && inTab(session)) return onSelect(id);
-    host.tabs.openApp({ route: sessionsRoute(id), projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => {
-      toasts.show("The session was not shown.", null, err instanceof Error ? err.message : String(err));
-    });
+    if (session === undefined || !inScope(session, scope)) return openTarget({ kind: "session", id });
+    onSelect(id);
+  };
+
+  /** List the sessions of `project`; the selected one stays open when it is one of them. */
+  const chooseScope = (project: string): void => {
+    const stays = candidate !== undefined && inScope(candidate, project);
+    navigate(withSessionsProject(stays ? route : SESSIONS_ROUTE, project));
   };
 
   /** Select the session and show its name as a field. */
@@ -294,7 +322,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const selectedNow = useRef(selectedId);
   selectedNow.current = selectedId;
   const onMoved = (moved: Session): void => {
-    if (inScope(moved, scope.id)) return;
+    if (inScope(moved, scope)) return;
     setLastSelected((id) => (id === moved.id ? null : id));
     if (selectedNow.current === moved.id) {
       setRenaming(null);
@@ -351,6 +379,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   };
 
   useEffect(() => {
+    if (!isShown) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || inAField(event.target)) return;
       const keys = modifiers(event);
@@ -440,7 +469,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
   const noteOf = (session: Session): string | undefined =>
     noteDraft !== null && noteDraft.session === session.id ? draftNote(noteDraft.text) : session.record?.note;
 
-  const menuSession = menu === null || menu.kind === "filter" || menu.kind === "kind" ? undefined : copy?.byId.get(menu.session);
+  const menuSession = menu?.kind === "row" || menu?.kind === "move" ? copy?.byId.get(menu.session) : undefined;
 
   /** A filter's menu: "All …" ("Anyone"), then every value the tab's sessions hold, each with its count. */
   const filterEntries = (kind: FilterKind): MenuEntry[] => {
@@ -466,7 +495,6 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     kind: isSessionKind(filters.kind) ? KIND_LABELS[filters.kind] : null,
     startedBy: filters.startedBy === null ? null : `Started by ${filters.startedBy === STARTED_BY_ME ? "Me" : providerName(filters.startedBy, reported.agents)}`,
     folder: filters.folder === null ? null : folderLabel(filters.folder),
-    project: filters.project === null ? null : filters.project === WORKSPACE_PROJECT_ID ? WORKSPACE_TARGET : (names.get(filters.project) ?? filters.project),
   };
 
   const noMatches = (
@@ -491,7 +519,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     );
   } else if (scoped.length === 0) {
     body = (
-      <StatePage icon={<SessionsIcon size={20} />} title={`No sessions in ${workspace ? "the Workspace" : scopeName} yet`} testId="sessions-empty">
+      <StatePage icon={<SessionsIcon size={20} />} title={everything ? "No sessions yet" : `No sessions in ${scopeName} yet`} testId="sessions-empty">
         {copy.indexing
           ? "The agents' session stores are still being read."
           : "Start an agent from the + menu. Its session shows up here within a couple of seconds, as Active."}
@@ -514,7 +542,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           drop={drag.drop}
           expanded={expanded}
           onToggleExpanded={(status) => setExpanded((set) => toggled(set, status))}
-          workspace={workspace}
+          workspace={everything}
           names={names}
           byId={copy.byId}
           now={now}
@@ -575,8 +603,9 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     const state = headerState(checked, order);
     body = (
       <SessionsTable
+        key={scope}
         groups={shown}
-        workspace={workspace}
+        workspace={everything}
         names={names}
         byId={copy.byId}
         now={now}
@@ -600,9 +629,18 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     <div className={styles.tab} data-checking={checked.size > 0 ? "" : undefined} onClickCapture={onTabClick}>
       <header className={styles.head}>
         <h1 className={styles.title}>Sessions</h1>
-        <span className={styles.scope} data-testid="sessions-scope">
-          {scopeName}
-        </span>
+        <button
+          type="button"
+          className={styles.scope}
+          title="Choose whose sessions to list"
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === "project"}
+          data-testid="sessions-scope"
+          onClick={(event) => setMenu({ kind: "project", query: "", anchor: event.currentTarget.getBoundingClientRect() })}
+        >
+          <span>{scopeName}</span>
+          <CaretIcon size={12} />
+        </button>
         {copy !== null && (
           <span
             className={styles.sum}
@@ -656,7 +694,6 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
               const first = shownOrder()[0];
               if (first !== undefined) onSelect(first);
             }}
-            workspace={workspace}
             labels={filterLabels}
             openFilter={menu?.kind === "filter" ? menu.filter : null}
             onOpenFilter={(filter, anchor) => setMenu({ kind: "filter", filter, anchor })}
@@ -668,6 +705,15 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
       <SearchPattern.Provider value={rowsPattern}>
         <Reported.Provider value={reported}>{body}</Reported.Provider>
       </SearchPattern.Provider>
+      {menu?.kind === "project" && (
+        <Menu
+          label="Project"
+          testId="scope-menu"
+          anchor={menu.anchor}
+          onClose={closeMenu}
+          entries={scopeMenuEntries(projects, scope, chooseScope, { value: menu.query, onChange: (query) => setMenu({ ...menu, query }) })}
+        />
+      )}
       {menu?.kind === "row" && menuSession !== undefined && (
         <Menu
           label="Session"

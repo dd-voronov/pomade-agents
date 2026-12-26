@@ -149,14 +149,14 @@ test.describe("with sessions", () => {
     }
   });
 
-  test("a click on the card, the row or a button opens the Workspace's Sessions filtered to the provider; the agent's name opens the agent", async ({ page, pomade, backend }) => {
+  test("a click on the card, the row or a button opens the sessions of all projects filtered to the provider; the agent's name opens the agent", async ({ page, pomade, backend }) => {
     await page.setViewportSize({ width: 1600 + CHROME, height: 960 });
     await apiServed(pomade, backend.output);
     await PROVIDER.reportAgent(pomade.fake);
     await PROVIDER.reportSessions(pomade.fake, REPORTED);
     const tab = await rosterOf(page, pomade);
     const opened = (): unknown[] => pomade.fake.openedTabs.filter((t) => t.kind === "app" && t.route.startsWith("sessions")).map((t) => (t.kind === "app" ? [t.projectId, t.route] : null));
-    const target = ["__workspace__", "sessions?startedBy=harbor"];
+    const target = ["agents", "sessions?project=__all__&startedBy=harbor"];
     let clicks = 0;
     for (const view of ["cards", "list"] as const) {
       await tab.getByTestId(`roster-view-${view}`).click();
@@ -171,6 +171,7 @@ test.describe("with sessions", () => {
     await tab.getByTestId("provider-agent-harbor-claude").click();
     await expect(tab.getByTestId("agent-name")).toHaveText("Claude");
     expect(opened()).toHaveLength(clicks);
+    expect(pomade.fake.activeProject.id).toBe("agents");
   });
 });
 

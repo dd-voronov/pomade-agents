@@ -1,0 +1,4 @@
+/* The page lies in the tab's view as if nothing were around it. */
+.box {
+  display: contents;
+}

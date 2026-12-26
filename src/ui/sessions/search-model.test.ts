@@ -163,18 +163,18 @@ describe("highlighting", () => {
 describe("folders", () => {
   const roots = ["/real/ws", "/ws"];
 
-  it("in a project's tab: relative to the project, the root as \"project root\"", () => {
+  it("in a project's list: relative to the project, the root as \"project root\"", () => {
     expect(folderOf(session({ cwd: "/ws/Projects/a/docs", folderInProject: "docs" }), false, roots)).toEqual({ key: "p:docs", label: "docs" });
     expect(folderOf(session({ cwd: "/ws/Projects/a", folderInProject: "" }), false, roots)).toEqual({ key: "p:", label: "project root" });
   });
 
-  it("in the Workspace's tab: relative to the workspace, either way it is named", () => {
+  it("in the list of all projects: relative to the workspace, either way it is named", () => {
     expect(folderOf(session({ cwd: "/ws/Projects/a/docs", folderInProject: "docs" }), true, roots)).toEqual({ key: "w:Projects/a/docs", label: "Projects/a/docs" });
     expect(folderOf(session({ cwd: "/real/ws/Projects/a", folderInProject: "" }), true, roots)).toEqual({ key: "w:Projects/a", label: "Projects/a" });
     expect(folderOf(session({ cwd: "/ws" }), true, roots)).toEqual({ key: "w:", label: "workspace root" });
   });
 
-  it("in the Workspace's tab, a folder reached through a symlink: from the project's folder", () => {
+  it("in the list of all projects, a folder reached through a symlink: from the project's folder", () => {
     const s = session({ cwd: "/elsewhere/a/docs", folderInProject: "docs", record: { projectRoot: "Projects/a" } });
     expect(folderOf(s, true, roots)).toEqual({ key: "w:Projects/a/docs", label: "Projects/a/docs" });
   });
@@ -210,8 +210,6 @@ describe("filters", () => {
   it("leave the sessions that pass the search and every filter", () => {
     expect(ids(criteria())).toEqual(["c1", "c2", "x1", "w1"]);
     expect(ids(criteria({ filters: { ...NO_FILTERS, agent: "codex" } }))).toEqual(["x1", "w1"]);
-    expect(ids(criteria({ filters: { ...NO_FILTERS, project: "b" } }))).toEqual(["c2", "x1"]);
-    expect(ids(criteria({ filters: { ...NO_FILTERS, project: WORKSPACE_PROJECT_ID } }))).toEqual(["w1"]);
     expect(ids(criteria({ filters: { ...NO_FILTERS, folder: "w:Projects/a/docs" } }))).toEqual(["c2"]);
     expect(ids(criteria({ pattern: pattern("needle"), filters: { ...NO_FILTERS, agent: "claude" } }))).toEqual(["c1"]);
   });

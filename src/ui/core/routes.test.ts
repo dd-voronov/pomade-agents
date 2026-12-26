@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NEW_AGENT_ROUTE, agentPageOf, analysisPageOf, analysisRoute, graphKeysOf, graphRoute, agentProjectOf, agentRoute, agentSessionsRoute, cloneSourceOf, isNewAgentRoute, newAgentRoute, selectedSessionOf, sessionOf, sessionResultsRoute, sessionsFilterRoute, sessionsPresetOf, sessionsRoute, viewFor } from "./routes.ts";
+import { NEW_AGENT_ROUTE, agentPageOf, analysisPageOf, analysisRoute, graphKeysOf, graphRoute, agentProjectOf, agentRoute, agentSessionsRoute, cloneSourceOf, isNewAgentRoute, newAgentRoute, selectedSessionOf, sessionOf, sessionResultsRoute, sessionsFilterRoute, sessionsPresetOf, sessionsProjectOf, sessionsRoute, viewFor, withSessionsProject } from "./routes.ts";
 
 describe("viewFor", () => {
   it("shows Live now in the panel, whatever the route", () => {
@@ -153,13 +153,34 @@ describe("the Sessions route's preset filters", () => {
 
   it("round-trips ids with characters a route cannot hold as they are, and shows the Sessions view", () => {
     const preset = { agent: "a/b&c=d", project: "ünï %41", startedBy: "pomade-crew" };
-    expect(sessionsPresetOf(sessionsFilterRoute(preset))).toEqual(preset);
+    expect(sessionsPresetOf(sessionsFilterRoute(preset))).toEqual({ agent: preset.agent, startedBy: preset.startedBy });
+    expect(sessionsProjectOf(sessionsFilterRoute(preset))).toBe(preset.project);
     expect(viewFor("tab", sessionsFilterRoute(preset))).toBe("sessions");
     expect(selectedSessionOf(sessionsFilterRoute(preset))).toBeNull();
   });
 
   it("presets nothing on any other route", () => {
-    for (const route of ["sessions", "", "sessions?", "sessions?other=1", "sessions/a", "roster?agent=a"]) expect(sessionsPresetOf(route)).toBeNull();
+    for (const route of ["sessions", "", "sessions?", "sessions?other=1", "sessions?project=p-1", "sessions/a", "roster?agent=a"]) expect(sessionsPresetOf(route)).toBeNull();
+  });
+});
+
+describe("the project whose sessions a Sessions route lists", () => {
+  it("stands beside the session, its results and the presets", () => {
+    for (const route of ["sessions", "sessions/a%2Fb", "sessions/a%2Fb/results", "sessions?agent=claude"]) {
+      const of = withSessionsProject(route, "p 1");
+      expect(sessionsProjectOf(of), of).toBe("p 1");
+      expect(sessionOf(of), of).toEqual(sessionOf(route));
+      expect(sessionsPresetOf(of), of).toEqual(sessionsPresetOf(route));
+      expect(viewFor("tab", of)).toBe("sessions");
+      expect(withSessionsProject(of, null)).toBe(route);
+      expect(sessionsProjectOf(withSessionsProject(of, "other"))).toBe("other");
+    }
+  });
+
+  it("is none on another route, and on one that does not say", () => {
+    for (const route of ["", "sessions", "sessions?project=", "sessions?agent=a", "roster/a/sessions?project=p", "numbers?project=p"]) expect(sessionsProjectOf(route), route).toBeNull();
+    expect(withSessionsProject("", "p")).toBe("sessions?project=p");
+    expect(withSessionsProject("", null)).toBe("");
   });
 });
 

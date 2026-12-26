@@ -1,6 +1,6 @@
 // The Sessions tab's selected session is the tab's route (`sessions/<id>`), so a reload, a restart
 // of Pomade and a link to the route all open it again. Selecting navigates the tab by itself
-// (`useRoute`'s `navigate`, `tabs.setRoute`): the view changes at once and nothing comes back, so
+// (the page's `navigate`, `tabs.setRoute`): the view changes at once and nothing comes back, so
 // quick ↑ ↓ presses never step back. A route Pomade navigates the tab to selects what it names.
 
 import { useCallback } from "react";

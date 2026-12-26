@@ -15,6 +15,7 @@ import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import { createSandbox, type Sandbox } from "../harness/sandbox.ts";
 import { STEPS_FOLDER } from "../src/command/steps-folder.ts";
 import { PROVIDER_AGENTS_METHOD } from "../src/shared/providers.ts";
+import { ALL_PROJECTS_TAB } from "../src/ui/core/sessions-project.ts";
 import { APP_URL } from "./ports.ts";
 
 export interface Shell {
@@ -48,9 +49,9 @@ interface Fixtures {
   openShell: (page: Page) => Promise<Shell>;
 }
 
-/** The frame element of the app's tab in a project's tab strip. */
+/** The frame element of the app's tab in a project's tab strip: the one opened first, before any keyed tab. */
 export function tabFrameElement(page: Page, projectId: string): Locator {
-  return page.locator(`iframe[data-surface="tab"][data-project-id="${projectId}"]`);
+  return page.locator(`iframe[data-surface="tab"][data-project-id="${projectId}"]`).first();
 }
 
 /** The app's tab frame in a project's tab strip. */
@@ -64,6 +65,15 @@ export function tabButton(page: Page, pomade: FakePomade, projectId: string): Lo
   if (tab === undefined) throw new Error(`the app has no tab open in ${projectId}`);
   return page.getByTestId(`tab-${tab.tabId}`);
 }
+
+/** A tab the app opened beside its own in a project, by its key and title, once it is open. */
+export async function keyedFrame(page: Page, pomade: FakePomade, projectId: string, { key, title }: { key: string; title: string }): Promise<FrameLocator> {
+  const find = () => pomade.fake.appTabs.find((tab) => tab.projectId === projectId && tab.key === key);
+  await expect.poll(() => find()?.title, { message: `the tab ${key} of ${projectId}` }).toBe(title);
+  return page.getByTestId(`tab-frame-${find()?.tabId ?? ""}`).contentFrame();
+}
+export const allProjectsFrame = (page: Page, pomade: FakePomade, projectId: string): Promise<FrameLocator> => keyedFrame(page, pomade, projectId, ALL_PROJECTS_TAB);
+export const graphFrame = (page: Page, pomade: FakePomade, projectId: string): Promise<FrameLocator> => keyedFrame(page, pomade, projectId, { key: "graph", title: "Agents · Graph" });
 
 /** Open `pomade`'s window, hosting the built app, in `page`. */
 export async function openWindow(page: Page, pomade: FakePomade): Promise<Shell> {

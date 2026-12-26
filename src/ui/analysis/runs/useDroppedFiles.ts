@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 
+import { usePageShown } from "../../core/page.ts";
+
 const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") === true;
 
 /** Files dropped anywhere on the page go to `take`. True while some are held over it. */
 export function useDroppedFiles(take: (files: File[]) => void): boolean {
+  const isShown = usePageShown();
   const [over, setOver] = useState(false);
   const taking = useRef(take);
   useEffect(() => {
     taking.current = take;
   });
   useEffect(() => {
+    if (!isShown) return;
     // Each element under the pointer is entered before the one before it is left.
     let depth = 0;
     const enter = (event: DragEvent): void => {
@@ -38,6 +42,6 @@ export function useDroppedFiles(take: (files: File[]) => void): boolean {
     return () => {
       for (const [name, on] of Object.entries(all)) window.removeEventListener(name as "drop", on);
     };
-  }, []);
+  }, [isShown]);
   return over;
 }

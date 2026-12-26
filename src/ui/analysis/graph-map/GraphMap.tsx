@@ -7,6 +7,7 @@ import type { GraphMap as Map, GraphMapSettings, SetGraphMapParams } from "../..
 import button from "../../core/FilterButton.module.css";
 import { AnalysisIcon, EyeOffIcon, PlusIcon, UnpluggedIcon, WarningIcon } from "../../core/icons.tsx";
 import { Button } from "../../core/Button.tsx";
+import { usePageShown } from "../../core/page.ts";
 import { StatePage } from "../../core/StatePage.tsx";
 import type { ShowToast } from "../../core/useToast.ts";
 import { hideTheSame } from "../data/map-settings.ts";
@@ -138,8 +139,10 @@ export default function GraphMap({ host, now, views, goTo, onList, toast }: Grap
 
   // ── The map on its canvas ──
   const onClick = useRef<(hit: Hit | null) => void>(() => undefined);
+  // A map that no one sees gives its memory back; it comes again where it was looked at.
+  const isShown = usePageShown();
   useEffect(() => {
-    if (stage.current === null) return;
+    if (stage.current === null || !isShown) return;
     const made = MapView.on(stage.current, "night", {
       onHover: (hit, { x, y }) => {
         made?.canvas.toggleAttribute("data-on", hit !== null);
@@ -164,7 +167,7 @@ export default function GraphMap({ host, now, views, goTo, onList, toast }: Grap
       setView(null);
       setDrawn(null);
     };
-  }, [onProblem]);
+  }, [onProblem, isShown]);
 
   const map = view === "none" ? null : view;
   useEffect(() => map?.setLook(look), [map, look]);
@@ -237,6 +240,7 @@ export default function GraphMap({ host, now, views, goTo, onList, toast }: Grap
   };
 
   useEffect(() => {
+    if (!isShown) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "/" && !(event.target instanceof HTMLInputElement)) {
@@ -250,7 +254,7 @@ export default function GraphMap({ host, now, views, goTo, onList, toast }: Grap
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [choice, choose, map]);
+  }, [choice, choose, map, isShown]);
 
   const zoomIn = (): void => {
     if (map === null || shown === null || card?.is !== "card") return;

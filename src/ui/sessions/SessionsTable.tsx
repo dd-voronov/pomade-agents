@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElemen
 import { SESSION_STATUSES, type SessionStatus } from "pomade-kit/protocol";
 
 import type { Session } from "../../shared/sessions.ts";
+import { watchSize } from "../core/watch-size.ts";
 import type { Checked } from "./check-model.ts";
 import { Checkbox } from "./Checkbox.tsx";
 import type { RowEvents } from "./row-events.ts";
@@ -20,7 +21,7 @@ import type { StatusDrop } from "./useStatusDrag.ts";
 
 export interface SessionsTableProps {
   groups: Record<SessionStatus, readonly Session[]>;
-  /** The Workspace's tab: every session, with a Project column. */
+  /** The sessions of all projects, with a Project column. */
   workspace: boolean;
   /** Project names by id. */
   names: ReadonlyMap<string, string>;
@@ -53,9 +54,7 @@ function useWidth(): [RefObject<HTMLDivElement>, number | null] {
     const element = ref.current;
     if (element === null) return;
     setWidth(element.clientWidth);
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
+    return watchSize([element], () => setWidth(element.clientWidth));
   }, []);
   return [ref, width];
 }

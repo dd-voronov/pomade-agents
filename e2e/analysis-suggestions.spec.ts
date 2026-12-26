@@ -266,6 +266,8 @@ test.describe("over a stand-in for the backend", () => {
     await expect(tab.getByTestId("schedule-line")).toHaveText("Runs only when you start it. Switch to run automatically");
     await tab.getByTestId("schedule").click();
     await expect(tab.getByTestId("schedule-line")).toContainText("Runs by itself");
+    // The line changes before the call arrives, which is not the one to be refused.
+    await expect.poll(() => from.calls.filter(({ method }) => method === ANALYSIS_SET_SCHEDULE_METHOD).length).toBe(2);
     from.failing.set(ANALYSIS_SET_SCHEDULE_METHOD, new HostError("io-error", "The job file cannot be written"));
     await tab.getByTestId("schedule").click();
     await expect(toast).toContainText("The job file cannot be written");

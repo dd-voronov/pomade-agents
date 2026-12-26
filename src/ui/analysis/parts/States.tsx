@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 
 import { CaretIcon } from "../../core/icons.tsx";
 import { Menu, type MenuAnchor } from "../../core/Menu.tsx";
+import { watchSize } from "../../core/watch-size.ts";
 import { numberText } from "./format.ts";
 import styles from "./States.module.css";
 
@@ -51,10 +52,7 @@ export function States<T extends string>({ label, options, value, onChange }: St
     if (has === null || wants === null) return;
     const look = (): void => setFits(wants.offsetWidth <= has.clientWidth);
     look();
-    const watch = new ResizeObserver(look);
-    watch.observe(has);
-    watch.observe(wants);
-    return () => watch.disconnect();
+    return watchSize([has, wants], look);
   }, []);
 
   const chosen = options.find((option) => option.id === value);

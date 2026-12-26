@@ -143,7 +143,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     await desk.shoot("analysis-3-runs-analyzed");
   });
 
-  test("a row opens the session's results in the project's tab, and those of another project in the Workspace's", async () => {
+  test("a row opens the session's results in the project's tab, and those of another project in the app's second tab, in the same project", async () => {
     await row(aloud.id).getByTestId("run-main").click();
     expect(await frontProject()).toBe("project-alpha");
     const panel = page().getByTestId("detail-panel");
@@ -154,8 +154,8 @@ test.describe("the pages of the analysis in Pomade", () => {
 
     await page().getByTestId("view-analysis").click();
     await row(silent.id).getByTestId("run-main").click();
-    await expect.poll(frontProject).toBe("project-__workspace__");
     await expect(page().getByTestId("detail-panel")).toHaveAttribute("data-session-id", silent.id);
+    expect(await frontProject()).toBe("project-alpha");
     await expect(page().getByTestId("session-results")).toContainText("No question of a quiz is read aloud in the reading room.");
     // The tab it came from is as it was left.
     await desk.goTo("alpha");

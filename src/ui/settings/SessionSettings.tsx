@@ -3,13 +3,12 @@
 // turning it on asks once more, with how many sessions lose their originals now; turning it off does not.
 
 import { useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { ARCHIVE_AFTER_DAYS, WATCH_CHOICES, type ArchiveState, type LeftSession, type SessionSettings as Settings, type TranscriptFolder, type WatchChoice } from "../../shared/session-settings.ts";
 import { FolderIcon, LockIcon, PlusIcon, TrashIcon, WarningIcon } from "../core/icons.tsx";
 import { Button } from "../core/Button.tsx";
-import { sessionsRoute } from "../core/routes.ts";
+import { useOpenTarget } from "../core/open-target.ts";
 import { Switch } from "../core/Switch.tsx";
 import { rowName } from "../sessions/table-model.ts";
 import { useSessions } from "../sessions/useSessions.ts";
@@ -342,7 +341,7 @@ function Archive({ host, settings, locked, waiting, setArchive, attempt, show }:
         </div>
         {asking && <AskArchive archive={settings.archive} indexing={settings.indexing} locked={locked} onYes={() => void turn(true)} onNo={() => setAsking(false)} />}
         {archive === null ? <p className={`${page.none} ${styles.line}`}>{waiting}</p> : <ArchiveNumbers archive={archive} />}
-        {archive !== null && archive.left.length > 0 && <Left host={host} left={archive.left} show={show} />}
+        {archive !== null && archive.left.length > 0 && <Left host={host} left={archive.left} />}
       </div>
     </section>
   );
@@ -383,17 +382,15 @@ function ArchiveNumbers({ archive }: { archive: ArchiveState }): ReactElement {
   );
 }
 
-/** The sessions the last round left whole, each with why; a name opens the session in the Workspace's Sessions tab, which lists every one. */
-function Left({ host, left, show }: { host: HostClient; left: readonly LeftSession[]; show: ShowToast }): ReactElement {
+/** The sessions the last round left whole, each with why; a name opens the session. */
+function Left({ host, left }: { host: HostClient; left: readonly LeftSession[] }): ReactElement {
   const [all, setAll] = useState(false);
   const { copy } = useSessions(host);
   const nameOf = (id: string): string => {
     const session = copy?.byId.get(id);
     return session === undefined ? id : rowName(session).text;
   };
-  const open = (id: string): void => {
-    host.tabs.openApp({ route: sessionsRoute(id), projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => show("The session was not shown.", null, err instanceof Error ? err.message : String(err)));
-  };
+  const open = useOpenTarget();
   return (
     <div className={`${styles.left} ${styles.line}`} data-testid="archive-left">
       <p>
@@ -402,7 +399,7 @@ function Left({ host, left, show }: { host: HostClient; left: readonly LeftSessi
       <ul>
         {(all ? left : left.slice(0, LEFT_SHOWN)).map(({ id, reason, detail }) => (
           <li key={id} data-testid="archive-left-session" data-reason={reason}>
-            <button type="button" className={styles.name} title={nameOf(id)} onClick={() => open(id)}>
+            <button type="button" className={styles.name} title={nameOf(id)} onClick={() => open({ kind: "session", id })}>
               {nameOf(id)}
             </button>
             <span>{detail}</span>

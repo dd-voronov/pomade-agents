@@ -94,6 +94,13 @@ test.describe("hidden sessions", () => {
     await expect(row(alpha, CLEARED)).toHaveCount(0);
     await expect(alpha.getByTestId("detail-panel")).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    // A link to it shows it.
+    void pomade.fake.openAppTab({ projectId: "alpha", route: "sessions" });
+    await expect(alpha.getByTestId("sessions-columns")).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    void pomade.fake.openAppTab({ projectId: "alpha", route: `sessions/${CLEARED}` });
+    await expect(alpha.getByTestId("detail-panel")).toHaveAttribute("data-session-id", CLEARED);
     expect(backend.running()).toBe(true);
   });
 

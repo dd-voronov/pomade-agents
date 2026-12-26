@@ -55,7 +55,8 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 | tab | `roster/<agent>/sessions?project=<id>` | Roster — the agent's Sessions tab with its Project filter on `<id>` (`agentSessionsRoute`, `agentProjectOf`) |
 | tab | any other `roster/…` | Roster |
 | tab | `settings` | the app's Settings — the sessions to watch, the transcript folders and the archive ("Session settings" below), the accounts and the models by difficulty ("Model choice" below), the skill folders ("Skills" below) |
-| tab | `sessions?agent=<id>&project=<id>&startedBy=<app id>` | Sessions — as `sessions`, with the Agent, Project and Started by filters preset, each part optional (below) |
+| tab | any `sessions…` route with `project=<id>`, `project=__workspace__` or `project=__all__` in its query | Sessions — the sessions of that project, of no project, or of all projects; without it the tab keeps the choice it has ("Whose sessions" below) |
+| tab | `sessions?agent=<id>&startedBy=<app id>` | Sessions — as `sessions`, with the Agent and Started by filters preset, each part optional (below) |
 
 - **The Roster list's navigation** (`RosterActions`, `src/ui/roster/list/actions.ts`): the name and
   **Open ›** of a card or row navigate the tab to `agentRoute(agent, "overview")`, **Connected to** to
@@ -83,8 +84,8 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
     first (the card's notice, the row's second line, **Remove** and **Cancel**), then
     `roster.removeOrphan`.
   - **A provider's agent** (`ProviderCard.tsx`: `ProviderCard`, `ProviderRow`) — a click anywhere on it,
-    on its name or on **Sessions** is `tabs.openApp({ route: sessionsFilterRoute({ startedBy: <app id> }),
-    projectId: "__workspace__" })`: `sessions?startedBy=<app id>`. The name of an agent it runs on navigates
+    on its name or on **Sessions** opens the sessions of all projects with the Started by filter:
+    `sessions?project=__all__&startedBy=<app id>`, as "Open in Sessions" below does. The name of an agent it runs on navigates
     to that agent's page.
   - **The role line and tags on a card** are the agent page's `RoleLine` (cut to two lines; its field
     grows over what follows while edited) and `TagList` (one row, `add="hover"`) with
@@ -94,14 +95,29 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   APIs").
 - **The selection is the route.** `<id>` is the session id, URI-encoded (`sessionsRoute`,
   `selectedSessionOf`). Selecting a session, moving the selection and closing the panel are the
-  tab navigating by itself (`useRoute`'s `navigate`, `src/ui/core/useRoute.ts`): the view changes at
+  tab navigating by itself (`navigate`, `src/ui/core/usePlaces.ts`): the view changes at
   once and Pomade records the route for the tab (`tabs.setRoute(route)`), sending no `route.changed`
   back (`src/ui/sessions/useSelection.ts`). Every `route.changed` selects what its route names. A
   reload and a restart of Pomade open the tab at its last route, so the selection stays. An `<id>`
-  the tab's scope does not hold shows the table.
-- **A tab's scope** is the project it was opened in, `welcome.project`; the tab keeps it and ignores
-  `project.changed`. The Workspace project's tab (`"__workspace__"`) shows every session, with a Project
-  column. Project names and roots come from `project.list`, asked again on `project.created`,
+  the list does not hold shows the table.
+- **Whose sessions** the list shows is a choice in the route (`src/ui/core/sessions-project.ts`; the menu
+  beside the title, `scope-model.ts`): a project's id, `__workspace__` for the sessions of no project, or
+  `__all__` for every session, with a Project column. It starts on the tab's own: the project it was opened in,
+  `welcome.project`, and all projects in the Workspace project's tab and in the second tab. The tab's own choice is
+  left out of the route (`settledRoute`). A Sessions route without `project` keeps the choice made last in the tab;
+  `project.changed` is ignored. Another choice clears the Folder filter and the checked rows.
+- **A link to a session** (`OpenTargets.tsx`, the one way from a page to a thing on another) opens in the same tab
+  when its list holds the session, else in the app's second tab in the same project: `tabs.openApp({ route:
+  "sessions/<id>?project=__all__", key: "all-projects", title: "Agents · All projects" })` (`ALL_PROJECTS_TAB`),
+  which Pomade opens once in a project and then navigates. No link names a `projectId`, so the project in
+  front stays; only opening and resuming an agent session may change it.
+- **The way back** (`places.ts`, `usePlaces.ts`): a link to another page in the same tab keeps the page it came
+  from, up to 10 of them, and the bar shows **Back to <page>** after the areas, one step for each link. A page
+  goes on living off the document (`KeptPage.tsx`), so it comes back as it was left: rows unfolded, filters, the
+  selection, the place scrolled to and the focus. What it hears from the window, and what would navigate by itself, it turns off by
+  `usePageShown()`, and it measures itself by `watchSize`, which skips what is off the document. A page chosen in the bar,
+  and `route.changed`, end it. It is not in the route: after a reload there is none.
+- **Project names** and roots come from `project.list`, asked again on `project.created`,
   `project.renamed` and `project.removed`; the detail panel's "started in" is the start folder relative to the folder of
   the session's first project, as the backend resolves it (`Session.folderInProject`: symlinks in
   the start folder and in the project's root resolved), else relative to the workspace `app.info`
@@ -138,9 +154,9 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   file are `tabs.openFile` in the project in front (HOST-API §4): the path is workspace-relative
   inside the workspace (as Pomade names it, or resolved), else absolute (`openPathOf`). A refusal
   (`not-found`, `outside-workspace`, …) is a toast naming the file.
-- **Open in Sessions** — `tabs.openApp({ route: sessionsFilterRoute({ agent, project? }), projectId:
-  "__workspace__" })`: the Workspace project's tab at `sessions?agent=<id>[&project=<id>]` (ids
-  URI-encoded). The Sessions tab starts its Agent, Project and Started by filters on the route's values
+- **Open in Sessions** — `sessions?agent=<id>&project=<id>` (`sessionsFilterRoute`, ids URI-encoded;
+  `project=__all__` when the agent's own Project filter is off): in the same tab when its list shows that choice, else
+  in the second tab ("A link to a session" above). The Sessions tab starts its Agent and Started by filters on the route's values
   (`sessionsPresetOf`; `startedBy` is the app id of an agent provider, and one with no sessions shows as
   the chosen filter all the same) — on mount, and again whenever the tab is navigated to such a route; every
   other Sessions route leaves the filters as they are.
@@ -201,7 +217,9 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   shows the chip **Not signed in** in its place, never both (`LoginChip`); the notice stays. The prompt (`setupPrompt`): `Use the
   creating-claude-agent skill to set up <name>: role “<role>”, tags <a>, <b>.` — a part the profile
   lacks is left out.
-- The app has one tab per project — Pomade's icon-less app tab. `tabs.openApp({ route })` opens it
+- The app has one tab per project — Pomade's icon-less app tab — and a second one, "Agents · All projects",
+  when a link needs it, and "Agents · Graph" (`key: "graph"`) for what a session's own results open in the Graph.
+  `tabs.openApp({ route })` opens the first
   or navigates it (the panel's Sessions, Roster and Analysis); the frame follows `route.changed`. The tab's
   switch of areas and pages is the tab navigating by itself (`navigate`, `tabs.setRoute`), as the
   selection is (`src/ui/core/TabView.tsx`).
@@ -695,7 +713,8 @@ type LiveNowAnswer = {
   session counts once; one of the member itself does not count; an id without a report, or a loop,
   ends the chain. A session without a transcript (`own`) counts while its provider reports it `live`.
 - **Clicks** — a group row: `apps.open(app, page)`; without a page `agentTabs.focus`, or, when it is not
-  `focusable`, `tabs.openApp` of `sessions/<sessionId>` in the Workspace. A click that opened nothing is
+  `focusable`, `sessions/<sessionId>?project=__all__` in the second tab of the project in front (in the Workspace, in its
+  own tab). A click that opened nothing is
   told in the panel. A tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
   "pomade-runner", session: terminal }, title: name, projectId: project })`; a run whose `terminal`
   is `null` is not clickable. A crashed row: `sessions.open`, and its × `sessions.dismissCrash`. A group header: `project.activate` of its project.
@@ -1568,8 +1587,8 @@ costs next to nothing: no file is written, no revision moves, no event goes out.
 - **A session for a group** (a `group` and no `task`) is offered no Move to project, in the panel or the row
   menu; `sessions.moveToProject` itself refuses nothing. Its panel shows **Days active**: the days of the user's
   calendar on which it spent anything, from `sessions.usageByDay` (`daysSpent`).
-- **The link to another session** in the detail panel selects it when the tab lists it, else opens
-  `sessions/<id>` in the Workspace project's tab (`tabs.openApp`).
+- **The link to another session** in the detail panel selects it when the list holds it, else opens it in the
+  second tab ("A link to a session" above).
 - **Reported texts are another app's data.** Show them as text, the icon only as an image (`<img>` with a
   data URL): `ProviderIcon` (`src/ui/core/`), which writes the icon's `currentColor` as the colour of the
   text it stands in, since an image takes none from the page.

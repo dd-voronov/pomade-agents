@@ -20,10 +20,10 @@ import {
   type SessionSettings,
   type TranscriptFolder,
 } from "../src/shared/session-settings.ts";
-import { SESSIONS_LIST_METHOD, type SessionsAnswer } from "../src/shared/sessions.ts";
+import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, type SessionsAnswer } from "../src/shared/sessions.ts";
 import { testSession, testSummary } from "../src/shared/test-sessions.ts";
 import { sessionsRoute } from "../src/ui/core/routes.ts";
-import { expect, test, type Shell } from "./fixtures.ts";
+import { allProjectsFrame, expect, test, type Shell } from "./fixtures.ts";
 import { ADDED, OLD_SESSIONS_POMADE, seedOldSessions } from "./old-sessions-fixtures.ts";
 
 const openSettings = async (pomade: FakePomade, shell: Shell): Promise<FrameLocator> => {
@@ -176,7 +176,7 @@ const LISTED: SessionsAnswer = {
 async function serve(pomade: FakePomade, answer: () => SessionSettings): Promise<{ changed: () => Promise<void>; close: () => void }> {
   const connected = await connectSocket({ env: pomade.env("backend") });
   if (connected.status !== "connected") throw new Error("the spec's backend did not connect");
-  await connected.host.api.serve({ [SESSIONS_LIST_METHOD]: () => LISTED, [SETTINGS_SESSIONS_METHOD]: () => answer(), [SETTINGS_SET_ARCHIVE_METHOD]: () => Promise.reject(new HostError("io-error", "EACCES: permission denied")) });
+  await connected.host.api.serve({ [SESSIONS_LIST_METHOD]: () => LISTED, [SESSIONS_GET_METHOD]: () => ({ session: LISTED.sessions[0] }) as unknown as JsonValue, [SETTINGS_SESSIONS_METHOD]: () => answer(), [SETTINGS_SET_ARCHIVE_METHOD]: () => Promise.reject(new HostError("io-error", "EACCES: permission denied")) });
   let revision = 0;
   return {
     changed: () => connected.host.events.publish(SESSION_SETTINGS_CHANGED_EVENT, { epoch: "spec", revision: (revision += 1) } as JsonValue).then(() => undefined),
@@ -219,7 +219,8 @@ test("says while nothing is known, that sessions are still read, why nothing can
     // One that is no longer listed goes by its id.
     await expect(tab.getByTestId("archive-left-session").last().getByRole("button")).toHaveText(LEFT.at(-1)?.id ?? "");
     await tab.getByTestId("archive-left-session").first().getByRole("button", { name: "Weekly link check" }).click();
-    await expect(shell.tabFrame(WORKSPACE_PROJECT_ID).getByTestId("detail-panel")).toHaveAttribute("data-session-id", LEFT[0]?.id ?? "");
+    await expect((await allProjectsFrame(page, pomade, "alpha")).getByTestId("detail-panel")).toHaveAttribute("data-session-id", LEFT[0]?.id ?? "");
+    expect(pomade.fake.activeProject.id).toBe("alpha");
     pomade.fake.openAppTab({ projectId: "alpha", route: "settings" });
 
     const off = "The app’s settings.yaml cannot be used (it is not valid YAML).";

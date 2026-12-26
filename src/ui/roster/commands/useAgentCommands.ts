@@ -1,13 +1,13 @@
 // What an agent's actions do, one implementation for a card, a list row and the agent's page:
 // start a session in a project (`agentTabs.launch` — Pomade builds the command line from
-// `roster.launchSpec`), open its sessions, or those a provider started, in the Workspace's Sessions tab, open a provider's own settings page, hide it from Pomade's "+"
+// `roster.launchSpec`), open its sessions, or those a provider started, over all projects, open a provider's own settings page, hide it from Pomade's "+"
 // menu or show it there again (with Undo), open its files in Pomade's editor, and, for an orphan,
 // re-link it to an unclaimed agent folder or remove its profile. A toast says what was done, or what
 // was not and why; the backend's own words show on hover. A launch says nothing when it works:
 // Pomade switches to the new tab.
 
 import { useCallback, useMemo } from "react";
-import { WORKSPACE_PROJECT_ID, type AppPage } from "pomade-kit/protocol";
+import type { AppPage } from "pomade-kit/protocol";
 import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import {
@@ -24,7 +24,8 @@ import {
   type ModeId,
   type UnclaimedFolder,
 } from "../../../shared/roster.ts";
-import { sessionsFilterRoute, type SessionsPreset } from "../../core/routes.ts";
+import { useOpenTarget } from "../../core/open-target.ts";
+import { ALL_SESSIONS } from "../../core/sessions-project.ts";
 import type { ShowToast } from "../../core/useToast.ts";
 import { useOpenFile } from "../agent-page/open-file.ts";
 import type { WorkspaceRoots } from "../agent-page/agent-model.ts";
@@ -35,9 +36,9 @@ const ANSWER_TIMEOUT_MS = 5000;
 export interface AgentCommands {
   /** Start a session of `agent` in `mode`, in the project `projectId` (`"__workspace__"`: the Workspace). */
   launch: (agent: string, mode: ModeId, projectId: string) => void;
-  /** The Workspace's Sessions tab with its Agent filter on `agent`. */
+  /** The Sessions of all projects with the Agent filter on `agent`. */
   openSessions: (agent: string) => void;
-  /** The Workspace's Sessions tab with its Started by filter on the provider `app` (its app id). */
+  /** The Sessions of all projects with the Started by filter on the provider `app` (its app id). */
   openProviderSessions: (app: string) => void;
   /** The settings page of the provider `app` (its app id), whose agent is called `name`. */
   openProviderSettings: (app: string, name: string, page: AppPage) => void;
@@ -67,14 +68,9 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
     [host, show],
   );
 
-  const openFiltered = useCallback(
-    (preset: SessionsPreset): void => {
-      host.tabs.openApp({ route: sessionsFilterRoute(preset), projectId: WORKSPACE_PROJECT_ID }).catch((err: unknown) => show("Sessions was not opened.", null, reasonOf(err)));
-    },
-    [host, show],
-  );
-  const openSessions = useCallback<AgentCommands["openSessions"]>((agent) => openFiltered({ agent }), [openFiltered]);
-  const openProviderSessions = useCallback<AgentCommands["openProviderSessions"]>((app) => openFiltered({ startedBy: app }), [openFiltered]);
+  const open = useOpenTarget();
+  const openSessions = useCallback<AgentCommands["openSessions"]>((agent) => open({ kind: "sessions", preset: { agent }, project: ALL_SESSIONS }), [open]);
+  const openProviderSessions = useCallback<AgentCommands["openProviderSessions"]>((app) => open({ kind: "sessions", preset: { startedBy: app }, project: ALL_SESSIONS }), [open]);
 
   const openProviderSettings = useCallback<AgentCommands["openProviderSettings"]>(
     (app, name, page) => {

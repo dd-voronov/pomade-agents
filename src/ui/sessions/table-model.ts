@@ -7,6 +7,7 @@ import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type SessionStatus } from "poma
 import { titleFrom } from "../../shared/session-title.ts";
 import { contextPercent, type Session } from "../../shared/sessions.ts";
 import { LIVE_LABELS, shownLive } from "../core/live.ts";
+import { ALL_SESSIONS } from "../core/sessions-project.ts";
 
 export const STATUS_LABELS: Record<SessionStatus, string> = {
   active: "Active",
@@ -43,10 +44,12 @@ export const EMPTY_GROUP_TEXT: Record<SessionStatus, string> = {
 
 // ── Scope, status, order ────────────────────────────────────────────────────
 
-/** True when a session shows in the tab of `scopeId`: the Workspace's tab shows every session, a
- *  project's tab the sessions attributed to it (a shared-folder session shows in each of its projects). */
+/** True when the list of `scopeId` (`core/sessions-project.ts`) shows a session: `ALL_SESSIONS` every one, `WORKSPACE_PROJECT_ID` those of
+ *  no project, a project the sessions attributed to it (a shared-folder session shows in each of its projects). */
 export function inScope(session: Session, scopeId: string): boolean {
-  return scopeId === WORKSPACE_PROJECT_ID || session.attribution.projects.includes(scopeId);
+  if (scopeId === ALL_SESSIONS) return true;
+  const { projects } = session.attribution;
+  return scopeId === WORKSPACE_PROJECT_ID ? projects.length === 0 : projects.includes(scopeId);
 }
 
 /** A session's status; one without a record yet is Finished, the status the first run gives it. */
@@ -118,7 +121,7 @@ export function shownRows<T>(status: SessionStatus, rows: readonly T[], expanded
 export const DROP_ORDER = ["effort", "model", "cost", "context", "agent"] as const;
 export type DroppableColumn = (typeof DROP_ORDER)[number];
 
-/** Which columns a table shows. The name, last active and the row's actions always show; the project in the Workspace's tab. */
+/** Which columns a table shows. The name, last active and the row's actions always show; the project in the list of all projects. */
 export type Columns = { project: boolean } & Record<DroppableColumn, boolean>;
 
 /** Column widths in px, cell padding included. */

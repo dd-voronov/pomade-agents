@@ -93,7 +93,7 @@ export function sessionResultsRoute(id: string): string {
 
 /** The session a Sessions route selects, and whether its results are open; `null` for `sessions`, `""` and any other route. */
 export function sessionOf(route: string): { id: string; results: boolean } | null {
-  const [head, part, opened, ...rest] = route.split("/");
+  const [head, part, opened, ...rest] = route.split("?")[0]?.split("/") ?? [];
   if (head !== SESSIONS_ROUTE || part === undefined || part === "" || rest.length > 0) return null;
   if (opened !== undefined && opened !== RESULTS) return null;
   const id = decoded(part);
@@ -164,12 +164,13 @@ export function agentProjectOf(route: string): string | null {
   return project === null || project === "" ? null : project;
 }
 
-/** What the Sessions tab opens with: the agent, the project and the starter its filters start on. `startedBy`
- *  is the app id of an agent provider (`Session.reported.app`). */
-export type SessionsPreset = { agent?: string; project?: string; startedBy?: string };
+/** What the Sessions tab opens with: the agent and the starter its filters start on. `startedBy` is the app id of an agent
+ *  provider (`Session.reported.app`). */
+export type SessionsPreset = { agent?: string; startedBy?: string };
 
-/** The Sessions route with filters preset: `sessions?agent=<id>&project=<id>&startedBy=<app id>`; the plain route for none. */
-export function sessionsFilterRoute(preset: SessionsPreset): string {
+/** The Sessions route with filters preset, and the project whose sessions it lists (`sessionsProjectOf`):
+ *  `sessions?agent=<id>&project=<id>&startedBy=<app id>`; the plain route for none. */
+export function sessionsFilterRoute(preset: SessionsPreset & { project?: string }): string {
   const query = new URLSearchParams();
   if (preset.agent !== undefined) query.set("agent", preset.agent);
   if (preset.project !== undefined) query.set("project", preset.project);
@@ -184,8 +185,25 @@ export function sessionsPresetOf(route: string): SessionsPreset | null {
   if (!route.startsWith(prefix)) return null;
   const query = new URLSearchParams(route.slice(prefix.length));
   const agent = query.get("agent");
-  const project = query.get("project");
   const startedBy = query.get("startedBy");
-  if (agent === null && project === null && startedBy === null) return null;
-  return { ...(agent === null ? {} : { agent }), ...(project === null ? {} : { project }), ...(startedBy === null ? {} : { startedBy }) };
+  if (agent === null && startedBy === null) return null;
+  return { ...(agent === null ? {} : { agent }), ...(startedBy === null ? {} : { startedBy }) };
+}
+
+/** Whose sessions a Sessions route lists: a project's stable id, or a choice of `sessions-project.ts`; `null`: it does not say. */
+export function sessionsProjectOf(route: string): string | null {
+  const [path, query] = route.split("?");
+  if (path?.split("/")[0] !== SESSIONS_ROUTE || query === undefined) return null;
+  const project = new URLSearchParams(query).get("project");
+  return project === "" ? null : project;
+}
+
+/** A Sessions route that lists the sessions of `project`, whatever it selects and presets; `null`: it does not say whose. */
+export function withSessionsProject(route: string, project: string | null): string {
+  const [path, text] = route.split("?");
+  const query = new URLSearchParams(text);
+  query.delete("project");
+  if (project !== null) query.set("project", project);
+  const rest = query.toString();
+  return rest === "" ? (path ?? "") : `${path === "" || path === undefined ? SESSIONS_ROUTE : path}?${rest}`;
 }
