@@ -63,7 +63,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
     const { streams, left, waiting, running, last } = await service.outlook(start.streams);
     slot.after = last;
     const [on] = running;
-    if (on !== undefined) throw new RunError("not-now", `A run is on already: run ${on.run}, since ${on.startedAt}`);
+    if (on !== undefined) throw new RunError("not-now", `A run is on already: run ${on.run}`);
     if (jobsRunning().includes((await schedules.job(what))?.name ?? start.name)) throw new RunError("not-now", "Runner is running this analysis already");
     const lead = await agentFor(what, agent);
 

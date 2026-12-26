@@ -2,7 +2,7 @@
 // "Starting an analysis", "Language", "Suggestions", "Looking through the knowledge graph"). What a screen takes apart is looked at:
 // lists, the objects in them, the words that name a state; not every text in them.
 
-import type { AnalysisList, AnalysisResults, Asked, Contradictions, Marked, Settled } from "./analysis-runs.ts";
+import type { AnalysisGlance, AnalysisList, AnalysisResults, Asked, Contradictions, Marked, Settled } from "./analysis-runs.ts";
 import type { AnalysisSchedule, RunNowAnswer } from "./analysis-starting.ts";
 import type { GraphFound, GraphLately, GraphNodeAnswer } from "./graph-page.ts";
 import type { AddDocumentResult, DocumentTold, DocumentsTold, LanguageSettings } from "./language.ts";
@@ -40,11 +40,15 @@ export const isAnalysisResults = (v: unknown): v is AnalysisResults =>
     item: isItem,
     facts: or(isObject),
     readings: all(has({ stream: isText, number: isNumber })),
-    knowledge: all(isFind),
+    shown: each(isNumber),
+    knowledge: all((find) => isFind(find) && has({ graph: or(has({ recurrence: isNumber, status: isText, other: or(has({ id: isText, text: isText })), open: isFlag })) })(find)),
     language: all(isFind),
     suggestions: all(isTold),
     steps: all(has({ work: isNumber, stream: isText, step: isText, state: isText })),
   })(v);
+
+export const isAnalysisGlance = (v: unknown): v is AnalysisGlance =>
+  has({ item: or(isItem), gave: has({ pieces: isNumber, language: isNumber, suggestions: isNumber }), failedAt: or(isText), left: isLeft, since: isText, next: or(isText) })(v);
 
 export const isMarked = (v: unknown): v is Marked => has({ mark: or(isObject), signal: or(isText), status: or(isText) })(v);
 

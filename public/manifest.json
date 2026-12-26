@@ -138,6 +138,7 @@
     "analysis.retry",
     "analysis.list",
     "analysis.results",
+    "analysis.glance",
     "analysis.mark",
     "analysis.contradictions",
     "analysis.settle",
