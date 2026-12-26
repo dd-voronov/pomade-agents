@@ -1,5 +1,18 @@
 /* Settings › Analysis, in the page's own blocks and rows. */
 
+.off {
+  margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+/* Why nothing starts by itself, in place of when it does. */
+.why {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-right: var(--space-4);
+  padding-left: var(--space-4);
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -15,6 +28,236 @@
   opacity: 0.5;
 }
 
-.why {
-  border-radius: 0;
+.part {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 20px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 6px var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.path {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  min-width: 0;
+}
+
+.path b {
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+/* The whole of it, on as many lines as it takes: its end says which folder is written to. */
+.path code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.holds {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  display: flex;
+  flex-direction: column;
+}
+
+.name small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+}
+
+.pick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pick:hover:not(:disabled) {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
+.pick:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pick[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pick svg {
+  color: var(--text-muted);
+}
+
+/* Language: what is on in words, the button, and the menu with every project. */
+.language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 52px;
+  padding: 6px var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.language > div {
+  min-width: 0;
+}
+
+.language b {
+  display: block;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  line-height: 19px;
+}
+
+.language > div > span {
+  display: block;
+  color: var(--text-muted);
+  line-height: 17px;
+}
+
+.menuTop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.menuTop > svg {
+  position: absolute;
+  left: 14px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.menuTop input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px 0 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+}
+
+.menuTop input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.menuTop button {
+  height: 28px;
+}
+/* As tall as ten and a half rows at most: the cut row says that there is more. */
+.menuList {
+  max-height: 298px;
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.check:hover {
+  background: var(--hover-bg);
+}
+
+.check:focus-visible {
+  outline-offset: -2px;
+}
+
+.check i {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: transparent;
+}
+
+.check[aria-checked="true"] i {
+  border-color: var(--accent-active);
+  background: var(--accent-active);
+  color: var(--accent-contrast);
+}
+
+.check span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--badge-fg);
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.long {
+  overflow-wrap: anywhere;
+}
+
+.menuNone {
+  margin: 0;
+  padding: 6px var(--space-2);
+  color: var(--text-faint);
 }

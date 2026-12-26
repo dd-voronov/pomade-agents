@@ -209,10 +209,10 @@ names who calls it today.
 | `settings.addTranscriptFolder` | adds a folder to read, or says why not | the Settings page |
 | `settings.removeTranscriptFolder` | takes an added folder off the list, its files left as they are; the settings after | the Settings page |
 | `settings.setArchive` | turns the archive on or off; the settings after | the Settings page |
-| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | no caller yet |
-| `settings.setGraphFolder` | names another folder, or the usual one again | no caller yet |
-| `settings.language` | the projects the language stream is switched off for ([Language](../../CONTRACTS.md#language)) | no caller yet |
-| `settings.setLanguage` | switches it off or on for one | no caller yet |
+| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | the Settings page |
+| `settings.setGraphFolder` | names another folder, or the usual one again | the Settings page |
+| `settings.language` | the projects the language stream is switched off for ([Language](../../CONTRACTS.md#language)) | the Settings page |
+| `settings.setLanguage` | switches it off or on for one or several, all of them or none | the Settings page |
 
 ### Agent providers ([Agent providers](../../CONTRACTS.md#agent-providers))
 

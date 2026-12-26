@@ -1,6 +1,6 @@
-// The app's Settings page (route `settings`, ARCHITECTURE §3.8): the sessions to watch, the transcript folders and
-// the archive (`SessionSettings.tsx`), the accounts and the models by difficulty
-// (`ModelChoice.tsx`), then the skill folders the skills catalog
+// The app's Settings page (route `settings`, ARCHITECTURE §3.8): the accounts and the models by difficulty
+// (`ModelChoice.tsx`), the sessions to watch, the transcript folders and the archive (`SessionSettings.tsx`), the
+// analysis (`../analysis/settings/`), then the skill folders the skills catalog
 // reads, each with its skill count and the links that point into it; **Add folder…** through
 // Pomade's folder picker; **Remove**, which first warns — naming the agents — when links depend on
 // the folder, and keeps the links. Every change of the folders offers Undo.
@@ -135,7 +135,6 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
               <div>{modelsOff}</div>
             </div>
           )}
-          <SessionSettings host={host} state={sessionSettings} show={show} />
           <ModelChoice
             settings={models.settings}
             now={now}
@@ -143,6 +142,7 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
             onAutomatic={(account, automatic) => orSay(models.setAccount({ account, automatic }), "The account was not changed.")}
             onLevelModel={(level, model) => orSay(models.setLevelModel({ level, model }), "The model was not changed.")}
           />
+          <SessionSettings host={host} state={sessionSettings} show={show} />
           <AnalysisSettings host={host} show={show} />
           <section data-testid="skill-folders">
             <div className={styles.secHead}>
