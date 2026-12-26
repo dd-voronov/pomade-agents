@@ -97,7 +97,18 @@ test("three reported sessions keep role, project and link over a restart, stay c
   const dataDir = join(sandbox.workspace, "Apps", manifest.id);
   // The copies of the transcripts are made meanwhile, and their facts counted into the analysis database, whatever is reported.
   const kept = async () => Object.fromEntries(Object.entries(await sandbox.snapshot(dataDir)).filter(([path]) => !/^(sessions\/[^/]+\/|\.gitignore$|analysis\.sqlite)/.test(path)));
-  const files = await kept();
+  // A session shows before its record is on the disk: the last one may still be written.
+  let files = await kept();
+  await expect
+    .poll(
+      async () => {
+        const before = files;
+        files = await kept();
+        return JSON.stringify(files) === JSON.stringify(before);
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
   const { revision } = await sessions(pomade);
   await PROVIDER.reportAgent(pomade.fake);
   expect(await PROVIDER.reportSessions(pomade.fake, THREE)).toEqual([]);
