@@ -65,7 +65,7 @@ const host = {
   apps: {
     call: async (_app: string, method: string, params: JsonValue) => {
       parts.asked.push({ method, params });
-      await new Promise((done) => setTimeout(done, 30));
+      await new Promise((done) => setTimeout(done, 300));
       if (parts.refuse !== null) throw new HostError("io-error", parts.refuse);
       if (method === GRAPH_LATELY_METHOD) return lately(params as { group?: string });
       if (method === ANALYSIS_LIST_METHOD) return RUNS;
