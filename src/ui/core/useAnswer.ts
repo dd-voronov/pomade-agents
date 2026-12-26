@@ -43,7 +43,8 @@ export interface Answer<T> {
   /** Why the last question got no answer; `null` once one came. */
   problem: unknown;
   /** Run `call`, which changes what is answered and resolves the answer after it (`null`: ask again). `shown`: what to
-   *  show meanwhile. Rejects as `call` does; the answer is asked for again then. */
+   *  show meanwhile. Rejects as `call` does; what the backend
+   *  said last shows again then, and the answer is asked for again. */
   change: (call: () => Promise<T | null>, shown?: (now: T) => T) => Promise<void>;
   /** Ask again now. */
   refresh: () => void;
@@ -66,6 +67,8 @@ export function useSource<T>(host: HostClient, source: Source<T> | null): Answer
   const sourceRef = useRef(source);
   /** Counts the changes made here: an answer asked for before the latest one is out of date. */
   const changes = useRef(0);
+  /** The last the backend said: what comes back when a change shown before its answer fails. */
+  const said = useRef<Kept<T> | null>(null);
 
   useEffect(() => {
     sourceRef.current = source;
@@ -95,8 +98,10 @@ export function useSource<T>(host: HostClient, source: Source<T> | null): Answer
         const next = await source.ask(host);
         if (cancelled) return;
         setFailed(null);
-        if (at === changes.current) setKept({ of: source, it: next });
-        else again = true;
+        if (at === changes.current) {
+          said.current = { of: source, it: next };
+          setKept(said.current);
+        } else again = true;
       } catch (err) {
         if (cancelled) return;
         setFailed({ of: source, err });
@@ -138,8 +143,14 @@ export function useSource<T>(host: HostClient, source: Source<T> | null): Answer
     try {
       const next = await call();
       if (next === null) void askRef.current();
-      else if (mine === changes.current && of !== null && of === sourceRef.current) setKept({ of, it: next });
+      else if (of !== null && of === sourceRef.current) {
+        said.current = { of, it: next };
+        if (mine === changes.current) setKept(said.current);
+      }
     } catch (err) {
+      // The question asked now may go unanswered for the same reason, so it is not waited for.
+      const before = said.current;
+      if (shown !== undefined && mine === changes.current && before !== null && before.of === sourceRef.current) setKept(before);
       void askRef.current();
       throw err;
     }
