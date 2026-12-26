@@ -120,6 +120,8 @@ export function tieRows(lines: readonly TieLine[], map: Pick<GraphMap, "areas" |
   const night = palette.look === "night";
   const giant = map.areas.findIndex(({ id }) => id !== null && id === map.tooLarge?.id);
   const strongest = strongestTie(map.ties, giant);
+  // Its strands go everywhere, over all the others.
+  const crowd = map.tooLarge === null ? 1 : night ? 0.45 : 0.6;
   const random = numbersFrom(7);
   const rows: Rows = [];
   const spread = (radius: number): [number, number] => {
@@ -133,7 +135,7 @@ export function tieRows(lines: readonly TieLine[], map: Pick<GraphMap, "areas" |
     for (let i = 0; i < threads; i++) {
       const [fromX, fromY] = spread(a === "user" ? 2 : (map.areas[a]?.r ?? 0));
       const [toX, toY] = spread(map.areas[b]?.r ?? 0);
-      const alpha = (night ? 0.2 : 0.15) * (a === "user" ? USER_TIES : 1) * (0.45 + 0.55 * random());
+      const alpha = (night ? 0.2 : 0.15) * crowd * (a === "user" ? USER_TIES : 1) * (0.45 + 0.55 * random());
       rows.push(x0 + fromX, y0 + fromY, x1 + toX, y1 + toY, ...light(from, alpha), ...light(to, alpha), night ? 0.9 : 0.8, bend + (random() - 0.5) * 0.05, STYLE.plain, NOWHERE);
     }
   }

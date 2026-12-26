@@ -230,12 +230,11 @@ export class Painter {
   private paintLinesUnderDots(isNight: boolean): void {
     const { gl } = this;
     const { moment, ties } = this.now;
-    const { camera, dim, scene } = moment;
+    const { camera, dim } = moment;
     // Light on light never gets whiter than white; ink on ink gets darker.
     if (isNight) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     else gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
-    const giant = scene.map.tooLarge === null ? 1 : isNight ? 0.45 : 0.6;
-    const strands = (1 - rise(0.6, 2.4, camera.depth)) * mix(1, 0.14, dim) * this.air * giant;
+    const strands = (1 - rise(0.6, 2.4, camera.depth)) * mix(1, 0.14, dim) * this.air;
     this.paintLines("ties", strands * ties.now);
     this.paintLines("tiesBefore", strands * ties.before);
     const near = linksAt(camera);

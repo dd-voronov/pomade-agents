@@ -72,6 +72,8 @@ interface Wanted {
   gap: number;
   alpha: number;
   spots: readonly Spot[];
+  /** Not where the window's edge would cut it, as long as the thing itself is in the window. */
+  whole?: boolean;
   hit: Word["hit"];
 }
 
@@ -95,18 +97,20 @@ class Sheet {
   }
 
   /** At the first of its spots that is free; where it stood before it holds on a little longer. */
-  put({ key, text, style, at: [px, py], gap, alpha, spots, hit }: Wanted): boolean {
+  put({ key, text, style, at: [px, py], gap, alpha, spots, hit, whole = false }: Wanted): boolean {
     if (alpha < 0.02) return false;
     const word = this.writing.write(text, style);
     if (word === null) {
       this.goesOn = true;
       return false;
     }
+    const { width, height } = this.moment.camera;
+    const uncut = whole && px > 0 && py > 0 && px < width && py < height;
     let found = false;
     spots.forEach((spot, i) => {
       const box = boxAt(px, py, gap, word.width, word.height, spot);
       const own = `${key}/${i}`;
-      const free = !found && this.isInWindow(box) && this.isFree(box, this.shown.has(own) ? 3 : -1);
+      const free = !found && (uncut ? this.isWhole(box) : this.isInWindow(box)) && this.isFree(box, this.shown.has(own) ? 3 : -1);
       if (free) {
         found = true;
         this.take(box, hit);
@@ -236,6 +240,7 @@ function addAreaNames(sheet: Sheet, moment: Moment): void {
       gap: isGeneral ? 0 : starRadius(area.standing, scene.most, opened) + 5,
       alpha: lightOf(moment, area.node, 0.42) * seen * (isGeneral ? 1 - opened * 0.6 : 1),
       hit: { is: "area", area: i } as const,
+      whole: !isGeneral,
     };
     const style: Style = { size, weight: isGeneral ? 500 : 640, color: isGeneral && calmOf(area) === 1 ? "soft" : "strong" };
     const withCount = area.r * camera.scale > 44 ? { ...style, under: area.standing.toLocaleString("en-US") } : style;

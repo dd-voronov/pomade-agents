@@ -646,6 +646,11 @@
     gap: 4px;
     padding: 0 var(--space-3);
   }
+
+  /* The legend has two rows of kinds here. */
+  .hint {
+    bottom: 82px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

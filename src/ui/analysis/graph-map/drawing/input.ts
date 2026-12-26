@@ -1,6 +1,7 @@
 // The pointer, the wheel, the pinch and the keys on the map, told as what they mean.
 
 import type { Point } from "./camera.ts";
+import { speedOf, wheelFactor, type Trace } from "./gesture.ts";
 
 export interface Meaning {
   /** The pointer is over the map; `null`: it left, or the map is dragged. */
@@ -23,26 +24,7 @@ const TWICE_SLACK = 8;
 export const ZOOM_STEP = 1.7;
 const TWICE_ZOOM = 2.6;
 const ARROW_STEP = 90;
-/** How much of the hand's speed the map keeps. */
-const THROW = 0.7;
-/** The wheel's turn as a factor; a pinch on a trackpad comes as a wheel with Ctrl, in smaller numbers. */
-export const wheelFactor = (deltaY: number, inLines: boolean, pinched: boolean): number => {
-  const turn = Math.max(-120, Math.min(120, deltaY * (inLines ? 16 : 1)));
-  return Math.exp(-turn * (pinched ? 0.011 : 0.0032));
-};
-
 const apart = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
-interface Trace extends Point {
-  time: number;
-}
-
-/** The speed of the last few moves, or `null` when the hand had stopped before it let go. */
-export function speedOf(trail: readonly Trace[], released: number): Point | null {
-  const [first, last] = [trail[0], trail.at(-1)];
-  if (first === undefined || last === undefined || last.time <= first.time || released - last.time >= 60) return null;
-  const perSecond = 1000 / (last.time - first.time);
-  return { x: (last.x - first.x) * perSecond * THROW, y: (last.y - first.y) * perSecond * THROW };
-}
 
 /** Listens until the signal is aborted. */
 export function listen(canvas: HTMLCanvasElement, meaning: Meaning, signal: AbortSignal): void {

@@ -98,10 +98,10 @@ export function GraphToolbar({ look, onLook, choices, field, views }: GraphToolb
           </button>
         )}
         <span className={styles.groupBy}>
-<GroupBy value={group} onChange={(next) => onLook({ group: next })} />
+          <GroupBy value={group} onChange={(next) => onLook({ group: next })} />
         </span>
-        {views}
       </div>
+      {views}
     </div>
   );
 }
