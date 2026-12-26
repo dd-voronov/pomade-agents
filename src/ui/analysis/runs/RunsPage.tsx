@@ -236,7 +236,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
           </span>
         </p>
       )}
-      {asked !== undefined && <DocumentForm key={asked.key} name={asked.file.name} more={files.length - 1} onAdd={(answers) => add(asked.file, answers)} onCancel={next} />}
+      {asked !== undefined && <DocumentForm key={`document ${asked.key}`} name={asked.file.name} more={files.length - 1} onAdd={(answers) => add(asked.file, answers)} onCancel={next} />}
       <PageBody scroll={scroll}>
         {list === null ? (
           <Unanswered what="the runs" problem={problem} />
@@ -300,7 +300,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
           onClose={() => setPicking(null)}
         />
       )}
-      {toast !== null && <Toast key={toast.key} toast={toast} />}
+      {toast !== null && <Toast key={`toast ${toast.key}`} toast={toast} />}
     </Page>
   );
 }

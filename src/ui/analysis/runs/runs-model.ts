@@ -159,7 +159,7 @@ export function lastRunText(run: RunTold | null, now: Date): string {
   const stopped = run.endedHow === "closed" || run.endedHow === "silent" ? ", stopped before its end" : "";
   const spent = run.spent === null ? [] : [`${tokensText(tokensOf(run.spent))} tokens`, ...(run.spent.costUsd === null ? [] : [costText(run.spent.costUsd)])];
   const what = read === "" ? (on ? "nothing is read yet" : "nothing was read") : `${read}${on ? " so far" : ""}`;
-  return [`${on ? "A run is on since" : "Last run"} ${inlineStamp(run.startedAt, now)}: ${what}${failed}${stopped}`, ...spent].join(" · ");
+  return [`${on ? "Running since" : "Last run"} ${inlineStamp(run.startedAt, now)}: ${what}${failed}${stopped}`, ...spent].join(" · ");
 }
 
 /** `limit`: `null` while it is not known. */

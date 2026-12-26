@@ -53,7 +53,7 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
   const kind = isDocument ? "A document" : session === undefined ? undefined : kindTooltip(session);
   const words = (
     <>
-      <span className={styles.name}>{title}</span>
+      <span className={styles.name} title={title}>{title}</span>
       <span className={styles.say} data-tone={state === "failed" ? "bad" : undefined} title={state === "failed" || state === "skipped" ? say : undefined} data-testid="run-say">
         {say}
       </span>

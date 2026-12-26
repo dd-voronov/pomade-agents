@@ -112,7 +112,7 @@ describe("the head", () => {
     expect(lastRunText(run({ failedSources: 2, spent: spent(2_300_000, 4.82) }), NOW)).toBe("Last run today, 03:00: 8 sessions, 2 failed · 2.3M tokens · ~$4.82");
     expect(lastRunText(run({ sources: { session: 1, document: 1 }, spent: spent(900, null) }), NOW)).toBe("Last run today, 03:00: 1 session and 1 document · 900 tokens");
     expect(lastRunText(run({ sources: {}, endedHow: "silent" }), NOW)).toBe("Last run today, 03:00: nothing was read, stopped before its end");
-    expect(lastRunText(run({ endedAt: null, endedHow: null }), NOW)).toBe("A run is on since today, 03:00: 8 sessions so far");
+    expect(lastRunText(run({ endedAt: null, endedHow: null }), NOW)).toBe("Running since today, 03:00: 8 sessions so far");
   });
 
   it("tells the next one", () => {
