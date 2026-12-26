@@ -65,7 +65,7 @@ export const isForAgent = (v: unknown): v is ForAgent => has({ project: or(isTex
 
 const isSeen = has({ folder: or(has({ path: isText, shown: isText })), state: isText, problem: or(isText), signals: isNumber, entities: isNumber, links: isNumber });
 const isPage = has({ next: or(isText), startedOver: isFlag });
-const isRow = has({ id: isText, type: isText, text: isText, status: isText, projects: or(all(isObject)), session: or(isObject), topics: all(isObject) });
+const isRow = has({ id: isText, type: isText, text: isText, status: isText, projects: or(all(isObject)), session: or(isObject), topics: all(isObject), contradicts: isFlag });
 const isPiece: Check = (v) => isRow(v) && has({ change: isObject })(v);
 
 export const isGraphLately = (v: unknown): v is GraphLately =>
@@ -73,6 +73,7 @@ export const isGraphLately = (v: unknown): v is GraphLately =>
   isPage(v) &&
   isObject(v) &&
   isNumber(v.total) &&
+  has({ topics: all(isObject), topicsTotal: isNumber })(v) &&
   (v.by === null
     ? all(isPiece)(v.pieces)
     : v.by === "session"
@@ -85,7 +86,9 @@ export const isGraphFound = (v: unknown): v is GraphFound =>
   has({
     topic: or(isObject),
     topics: all(isObject),
-    items: all((row) => isRow(row) && has({ matches: has({ text: all(Array.isArray), quote: all(Array.isArray) }) })(row)),
+    topicsTotal: isNumber,
+    groups: all(has({ group: isText, session: or(isObject), items: isNumber })),
+    items: all((row) => isPiece(row) && has({ matches: has({ text: all(Array.isArray), quote: all(Array.isArray) }) })(row)),
     total: isNumber,
     leftOut: each(isNumber),
     choices: has({ types: all(isObject), projects: all(isObject) }),

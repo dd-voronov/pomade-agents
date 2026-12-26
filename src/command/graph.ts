@@ -12,18 +12,20 @@ export const GRAPH_USAGE = `Usage: ${COMMAND} graph <command> [options]
 
 Look through the knowledge graph: what was learned in sessions, and what it is about.
 
-  lately [--by session|project | --group <group>] [--limit <n>] [--after <mark>]
+  lately [--by session|project | --group <group>] [--orphans] [--limit <n>]
+         [--after <mark>]
                       what was added or changed last, one list or in groups; --group: only
                       the entries of a group that "--by project" named
   search [<words>] [--topic <id>] [--project <id>] [--type <type>]…
-         [--from <day>] [--to <day>] [--replaced] [--disputed]
+         [--from <day>] [--to <day>] [--replaced] [--disputed] [--orphans]
          [--limit <n>] [--after <mark>]
                       by words, by a topic's id or name, or by the id of an entry; replaced
                       ones and those marked as wrong only when asked for
   show <id> [--limit <n>]
                       an entry or a topic with its neighbours, at most <n> of each kind
 
-Days are YYYY-MM-DD. --after takes "next" of the answer before. Each command prints JSON.
+--orphans: only entries and topics that are linked to nothing; the session of an entry does
+not count. Days are YYYY-MM-DD. --after takes "next" of the answer before. Each command prints JSON.
 
 Exit status: as "${COMMAND} show".
 `;
@@ -34,11 +36,11 @@ const FLAG = { type: "boolean" } as const;
 
 /** What each command is called with, and the options it takes; `limit` is a number. */
 const COMMANDS: Readonly<Record<string, { method: string; argument: { key: string; needed: boolean } | null; options: ParseArgsOptionsConfig }>> = {
-  lately: { method: GRAPH_LATELY_METHOD, argument: null, options: { by: TEXT, group: TEXT, limit: TEXT, after: TEXT } },
+  lately: { method: GRAPH_LATELY_METHOD, argument: null, options: { by: TEXT, group: TEXT, orphans: FLAG, limit: TEXT, after: TEXT } },
   search: {
     method: GRAPH_SEARCH_METHOD,
     argument: { key: "text", needed: false },
-    options: { topic: TEXT, project: TEXT, type: { type: "string", multiple: true }, from: TEXT, to: TEXT, replaced: FLAG, disputed: FLAG, limit: TEXT, after: TEXT },
+    options: { topic: TEXT, project: TEXT, type: { type: "string", multiple: true }, from: TEXT, to: TEXT, replaced: FLAG, disputed: FLAG, orphans: FLAG, limit: TEXT, after: TEXT },
   },
   show: { method: GRAPH_NODE_METHOD, argument: { key: "id", needed: true }, options: { limit: TEXT } },
 };

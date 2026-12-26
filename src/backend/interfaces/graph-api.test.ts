@@ -9,11 +9,13 @@ import { graphHandlers } from "./graph-api.ts";
 const reads = new Proxy({}, { get: (_, name) => (...given: unknown[]) => Promise.resolve([name, ...given]) }) as unknown as GraphReads;
 const call = async (method: string, params?: unknown, from: GraphReads = reads): Promise<unknown> => graphHandlers(from)[method]?.(params as never, { from: "pomade-agents" });
 
-const FULL = { text: "read aloud", topic: "quizlab", project: "quizlab", types: ["fact"], from: "2026-09-01", to: "2026-09-30", replaced: true, disputed: false, after: "50.0123456789ab", limit: 200 };
+const FULL = { text: "read aloud", topic: "quizlab", project: "quizlab", types: ["fact"], from: "2026-09-01", to: "2026-09-30", replaced: true, disputed: false, undated: false, orphans: true, order: "changed", by: "session", after: "50.0123456789ab", limit: 200 };
 it.each<[string, unknown, unknown[]]>([
   ["graph.lately", undefined, ["lately", {}]],
   ["graph.lately", { limit: 200, after: "x", group: "quizlab", more: 1 }, ["lately", { group: "quizlab", limit: 200, after: "x" }]],
   ["graph.lately", { by: "project", limit: 50 }, ["lately", { by: "project", limit: 50 }]],
+  ["graph.lately", { orphans: true }, ["lately", { orphans: true }]],
+  ["graph.search", { disputed: "only" }, ["search", { disputed: "only" }]],
   ["graph.search", undefined, ["search", {}]],
   ["graph.search", { text: "" }, ["search", { text: "" }]],
   ["graph.search", FULL, ["search", FULL]],
@@ -36,6 +38,11 @@ it.each<[string, unknown]>([
   ["graph.search", { from: "2026-09-31" }],
   ["graph.search", { to: "2026-09-01T10:00Z" }],
   ["graph.search", { replaced: "yes" }],
+  ["graph.search", { disputed: "yes" }],
+  ["graph.search", { orphans: 1 }],
+  ["graph.search", { order: "said" }],
+  ["graph.search", { by: "topic" }],
+  ["graph.lately", { orphans: "yes" }],
   ["graph.search", { project: " " }],
   ["graph.node", {}],
   ["graph.node", undefined],

@@ -16,6 +16,7 @@ import type { Mark } from "../../../shared/analysis-runs.ts";
 import type {
   AlikeSignal,
   EntityWhole,
+  FoundGroup,
   FoundRow,
   GraphFound,
   GraphLately,
@@ -41,11 +42,13 @@ import type {
   SignalRelation,
   SignalRow,
   SignalWhole,
+  TopicCounted,
   TopicNamed,
 } from "../../../shared/graph-page.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import { row, rows, text as textIn } from "../runs/rows.ts";
 import { lastChanges, outcomeOf, timeOf, type Changed, type FindWritten } from "./changes.ts";
+import { openContradictions } from "./judged.ts";
 import { sessionsOfSignal, type GraphLook, type KnowledgeGraph } from "./graph.ts";
 import { EXTRACTED, SESSION_TYPE, bothHold, edgeKey, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
 import { openWordIndex, wordsOf, type Worded, type WordSearch } from "./word-index.ts";
@@ -118,6 +121,10 @@ interface Laid {
   projects: ReadonlyMap<string, EntityNode>;
   /** The signals of each session in the order they came in, and when the last of them did; `null`: of no session. */
   bySession: ReadonlyMap<string | null, { signals: readonly string[]; last: number }>;
+  /** Signals and entities that are linked to nothing (`orphansOf`). */
+  orphans: ReadonlySet<string>;
+  /** Signals of which a contradiction is open. */
+  contradicting: ReadonlySet<string>;
 }
 
 const entityIn = (graph: Graph, id: string): EntityNode | null => {
@@ -132,6 +139,18 @@ const topicsIn = (graph: Graph, ids: readonly string[]): TopicNamed[] => ids.fla
   const entity = entityIn(graph, id);
   return entity === null ? [] : [topicNamed(entity)];
 });
+
+/** The signals and entities without a link to a signal or an entity. A signal's link to a session it comes from is none, also when it says that the
+ *  signal is about it: every signal of a graph is about something, so this is how one is about nothing else. Sessions are not told. */
+function orphansOf(graph: Graph): Set<string> {
+  const orphans = new Set([...graph.nodes.keys()].filter((id) => !isSession(graph, id)));
+  for (const { from, to, rel } of graph.edges) {
+    if (from === to || rel === EXTRACTED || (isSession(graph, to) && sessionsOfSignal(graph, from).has(to))) continue;
+    orphans.delete(from);
+    orphans.delete(to);
+  }
+  return orphans;
+}
 
 function layOut(graph: Graph): Laid {
   const signals = new Map<string, Placed>();
@@ -181,6 +200,8 @@ function layOut(graph: Graph): Laid {
     linked,
     projects,
     bySession: new Map([...groups].map(([id, group]) => [id, { signals: [...group.signals], last: group.last }])),
+    orphans: orphansOf(graph),
+    contradicting: new Set(openContradictions(graph).flatMap((pair) => pair.map(({ id }) => id))),
   };
 }
 
@@ -212,7 +233,7 @@ interface Describer {
 }
 
 /** The graph and what the app knows of its sessions together, for one answer: each session is asked for once. */
-function describer({ graph, projects }: Laid, sessionKnown: GraphReadsOptions["sessionKnown"]): Describer {
+function describer({ graph, projects, contradicting }: Laid, sessionKnown: GraphReadsOptions["sessionKnown"]): Describer {
   const held = new Map<string, { named: SessionNamed; project: ProjectNamed | null }>();
   const projectNamed = ({ id, name }: EntityNode): ProjectNamed => ({ id, name, inGraph: true });
   const sessionFacts = (id: string): { named: SessionNamed; project: ProjectNamed | null } => {
@@ -278,6 +299,7 @@ function describer({ graph, projects }: Laid, sessionKnown: GraphReadsOptions["s
         session: first === undefined ? null : sessionFacts(first).named,
         sessionCount: sessions.length,
         topics: topicsIn(graph, topics),
+        contradicts: contradicting.has(node.id),
       };
     },
   };
@@ -311,6 +333,13 @@ function pageOf<T>(all: readonly T[], idOf: (one: T) => string, after: string | 
   return { page: all.slice(from, end), next: end < all.length ? `${end}.${list}` : null, startedOver };
 }
 
+/** The page of a list that has `first` before `rest`. */
+function pageOfBoth<A, B>(first: readonly A[], rest: readonly B[], idsOf: { first: (one: A) => string; rest: (one: B) => string }, after: string | undefined, limit: number): GraphPage & { first: A[]; rest: B[] } {
+  const all = [...first.map((a) => ({ a })), ...rest.map((b) => ({ b }))];
+  const { page, ...place } = pageOf(all, (one) => ("a" in one ? `topic ${idsOf.first(one.a)}` : idsOf.rest(one.b)), after, limit);
+  return { ...place, first: page.flatMap((one) => ("a" in one ? [one.a] : [])), rest: page.flatMap((one) => ("b" in one ? [one.b] : [])) };
+}
+
 const NONE: ReadonlySet<string> = new Set();
 const linkedTo = ({ linked }: Laid, entity: string): ReadonlySet<string> => linked.get(entity) ?? NONE;
 
@@ -320,6 +349,13 @@ interface TopicFound {
   whole: boolean;
   signals: number;
 }
+
+const countedTopic = (laid: Laid, entity: EntityNode): TopicCounted => ({
+  ...topicNamed(entity),
+  signals: [...linkedTo(laid, entity.id)].filter((id) => laid.signals.get(id)?.node.status !== "disputed").length,
+});
+/** The entities that are linked to nothing, the last added first. */
+const orphanTopics = ({ topics, orphans }: Laid): EntityNode[] => topics.flatMap(({ entity }) => (orphans.has(entity.id) ? [entity] : [])).reverse();
 
 /** The entities a text may mean: those it names whole first, then those of which a name has all its words, begun or whole. */
 function topicsFor(laid: Laid, typed: string): TopicFound[] {
@@ -336,8 +372,29 @@ function topicsFor(laid: Laid, typed: string): TopicFound[] {
     .sort((a, b) => Number(b.whole) - Number(a.whole) || b.signals - a.signals);
 }
 
-function find(laid: Laid, describe: Describer, params: GraphSearchParams, search: WordSearch): Omit<GraphFound, keyof GraphSeen> {
-  const { signals, graph } = laid;
+/** What the app's database adds to the graph's signals. */
+interface Told {
+  changes: ReadonlyMap<string, Changed>;
+  /** When the user marked a signal as wrong. */
+  marks: ReadonlyMap<string, string>;
+}
+
+/** A signal with its last change. */
+function pieceOf(laid: Laid, describe: Describer, placed: Placed, changed: Changed): LatelyPiece {
+  const replacer = changed.by === null ? undefined : laid.signals.get(changed.by);
+  return {
+    ...describe.rowOf(placed),
+    outcome: changed.outcome,
+    change: { what: changed.what, at: changed.at, atFrom: changed.atFrom, session: changed.session === null ? null : describe.session(changed.session), by: replacer === undefined ? null : signalNamed(replacer.node) },
+  };
+}
+/** The newest change first; of the same time, what stands later in the files. */
+const byChange = (a: { placed: Placed; changed: Changed }, b: { placed: Placed; changed: Changed }): number =>
+  compare(timeOf(b.changed.at), timeOf(a.changed.at)) || compare(b.changed.place, a.changed.place) || b.placed.at - a.placed.at;
+
+/** `search`: `null` when there is no text to look for. */
+function find(laid: Laid, describe: Describer, params: GraphSearchParams, search: WordSearch | null, { changes, marks }: Told): Omit<GraphFound, keyof GraphSeen | "databaseProblem"> {
+  const { signals, graph, orphans } = laid;
   const typed = (params.text ?? "").trim();
   const asked = signals.get(typed.toLowerCase());
   const topics = asked === undefined ? topicsFor(laid, typed) : [];
@@ -346,7 +403,7 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
   /** How well each signal matches; those of a topic the text names stand before all. */
   const scores = ((): Map<string, number> => {
     if (asked !== undefined) return new Map([[asked.node.id, 0]]);
-    const matching = typed === "" ? null : (search.find(typed) ?? new Map<string, number>());
+    const matching = search === null ? null : (search.find(typed) ?? new Map<string, number>());
     const its = topic === null ? NONE : linkedTo(laid, topic.id);
     if (params.topic !== undefined) return new Map([...its].flatMap((id) => (matching === null || matching.has(id) ? [[id, matching?.get(id) ?? 0] as const] : [])));
     const all = matching ?? new Map([...signals.keys()].map((id) => [id, 0]));
@@ -354,44 +411,80 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
     return all;
   })();
 
-  const { project, types, from, to, replaced = false, disputed = false } = params;
+  const { project, types, from, to, replaced = false, disputed = false, undated = false, by } = params;
+  /** Marked as wrong: a signal that was replaced already keeps that status, and only the database knows of the mark. */
+  const isWrong = ({ node: { id, status } }: Placed): boolean => status === "disputed" || (status === "superseded" && marks.has(id));
   const leftOut = { replaced: 0, disputed: 0, undated: 0 };
-  const hits: { placed: Placed; score: number; time: number }[] = [];
+  const hits: { placed: Placed; changed: Changed; score: number; time: number }[] = [];
   for (const [id, score] of scores) {
     const placed = signals.get(id);
-    if (placed === undefined) continue;
+    const changed = changes.get(id);
+    if (placed === undefined || changed === undefined) continue;
     const { date } = describe.dateOf(placed);
     // Who asks for one signal by its id gets it, whatever the filters.
     if (asked === undefined) {
       const { status, signal_type } = placed.node;
       const day = date?.slice(0, 10) ?? null;
-      const undated = day === null && (from !== undefined || to !== undefined);
+      const noDay = day === null && (from !== undefined || to !== undefined);
+      const wrong = isWrong(placed);
+      if (params.orphans === true && !orphans.has(id)) continue;
       if (types !== undefined && !types.includes(signal_type)) continue;
-      if (day !== null && ((from !== undefined && day < from) || (to !== undefined && day > to))) continue;
+      if (day !== null && (undated || (from !== undefined && day < from) || (to !== undefined && day > to))) continue;
       if (project !== undefined && describe.projectsOf(placed).projects?.some((one) => one.id === project) !== true) continue;
-      const why = status === "superseded" && !replaced ? "replaced" : status === "disputed" && !disputed ? "disputed" : undated ? "undated" : null;
+      if (disputed === "only" && !wrong) continue;
+      const why = wrong && disputed === false ? "disputed" : status === "superseded" && !wrong && !replaced ? "replaced" : noDay ? "undated" : null;
       if (why !== null) {
         leftOut[why] += 1;
         continue;
       }
     }
-    hits.push({ placed, score, time: timeOf(date) });
+    hits.push({ placed, changed, score, time: timeOf(date) });
   }
-  hits.sort((a, b) => compare(b.score, a.score) || compare(b.time, a.time) || b.placed.at - a.placed.at);
+  hits.sort((a, b) => compare(b.score, a.score) || (params.order === "changed" ? byChange(a, b) : compare(b.time, a.time) || b.placed.at - a.placed.at));
 
-  const offered = [...signals.values()].filter(({ node: { status } }) => status === "active" || (status === "superseded" ? replaced : disputed));
+  // An entity has none of what these filters look for.
+  const signalsOnly = asked !== undefined || [project, types, from, to, params.topic].some((one) => one !== undefined) || undated || disputed === "only";
+  const things = params.orphans !== true || signalsOnly ? [] : typed === "" ? orphanTopics(laid) : topics.flatMap(({ entity }) => (orphans.has(entity.id) ? [entity] : []));
+
+  type Row = (typeof hits)[number] & { group: string | null };
+  const groups = new Map<string, FoundGroup & { its: Row[] }>();
+  if (by !== undefined) {
+    const sessionGroup = (placed: Placed): Omit<FoundGroup, "items"> => {
+      const [first] = placed.sessions;
+      const [only, ...others] = groupsOf(describe, placed);
+      return { group: first ?? "no session", session: first === undefined ? null : describe.session(first), project: others.length > 0 ? null : (only?.project ?? null) };
+    };
+    for (const hit of hits) {
+      const its = by === "session" ? [sessionGroup(hit.placed)] : groupsOf(describe, hit.placed).map((one) => ({ ...one, session: null }));
+      for (const named of its) {
+        const held = groups.get(named.group) ?? { ...named, items: 0, its: [] };
+        held.items += 1;
+        held.its.push({ ...hit, group: named.group });
+        groups.set(named.group, held);
+      }
+    }
+  }
+  const listed: Row[] = by === undefined ? hits.map((hit) => ({ ...hit, group: null })) : [...groups.values()].flatMap(({ its }) => its);
+  const { first: thingsHere, rest: page, ...place } = pageOfBoth(things, listed, { first: ({ id }) => id, rest: ({ placed, group }) => `${group ?? ""} ${placed.node.id}` }, params.after, params.limit ?? SEARCH_LIMIT);
+
+  const offered = [...signals.values()].filter((placed) => (isWrong(placed) ? disputed !== false : placed.node.status === "active" || replaced));
   const projects = new Map<string, ProjectNamed>();
   const projectIds = offered.flatMap((placed) => (describe.projectsOf(placed).projects ?? []).map((one) => {
     projects.set(one.id, one);
     return one.id;
   }));
-  const { page, ...place } = pageOf(hits, ({ placed }) => placed.node.id, params.after, params.limit ?? SEARCH_LIMIT);
-  const matches = search.matches(typed, page.map(({ placed }) => placed.node.id));
+  const matches = search?.matches(typed, page.map(({ placed }) => placed.node.id));
+  const meant = topics.slice(0, TOPICS_MAX).map(({ entity }) => entity);
   return {
     topic: topic === null || asked !== undefined ? null : topicNamed(topic),
-    topics: topics.slice(0, TOPICS_MAX).map(({ entity, signals: many }) => ({ ...topicNamed(entity), signals: many })),
-    items: page.map(({ placed }): FoundRow => ({ ...describe.rowOf(placed), matches: matches.get(placed.node.id) ?? { text: [], quote: [] } })),
+    topics: (params.orphans === true ? thingsHere : meant).map((entity) => countedTopic(laid, entity)),
+    topicsTotal: (params.orphans === true ? things : meant).length,
+    items: page.map(({ placed, changed, group }): FoundRow => ({ ...pieceOf(laid, describe, placed, changed), matches: matches?.get(placed.node.id) ?? { text: [], quote: [] }, group })),
     total: hits.length,
+    groups: [...new Set(page.map(({ group }) => group))].flatMap((id) => {
+      const held = id === null ? undefined : groups.get(id);
+      return held === undefined ? [] : [{ group: held.group, session: held.session, project: held.project, items: held.items }];
+    }),
     leftOut,
     choices: {
       types: mostFirst(countBy(offered.map(({ node }) => node.signal_type))).map(([type, many]) => ({ type, signals: many })),
@@ -515,7 +608,7 @@ const seenOf = ({ folder, state }: GraphLook, shown: (path: string) => string): 
 /** Of several finds of a session that one signal holds, the one that says most is told. */
 const TELLING: readonly Outcome["verdict"][] = ["replaces", "contradicts", "new", "repeat"];
 
-function latelyBySession(laid: Laid, describe: Describer, finds: readonly FindWritten[], after: string | undefined, limit: number): GraphPage & { sessions: LatelySession[]; total: number } {
+function latelyBySession(laid: Laid, describe: Describer, finds: readonly FindWritten[], { things, orphans, after, limit }: { things: readonly EntityNode[]; orphans: boolean; after: string | undefined; limit: number }): GraphPage & { topics: EntityNode[]; sessions: LatelySession[]; total: number } {
   /** When the app wrote what it found in each session. */
   const added = new Map<string, string>();
   const outcomes = new Map<string, Outcome>();
@@ -526,15 +619,18 @@ function latelyBySession(laid: Laid, describe: Describer, finds: readonly FindWr
     const before = outcomes.get(key);
     if (before === undefined || TELLING.indexOf(verdict) < TELLING.indexOf(before.verdict)) outcomes.set(key, outcomeOf(find));
   }
-  const all = [...laid.bySession].map(([id, { signals, last }]) => {
+  const all = [...laid.bySession].flatMap(([id, { signals: every, last }]) => {
+    const signals = orphans ? every.filter((one) => laid.orphans.has(one)) : every;
+    if (signals.length === 0) return [];
     const session = id === null ? null : describe.session(id);
     const addedAt = id === null ? null : (added.get(id) ?? null);
-    return { session, addedAt, signals, last, time: timeOf(addedAt ?? session?.date ?? null) };
+    return [{ session, addedAt, signals, last, time: timeOf(addedAt ?? session?.date ?? null) }];
   });
   all.sort((a, b) => compare(b.time, a.time) || b.last - a.last);
-  const { page, ...place } = pageOf(all, ({ session }) => session?.id ?? "", after, limit);
+  const { first: topics, rest: page, ...place } = pageOfBoth(things, all, { first: ({ id }) => id, rest: ({ session }) => session?.id ?? "" }, after, limit);
   return {
     ...place,
+    topics,
     total: all.length,
     sessions: page.map(({ session, addedAt, signals }) => ({
       session,
@@ -611,49 +707,46 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
     };
   };
   const entityWhole = (laid: Laid, describe: Describer, node: EntityNode): EntityWhole => {
-    const statuses = countBy([...linkedTo(laid, node.id)].map((id) => laid.signals.get(id)?.node.status));
+    const its = [...linkedTo(laid, node.id)].flatMap((id) => laid.signals.get(id)?.node ?? []);
+    const statuses = countBy(its.map(({ status }) => status));
     return {
       kind: "entity",
       ...topicNamed(node),
       aka: node.aka ?? [],
       note: node.note ?? null,
       signals: { active: statuses.get("active") ?? 0, replaced: statuses.get("superseded") ?? 0, disputed: statuses.get("disputed") ?? 0 },
+      types: mostFirst(countBy(its.flatMap(({ status, signal_type }) => (status === "disputed" ? [] : [signal_type])))).map(([type, signals]) => ({ type, signals })),
       session: node.entity_type === SESSION_TYPE ? describe.session(node.id) : null,
     };
   };
 
   return {
-    async lately({ by, group, after, limit }) {
+    async lately({ by, group, orphans = false, after, limit }) {
       const now = await looked();
       const listOf = (pieces: LatelyPiece[], sessions: LatelySession[], projects: LatelyProject[]) => (by === "session" ? { by, sessions } : by === "project" ? { by, projects } : { by: null, pieces });
-      if (now.laid === null) return { ...now.seen, total: 0, next: null, startedOver: false, databaseProblem: null, ...listOf([], [], []) };
+      if (now.laid === null) return { ...now.seen, total: 0, topics: [], topicsTotal: 0, next: null, startedOver: false, databaseProblem: null, ...listOf([], [], []) };
       const { laid, folder, seen } = now;
       const describe = describer(laid, sessionKnown);
       const { value: written, databaseProblem } = writtenIn(folder);
+      const things = orphans && group === undefined ? orphanTopics(laid) : [];
+      const toldOf = (topics: readonly EntityNode[], total: number) => ({ ...seen, total, topics: topics.map((entity) => countedTopic(laid, entity)), topicsTotal: things.length, databaseProblem });
+      const thing = ({ id }: EntityNode): string => id;
       if (by === "session") {
-        const { sessions, ...place } = latelyBySession(laid, describe, written.finds, after, limit ?? LATELY_GROUPS_LIMIT);
-        return { ...seen, ...place, databaseProblem, ...listOf([], sessions, []) };
+        const { sessions, topics, total, ...place } = latelyBySession(laid, describe, written.finds, { things, orphans, after, limit: limit ?? LATELY_GROUPS_LIMIT });
+        return { ...toldOf(topics, total), ...place, ...listOf([], sessions, []) };
       }
 
       const changes = lastChanges(laid.graph, written.finds, written.marks, (id) => describe.session(id).date);
       const all = [...laid.signals.values()]
         .flatMap((placed) => {
-          const changed = changes.get(placed.node.id);
-          return changed === undefined ? [] : [{ placed, changed, time: timeOf(changed.at) }];
+          const changed = orphans && !laid.orphans.has(placed.node.id) ? undefined : changes.get(placed.node.id);
+          return changed === undefined ? [] : [{ placed, changed }];
         })
-        .sort((a, b) => compare(b.time, a.time) || compare(b.changed.place, a.changed.place) || b.placed.at - a.placed.at);
-      const pieceOf = ({ placed, changed }: { placed: Placed; changed: Changed }): LatelyPiece => {
-        const replacer = changed.by === null ? undefined : laid.signals.get(changed.by);
-        return {
-          ...describe.rowOf(placed),
-          outcome: changed.outcome,
-          change: { what: changed.what, at: changed.at, atFrom: changed.atFrom, session: changed.session === null ? null : describe.session(changed.session), by: replacer === undefined ? null : signalNamed(replacer.node) },
-        };
-      };
+        .sort(byChange);
       if (by === undefined) {
         const some = group === undefined ? all : all.filter(({ placed }) => groupsOf(describe, placed).some((one) => one.group === group));
-        const { page, ...place } = pageOf(some, ({ placed }) => placed.node.id, after, limit ?? LATELY_LIMIT);
-        return { ...seen, total: some.length, ...place, databaseProblem, ...listOf(page.map(pieceOf), [], []) };
+        const { first, rest, ...place } = pageOfBoth(things, some, { first: thing, rest: ({ placed }) => placed.node.id }, after, limit ?? LATELY_LIMIT);
+        return { ...toldOf(first, some.length), ...place, ...listOf(rest.map(({ placed, changed }) => pieceOf(laid, describe, placed, changed)), [], []) };
       }
       // In the order of their newest pieces, for `all` is.
       const groups = new Map<string, Pick<LatelyProject, "project" | "group"> & { its: typeof all }>();
@@ -664,16 +757,20 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
           else held.its.push(one);
         }
       }
-      const { page, ...place } = pageOf([...groups.values()], (one) => one.group, after, limit ?? LATELY_GROUPS_LIMIT);
-      const projects = page.map(({ its, ...named }): LatelyProject => ({ ...named, pieces: its.slice(0, LATELY_PIECES).map(pieceOf), more: Math.max(0, its.length - LATELY_PIECES) }));
-      return { ...seen, total: groups.size, ...place, databaseProblem, ...listOf([], [], projects) };
+      const { first, rest, ...place } = pageOfBoth(things, [...groups.values()], { first: thing, rest: (one) => one.group }, after, limit ?? LATELY_GROUPS_LIMIT);
+      const projects = rest.map(({ its, ...named }): LatelyProject => ({ ...named, pieces: its.slice(0, LATELY_PIECES).map(({ placed, changed }) => pieceOf(laid, describe, placed, changed)), more: Math.max(0, its.length - LATELY_PIECES) }));
+      return { ...toldOf(first, groups.size), ...place, ...listOf([], [], projects) };
     },
 
     async search(params) {
-      const { seen, laid } = await looked();
-      if (laid === null) return { ...seen, topic: null, topics: [], items: [], total: 0, leftOut: { replaced: 0, disputed: 0, undated: 0 }, choices: { types: [], projects: [] }, next: null, startedOver: false };
-      const found = await words.use(laid, () => worded(laid), (search) => find(laid, describer(laid, sessionKnown), params, search));
-      return { ...seen, ...found };
+      const now = await looked();
+      if (now.laid === null) return { ...now.seen, topic: null, topics: [], topicsTotal: 0, items: [], total: 0, groups: [], leftOut: { replaced: 0, disputed: 0, undated: 0 }, choices: { types: [], projects: [] }, databaseProblem: null, next: null, startedOver: false };
+      const { seen, laid, folder } = now;
+      const describe = describer(laid, sessionKnown);
+      const { value: written, databaseProblem } = writtenIn(folder);
+      const told: Told = { changes: lastChanges(laid.graph, written.finds, written.marks, (id) => describe.session(id).date), marks: written.marks };
+      const found = (params.text ?? "").trim() === "" ? find(laid, describe, params, null, told) : await words.use(laid, () => worded(laid), (search) => find(laid, describe, params, search, told));
+      return { ...seen, ...found, databaseProblem };
     },
 
     async node({ id, limit = NEIGHBOURS_LIMIT }) {
