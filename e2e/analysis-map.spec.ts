@@ -22,6 +22,10 @@ import { apiServed, expect, tabFrameElement, test } from "./fixtures.ts";
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
 
+/** The test's browser draws without a graphics card: seconds here are tenths of one on a screen, and more on a computer that is busy. */
+test.describe.configure({ timeout: 120_000 });
+const DRAWN = { timeout: 45_000 };
+
 const LARGEST = "tool-14";
 const PIECE = "sig-000100";
 const QUOTE = "Keep the swallows on the first page.";
@@ -58,7 +62,7 @@ async function rests(tab: FrameLocator): Promise<State> {
         before = pictures;
         return still;
       },
-      { intervals: [250], timeout: 20_000 },
+      { intervals: [250], ...DRAWN },
     )
     .toBe(true);
   return stateOf(tab);
@@ -143,6 +147,33 @@ test.describe("the map", () => {
     await expect(canvas(tab)).toHaveCount(0);
   });
 
+  test("follows the wheel, a pinch, a drag and a double click", async ({ page }) => {
+    const box = sure(await canvas(tab).boundingBox(), "canvas");
+    const at = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.4 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, -240);
+    const near = await rests(tab);
+    expect(near.depth).toBeGreaterThan(0.3);
+    // A trackpad's pinch comes as a wheel with Ctrl.
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -60);
+    await page.keyboard.up("Control");
+    const nearer = await rests(tab);
+    expect(nearer.depth).toBeGreaterThan(near.depth + 0.3);
+
+    const before = await canvas(tab).evaluate((element: MapCanvas) => element.mapView?.camera.x ?? 0);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 80, at.y, { steps: 4 });
+    await page.mouse.move(at.x - 160, at.y, { steps: 4 });
+    await page.mouse.up();
+    expect((await rests(tab)).depth).toBeCloseTo(nearer.depth, 2);
+    expect(await canvas(tab).evaluate((element: MapCanvas) => element.mapView?.camera.x ?? 0)).toBeGreaterThan(before);
+    await expect(card(tab)).toHaveCount(0);
+
+    await page.mouse.dblclick(at.x, at.y);
+    expect((await rests(tab)).depth).toBeGreaterThan(nearer.depth + 0.8);
+  });
+
   test("opens a card on a click, and closes it with Esc", async ({ page }) => {
     await clickOn(tab, LARGEST);
     await expect(card(tab)).toHaveAttribute("data-id", LARGEST);
@@ -201,7 +232,6 @@ test.describe("the map", () => {
   });
 
   test("closes up when whole kinds are hidden, later ones of them too, and the last of several picks counts", async ({ page, pomade, sandbox }) => {
-    test.slow();
     const first = await stateOf(tab);
     /** Every map that is drawn from now on. */
     const drawn = await canvas(tab).evaluateHandle((element: MapCanvas) => {
@@ -220,8 +250,8 @@ test.describe("the map", () => {
     const tools = Number(await count.textContent());
     for (const kind of ["tool", "project", "app"]) await tab.getByTestId(`hide-kind-${kind}-switch`).click();
     await expect.poll(async () => (await settingsOf(pomade)).hiddenKinds).toEqual(["tool", "project", "app"]);
-    await expect.poll(async () => (await rests(tab)).map).not.toBe(first.map);
-    await expect.poll(() => whereIs(tab, LARGEST)).toBeNull();
+    await expect.poll(async () => (await rests(tab)).map, DRAWN).not.toBe(first.map);
+    await expect.poll(() => whereIs(tab, LARGEST), DRAWN).toBeNull();
     // The first pick may be drawn before the others are made, but there is not one map for each.
     expect((await drawn.jsonValue()).length).toBeLessThanOrEqual(3);
 
@@ -236,7 +266,7 @@ test.describe("the map", () => {
     const newest = { id: "tool-new", class: "entity", entity_type: "tool", name: "The newest tool" };
     const its = Array.from({ length: 60 }, (_, i) => ({ from: `sig-${String(200 + i).padStart(6, "0")}`, to: newest.id, rel: "involves", evidence: null }));
     await put(sandbox, [...NODES, newest], [...MADE.edges, ...its]);
-    await expect(count).toHaveText(String(tools + 1), { timeout: 15_000 });
+    await expect(count).toHaveText(String(tools + 1), DRAWN);
     await rests(tab);
     expect(await whereIs(tab, newest.id)).toBeNull();
 
@@ -255,7 +285,7 @@ test.describe("the map", () => {
     await clickOn(tab, LARGEST);
     await tab.getByTestId("map-hide").click();
     await expect(card(tab)).toHaveCount(0);
-    await expect.poll(() => whereIs(tab, LARGEST)).toBeNull();
+    await expect.poll(() => whereIs(tab, LARGEST), DRAWN).toBeNull();
     await rests(tab);
 
     await tab.getByTestId("map-hidden").click();
@@ -265,7 +295,7 @@ test.describe("the map", () => {
     await expect(row(LARGEST)).toHaveCount(0);
     await row("nora").getByTestId("hidden-show").click();
     await expect.poll(() => settingsOf(pomade)).toMatchObject({ hidden: [], user: true });
-    await expect.poll(async () => (await rests(tab), whereIs(tab, "nora"))).not.toBeNull();
+    await expect.poll(async () => (await rests(tab), whereIs(tab, "nora")), DRAWN).not.toBeNull();
     expect(await whereIs(tab, LARGEST)).not.toBeNull();
 
     await tab.getByTestId("hide-another").fill("tool 16");
@@ -301,7 +331,7 @@ test.describe("the map", () => {
 
   test("is drawn in the look that is chosen in Settings, an open one at once", async ({ page, pomade }) => {
     await setTo(pomade, { look: "ink" });
-    await expect.poll(async () => (await stateOf(tab)).look).toBe("ink");
+    await expect.poll(async () => (await stateOf(tab)).look, DRAWN).toBe("ink");
     await rests(tab);
     await shot(page, "ink");
 
@@ -345,7 +375,7 @@ test.describe("the map", () => {
           lose?.loseContext();
         }),
     );
-    await expect.poll(async () => (await stateOf(tab)).pictures).toBeGreaterThan(before.pictures);
+    await expect.poll(async () => (await stateOf(tab)).pictures, DRAWN).toBeGreaterThan(before.pictures);
     expect(await rests(tab)).toMatchObject({ map: before.map, dots: before.dots });
     // Something is drawn, not only counted.
     const png = await canvas(tab).screenshot();
@@ -392,7 +422,7 @@ test.describe("with reduced motion", () => {
       return seen;
     }, map);
     await setTo(pomade, { hide: [LARGEST] });
-    await expect.poll(async () => (await rests(tab)).map).not.toBe(map);
+    await expect.poll(async () => (await rests(tab)).map, DRAWN).not.toBe(map);
     expect((await glides.jsonValue()).count).toBe(0);
   });
 });
