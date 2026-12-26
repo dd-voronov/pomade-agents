@@ -13,7 +13,7 @@ import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilI
 import { shownLive } from "../core/live.ts";
 import type { ShowToast } from "../core/useToast.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
-import { withoutPasteTags } from "../../shared/session-title.ts";
+import { withoutPasteTags } from "../../shared/paste-tags.ts";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
 import { ClampedText } from "./ClampedText.tsx";
 import { openHint, openKind, openLabel, openRefusal, openTooltip } from "./open-model.ts";

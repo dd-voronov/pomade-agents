@@ -335,7 +335,7 @@ selected, the **list with the detail panel** once one is.
 - **Marks:** status is a small colored square with a sign of its own — Active full, On hold two bars, Finished
   hollow, Done a tick, Done–skip/Failed a dash; live state is a round mark — a spinner for Working, a red disc
   with "!" for Needs you (a crashed session too), an amber dot for Waiting, a grey ring for Idle, nothing for Closed.
-- **Name:** the kind's grey icon (none for Yours; no column of its own); the session's name, or the first message in grey when it is unnamed; a fork mark;
+- **Name:** the kind's grey icon (none for Yours; no column of its own); the session's name, or when it is unnamed, in grey, the first message — for one that leads an analysis what it does, "Session analysis" or "How we work" (`titleFrom`); a fork mark;
   chips for an unattended run (its job's name), "shared folder" and, on Yours only, "outside Pomade". A chip that does not fit is left out.
 - **The mark** of a session an agent provider runs (§2.10): a chip after the agent's name with
   the task's label ("claude [QUIZ-3]"), or the role's for a session on no task
