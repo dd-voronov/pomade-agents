@@ -98,7 +98,7 @@ it("a counted proof reads as a number with its words", () => {
   expect(read("testMin", 9)).toBe("9m of waiting for tests");
   expect(read("testRuns", 1)).toBe("1 test run");
   expect(read("testRuns", 14)).toBe("14 test runs");
-  expect(read("tokensK", 1234.5)).toBe("1.2M tokens");
+  expect(read("tokensK", 1234.5)).toBe("1.2M tokens, cached ones included");
   expect(read("costUsd", 4.2)).toBe("~$4.20 estimated cost");
   expect(read("minutes", 95, 12)).toBe("1h 35m for one test run");
   expect(read("workedMin", 31, 12)).toBe("31m of work in one turn");

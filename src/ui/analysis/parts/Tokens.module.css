@@ -1,0 +1,8 @@
+/* Never broken over two lines: a number in brackets alone says nothing. */
+.pair {
+  white-space: nowrap;
+}
+
+.cached {
+  color: var(--text-faint);
+}

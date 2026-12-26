@@ -1,6 +1,6 @@
 // Sessions › Numbers: what the sessions of the tab’s project cost and took. Every session counts, of any kind and status.
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import { NUMBERS_PERIODS, type NumbersAnswer, type NumbersPeriod } from "../../../shared/numbers.ts";
@@ -9,8 +9,9 @@ import { useNow } from "../../core/useNow.ts";
 import { useProjects } from "../../core/useProjects.ts";
 import { useScopeName } from "../../core/useScopeName.ts";
 import { useNumbers } from "../data/useNumbers.ts";
-import { countText, tokensOf, tokensText } from "../parts/format.ts";
+import { countText } from "../parts/format.ts";
 import { Page, PageBody, PageHead, PageToolbar } from "../parts/Page.tsx";
+import { Tokens } from "../parts/Tokens.tsx";
 import { Unanswered } from "../parts/Unanswered.tsx";
 import { Expensive } from "./Expensive.tsx";
 import styles from "./Numbers.module.css";
@@ -102,10 +103,15 @@ interface TotalProps {
   onChoose: () => void;
 }
 
-function underText(measure: Measure, { total }: NumbersAnswer): string {
+function underOf(measure: Measure, { total }: NumbersAnswer): ReactNode {
   switch (measure) {
     case "cost":
-      return `estimated · ${tokensText(tokensOf(total))} tokens`;
+      return (
+        <>
+          <span className={styles.estimated}>estimated · </span>
+          <Tokens of={total.tokens} /> tokens
+        </>
+      );
     case "work":
       return perSessionText(total);
     case "effort":
@@ -126,7 +132,7 @@ function Total({ measure, answer, now, chosen, onChoose }: TotalProps): ReactEle
         {shownValue(measure, answer.total)}
         {measure === "effort" && <small>{answer.total.messages === 1 ? "message" : "messages"}</small>}
       </b>
-      <span>{underText(measure, answer)}</span>
+      <span>{underOf(measure, answer)}</span>
       <span className={styles.was}>
         {change !== null && <i>{change} </i>}
         {rest}

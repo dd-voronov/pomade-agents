@@ -5,10 +5,10 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { AnalysisList, ListItem, RunLimit, RunTold, StreamState } from "../../../shared/analysis-runs.ts";
 import type { DocumentTold } from "../../../shared/language.ts";
-import type { Session } from "../../../shared/sessions.ts";
+import type { Session, TokenTotals } from "../../../shared/sessions.ts";
 import type { SuggestionTold } from "../../../shared/suggestions.ts";
 import { STATUS_LABELS, byActivity, formatAgo, inlineStamp, rowName, statusOf } from "../../sessions/table-model.ts";
-import { capital, comingText, costText, countText, timesText, tokensOf, tokensText } from "../parts/format.ts";
+import { capital, comingText, costText, countText, timesText } from "../parts/format.ts";
 import { gaveText, isRunning, keyOf } from "../parts/item.ts";
 import { ended, reasonText, toUser } from "../parts/problem.ts";
 import { stepText } from "../parts/steps-model.ts";
@@ -126,17 +126,28 @@ export function suggestionsBySession(suggestions: readonly Pick<SuggestionTold, 
 
 // ── The head ──
 
-/** "8 sessions and 1 document, 2 failed · 2.3M tokens · ~$4.82". */
-export function lastRunText(run: RunTold | null, now: Date): string {
-  if (run === null) return "No run yet";
+export interface LastRun {
+  /** "Last run today, 03:00: 8 sessions and 1 document, 2 failed". */
+  what: string;
+  /** `null`: not known. */
+  tokens: TokenTotals | null;
+  /** "~$4.82"; `null`: not known. */
+  cost: string | null;
+}
+
+export function lastRunOf(run: RunTold | null, now: Date): LastRun {
+  if (run === null) return { what: "No run yet", tokens: null, cost: null };
   const { session = 0, document = 0 } = run.sources;
   const read = [...(session > 0 ? [countText(session, "session")] : []), ...(document > 0 ? [countText(document, "document")] : [])].join(" and ");
   const failed = run.failedSources === undefined ? "" : `, ${run.failedSources} failed`;
   const on = run.endedAt === null;
   const stopped = run.endedHow === "closed" || run.endedHow === "silent" ? ", stopped before its end" : "";
-  const spent = run.spent === null ? [] : [`${tokensText(tokensOf(run.spent))} tokens`, ...(run.spent.costUsd === null ? [] : [costText(run.spent.costUsd)])];
   const what = read === "" ? (on ? "nothing is read yet" : "nothing was read") : `${read}${on ? " so far" : ""}`;
-  return [`${on ? "Running since" : "Last run"} ${inlineStamp(run.startedAt, now)}: ${what}${failed}${stopped}`, ...spent].join(" · ");
+  return {
+    what: `${on ? "Running since" : "Last run"} ${inlineStamp(run.startedAt, now)}: ${what}${failed}${stopped}`,
+    tokens: run.spent?.tokens ?? null,
+    cost: run.spent == null || run.spent.costUsd === null ? null : costText(run.spent.costUsd),
+  };
 }
 
 /** `limit`: `null` while it is not known. */

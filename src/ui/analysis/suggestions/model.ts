@@ -102,7 +102,7 @@ const minutes = (n: number): string => durationText(n * 60_000);
 const thousands = (n: number): string => tokensText(n * 1000);
 const OF_SESSION: Record<string, Reading> = {
   costUsd: [costText, "estimated cost"],
-  tokensK: [thousands, "tokens"],
+  tokensK: [thousands, "tokens, cached ones included"],
   turns: [numberText, "turn", "turns"],
   messages: [numberText, "message of yours", "messages of yours"],
   words: [numberText, "word you typed", "words you typed"],

@@ -5,7 +5,7 @@ import type { Numbers, NumbersAnswer } from "../../../shared/numbers.ts";
 export const numbers = (patch: Partial<Numbers> = {}): Numbers => ({
   tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   costUsd: 0,
-  unpricedTokens: 0,
+  unpricedTokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   workMs: 0,
   subAgentsMs: 0,
   messages: 0,

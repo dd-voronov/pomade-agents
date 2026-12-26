@@ -7,7 +7,7 @@ import { mergeText, stepText, stepsOf } from "./steps-model.ts";
 const stream = (patch: Partial<StreamState> = {}): StreamState => ({ stream: "knowledge", state: "analysed", readAt: "2026-12-20T04:00:00.000Z", counts: {}, ...patch });
 const item = (streams: StreamState[], patch: Partial<ListItem> = {}): ListItem => ({ source: { kind: "session", id: "a" }, title: "A quiz", project: null, state: "analysed", asked: false, at: null, streams, spent: null, ...patch });
 const work = (patch: Partial<StepTold>): StepTold =>
-  ({ work: 1, run: 1, stream: "knowledge", step: "extract", piece: 1, state: "done", startedAt: "2026-12-20T03:00:00.000Z", endedAt: "2026-12-20T03:10:00.000Z", skill: "0.1.0", reason: null, spent: { tokens: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null }, ...patch }) as StepTold;
+  ({ work: 1, run: 1, stream: "knowledge", step: "extract", piece: 1, state: "done", startedAt: "2026-12-20T03:00:00.000Z", endedAt: "2026-12-20T03:10:00.000Z", skill: "0.1.0", reason: null, spent: { tokens: { input: 1000, output: 200, cacheRead: 9000, cacheWrite: 30 }, costUsd: null }, ...patch }) as StepTold;
 const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null, reading = 1): KnowledgeFind => ({ id, piece: 1, reading, find: `s${id}`, type: "fact", text: "", quote: "", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, mark: null }) as unknown as KnowledgeFind;
 const reading = (number: number, from: number, through: number, of: "knowledge" | "language" = "knowledge"): AnalysisResults["readings"][number] => ({ stream: of, number, pieces: { from, through } }) as unknown as AnalysisResults["readings"][number];
 const results = (patch: Partial<AnalysisResults>): AnalysisResults => ({ item: item([stream()]), facts: {} as SessionFacts, readings: [reading(1, 1, 1)], shown: {}, knowledge: [], language: [], steps: [], ...patch }) as AnalysisResults;
@@ -31,7 +31,7 @@ describe("the steps", () => {
       ["Merge", "1 new · 1 repeat", "Merger 0.1.0"],
       ["Language", "0 finds", "Language 0.1.0"],
     ]);
-    expect(rows[2]).toMatchObject({ ms: 1_200_000, tokens: 2000 });
+    expect(rows[2]).toMatchObject({ ms: 1_200_000, tokens: { input: 2000, output: 400, cacheRead: 18_000, cacheWrite: 60 } });
   });
 
   it("of a document are two", () => {

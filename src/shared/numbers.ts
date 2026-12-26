@@ -30,8 +30,8 @@ export type Cost = {
   tokens: TokenTotals;
   /** Estimated, without the tokens no price is known for; `null`: there are only such. */
   costUsd: number | null;
-  /** How many of `tokens`, of every sort, ran on a model without a price: with any, the true cost is above `costUsd`. */
-  unpricedTokens: number;
+  /** Those of `tokens` that ran on a model without a price: with any, the true cost is above `costUsd`. */
+  unpricedTokens: TokenTotals;
 };
 
 /** The numbers of some sessions within some time, each session's sub-agents in them. */
@@ -134,7 +134,7 @@ export type ToolNumbers = { name: string; calls: number; failed: number; ms: num
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const areNumbers = (v: Record<string, unknown>, keys: readonly string[]): boolean => keys.every((key) => typeof v[key] === "number");
-const isCost = (v: unknown): v is Record<string, unknown> => isObject(v) && isTokenTotals(v.tokens) && (v.costUsd === null || typeof v.costUsd === "number") && typeof v.unpricedTokens === "number";
+const isCost = (v: unknown): v is Record<string, unknown> => isObject(v) && isTokenTotals(v.tokens) && (v.costUsd === null || typeof v.costUsd === "number") && isTokenTotals(v.unpricedTokens);
 const isNumbers = (v: unknown): v is Record<string, unknown> => isCost(v) && areNumbers(v, ["workMs", "subAgentsMs", "messages", "words", "sessions", "uncounted"]);
 const all = (v: unknown, is: (one: unknown) => boolean): boolean => Array.isArray(v) && v.every(is);
 

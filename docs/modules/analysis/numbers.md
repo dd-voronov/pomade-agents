@@ -19,6 +19,9 @@ kind: reference
 `numbers.ts` goes once through both, session by session, and adds each quarter of an hour to the sums it belongs to. What is counted once there (a fork's copied part, repeated
 records, a sub-agent that repeats its parent) is so by the stores and the facts; nothing is taken out here.
 
+Tokens stay apart by kind all the way, those without a price too, so the page can tell the new ones (input, output, written to the cache) from those read from
+the cache. Nearly all are of the latter: each turn reads the whole conversation again. What is compared by tokens is compared by the new ones.
+
 `leftOut` is the part in sessions that are Done–skip/Failed (`Session.work` is false), so the page can say why its sum is above that of the Sessions table.
 
 `periods.ts` turns a period into quarters in the user's calendar. A day begins at its first quarter, so one of 23 or 25 hours is whole.

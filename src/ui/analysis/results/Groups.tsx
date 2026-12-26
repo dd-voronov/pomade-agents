@@ -16,10 +16,11 @@ import { rowName } from "../../sessions/table-model.ts";
 import detail from "../../sessions/DetailPanel.module.css";
 import { useLanguageSettings } from "../data/useAnalysisSettings.ts";
 import type { MarkIt } from "../data/useMarking.ts";
-import { costText, countText, durationText, numberText, tokensOf, tokensText, typeText } from "../parts/format.ts";
+import { costText, countText, durationText, numberText, typeText } from "../parts/format.ts";
 import { languageOf } from "../parts/item.ts";
 import { LanguageItem, type LanguageItemProps } from "../parts/LanguageItem.tsx";
 import { Steps } from "../parts/Steps.tsx";
+import { Tokens } from "../parts/Tokens.tsx";
 import { MarkedItem, type OnMark } from "../parts/Wrong.tsx";
 import { SUGGESTION_STATE_TEXT, droppedOf, piecesOf, subAgentsPercent, unreadText, type Fate, type Offer } from "./results-model.ts";
 import { useHabitTimes } from "./useAnalysis.ts";
@@ -212,7 +213,7 @@ const short = (text: string): string => (text.length > SHORT ? `${text.slice(0, 
 
 const soFar = (times: number): LanguageItemProps["times"] => (times > 1 ? { text: `${countText(times, "time")} so far`, title: "Found this many times in all sessions so far" } : null);
 
-function Fact({ name, value, more }: { name: string; value: string | null; more?: string }): ReactElement {
+function Fact({ name, value, more }: { name: string; value: ReactNode; more?: string }): ReactElement {
   return (
     <>
       <dt>{name}</dt>
@@ -242,7 +243,7 @@ function Facts({ facts, talked }: { facts: SessionFacts; talked: boolean }): Rea
         <Fact name="Sub-agents" value={numberText(subAgents.length)} {...(percent === null || costUsd === null ? {} : { more: `${percent}% of ${costText(costUsd)}` })} />
       )}
       {compactions.length === 0 ? <Fact name="Compactions" value={null} more="None" /> : <Fact name="Compactions" value={numberText(compactions.length)} more={byHand ? "you asked for it" : "the context was full"} />}
-      <Fact name="Tokens" value={tokensText(tokensOf(facts))} />
+      <Fact name="Tokens" value={<Tokens of={facts.tokens} />} />
     </dl>
   );
 }

@@ -17,6 +17,7 @@ import { SESSIONS_NUMBERS_METHOD, type Numbers, type NumbersAnswer, type Numbers
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
 import { testSession, testSummary } from "../src/shared/test-sessions.ts";
 import { apiServed, expect, tabFrameElement, test } from "./fixtures.ts";
+import { brokenTokens } from "./tokens-shown.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
@@ -44,9 +45,9 @@ const COSTS: Record<string, number[]> = {
 
 /** Numbers of `usd` dollars, the rest in proportion. */
 const spent = (usd: number, patch: Partial<Numbers> = {}): Numbers => ({
-  tokens: { input: 0, output: Math.round(usd * 1e6), cacheRead: 0, cacheWrite: 0 },
+  tokens: { input: 0, output: Math.round(usd * 1000), cacheRead: Math.round(usd * 700_000), cacheWrite: Math.round(usd * 4000) },
   costUsd: usd,
-  unpricedTokens: 0,
+  unpricedTokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   workMs: Math.round(usd * 7.1) * MIN,
   subAgentsMs: 0,
   messages: Math.round(usd * 1.2),
@@ -190,6 +191,7 @@ async function opened(page: Page, pomade: FakePomade, openShell: (page: Page) =>
       await at(width, 900 + height);
       await act?.();
       await expect.poll(() => cutIn(tab), name).toEqual([]);
+      expect(await brokenTokens(tab.getByTestId("numbers")), name).toEqual([]);
       await frame.screenshot({ path: `${ARTIFACTS}/${name}.png`, animations: "disabled" });
       await at(null, null);
     },
@@ -214,6 +216,7 @@ stubbed("shows the totals beside the time before, the weeks, the projects and th
   await expect(tab.getByTestId("compared")).toHaveText("compared with the 30 days before");
   await expect(tab.getByTestId("total-cost")).toContainText("~$1,321");
   await expect(tab.getByTestId("total-cost")).toContainText("↑ 142% from ~$546");
+  await expect(tab.getByTestId("total-cost")).toContainText("estimated · 6.6M (925M) tokens");
   await expect(tab.getByTestId("total-cost")).toHaveAttribute("aria-pressed", "true");
   await expect(tab.getByTestId("total-work")).toContainText("a session");
   await expect(tab.getByTestId("total-effort")).toContainText("words typed");
@@ -329,11 +332,11 @@ stubbed("model, agent and tool are told when asked for", async ({ page, openShel
   const { tab, shoot } = await opened(page, pomade, openShell);
   await expect(tab.getByText("claude-opus-5-6")).toHaveCount(0);
   for (const split of ["by-model", "by-agent", "by-tool"]) await tab.getByTestId(split).click();
-  await expect(tab.getByRole("row", { name: "claude-opus-5-6" })).toHaveText(/^claude-opus-5-6~\$793793M100$/);
+  await expect(tab.getByRole("row", { name: "claude-opus-5-6" })).toHaveText(/^claude-opus-5-6~\$7934\.0M \(555M\)100$/);
   await expect(tab.getByRole("row", { name: "claude-coder" })).toContainText("~$238");
   await expect(tab.getByRole("row", { name: "Run a command" })).toHaveText("Run a command3,80339h 18m");
   await shoot("numbers-splits");
-  await shoot("numbers-splits-440", 440);
+  for (const width of [900, 720, 560, 440]) await shoot(`numbers-splits-${width}`, width);
   await tab.getByTestId("by-model").press("Enter");
   await expect(tab.getByText("claude-opus-5-6")).toHaveCount(0);
 });

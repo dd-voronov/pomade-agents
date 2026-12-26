@@ -148,7 +148,7 @@ test("the menu beside the title changes the list, its sums and its filters, and 
   await expect(rows(tab)).toHaveCount(1);
   await expect(rows(tab)).toHaveAttribute("data-session-id", SILENT);
   await expect.poll(count).toBe(1);
-  expect(routeOf(pomade, "alpha")).toBe("sessions?project=beta");
+  await expect.poll(() => routeOf(pomade, "alpha")).toBe("sessions?project=beta");
 
   await page.reload();
   await expect(title).toHaveText("Beta");
@@ -168,7 +168,7 @@ test("the menu beside the title changes the list, its sums and its filters, and 
   await expect(tab.locator(`[data-testid="session-row"][data-session-id="${LOOSE}"]`)).toBeVisible();
   await pick(tab, "alpha");
   await expect.poll(count).toBe(ofAlpha);
-  expect(routeOf(pomade, "alpha")).toBe("sessions");
+  await expect.poll(() => routeOf(pomade, "alpha")).toBe("sessions");
   expect(project(pomade)).toBe("alpha");
   expect(secondTabs(pomade)).toBe(0);
 });

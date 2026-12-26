@@ -69,8 +69,8 @@ test("counts what was spent, worked and written in the period, from copies the b
   expect([month.weeks.at(-1)?.inPeriod, month.weeks[0]?.inPeriod]).toEqual(["whole", "none"]);
 
   const all = await ask({ period: "all" });
-  expect(all.total.unpricedTokens).toBe(1010);
-  expect(all.models.find(({ model }) => model === "claude-of-tomorrow")).toMatchObject({ costUsd: null, unpricedTokens: 1010 });
+  expect(all.total.unpricedTokens).toEqual({ input: 10, output: 1000, cacheRead: 0, cacheWrite: 0 });
+  expect(all.models.find(({ model }) => model === "claude-of-tomorrow")).toMatchObject({ costUsd: null, unpricedTokens: { input: 10, output: 1000 } });
   expect(all.projects.find(({ project }) => project === "alpha")).toMatchObject({ costUsd: expect.closeTo(6, 2) as unknown, workMs: 35 * MIN });
 });
 

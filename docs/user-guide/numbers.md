@@ -17,6 +17,9 @@ tab it is about that project; in the Workspace's tab, about all of them.
   messages of yours than usual. A click opens the session.
 - **By model, By agent, By tool** open on demand.
 
+**Tokens** are two numbers, `1.2M (884M)`: first the new ones, what you and the agent added to the conversation, then in brackets those read from the cache.
+The cache gives the agent the whole conversation again on each turn, at a small part of the price. Without brackets, nothing was read from it.
+
 Cost is an estimate. Every session counts, so the sum is above that of the Table, which leaves out Done–skip/Failed; the last line of the page says by how
 much. "N sessions not counted yet": their cost is in already, their work time and your messages follow. A session that still runs can be up
 to an hour behind in these two.

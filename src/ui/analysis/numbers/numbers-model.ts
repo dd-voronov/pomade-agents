@@ -6,7 +6,7 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { Cost, ExpensiveSession, Numbers, NumbersAnswer, NumbersPeriod, NumbersWeek, StandsOut, ToolNumbers } from "../../../shared/numbers.ts";
 import { SESSION_KINDS } from "../../../shared/session-kinds.ts";
 import { KIND_LABELS } from "../../sessions/kind-model.ts";
-import { clockOf, costText, countText, dayText, durationText, numberText, tokensOf, tokensText, weekdayText } from "../parts/format.ts";
+import { anyTokens, clockOf, costText, countText, dayText, durationText, numberText, spentText, weekdayText } from "../parts/format.ts";
 import { OTHER_SLOT, WORKSPACE_SLOT, type Slots } from "./slots.ts";
 
 export const PERIOD_LABELS: Record<NumbersPeriod, string> = { "this-week": "This week", "last-week": "Last week", "30-days": "30 days", all: "All" };
@@ -34,10 +34,8 @@ export function shownValue(measure: Measure, numbers: Numbers): string {
 }
 export const wordsText = (numbers: Numbers): string => (onlyCost(numbers) ? NONE : numberText(numbers.words));
 
-const tokenCount = (tokens: number): string => `${tokensText(tokens)} ${tokens === 1 ? "token" : "tokens"}`;
-
 /** The tooltip of a cost that leaves something out. */
-export const unpricedTitle = ({ unpricedTokens }: Cost): string | undefined => (unpricedTokens === 0 ? undefined : `${tokenCount(unpricedTokens)} ran on a model whose price is not known: they are not in this cost`);
+export const unpricedTitle = ({ unpricedTokens }: Cost): string | undefined => (!anyTokens(unpricedTokens) ? undefined : `${spentText(unpricedTokens)} ran on a model whose price is not known: they are not in this cost`);
 
 /** "57m a session", of those whose work is counted. */
 export function perSessionText(numbers: Numbers): string {
@@ -255,7 +253,7 @@ export function whyLines({ leftOut, total, undated, uncounted }: NumbersAnswer, 
   const lines = [`Every session counts here, whatever its status or kind: its tokens were spent. The Table leaves Done–skip/Failed out of its sum. ${sessions === 0 ? "There is none in this time." : `In this time that is ${countText(sessions, "session")}${cost}.`}`];
   const known = uncounted.failed + uncounted.withoutCopy;
   if (known > 0) lines.push(`Of ${countText(known, "session")} only the cost is known: the app keeps no copy to count from, or cannot read it.`);
-  if (total.unpricedTokens > 0) lines.push(`${tokenCount(total.unpricedTokens)} ran on a model whose price is not known, so the true cost is higher.`);
-  if (period !== "all" && undated !== null) lines.push(`${undated.costUsd === null ? tokenCount(tokensOf(undated)) : costText(undated.costUsd)} has no date and is only in All.`);
+  if (anyTokens(total.unpricedTokens)) lines.push(`${spentText(total.unpricedTokens)} ran on a model whose price is not known, so the true cost is higher.`);
+  if (period !== "all" && undated !== null) lines.push(`${undated.costUsd === null ? spentText(undated.tokens) : costText(undated.costUsd)} has no date and is only in All.`);
   return lines;
 }

@@ -20,7 +20,9 @@ export const capital = (text: string): string => text.charAt(0).toUpperCase() + 
 /** A type as the backend names it: `not-accurate` as "Not accurate". */
 export const typeText = (type: string): string => capital(type.replace(/[-_]+/g, " "));
 
-export const tokensOf = ({ tokens }: { tokens: TokenTotals }): number => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
+/** Tokens spent that were not read from the cache: what the user and the agent added to the conversation. */
+export const newTokens = ({ input, output, cacheWrite }: TokenTotals): number => input + output + cacheWrite;
+export const anyTokens = (tokens: TokenTotals): boolean => newTokens(tokens) + tokens.cacheRead > 0;
 
 /** "820", "159K", "2.3M", "140M", "1.2B". */
 export function tokensText(n: number): string {
@@ -28,6 +30,30 @@ export function tokensText(n: number): string {
   if (n >= 99_950_000) return `${Math.round(n / 1e6)}M`;
   if (n >= 999_500) return `${(n / 1e6).toFixed(1)}M`;
   return n >= 1000 ? `${Math.round(n / 1000)}K` : String(Math.round(n));
+}
+
+/** Tokens spent, as every place shows them. Kept apart, as a sum would hide the new ones: the cache gives the whole conversation again on each turn,
+ *  at a small part of the price. */
+export interface TokenPair {
+  /** The new ones: "1.2M". */
+  main: string;
+  /** Those read from the cache, "884M"; `null`: none. */
+  cached: string | null;
+  /** What the two are, in words. */
+  title: string;
+}
+
+export function tokenPair(tokens: TokenTotals): TokenPair {
+  const main = tokensText(newTokens(tokens));
+  const cached = tokens.cacheRead > 0 ? tokensText(tokens.cacheRead) : null;
+  const added = `${main} new: what you and the agent added to the conversation`;
+  return { main, cached, title: cached === null ? added : `${added}\n${cached} cached: the same text read again on each turn, at a small part of the price` };
+}
+
+/** "1.2M (884M) tokens", where there is only text. */
+export function spentText(tokens: TokenTotals): string {
+  const { main, cached } = tokenPair(tokens);
+  return `${main}${cached === null ? "" : ` (${cached})`} ${newTokens(tokens) + tokens.cacheRead === 1 ? "token" : "tokens"}`;
 }
 
 /** "~$4.82", from a hundred on without cents: "~$1,234". */

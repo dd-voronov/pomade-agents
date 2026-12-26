@@ -4,7 +4,7 @@ import type { AnalysisList, ListItem, RunTold, SourceRef, StreamState } from "..
 import type { DocumentTold } from "../../../shared/language.ts";
 import { testSession, testSummary } from "../../../shared/test-sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
-import { hasSteps, lastRunText, nextRunText, offeredSessions, olderDone, rowsByState, sayOf, stoppedShort, suggestionsBySession, titleOf } from "./runs-model.ts";
+import { hasSteps, lastRunOf, nextRunText, offeredSessions, olderDone, rowsByState, sayOf, stoppedShort, suggestionsBySession, titleOf } from "./runs-model.ts";
 
 const NOW = new Date(2026, 11, 26, 12, 0);
 const at = (day: number, hour = 9): string => new Date(2026, 11, day, hour).toISOString();
@@ -104,11 +104,11 @@ it("a suggestion counts once for each of its sessions", () => {
 
 describe("the head", () => {
   it("tells the last run", () => {
-    expect(lastRunText(null, NOW)).toBe("No run yet");
-    expect(lastRunText(run({ failedSources: 2, spent: spent(2_300_000, 4.82) }), NOW)).toBe("Last run today, 03:00: 8 sessions, 2 failed · 2.3M tokens · ~$4.82");
-    expect(lastRunText(run({ sources: { session: 1, document: 1 }, spent: spent(900, null) }), NOW)).toBe("Last run today, 03:00: 1 session and 1 document · 900 tokens");
-    expect(lastRunText(run({ sources: {}, endedHow: "silent" }), NOW)).toBe("Last run today, 03:00: nothing was read, stopped before its end");
-    expect(lastRunText(run({ endedAt: null, endedHow: null }), NOW)).toBe("Running since today, 03:00: 8 sessions so far");
+    expect(lastRunOf(null, NOW)).toEqual({ what: "No run yet", tokens: null, cost: null });
+    expect(lastRunOf(run({ failedSources: 2, spent: spent(2_300_000, 4.82) }), NOW)).toEqual({ what: "Last run today, 03:00: 8 sessions, 2 failed", tokens: spent(2_300_000, null).tokens, cost: "~$4.82" });
+    expect(lastRunOf(run({ sources: { session: 1, document: 1 }, spent: spent(900, null) }), NOW)).toEqual({ what: "Last run today, 03:00: 1 session and 1 document", tokens: spent(900, null).tokens, cost: null });
+    expect(lastRunOf(run({ sources: {}, endedHow: "silent" }), NOW)).toEqual({ what: "Last run today, 03:00: nothing was read, stopped before its end", tokens: null, cost: null });
+    expect(lastRunOf(run({ endedAt: null, endedHow: null }), NOW).what).toBe("Running since today, 03:00: 8 sessions so far");
   });
 
   it("tells the next one", () => {

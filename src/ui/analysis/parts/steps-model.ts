@@ -4,7 +4,8 @@
 import type { AnalysisResults, KnowledgeFind, LanguageFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
 import type { Stream } from "../../../shared/analysis.ts";
 import type { Outcome } from "../../../shared/graph-page.ts";
-import { countText, tokensOf } from "./format.ts";
+import type { TokenTotals } from "../../../shared/sessions.ts";
+import { countText } from "./format.ts";
 
 const BY_AGENTS: readonly { stream: Stream; step: string; name: string; skill: string }[] = [
   { stream: "knowledge", step: "extract", name: "Knowledge", skill: "Knowledge" },
@@ -51,18 +52,22 @@ export interface StepRow {
   by: string;
   /** `null`: not known. */
   ms: number | null;
-  tokens: number | null;
+  tokens: TokenTotals | null;
   /** `running`: it goes on now; `stopped`: it failed here. */
   at?: "running" | "stopped";
 }
 
-const sum = (all: readonly number[]): number | null => (all.length === 0 ? null : all.reduce((a, b) => a + b, 0));
+const sum = (all: readonly number[]): number => all.reduce((a, b) => a + b, 0);
 
 function spentOn(works: readonly StepTold[]): Pick<StepRow, "ms" | "tokens"> {
   // One whose agent was gone ended with its run, which says nothing of the time it took.
   const times = works.flatMap(({ state, startedAt, endedAt }) => (endedAt === null || state === "stopped" ? [] : [Date.parse(endedAt) - Date.parse(startedAt)]));
-  const tokens = works.flatMap(({ spent }) => (spent === null ? [] : [tokensOf(spent)]));
-  return { ms: sum(times), tokens: sum(tokens) };
+  const spent = works.flatMap((work) => (work.spent === null ? [] : [work.spent.tokens]));
+  const of = (kind: keyof TokenTotals): number => sum(spent.map((tokens) => tokens[kind]));
+  return {
+    ms: times.length === 0 ? null : sum(times),
+    tokens: spent.length === 0 ? null : { input: of("input"), output: of("output"), cacheRead: of("cacheRead"), cacheWrite: of("cacheWrite") },
+  };
 }
 
 /** What became of the pieces the review left; the numbers add up to them. */

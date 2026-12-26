@@ -18,10 +18,12 @@ import type { SessionFacts, Stream } from "../src/shared/analysis.ts";
 import {
   ANALYSIS_ASK_METHOD,
   ANALYSIS_CHANGED_EVENT,
+  ANALYSIS_GLANCE_METHOD,
   ANALYSIS_LIST_METHOD,
   ANALYSIS_MARK_METHOD,
   ANALYSIS_RESULTS_METHOD,
   ANALYSIS_RETRY_METHOD,
+  type AnalysisGlance,
   type AnalysisList,
   type AnalysisResults,
   type KnowledgeFind,
@@ -43,6 +45,7 @@ import { SUGGESTIONS_METHOD, type SuggestionTold } from "../src/shared/suggestio
 import { testSession, testSummary } from "../src/shared/test-sessions.ts";
 import type { Spent } from "../src/shared/usage-by-day.ts";
 import { apiServed, expect, tabFrameElement, test, type Shell } from "./fixtures.ts";
+import { brokenTokens } from "./tokens-shown.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
@@ -61,7 +64,8 @@ const PROJECTS = [
   { id: "quizlab", name: "QuizLab", root: "Projects/quizlab" },
 ];
 
-const tokens = (n: number, costUsd: number | null = null): Spent => ({ tokens: { input: n, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd });
+/** `n` new ones, and most of the rest read from the cache. */
+const tokens = (n: number, costUsd: number | null = null, cacheRead = n * 350): Spent => ({ tokens: { input: 1000, output: n - 1000 - Math.round(n / 2), cacheRead, cacheWrite: Math.round(n / 2) }, costUsd });
 const stream = (name: StreamState["stream"], state: StreamState["state"], patch: Partial<StreamState> = {}): StreamState => ({ stream: name, state, readAt: state === "analysed" ? at(18, 3) : null, counts: {}, ...patch });
 const item = (id: string, title: string | null, project: string | null, state: ListItem["state"], when: string, patch: Partial<ListItem> = {}): ListItem => ({
   source: { kind: "session", id },
@@ -74,8 +78,8 @@ const item = (id: string, title: string | null, project: string | null, state: L
   spent: null,
   ...patch,
 });
-const analyzed = (id: string, title: string, project: string | null, when: string, kept: number, finds: number, spent: number): ListItem =>
-  item(id, title, project, "analysed", when, { streams: [stream("facts", "analysed"), stream("knowledge", "analysed", { counts: { finds: kept + 1, kept } }), stream("language", "analysed", { counts: { finds } })], spent: tokens(spent) });
+const analyzed = (id: string, title: string, project: string | null, when: string, kept: number, finds: number, spent: number, cached?: number): ListItem =>
+  item(id, title, project, "analysed", when, { streams: [stream("facts", "analysed"), stream("knowledge", "analysed", { counts: { finds: kept + 1, kept } }), stream("language", "analysed", { counts: { finds } })], spent: tokens(spent, null, cached) });
 const waiting = (id: string, title: string, project: string, when: string): ListItem => item(id, title, project, "waiting", when);
 const failed = (id: string, title: string, project: string, reason: string, step: string, when: string): ListItem =>
   item(id, title, project, "failed", when, { streams: [stream("facts", "analysed"), stream("knowledge", "failed", { step, reason, attempts: 3, piece: { part: 3, parts: 9 } }), stream("language", "waiting")], spent: tokens(159_000) });
@@ -93,7 +97,7 @@ const ITEMS: ListItem[] = [
   waiting("seating", "Where every singer stands", "choir", at(18, 12, 25)),
   waiting("invoice", "Totals on the bakery’s monthly list", "bakery", at(18, 13, 26)),
   documentItem(LETTER, "waiting", at(18, 14, 5)),
-  analyzed("twonames", "Search: one place under two names", "alpha", at(18, 14, 10), 3, 1, 225_000),
+  analyzed("twonames", "Search: one place under two names", "alpha", at(18, 14, 10), 3, 1, 99_900_000, 99_900_000),
   documentItem(SPEECH, "analysed", at(18, 3, 41), { spent: tokens(31_000) }),
   analyzed("tiles", "Drag a question to its place", "quizlab", at(18, 3, 30), 3, 0, 233_000),
   ...TITLES.map((title, i) => analyzed(`more-${i}`, title, PROJECTS[i % PROJECTS.length]?.id ?? null, at(17 - Math.floor(i / 6), 3, 50 - i), i % 4, i % 3, 90_000 + i * 7000)),
@@ -140,6 +144,8 @@ class Backend {
   running: RunTold[] = [];
   next: string | null = at(19, 3);
   skillNotes: string[] = [];
+  /** Of a session's results. */
+  facts: SessionFacts | null = {} as SessionFacts;
   graph: GraphSettings["state"] = "ready";
   language: LanguageFind[] = [
     said(1, "not-natural", "I want to say big thanks to everybody who helped.", "A big thank you to everybody who helped.", "The usual opening of such a line in a speech."),
@@ -173,7 +179,7 @@ class Backend {
   private results({ id }: SourceRef): AnalysisResults {
     const found = this.items.find(({ source }) => source.id === id);
     if (found === undefined) throw new HostError("not-found", "It is not there");
-    const base = { item: found, facts: {} as SessionFacts, suggestions: [], knowledge: [], language: [], steps: [], readings: [], shown: { knowledge: 1, language: 1 } };
+    const base = { item: found, facts: this.facts, suggestions: [], knowledge: [], language: [], steps: [], readings: [], shown: { knowledge: 1, language: 1 } };
     if (id === SPEECH) return { ...base, facts: null, language: this.language, readings: [reading("language")], steps: [step(1, "language", "language", 1, 31_000)] };
     if (id === "voices") return { ...base, readings: [reading("knowledge", 9)], steps: [step(1, "knowledge", "extract", 8, 60_000)] };
     return {
@@ -190,6 +196,7 @@ class Backend {
     const answers: Record<string, (params: never) => unknown> = {
       [ANALYSIS_LIST_METHOD]: () => this.list(),
       [ANALYSIS_RESULTS_METHOD]: (source: SourceRef) => this.results(source),
+      [ANALYSIS_GLANCE_METHOD]: ({ id }: SourceRef) => ({ item: this.items.find(({ source }) => source.id === id) ?? null, gave: { pieces: 3, language: 0, suggestions: 1 }, failedAt: null, left: [], since: SINCE, next: this.next }) satisfies AnalysisGlance,
       [ANALYSIS_DOCUMENTS_METHOD]: () => ({ folder: "/Users/me/Workspace/documents", shown: "documents", documents: this.documents }),
       [ANALYSIS_SCHEDULE_METHOD]: () => schedule,
       [SUGGESTIONS_METHOD]: () => ({ suggestions: [suggestion], totals: { new: 1, accepted: 0, applied: 0, refused: 0 }, waiting: [], lastRun: null, running: null }),
@@ -297,7 +304,7 @@ test.describe("every state", () => {
 
   test("the rows stand by state with what each says, and the project and the state narrow them", async ({ page, openShell, pomade }) => {
     const tab = await openRuns(page, openShell, pomade, 1440);
-    await expect(tab.getByTestId("last-run")).toHaveText("Last run today, 03:00: 8 sessions, 2 failed · 2.3M tokens · ~$4.82");
+    await expect(tab.getByTestId("last-run")).toHaveText("Last run today, 03:00: 8 sessions, 2 failed · 2.3M (805M) tokens · ~$4.82");
     await expect(tab.getByTestId("next-run")).toHaveText("Next run tonight at 03:00, at most 10 · Settings");
     await expect(tab.getByTestId("states").getByRole("button")).toHaveText(["All26", "Failed2", "Running1", "Waiting4", "Analyzed19", "Skipped302"]);
     expect(await names(tab, "waiting")).toEqual(["offlinemsg", "seating", "invoice", LETTER]);
@@ -391,8 +398,12 @@ test.describe("every state", () => {
     const steps = row(tab, "tiles").getByTestId("step");
     await expect(steps).toHaveCount(6);
     await expect(steps.locator("td:nth-child(2)")).toHaveText(["1 part to read", "Times, tests, sub-agents", "4 pieces found", "Dropped 1", "1 new · 1 repeat · 1 contradicts one", "0 finds"]);
-    await expect(steps.nth(2).locator("td")).toHaveText([/Knowledge/, /4 pieces found/, "Knowledge 1.4", "12m", "150K"]);
+    await expect(steps.nth(2).locator("td")).toHaveText([/Knowledge/, /4 pieces found/, "Knowledge 1.4", "12m", "150K (52.5M)"]);
     await expect(steps.nth(4).locator("td").last()).toHaveText("—");
+    const words = "150K new: what you and the agent added to the conversation\n52.5M cached: the same text read again on each turn, at a small part of the price";
+    await expect(steps.nth(2).getByTestId("tokens")).toHaveAttribute("title", words);
+    await expect(row(tab, "tiles").getByTestId("run-row").getByTestId("tokens")).toHaveText("233K (81.5M)");
+    await expect(row(tab, "seating").getByTestId("tokens")).toHaveCount(0);
     await row(tab, "voices").getByTestId("run-details").click();
     await expect(row(tab, "voices").getByTestId("step").last()).toContainText("Stopped here, part 3 of 9");
 
@@ -641,6 +652,7 @@ test.describe("every state", () => {
       });
       // The row of states folds a frame after the page got narrower.
       await expect.poll(over, name).toEqual([]);
+      expect(await brokenTokens(tab.getByTestId("runs")), name).toEqual([]);
       await tabFrameElement(page, "alpha").screenshot({ path: `${ARTIFACTS}/runs-${name}.png`, animations: "disabled" });
     };
     const reopen = async (): Promise<void> => {
@@ -654,6 +666,8 @@ test.describe("every state", () => {
     await expect(row(tab, "tiles").getByTestId("run-say")).toContainText("suggestion");
     await shoot("40-wide");
     await shoot("42-three-across", 1110);
+    // The narrowest page whose rows still have the tokens.
+    await shoot("42b-761", 761);
     await shoot("43-narrow", 560);
     await shoot("43b-440", 440);
     await shoot("92-480", 480);
@@ -712,6 +726,31 @@ test.describe("every state", () => {
     await expect(tab.getByTestId("runs-empty")).toBeVisible();
     await shoot("51-first-day");
     await context.close();
+  });
+});
+
+/* The steps stand in the session's panel too, with less room than in Runs. */
+test.describe("in the panel of a session", () => {
+  test.use({ pomadeSeed: { projects: PROJECTS }, viewport: { width: 1440, height: 1400 } });
+
+  test("no tokens of a step are broken or cut at any width", async ({ page, openShell, pomade }) => {
+    const backend = await connect(pomade);
+    backend.facts = null;
+    const tab = await openRuns(page, openShell, pomade, 1440);
+    await row(tab, "twonames").getByTestId("run-main").click();
+    const box = tab.getByTestId("session-results");
+    await box.getByTestId("how").click();
+    await expect(box.getByTestId("step").nth(2).getByTestId("tokens")).toHaveText("150K (52.5M)");
+    for (const width of [1440, 1110, 900, 760, 700, 640, 560, 476]) {
+      await toWidth(page, width, 1300);
+      await expect.poll(() => tab.locator("html").evaluate((html) => html.clientWidth)).toBe(width);
+      const over = await box.evaluate((el) => [...el.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map((one) => `${one.tagName} ${one.textContent}`));
+      expect(over, String(width)).toEqual([]);
+      expect(await brokenTokens(box), String(width)).toEqual([]);
+      await box.getByTestId("steps").evaluate((steps) => steps.scrollIntoView({ block: "center" }));
+      await tabFrameElement(page, "alpha").screenshot({ path: `${ARTIFACTS}/runs-panel-steps-${width}.png`, animations: "disabled" });
+    }
+    backend.close();
   });
 });
 

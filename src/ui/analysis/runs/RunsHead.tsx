@@ -10,7 +10,8 @@ import type { MenuAnchor } from "../../core/Menu.tsx";
 import { ALL_PROJECTS } from "../../core/useScopeName.ts";
 import { countText } from "../parts/format.ts";
 import { PageTitle } from "../parts/Page.tsx";
-import { lastRunText, nextRunText } from "./runs-model.ts";
+import { Tokens } from "../parts/Tokens.tsx";
+import { lastRunOf, nextRunText } from "./runs-model.ts";
 import styles from "./runs.module.css";
 
 export interface RunsHeadProps {
@@ -50,7 +51,7 @@ export function RunsHead({ list, limit, now, picking, starting, onPick, onRunNow
       <div className={styles.last} data-testid="runs-line">
         {list !== null && (
           <>
-            <span data-testid="last-run">{lastRunText(list.lastRun, now)}</span>
+            <LastRun run={list.lastRun} now={now} />
             <span data-testid="next-run">
               {nextRunText(list.next.sessions, limit, now)} ·{" "}
               <button type="button" className={styles.link} data-testid="runs-settings" onClick={onSettings}>
@@ -64,6 +65,22 @@ export function RunsHead({ list, limit, now, picking, starting, onPick, onRunNow
       <DropArea dropRef={dropRef} onFiles={onFiles} />
       <div className={styles.bar}>{children}</div>
     </header>
+  );
+}
+
+function LastRun({ run, now }: { run: AnalysisList["lastRun"]; now: Date }): ReactElement {
+  const { what, tokens, cost } = lastRunOf(run, now);
+  return (
+    <span data-testid="last-run">
+      {what}
+      {tokens !== null && (
+        <>
+          {" · "}
+          <Tokens of={tokens} /> tokens
+        </>
+      )}
+      {cost !== null && ` · ${cost}`}
+    </span>
   );
 }
 

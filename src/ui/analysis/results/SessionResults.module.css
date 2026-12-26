@@ -281,8 +281,10 @@
 
 /* The panel beside a list in a narrow tab: the numbers stand in the line above what a step gave, so it may run on under them. */
 @container detail (max-width: 520px) {
-  .steps small {
-    margin-right: -88px;
+  @container steps (min-width: 269px) {
+    .steps small {
+      margin-right: -88px;
+    }
   }
 }
 

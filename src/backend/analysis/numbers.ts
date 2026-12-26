@@ -39,12 +39,14 @@ interface Cell {
   model: string | null;
   tokens: Cost["tokens"];
   usd: number;
-  unpriced: number;
+  unpriced: boolean;
 }
 
 const NO_TOKENS: Cost["tokens"] = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const quarterAt = (key: string): number | null => (key === UNDATED ? null : Number(key));
-const amount = ({ input, output, cacheRead, cacheWrite }: Cost["tokens"]): number => input + output + cacheRead + cacheWrite;
+/** Those not read from the cache: what is compared, as the cache gives the same text again on each turn. */
+const added = ({ input, output, cacheWrite }: Cost["tokens"]): number => input + output + cacheWrite;
+const amount = (tokens: Cost["tokens"]): number => added(tokens) + tokens.cacheRead;
 
 function cellsOf({ turns, beyond }: Spending): Cell[] {
   const cells: Cell[] = [];
@@ -54,11 +56,11 @@ function cellsOf({ turns, beyond }: Spending): Cell[] {
         const one: Usage = { [model]: { [tier]: tokens } };
         const totals = totalsOf(one);
         const usd = costOf(one);
-        if (amount(totals) > 0) cells.push({ quarter: quarterAt(key), model, tokens: totals, usd: usd ?? 0, unpriced: usd === null ? amount(totals) : 0 });
+        if (amount(totals) > 0) cells.push({ quarter: quarterAt(key), model, tokens: totals, usd: usd ?? 0, unpriced: usd === null });
       }
     }
   }
-  for (const [key, usd] of Object.entries(beyond)) if (usd > 0) cells.push({ quarter: quarterAt(key), model: null, tokens: NO_TOKENS, usd, unpriced: 0 });
+  for (const [key, usd] of Object.entries(beyond)) if (usd > 0) cells.push({ quarter: quarterAt(key), model: null, tokens: NO_TOKENS, usd, unpriced: false });
   return cells;
 }
 
@@ -70,21 +72,25 @@ interface Sum {
 }
 
 const newSum = (): Sum => ({
-  numbers: { tokens: { ...NO_TOKENS }, costUsd: 0, unpricedTokens: 0, workMs: 0, subAgentsMs: 0, messages: 0, words: 0, sessions: 0, uncounted: 0 },
+  numbers: { tokens: { ...NO_TOKENS }, costUsd: 0, unpricedTokens: { ...NO_TOKENS }, workMs: 0, subAgentsMs: 0, messages: 0, words: 0, sessions: 0, uncounted: 0 },
   last: null,
 });
 
+function addTokens(to: Cost["tokens"], { input, output, cacheRead, cacheWrite }: Cost["tokens"]): void {
+  to.input += input;
+  to.output += output;
+  to.cacheRead += cacheRead;
+  to.cacheWrite += cacheWrite;
+}
+
 function addCost(to: Cost & { costUsd: number }, { tokens, usd, unpriced }: Cell): void {
-  to.tokens.input += tokens.input;
-  to.tokens.output += tokens.output;
-  to.tokens.cacheRead += tokens.cacheRead;
-  to.tokens.cacheWrite += tokens.cacheWrite;
+  addTokens(to.tokens, tokens);
   to.costUsd += usd;
-  to.unpricedTokens += unpriced;
+  if (unpriced) addTokens(to.unpricedTokens, tokens);
 }
 
 /** No dollars, when all there is has no price. */
-const told = <T extends Cost>(cost: T): T => (cost.costUsd === 0 && cost.unpricedTokens > 0 ? { ...cost, costUsd: null } : cost);
+const told = <T extends Cost>(cost: T): T => (cost.costUsd === 0 && amount(cost.unpricedTokens) > 0 ? { ...cost, costUsd: null } : cost);
 
 /** `sums` by their keys, the most expensive first. */
 const ranked = <K extends string>(sums: ReadonlyMap<K, Sum>): [K, Numbers][] =>
@@ -197,7 +203,7 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
       count(sums, (numbers) => addCost(numbers, cell));
       if (!sums.includes(own)) continue;
       let model = models.get(cell.model);
-      if (model === undefined) models.set(cell.model, (model = { cost: { tokens: { ...NO_TOKENS }, costUsd: 0, unpricedTokens: 0 }, sessions: new Set() }));
+      if (model === undefined) models.set(cell.model, (model = { cost: { tokens: { ...NO_TOKENS }, costUsd: 0, unpricedTokens: { ...NO_TOKENS } }, sessions: new Set() }));
       addCost(model.cost, cell);
       model.sessions.add(id);
     }
@@ -259,7 +265,7 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
         standsOut: standingOut(session, cells, counting?.of(session.id), usual),
       })),
     leftOut: { sessions: leftOut.numbers.sessions, costUsd: told<Cost>(leftOut.numbers).costUsd },
-    models: [...models].sort(([, { cost: a }], [, { cost: b }]) => b.costUsd - a.costUsd || amount(b.tokens) - amount(a.tokens)).map(([model, { cost, sessions: ran }]) => ({ model, ...told<Cost>(cost), sessions: ran.size })),
+    models: [...models].sort(([, { cost: a }], [, { cost: b }]) => b.costUsd - a.costUsd || added(b.tokens) - added(a.tokens)).map(([model, { cost, sessions: ran }]) => ({ model, ...told<Cost>(cost), sessions: ran.size })),
     agents: active(agents).map(([agent, numbers]) => ({ agent, ...numbers })),
     tools: [...tools.values()].sort((a, b) => b.ms - a.ms || b.calls - a.calls),
     uncounted,

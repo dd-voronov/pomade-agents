@@ -41,7 +41,8 @@ pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
 | `LanguagePopup` | The language finds of one session over the page: to read, mark and copy |
 | `item.ts` | What an item of the list says: `isRunning` (also between two steps, `goesOn`), `onlyFactsFailed`, `gaveText` |
 | `problem.ts` | The backend's reasons as sentences to the user: `refusalOf`, `reasonText`, `whyText` |
-| `format.ts` | `numberText`, `countText` ("1 session"), `tokensText` (12.4k), `costText` (~$0.42), `durationText`, `dayText`, `clockOf`, `dayInWeek`, `comingText` ("Today, 14:10") |
+| `Tokens` | Tokens spent, everywhere they are shown: the new ones and, in brackets and paler, those read from the cache, `1.2M (884M)`, with a tooltip that says what the two are. It never breaks over two lines |
+| `format.ts` | `numberText`, `countText` ("1 session"), `tokensText` (12K), `tokenPair` and `spentText` (tokens spent, for `Tokens` and for plain text), `newTokens`, `costText` (~$0.42), `durationText`, `dayText`, `clockOf`, `dayInWeek`, `comingText` ("Today, 14:10") |
 
 From `core/`: `Button` (`kind`: none, `primary`, `danger`), `FilterButton` with `FilterMenu`, `Popup`, `Menu`, `Switch`, `StatePage`, `useToast` with `Toast` (Undo), the icons.
 `Popup` hears its keys on the window: Esc closes it and Tab stays within it wherever the focus is, also after the focused control turned itself off.

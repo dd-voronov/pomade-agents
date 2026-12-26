@@ -11,10 +11,10 @@ const week = (monday: string, parts: NumbersWeek["parts"] = [], inPeriod: Number
 
 describe("the totals", () => {
   it("say what is not known, and never as nothing", () => {
-    const test = numbers({ sessions: 2, uncounted: 2, costUsd: null, unpricedTokens: 1000 });
+    const test = numbers({ sessions: 2, uncounted: 2, costUsd: null, unpricedTokens: { input: 200, output: 300, cacheRead: 40_000, cacheWrite: 500 } });
     expect((["cost", "work", "effort", "sessions"] as const).map((measure) => shownValue(measure, test))).toEqual(["—", "—", "—", "2"]);
     expect(perSessionText(test)).toBe("not counted");
-    expect(unpricedTitle(test)).toBe("1K tokens ran on a model whose price is not known: they are not in this cost");
+    expect(unpricedTitle(test)).toBe("1K (40K) tokens ran on a model whose price is not known: they are not in this cost");
     expect(unpricedTitle(numbers())).toBeUndefined();
     expect([shownValue("work", numbers()), perSessionText(numbers())]).toEqual(["0m", "no session"]);
   });
@@ -130,7 +130,7 @@ it("says why the sum differs from that of the table, and what is missing", () =>
   const rest = numbersAnswer({
     leftOut: { sessions: 1, costUsd: null },
     uncounted: { waiting: 5, failed: 1, withoutCopy: 2, behind: 1 },
-    total: numbers({ unpricedTokens: 3e6 }),
+    total: numbers({ unpricedTokens: { input: 0, output: 3e6, cacheRead: 0, cacheWrite: 0 } }),
     undated: numbers({ costUsd: 2 }),
   });
   expect(whyLines(rest, "30-days")).toEqual([
@@ -140,4 +140,6 @@ it("says why the sum differs from that of the table, and what is missing", () =>
     "~$2.00 has no date and is only in All.",
   ]);
   expect(whyLines(rest, "all")).toHaveLength(3);
+  const undated = numbers({ costUsd: null, tokens: { input: 1e6, output: 1e5, cacheRead: 884e6, cacheWrite: 1e5 } });
+  expect(whyLines(numbersAnswer({ undated }), "30-days").at(-1)).toBe("1.2M (884M) tokens has no date and is only in All.");
 });

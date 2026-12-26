@@ -94,7 +94,7 @@
   }
 }
 
-@container steps (max-width: 274px) {
+@container steps (max-width: 370px) {
   .steps :is(th, td) {
     padding-right: 10px;
   }
@@ -109,7 +109,7 @@
 }
 
 /* A step is a few lines, its numbers under it with their names. */
-@container steps (max-width: 194px) {
+@container steps (max-width: 268px) {
   .steps thead {
     display: none;
   }
@@ -130,11 +130,11 @@
   }
 
   .steps td[data-name] {
-    color: var(--text-faint);
     font-size: var(--fs-xs);
   }
 
   .steps td[data-name]::before {
+    color: var(--text-faint);
     content: attr(data-name) " ";
   }
 }

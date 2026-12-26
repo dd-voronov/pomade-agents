@@ -572,6 +572,10 @@
 
 /* No room for the names: the color stands for them, and the list under the table tells which it is. */
 @container page (max-width: 900px) {
+  /* The ~ of the cost says it too. */
+  .estimated {
+    display: none;
+  }
   .weekTable th span {
     display: none;
   }
@@ -599,6 +603,10 @@
   .projects th:first-child {
     width: 32%;
   }
+  /* Two numbers in one column. */
+  .splits th[data-column="Tokens"] {
+    width: 98px;
+  }
   .projects :is(th, td) {
     padding-left: var(--space-2);
   }
@@ -619,6 +627,15 @@
   }
   :is(.projects, .splits table) th:first-child {
     width: 29%;
+  }
+  .splits table:has([data-column="Agent work"]) th:first-child {
+    width: 26%;
+  }
+  .splits th[data-column="Tokens"] {
+    width: 92px;
+  }
+  .splits th[data-column="Agent work"] {
+    width: 71px;
   }
 
   /* The week and its sum stay while the projects between them are scrolled. */

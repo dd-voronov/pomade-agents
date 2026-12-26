@@ -64,7 +64,7 @@ describe("the numbers of a period", () => {
       },
     });
     expect(answer.period).toEqual({ from: "2026-11-16T00:00:00.000Z", to: "2026-11-18T12:15:00.000Z" });
-    expect(answer.total).toEqual({ tokens: { input: 0, output: 2e6, cacheRead: 0, cacheWrite: 0 }, costUsd: 40, unpricedTokens: 0, workMs: 25 * MIN, subAgentsMs: 5 * MIN, messages: 2, words: 30, sessions: 1, uncounted: 0 });
+    expect(answer.total).toEqual({ tokens: { input: 0, output: 2e6, cacheRead: 0, cacheWrite: 0 }, costUsd: 40, unpricedTokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, workMs: 25 * MIN, subAgentsMs: 5 * MIN, messages: 2, words: 30, sessions: 1, uncounted: 0 });
     // Friday is after this Wednesday's part of the week.
     expect(answer.before).toMatchObject({ from: "2026-11-09T00:00:00.000Z", to: "2026-11-11T12:15:00.000Z", total: { costUsd: 20, workMs: 10 * MIN, messages: 1, words: 50, sessions: 1 } });
     // Twelve weeks whatever the period, each with all of its own; the one long ago is before them.
@@ -112,9 +112,15 @@ describe("the numbers of a period", () => {
 
   it("say what has no price, and never take it for nothing", () => {
     const answer = ask({ a: { turns: [[TODAY, { ...out(OPUS, 1), ...out("some-new-model", 2) }]] }, b: { session: inProjects("alpha"), turns: [[TODAY, out("some-new-model", 1)]] } });
-    expect(answer.total).toMatchObject({ costUsd: 20, unpricedTokens: 3e6 });
-    expect(answer.projects).toMatchObject([{ project: "__workspace__", costUsd: 20, unpricedTokens: 2e6 }, { project: "alpha", costUsd: null, unpricedTokens: 1e6 }]);
-    expect(answer.models).toMatchObject([{ model: OPUS, costUsd: 20, unpricedTokens: 0, sessions: 1 }, { model: "some-new-model", costUsd: null, unpricedTokens: 3e6, sessions: 2 }]);
+    expect(answer.total).toMatchObject({ costUsd: 20, unpricedTokens: { output: 3e6 } });
+    expect(answer.projects).toMatchObject([{ project: "__workspace__", costUsd: 20, unpricedTokens: { output: 2e6 } }, { project: "alpha", costUsd: null, unpricedTokens: { output: 1e6 } }]);
+    expect(answer.models).toMatchObject([{ model: OPUS, costUsd: 20, unpricedTokens: { output: 0 }, sessions: 1 }, { model: "some-new-model", costUsd: null, unpricedTokens: { output: 3e6 }, sessions: 2 }]);
+  });
+
+  it("put the model with the most new tokens first where no price tells, whatever it read from the cache", () => {
+    const of = (model: string, output: number, cacheRead: number): Usage => ({ [model]: { standard: { input: 0, output, cacheRead, cacheWrite: 0, cacheWriteLong: 0 } } });
+    const { models } = ask({ a: { turns: [[TODAY, { ...of("some-new-model", 1000, 9e6), ...of("another-new-model", 2000, 5) }]] } });
+    expect(models.map(({ model }) => model)).toEqual(["another-new-model", "some-new-model"]);
   });
 
   it("have the money beyond turns on its day, under no model", () => {

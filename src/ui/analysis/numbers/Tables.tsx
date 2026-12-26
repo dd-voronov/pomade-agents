@@ -4,7 +4,8 @@ import { useState, type ReactElement, type ReactNode } from "react";
 
 import type { Cost, NumbersAnswer } from "../../../shared/numbers.ts";
 import { ChevronIcon } from "../../core/icons.tsx";
-import { costText, numberText, tokensOf, tokensText } from "../parts/format.ts";
+import { anyTokens, costText, numberText } from "../parts/format.ts";
+import { Tokens } from "../parts/Tokens.tsx";
 import styles from "./Numbers.module.css";
 import { NONE, measureText, projectNameOf, shownValue, slotOf, toolRows, unpricedTitle, valueOf, wordsText, type Measure } from "./numbers-model.ts";
 import type { Slots } from "./slots.ts";
@@ -13,7 +14,7 @@ import { colorOf } from "./Weeks.tsx";
 const NOTHING = "No session in this time.";
 
 interface Cell {
-  text: string;
+  text: ReactNode;
   title?: string | undefined;
 }
 
@@ -82,14 +83,14 @@ export function Splits({ answer: { models, agents, tools } }: { answer: NumbersA
           head={["Model", "Cost", "Tokens", "Sessions"]}
           rows={models.map((row) => ({
             name: row.model ?? "Not told by model",
-            cells: [costCell(row), { text: tokensOf(row) === 0 ? NONE : tokensText(tokensOf(row)) }, { text: numberText(row.sessions) }],
+            cells: [costCell(row), { text: anyTokens(row.tokens) ? <Tokens of={row.tokens} /> : NONE }, { text: numberText(row.sessions) }],
           }))}
         />
       </Split>
       <Split name="By agent" testId="by-agent">
         <SplitTable
           head={["Agent", "Cost", "Tokens", "Agent work", "Sessions"]}
-          rows={agents.map((row) => ({ name: row.agent, cells: [costCell(row), { text: tokensText(tokensOf(row)) }, { text: shownValue("work", row) }, { text: numberText(row.sessions) }] }))}
+          rows={agents.map((row) => ({ name: row.agent, cells: [costCell(row), { text: <Tokens of={row.tokens} /> }, { text: shownValue("work", row) }, { text: numberText(row.sessions) }] }))}
         />
       </Split>
       <Split name="By tool" testId="by-tool">
@@ -132,7 +133,7 @@ function SplitTable({ head, titles = {}, rows }: SplitTableProps): ReactElement 
       <thead>
         <tr>
           {head.map((name) => (
-            <th key={name} scope="col" title={titles[name]}>
+            <th key={name} scope="col" title={titles[name]} data-column={name}>
               {name}
             </th>
           ))}

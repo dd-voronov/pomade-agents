@@ -223,7 +223,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 20px 16px minmax(0, 1fr) 170px 52px 64px 78px;
+  grid-template-columns: 20px 16px minmax(0, 1fr) 170px 88px 64px 78px;
   align-items: center;
   column-gap: var(--space-2);
   min-height: 48px;
@@ -341,8 +341,11 @@ button.name {
 
 .tokens,
 .when {
-  color: var(--text-faint);
   text-align: right;
+}
+
+.when {
+  color: var(--text-faint);
 }
 
 .act {

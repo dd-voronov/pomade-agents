@@ -1726,7 +1726,7 @@ type NumbersParams = {
 type Cost = {
   tokens: TokenTotals;
   costUsd: number | null;              // of the tokens that have a price; null: none of them has
-  unpricedTokens: number;              // how many have none: with any, the true cost is above costUsd
+  unpricedTokens: TokenTotals;         // those that have none: with any, the true cost is above costUsd
 };
 type Numbers = Cost & {
   workMs: number;                      // the time agents worked: in each session, its own or any of its sub-agents
@@ -1767,7 +1767,8 @@ type StandsOut =
   up to the same time. Between the two lies the rest of that last day or week.
 - **They add up:** `projects` and `agents` sum to `total` in all but `undated`. A session in a folder several projects share is in the first project's
   row only; asked for by `project`, each of these projects has it.
-- **Lists** begin with the most expensive; `tools` with the longest. A session counts in each of the `models` it ran on.
+- **New and cached:** the UI shows tokens as `1.2M (884M)`: `input + output + cacheWrite`, and in brackets `cacheRead`. No answer sums the four.
+- **Lists** begin with the most expensive; `models` without a price with the most new tokens; `tools` with the longest. A session counts in each of the `models` it ran on.
 - **`weeks`** are the last twelve calendar weeks, this one included; for `all` every week since the first in which something happened. Empty ones are there too. Each has all of its
   week, whatever the period, and `inPeriod` says how much of it the period takes; this week is `whole` when all of it so far is in. So they add up to `total` only for `all`.
 - **`standsOut`** is of the whole session (`whole`), the most telling first. The rules are in [analysis "Numbers"](modules/analysis/numbers.md#what-stands-out).
@@ -2127,7 +2128,7 @@ JSON of each step: [runs](modules/analysis/runs.md)).
 - **Change notice — `analysis.changed`** `{ epoch, revision }`: `list`, `results`, `glance`, `schedule` or `suggestions` answers differently.
 - **Errors:** `not-found` — no such run, work, find or signal; `not-ready` — not now: a run that is over, a graph another tool is writing, no workspace; `invalid-params`; `io-error` — the
   database or the graph cannot be used.
-- **`spent`** (`{ tokens, costUsd }`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
+- **`spent`** (`{ tokens, costUsd }`, tokens by kind as in `SessionSummary`) is `null` when it is not known: of a step while its run goes on, or when its agent did several works; of a run when its leader is not known.
 
 ### Starting an analysis
 

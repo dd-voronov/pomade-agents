@@ -16,10 +16,11 @@ import { KindGlyph } from "../../sessions/KindIcon.tsx";
 import { formatAgo, formatStamp } from "../../sessions/table-model.ts";
 import { markedResults, useMarking } from "../data/useMarking.ts";
 import { useResults } from "../data/useResults.ts";
-import { tokensOf, tokensText } from "../parts/format.ts";
+import { anyTokens } from "../parts/format.ts";
 import { keyOf } from "../parts/item.ts";
 import { unansweredText } from "../parts/problem.ts";
 import { Steps } from "../parts/Steps.tsx";
+import { Tokens } from "../parts/Tokens.tsx";
 import { AboutDocument, DocumentFinds } from "./DocumentDetails.tsx";
 import { hasSteps, projectText, rowStateOf, sayOf, titleOf } from "./runs-model.ts";
 import styles from "./runs.module.css";
@@ -53,7 +54,6 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
   const details = hasSteps(item);
   const title = titleOf(item, session);
   const say = sayOf(item, session, suggestions, now);
-  const tokens = spent === null ? 0 : tokensOf(spent);
   /** A document has no other page: its row opens, unless there is nothing to show yet. */
   const goes = !isDocument || details;
   const kind = isDocument ? "A document" : session === undefined ? undefined : kindTooltip(session);
@@ -106,7 +106,7 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
         <span className={styles.project} title={isDocument ? undefined : projectText(item.project, names)}>
           {isDocument ? "Document" : projectText(item.project, names)}
         </span>
-        <span className={styles.tokens}>{tokens > 0 ? tokensText(tokens) : ""}</span>
+        <span className={styles.tokens}>{spent !== null && anyTokens(spent.tokens) && <Tokens of={spent.tokens} />}</span>
         <span className={styles.when} title={at === null ? undefined : formatStamp(at, now)}>
           {at === null ? "" : formatAgo(at, now)}
         </span>

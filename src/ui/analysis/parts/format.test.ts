@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { comingText, costText, countText, dayText, durationText, numberText, timesText, tokensText, typeText, weekdayText } from "./format.ts";
+import { anyTokens, comingText, costText, countText, dayText, durationText, newTokens, numberText, spentText, timesText, tokenPair, tokensText, typeText, weekdayText } from "./format.ts";
 
 const now = new Date(2026, 11, 18, 15, 40);
 const at = (day: number, hour: number, minute = 0): string => new Date(2026, 11, day, hour, minute).toISOString();
@@ -25,6 +25,25 @@ describe("numbers", () => {
   it("shortens tokens, and never writes 1000K or 1000M", () => {
     const cases: [number, string][] = [[0, "0"], [820, "820"], [1000, "1K"], [158_900, "159K"], [999_499, "999K"], [999_500, "1.0M"], [2_340_000, "2.3M"], [99_949_999, "99.9M"], [99_950_000, "100M"], [140_200_000, "140M"], [999_500_000, "1.0B"], [1_230_000_000, "1.2B"]];
     for (const [n, text] of cases) expect(tokensText(n), String(n)).toBe(text);
+  });
+
+  it("tells the tokens read from the cache apart from the new ones", () => {
+    const spent = { input: 200_000, output: 300_000, cacheRead: 884_000_000, cacheWrite: 700_000 };
+    expect(newTokens(spent)).toBe(1_200_000);
+    expect(tokenPair(spent)).toEqual({
+      main: "1.2M",
+      cached: "884M",
+      title: "1.2M new: what you and the agent added to the conversation\n884M cached: the same text read again on each turn, at a small part of the price",
+    });
+    expect(spentText(spent)).toBe("1.2M (884M) tokens");
+    expect(tokenPair({ ...spent, cacheRead: 0 })).toEqual({ main: "1.2M", cached: null, title: "1.2M new: what you and the agent added to the conversation" });
+  });
+
+  it("knows no tokens from cached ones alone", () => {
+    const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    expect([anyTokens(none), spentText(none)]).toEqual([false, "0 tokens"]);
+    expect([anyTokens({ ...none, cacheRead: 5000 }), spentText({ ...none, cacheRead: 5000 })]).toEqual([true, "0 (5K) tokens"]);
+    expect(spentText({ ...none, output: 1 })).toBe("1 token");
   });
 
   it("writes dollars, from a hundred on without cents", () => {

@@ -194,6 +194,8 @@ test("the results of a session are one line, open to all that was found, and eac
   await expect(facts).toContainText("in 4 turns");
   await expect(facts).toContainText("4 messages");
   await expect(facts).toContainText("None ran");
+  // Four turns, each of 10 tokens in, 100 out and 39,990 from the cache.
+  await expect(facts.getByTestId("tokens")).toHaveText("440 (160K)");
 
   // Hidden until asked for.
   await expect(box.getByText("Said once, in passing.")).toHaveCount(0);

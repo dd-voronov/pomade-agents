@@ -6,10 +6,11 @@ import { useState, type ReactElement } from "react";
 import type { AnalysisResults } from "../../../shared/analysis-runs.ts";
 import { useOpenTarget } from "../../core/open-target.ts";
 import type { MarkIt } from "../data/useMarking.ts";
-import { durationText, tokensText } from "./format.ts";
+import { durationText } from "./format.ts";
 import { LanguagePopup } from "./LanguagePopup.tsx";
 import { stepsOf, type MergePart, type StepRow } from "./steps-model.ts";
 import styles from "./Steps.module.css";
+import { Tokens } from "./Tokens.tsx";
 
 export interface StepsProps {
   results: AnalysisResults;
@@ -99,7 +100,7 @@ export function Steps({ results, title, mark, apart = false }: StepsProps): Reac
                 <td className={styles.gave}>{gaveOf(row)}</td>
                 <td>{by}</td>
                 <td data-name="Time" title={ms === null ? "Not known" : undefined}>{ms === null ? "—" : durationText(ms)}</td>
-                <td data-name="Tokens" title={tokens === null && by !== "The app" ? "Not known" : undefined}>{tokens === null ? "—" : tokensText(tokens)}</td>
+                <td data-name="Tokens" title={tokens === null && by !== "The app" ? "Not known" : undefined}>{tokens === null ? "—" : <Tokens of={tokens} />}</td>
               </tr>
             );
           })}
