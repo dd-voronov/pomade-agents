@@ -43,7 +43,7 @@ test.use({
   },
 });
 
-test("a finished session becomes a suggestion with checked proof, which the user accepts, hands to an agent and ticks", async ({ backend, pomade, sandbox, manifest }) => {
+test("a finished session becomes a suggestion with checked proof, which the user accepts, hands to an agent and ticks", async ({ backend, pomade, sandbox, steps, manifest }) => {
   const command = async (args: readonly string[], stdin?: string, agent = AGENT): Promise<CommandRun> =>
     runCommand(BUILT_COMMAND, ["analysis", ...args], { ...shimEnv(sandbox, manifest.id, await shimHome(sandbox), null), CLAUDE_CODE_SESSION_ID: agent }, stdin);
   const told = async <T>(args: readonly string[], stdin?: string, agent?: string): Promise<T> => {
@@ -80,7 +80,7 @@ test("a finished session becomes a suggestion with checked proof, which the user
 
   const { run } = await told<RunStarted>(START);
   const work = await next(run);
-  const folder = join(sandbox.root, "tmp", `work-${work}`);
+  const folder = join(steps, `work-${work}`);
   await told(["work", "--id", work, "--out", folder]);
   const { material } = JSON.parse(await readFile(join(folder, "work.json"), "utf8")) as WorkAnswer;
   expect(material).toMatchObject({ optimiseFor: "speed", earlier: [], sessions: [{ id: TALK, numbers: { testMin: 9, testRuns: 1 }, standsOut: [{ what: "waited for tests" }, { what: "long test run", line: 2, name: "npm test" }] }] });

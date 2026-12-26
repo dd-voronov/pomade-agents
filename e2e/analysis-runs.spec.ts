@@ -52,7 +52,7 @@ test.use({
   },
 });
 
-test("a session goes from Done to the graph and the database through the command, a step of an agent that is gone with it", async ({ backend, pomade, sandbox, manifest }) => {
+test("a session goes from Done to the graph and the database through the command, a step of an agent that is gone with it", async ({ backend, pomade, sandbox, steps, manifest }) => {
   const as = <T>(agent: string, args: readonly string[], stdin?: string): Promise<T> => told<T>(sandbox, manifest.id, agent, args, stdin);
   const list = async (): Promise<AnalysisList> => (await pomade.fake.callApi(ANALYSIS_LIST_METHOD, {})) as AnalysisList;
   await apiServed(pomade, () => backend.output());
@@ -83,7 +83,7 @@ test("a session goes from Done to the graph and the database through the command
     const { assignment } = await next();
     expect(assignment).toMatchObject({ step: name, skill: `analysis-${name}`, piece: { number: 1 } });
     const id = String(assignment?.work);
-    const folder = join(sandbox.root, "tmp", `work-${id}`);
+    const folder = join(steps, `work-${id}`);
     await as(SECOND_AGENT, ["work", "--id", id, "--out", folder]);
     expect((JSON.parse(await readFile(join(folder, "work.json"), "utf8")) as WorkAnswer).assignment).toEqual(assignment);
     return { id, folder };

@@ -1,6 +1,10 @@
 // What every e2e test gets: its own sandbox (temp HOME with copies of the fixture stores, temp
 // workspace, temp Pomade user data), its own fake Pomade, and — when it asks for `backend` — the
-// built backend running in that sandbox. Nothing here reads or writes outside the sandbox.
+// built backend running in that sandbox. Nothing here reads or writes outside the sandbox, but for
+// `steps`: the command takes the files of an analysis' steps from one folder only.
+
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
 
 import { test as base, expect, type FrameLocator, type Locator, type Page } from "@playwright/test";
 import type { FakeHostOptions } from "pomade-kit/fake-host";
@@ -9,6 +13,7 @@ import { BUILT_BACKEND, FIXTURE_PROJECTS, readManifest, type AppManifest } from 
 import { spawnBackend, type BackendProcess } from "../harness/backend-process.ts";
 import { startFakePomade, type FakePomade } from "../harness/fake-pomade.ts";
 import { createSandbox, type Sandbox } from "../harness/sandbox.ts";
+import { STEPS_FOLDER } from "../src/command/steps-folder.ts";
 import { PROVIDER_AGENTS_METHOD } from "../src/shared/providers.ts";
 import { APP_URL } from "./ports.ts";
 
@@ -35,6 +40,8 @@ interface Fixtures {
   pomadeSeed: Pick<FakeHostOptions, "agentTabs" | "sessions" | "files" | "projects" | "groups" | "apps" | "activeProject" | "roster">;
   manifest: AppManifest;
   sandbox: Sandbox;
+  /** A folder of this test's own among those of the analysis' steps. */
+  steps: string;
   pomade: FakePomade;
   backend: BackendProcess;
   /** Open the fake Pomade's window with the app in it. */
@@ -84,6 +91,12 @@ export const test = base.extend<Fixtures>({
     const sandbox = await createSandbox(manifest.id, { workspaceLink });
     await use(sandbox);
     await sandbox.cleanup();
+  },
+  steps: async ({}, use) => {
+    await mkdir(STEPS_FOLDER, { recursive: true, mode: 0o700 });
+    const folder = await mkdtemp(join(STEPS_FOLDER, "e2e-"));
+    await use(folder);
+    await rm(folder, { recursive: true, force: true });
   },
   pomade: async ({ manifest, sandbox, pomadeSeed }, use) => {
     const pomade = await startFakePomade({

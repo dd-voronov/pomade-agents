@@ -32,7 +32,7 @@ test.use({
   },
 });
 
-test("a session and a document go to the finds through the command, only with words of the user's, and a project can be switched off", async ({ backend, pomade, sandbox, manifest }) => {
+test("a session and a document go to the finds through the command, only with words of the user's, and a project can be switched off", async ({ backend, pomade, sandbox, steps, manifest }) => {
   const command = async (args: readonly string[], stdin?: string): Promise<CommandRun> => runCommand(BUILT_COMMAND, ["analysis", ...args], { ...shimEnv(sandbox, manifest.id, await shimHome(sandbox), null), CLAUDE_CODE_SESSION_ID: AGENT }, stdin);
   const told = async <T>(...args: readonly string[]): Promise<T> => {
     const run = await command(args);
@@ -72,7 +72,7 @@ test("a session and a document go to the finds through the command, only with wo
     return { work, ...(await told<WorkAnswer>("work", "--id", work)) };
   };
   const handIn = async (work: string, find: unknown): Promise<void> => {
-    const result = join(sandbox.root, "tmp", `result-${work}.json`);
+    const result = join(steps, `result-${work}.json`);
     await writeFile(result, JSON.stringify({ finds: [find] }));
     expect(await told<HandInAnswer>("hand-in", "--work", work, "--file", result, "--skill", "1")).toEqual({ ok: true, told: { finds: 1 } });
   };
