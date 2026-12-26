@@ -149,6 +149,7 @@ function areasGoingOn({ areas: before, at }: Stood, graph: Numbered, nodes: read
   const areas = before.map((area): PlacedArea => ({ ...area, standing: counts.get(area.node) ?? 0 }));
   const grown = (area: PlacedArea, wanted: number): number => Math.min(Math.max(area.first, wanted), area.first * GROWTH);
   for (const area of areas) if (area.node !== NONE) area.r = grown(area, radiusFor(area.standing));
+  const general = areas.find(({ node }) => node === NONE);
   for (const node of nodes) {
     if (areas.some((area) => area.node === node)) continue;
     const pieces = counts.get(node) ?? 0;
@@ -158,9 +159,8 @@ function areasGoingOn({ areas: before, at }: Stood, graph: Numbered, nodes: read
       const place = at.get(other);
       if (place !== undefined) [x, y, many] = [x + place.x, y + place.y, many + 1];
     }
-    areas.push({ ...placeNear(areas, { x: x / Math.max(1, many), y: y / Math.max(1, many) }, r), node, first: r, standing: pieces });
+    areas.push({ ...placeNear(areas, { x: x / Math.max(1, many), y: y / Math.max(1, many) }, r, general), node, first: r, standing: pieces });
   }
-  const general = areas.find(({ node }) => node === NONE);
   const inGeneral = counts.get(NONE) ?? 0;
   if (general !== undefined) general.r = Math.max(general.first, grown(general, generalRadius(areas, inGeneral)));
   else if (inGeneral > 0) {

@@ -19,7 +19,7 @@ what.
   `src/shared/manifest.test.ts` fails when they differ. A method is added in all three, with its
   name constant and shapes in `src/shared/` (one file per family: `api.ts`, `sessions.ts`,
   `work-sessions.ts`, `usage-by-day.ts`, `numbers.ts`, `live-now.ts`, `roster.ts`, `start-options.ts`, `skills.ts`,
-  `limits.ts`, `model-choice.ts`, `session-settings.ts`, `graph-page.ts`, `providers.ts`); the names and shapes of the two report calls are
+  `limits.ts`, `model-choice.ts`, `session-settings.ts`, `graph-page.ts`, `graph-map.ts`, `providers.ts`); the names and shapes of the two report calls are
   the kit's.
 - **Serving.** On every Pomade connection `startBackend` calls `connected.api.serve(createApi(...))`
   (`core/backend.ts` `onConnect`), and once it serves publishes `provider.ready`. `createApi` takes `ApiSources`, narrowed with `Pick` to what the
@@ -41,7 +41,8 @@ what.
   | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` and `suggestions-api.ts` | the other `analysis.*` |
   | `analysisStarting` (`AnalysisStarting`) | Runner's job files, `settings.yaml` and Pomade (`agentTabs.launch`); params in `analysis-starting-api.ts` | `analysis.run`, `again`, `schedule`, `setSchedule` |
   | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
-  | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.*` |
+  | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.lately`, `search`, `node` |
+  | `graphMaps` (`GraphMaps`) | the map held in memory, laid out when it is asked for; `graph-map.sqlite` in the state folder; `settings.yaml`; params in `graph-map-api.ts` | `graph.map…`, `settings.graphMap`, `setGraphMap` |
   | `bringBack` | the app's copies and the agents' folders | `roster.launchSpec` with `resume` |
   | `sessionSettings` (`SessionSettingsService`) | `settings.yaml`, the sessions and whether each folder is there | `settings.sessions`, `setWatch`, `addTranscriptFolder`, `removeTranscriptFolder`, `setArchive` |
   | `languageProjects` (`LanguageProjects`) | `settings.yaml` | `settings.language`, `setLanguage` |
@@ -252,6 +253,18 @@ without is kept and listed nowhere.
 `analysis/graph/page.ts` answers all three; `changes.ts` says when each signal changed last. It lays a graph out once (`lay`), and a graph never changes: an edit makes another one. Its words are in `word-index.ts`, two FTS5 tables in memory, stems and
 plain words, brought from one graph to the next by what differs, in steps between which the backend goes on. `analysis/graph/watch.ts` publishes `graph.changed`.
 
+### The map of the graph ([its contract](../../CONTRACTS.md#the-map-of-the-graph))
+
+| Method | What it answers | Reads |
+|---|---|---|
+| `graph.map` | areas, ties, what is hidden, the mark of this map | the Graph page |
+| `graph.mapTiles`, `mapTopics`, `mapLinks` | what is in view: dots, things, links | the Graph page |
+| `graph.mapAround`, `mapCard`, `mapLink`, `mapTie` | what is around one node, and the cards | the Graph page |
+| `graph.mapNames`, `mapPlaces`, `mapSpots` | names and places of nodes known by number or id | the Graph page |
+| `settings.graphMap`, `setGraphMap` | the look, and what is hidden | the Graph page, the Settings page |
+
+`analysis/graph/map/map.ts` answers them ([the map](../analysis/map.md)).
+
 ## Session of a tab
 
 `sessions.ofTab({ tabId })` answers `{ agentTab, session }`: the session bound to the agent tab
@@ -294,6 +307,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `session-settings.ts` | the session settings' method names, `sessionSettings.changed`, their shapes, `ARCHIVE_AFTER_DAYS`, `LEFT_REASONS`, guards |
 | `graph-settings.ts` | the graph folder's method names, its state and the answers' shapes, the usual folder |
 | `graph-page.ts` | the methods that look through the graph, `graph.changed`, their shapes |
+| `graph-map.ts` | the map's methods and settings, `graphMap.changed`, their shapes, the columns of rows, `rowsIn`, `rowsText`, guards |
 | `work-sessions.ts` | `isWorkSession` (the one rule), `sessions.agentCounts`, `AgentCountsAnswer`, `agentCounts`, `providerCounts`, `agentsWithSessions`, guards |
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
 | `numbers.ts` | `sessions.numbers`, its periods and shapes, guard |
@@ -331,8 +345,8 @@ Shapes are type aliases, not interfaces. Guards (`isSession`, `isSessionsAnswer`
 ## Tests
 
 `src/backend/interfaces/api.test.ts` (params, answers, the roster API, the skills links API);
-`graph-api.test.ts` and `analysis-api.test.ts` beside it (their params);
-`src/backend/analysis/graph/page.test.ts` (the graph's reads and its change notice);
+`graph-api.test.ts`, `graph-map-api.test.ts` and `analysis-api.test.ts` beside it (their params);
+`src/backend/analysis/graph/page.test.ts` (the graph's reads and its change notice), `map/map.test.ts` (its map);
 `src/backend/limits/models.test.ts` (the choice and its settings methods);
 `src/shared/manifest.test.ts` (manifest, `API_METHODS` and `createApi` agree, in order);
 `src/shared/api.test.ts`, `sessions.test.ts`, `work-sessions.test.ts`, `roster.test.ts`,
@@ -343,7 +357,7 @@ work-session rule and the counts, the name rules, the chain of starters);
 End to end through the fake Pomade: `e2e/backend.spec.ts` (`app.info`, the backend's lifecycle),
 `e2e/for-git.spec.ts`, `e2e/for-runner.spec.ts`, `e2e/roster.spec.ts`, `e2e/model-choice.spec.ts`
 (another app choosing), `e2e/provider-reports.spec.ts` (an agent provider reporting),
-`e2e/graph-page.spec.ts` (the graph looked through),
+`e2e/graph-page.spec.ts` (the graph looked through), `e2e/graph-map.spec.ts` (its map),
 `e2e/started-by.spec.ts` (`sessions.open` refusing a session with a page).
 
 Tickets: T-016, T-017, T-018, T-020, T-021, T-022, T-023, T-024, T-025, T-026, T-033, T-035, T-051, T-053, T-060, T-061, T-062, T-063, T-070, T-071, T-073, T-076, T-089.
