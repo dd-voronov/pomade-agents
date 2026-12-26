@@ -55,7 +55,7 @@
   color: var(--danger);
 }
 
-@container steps (max-width: 420px) {
+@container steps (max-width: 440px) {
   .steps .gave {
     display: none;
   }
@@ -66,5 +66,50 @@
 
   .steps small {
     display: block;
+  }
+}
+
+@container steps (max-width: 274px) {
+  .steps :is(th, td) {
+    padding-right: 10px;
+  }
+
+  .steps :is(th, td):nth-child(3) {
+    display: none;
+  }
+
+  .steps :is(th, td):last-child {
+    padding-right: var(--space-3);
+  }
+}
+
+/* A step is a few lines, its numbers under it with their names. */
+@container steps (max-width: 194px) {
+  .steps thead {
+    display: none;
+  }
+
+  .steps tr {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--space-2);
+  }
+
+  .steps td {
+    height: auto;
+    line-height: 17px;
+  }
+
+  .steps small {
+    padding-bottom: 0;
+  }
+
+  .steps td[data-name] {
+    color: var(--text-faint);
+    font-size: var(--fs-xs);
+  }
+
+  .steps td[data-name]::before {
+    content: attr(data-name) " ";
   }
 }

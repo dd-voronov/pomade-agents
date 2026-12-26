@@ -3,7 +3,7 @@
 
 import type { AnalysisResults, KnowledgeFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
 import type { Stream } from "../../../shared/analysis.ts";
-import { countText } from "../parts/format.ts";
+import { countText, tokensOf } from "./format.ts";
 
 const BY_AGENTS: readonly { stream: Stream; step: string; name: string; skill: string }[] = [
   { stream: "knowledge", step: "extract", name: "Knowledge", skill: "Knowledge" },
@@ -25,7 +25,7 @@ export function stepText(item: ListItem): string {
   const own = ownSteps(item);
   const now = item.streams.find(({ state }) => state === "running") ?? item.streams.find(({ state, step }) => state === "waiting" && step !== undefined);
   const at = agents.findIndex(({ stream, step }) => stream === now?.stream && step === now.step);
-  if (at < 0) return "Running";
+  if (at < 0) return "An agent reads it";
   return `Step ${own.length + at + 1} of ${own.length + agents.length}: ${agents[at]?.name ?? ""}${partText(now?.piece)}`;
 }
 
@@ -46,7 +46,7 @@ const sum = (all: readonly number[]): number | null => (all.length === 0 ? null 
 function spentOn(works: readonly StepTold[]): Pick<StepRow, "ms" | "tokens"> {
   // One whose agent was gone ended with its run, which says nothing of the time it took.
   const times = works.flatMap(({ state, startedAt, endedAt }) => (endedAt === null || state === "stopped" ? [] : [Date.parse(endedAt) - Date.parse(startedAt)]));
-  const tokens = works.flatMap(({ spent }) => (spent === null ? [] : [spent.tokens.input + spent.tokens.output + spent.tokens.cacheRead + spent.tokens.cacheWrite]));
+  const tokens = works.flatMap(({ spent }) => (spent === null ? [] : [tokensOf(spent)]));
   return { ms: sum(times), tokens: sum(tokens) };
 }
 
@@ -73,12 +73,16 @@ function reviewText(finds: readonly KnowledgeFind[]): string {
 }
 
 /** The rows of the table; the steps that were not begun are left out. */
-export function stepsOf({ item, facts, readings, knowledge, language, steps }: AnalysisResults): StepRow[] {
+export function stepsOf({ item, facts, readings, shown, knowledge, language, steps }: AnalysisResults): StepRow[] {
   const byApp = { by: "The app", ms: null, tokens: null };
-  /** The last reading of a stream that has a piece. */
-  const last = (stream: Stream): AnalysisResults["readings"][number] | undefined => readings.filter((one) => one.stream === stream && one.pieces !== null).at(-1);
+  /** The reading a stream is at a step of, else the one whose finds hold. */
+  const readingOf = (stream: Stream): AnalysisResults["readings"][number] | undefined => {
+    const all = readings.filter((one) => one.stream === stream && one.pieces !== null);
+    const goesOn = item.streams.some((one) => one.stream === stream && one.step !== undefined);
+    return (goesOn ? undefined : all.find(({ number }) => number === shown[stream])) ?? all.at(-1);
+  };
   const parts = (stream: Stream): number => {
-    const pieces = last(stream)?.pieces;
+    const pieces = readingOf(stream)?.pieces;
     return pieces == null ? 0 : pieces.through - pieces.from + 1;
   };
   const agents = agentsSteps(item.streams);
@@ -95,12 +99,12 @@ export function stepsOf({ item, facts, readings, knowledge, language, steps }: A
   else if (unread !== undefined && one === undefined) return [{ ...read, gave: "Stopped here", at: "stopped" }, ...counted];
 
   const rows = agents.flatMap(({ stream, step, name, skill }): StepRow[] => {
-    const pieces = last(stream)?.pieces;
+    const pieces = readingOf(stream)?.pieces;
     const works = steps.filter((work) => work.stream === stream && work.step === step && pieces != null && work.piece >= pieces.from && work.piece <= pieces.through);
     const state = item.streams.find((other) => other.stream === stream);
     const here = state?.step === step;
     if (works.length === 0 && !here && state?.state !== "analysed") return [];
-    const number = last(stream)?.number;
+    const number = readingOf(stream)?.number;
     const finds = knowledge.filter(({ reading }) => reading === number);
     const versions = [...new Set(works.flatMap((work) => work.skill ?? []))].join(", ");
     const row = { name, by: works.length === 0 ? "" : `${skill} ${versions}`.trim(), ...spentOn(works) };

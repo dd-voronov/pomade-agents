@@ -188,7 +188,7 @@ test("the results of a session are one line, open to all that was found, and eac
   await expect(finds.nth(0).getByTestId("yours").locator("mark")).toHaveText(["is", "am"]);
   await expect(finds.nth(0).getByTestId("better").locator("mark")).toHaveText(["are"]);
   await expect(finds.filter({ hasText: "Not accurate" }).locator("mark")).toHaveText(["control", "check"]);
-  await expect(finds.filter({ hasText: "Style" }).locator("mark")).toHaveCount(0);
+  await expect(finds.filter({ hasText: "Your style" }).locator("mark")).toHaveCount(0);
   const facts = box.getByTestId("group-facts");
   await expect(facts).toContainText("in 4 turns");
   await expect(facts).toContainText("4 messages");
@@ -225,6 +225,7 @@ test("the results of a session are one line, open to all that was found, and eac
   await finds.nth(0).getByRole("button", { name: "Mark as wrong" }).click();
   await finds.nth(0).getByTestId("wrong-save").click();
   await expect(finds.nth(0).getByTestId("wrong-note")).toHaveText(/^Marked as wrong Undo$/);
+  await expect(tab.getByTestId("toast-text")).toHaveText("Marked as wrong");
 
   // It is kept, and the route has the part open.
   await page.reload();
@@ -233,6 +234,7 @@ test("the results of a session are one line, open to all that was found, and eac
   await pieces.nth(0).getByTestId("wrong-undo").click();
   await expect(pieces.nth(0).getByTestId("wrong-note")).toHaveCount(0);
   await expect(pieces.nth(0).getByRole("button", { name: "Mark as wrong" })).toBeFocused();
+  await expect(tab.getByTestId("toast-text")).toHaveText("The mark is taken back");
   await page.reload();
   await expect(box.getByTestId("wrong-note")).toHaveCount(1);
   await expect(box.getByTestId("results-gave")).toBeInViewport();
@@ -255,6 +257,16 @@ test("the results of a session are one line, open to all that was found, and eac
   at.show(TALK, true);
   await pieces.nth(1).getByRole("button", { name: OLD }).click();
   await expect.poll(route).toBe("analysis/graph/sig-000001");
+
+  // A mark that is refused goes back, and the toast has the reason.
+  at.show(TALK, true);
+  await expect(pieces).toHaveCount(4);
+  await appendFile(join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "no line of a graph\n");
+  await pieces.nth(2).getByTestId("mark-wrong").click();
+  await pieces.nth(2).getByTestId("wrong-save").click();
+  await expect(tab.getByTestId("toast-text")).toHaveText(/^It was not marked\. .*nodes\.jsonl/);
+  await expect(pieces.nth(2).getByTestId("wrong-note")).toHaveCount(0);
+  await expect(pieces.nth(2).getByTestId("mark-wrong")).toBeVisible();
 });
 
 test("a session with no results says why, and offers what can be done", async ({ page, openShell, backend, pomade, sandbox, manifest }) => {
@@ -297,7 +309,7 @@ test("a session with no results says why, and offers what can be done", async ({
   await says(fails, "tried-once", /Tried today, \d\d:\d\d: The session is very long.* It waits until you start it\./, "Analyze now");
   await failed();
   await failed();
-  await says(fails, "failed", /The analysis failedToday, \d\d:\d\d\. Tried 3 times\. The session is very long/, "Try again");
+  await says(fails, "failed", /The analysis failedToday, \d\d:\d\d\. Tried three times\. The session is very long/, "Try again");
   for (const width of [560, 440]) {
     await page.setViewportSize({ width: width + 320, height: 900 });
     await shoot(page, tab, `failed-${width}`);
@@ -357,14 +369,14 @@ test("Analyze now starts an agent from the panel and from the menu of a row; whi
   await expect(item("Analyze now")).toBeVisible();
   await tabFrameElement(page, "alpha").screenshot({ path: join(ARTIFACTS, "results-row-menu.png") });
   await item("Analyze now").click();
-  await expect(tab.getByRole("status")).toContainText("An agent reads it now, in a tab of its own");
+  await expect(tab.getByRole("status")).toContainText("An agent reads it, in a tab of the Workspace.");
   expect(pomade.fake.openedAgentTabs).toHaveLength(1);
   expect(pomade.fake.openedAgentTabs[0]?.prompt).toContain(`pomade-agents analysis start --session ${open}`);
 
   // The agent was asked for already, so the next session takes its turn.
   at.show(TALK);
   await part(tab).getByTestId("analyze-now").click();
-  await expect(tab.getByRole("status")).toContainText("It is read next.");
+  await expect(tab.getByRole("status")).toContainText("It is first in line. An agent was started for this already, and begins its run in a moment");
   await expect(part(tab).getByTestId("results-none")).toContainText("You asked for it.");
   expect(pomade.fake.openedAgentTabs).toHaveLength(1);
 
@@ -397,6 +409,6 @@ test("without its backend the part says so, and shows the line once it answers",
   // What was known stays.
   await expect(box.getByTestId("results-none")).toContainText("A session is analyzed by itself once it is Done.");
   await box.getByTestId("analyze-now").click();
-  await expect(tabFrame("alpha").getByRole("status")).toContainText("Nothing was started.");
+  await expect(tabFrame("alpha").getByRole("status")).toContainText("It is not analyzed. The app’s background part is not answering.");
   await expect(box.getByTestId("analyze-now")).toBeEnabled();
 });

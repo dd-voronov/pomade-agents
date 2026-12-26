@@ -8,12 +8,14 @@ import type { Mark } from "../../../shared/analysis-runs.ts";
 import type { EntityWhole, GraphNodeAnswer, GraphSearchParams, Neighbours, SignalNamed, SignalWhole } from "../../../shared/graph-page.ts";
 import { Button } from "../../core/Button.tsx";
 import { BackIcon, ChevronIcon, CloseIcon, FlagIcon } from "../../core/icons.tsx";
+import type { Answer } from "../../core/useAnswer.ts";
 import type { ShowToast } from "../../core/useToast.ts";
 import { useGraphNode, useGraphSearch } from "../data/useGraph.ts";
-import { useMark } from "../data/useResults.ts";
-import { countText, dayText } from "../parts/format.ts";
-import { refusalOf, unansweredText } from "../parts/problem.ts";
-import { aroundPiece, aroundTopic, confidenceText, piecesText, projectsText, stampText, typeText } from "./graph-model.ts";
+import { markedNode, useMarking } from "../data/useMarking.ts";
+import { countText, dayText, typeText } from "../parts/format.ts";
+import { unansweredText } from "../parts/problem.ts";
+import { useWrong } from "../parts/Wrong.tsx";
+import { aroundPiece, aroundTopic, confidenceText, piecesText, projectsText, stampText } from "./graph-model.ts";
 import styles from "./Graph.module.css";
 import { Picture } from "./Picture.tsx";
 import { NextPage, SessionLink, Signs } from "./Small.tsx";
@@ -59,65 +61,6 @@ function Top({ onBack, onClose, children }: Ways & { children?: ReactNode }): Re
 }
 
 const Missing = ({ children }: { children: string }): ReactElement => <span className={styles.faint}>{children}</span>;
-
-interface Marking {
-  wrong: boolean;
-  note: string | null;
-  /** Rejections are told in a toast. */
-  mark: (wrong: boolean, note: string | null) => void;
-}
-
-/** The mark of a piece, shown at once; a refused change goes back. */
-function useMarking(host: HostClient, { id, status, mark }: Pick<SignalWhole, "id" | "status" | "mark">, refresh: () => void, toast: ShowToast): Marking {
-  const send = useMark(host);
-  /** What was asked for, until the graph has it: `of` is what the graph said before. */
-  const [asked, setAsked] = useState<{ wrong: boolean; note: string | null; of: string } | null>(null);
-  const said = JSON.stringify([status, mark satisfies Mark | null]);
-  if (asked !== null && asked.of !== said) setAsked(null);
-  // A piece that was replaced keeps that status; only its mark tells.
-  const now = asked ?? { wrong: status === "disputed" || mark !== null, note: mark?.note ?? null };
-
-  const change = (wrong: boolean, note: string | null, undo: () => void): void => {
-    setAsked({ wrong, note, of: said });
-    send({ kind: "signal", id, wrong, ...(note === null ? {} : { note }) })
-      .then(() => toast(wrong ? "Marked as wrong. Search leaves it out now, for agents too" : "The mark is taken back", undo))
-      .catch((err: unknown) => {
-        setAsked(null);
-        const { text, title } = refusalOf(err, wrong ? "The piece was not marked." : "The mark was not taken back.");
-        toast(text, null, title);
-      })
-      .finally(refresh);
-  };
-  const markAs = (wrong: boolean, note: string | null): void => {
-    const before = now.note;
-    change(wrong, note, () => markAs(!wrong, wrong ? null : before));
-  };
-  return { wrong: now.wrong, note: now.note, mark: markAs };
-}
-
-function WrongForm({ onSave, onCancel }: { onSave: (note: string | null) => void; onCancel: () => void }): ReactElement {
-  const [text, setText] = useState("");
-  return (
-    <form
-      className={styles.wrongForm}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(text.trim() === "" ? null : text.trim());
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        onCancel();
-      }}
-    >
-      <input className={styles.input} autoFocus value={text} maxLength={500} placeholder="What is wrong? You can leave this out" aria-label="What is wrong" data-testid="wrong-text" onChange={(event) => setText(event.target.value)} />
-      <Button type="submit" data-testid="wrong-save">
-        Mark as wrong
-      </Button>
-      <Button onClick={onCancel}>Cancel</Button>
-    </form>
-  );
-}
 
 const Others = ({ pieces, onWalk }: { pieces: readonly SignalNamed[]; onWalk: (id: string) => void }): ReactElement => (
   <span className={styles.lined}>
@@ -179,28 +122,22 @@ function More({ node: { confidence, recurrence, sessions, replaces, replacedBy, 
   );
 }
 
-function PieceNode({ host, node, neighbours, now, refresh, toast, onWalk, ...ways }: Omit<NodePanelProps, "id" | "filters"> & { node: SignalWhole; neighbours: Neighbours; refresh: () => void }): ReactElement {
-  const { wrong, note, mark } = useMarking(host, node, refresh, toast);
-  const [asking, setAsking] = useState(false);
+/** Another tool may have set it to `disputed`, which says no more than that. */
+const markOf = ({ status, mark }: SignalWhole): Mark | null => mark ?? (status === "disputed" ? { note: null, markedAt: "" } : null);
+
+function PieceNode({ host, node, neighbours, now, change, toast, onWalk, ...ways }: Omit<NodePanelProps, "id" | "filters"> & { node: SignalWhole; neighbours: Neighbours; change: Answer<GraphNodeAnswer>["change"] }): ReactElement {
+  const mark = markOf(node);
+  const wrong = mark !== null;
+  const markIt = useMarking(host, change, markedNode, toast);
+  const { root, flag, form, note } = useWrong<HTMLDivElement>(mark, (to) => markIt({ kind: "signal", id: node.id }, to, mark), styles.wrong);
   const project = projectsText(node.projects);
   return (
-    <div className={styles.inner}>
+    <div ref={root} className={styles.inner}>
       <Top {...ways}>
         {typeText(node.type)}
         <Signs piece={node} wrong={wrong} />
       </Top>
-      {wrong && (
-        <p className={styles.wrong} data-testid="wrong-note">
-          <FlagIcon size={12} />
-          <span>
-            <b>Marked as wrong</b>
-            {note !== null && <>: {note}</>}{" "}
-            <button type="button" className={styles.link} data-testid="wrong-undo" onClick={() => mark(false, null)}>
-              Undo
-            </button>
-          </span>
-        </p>
-      )}
+      {note}
       <p className={styles.whole} data-wrong={wrong ? "" : undefined} data-testid="node-text">
         {node.text}
       </p>
@@ -220,19 +157,11 @@ function PieceNode({ host, node, neighbours, now, refresh, toast, onWalk, ...way
       <Picture text={node.text} isTopic={false} around={aroundPiece(node, neighbours)} onWalk={onWalk} />
       {!wrong && (
         <div className={styles.act}>
-          <Button data-testid="mark-wrong" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+          <Button {...flag}>
             <FlagIcon />
             Mark as wrong
           </Button>
-          {asking && (
-            <WrongForm
-              onSave={(text) => {
-                setAsking(false);
-                mark(true, text);
-              }}
-              onCancel={() => setAsking(false)}
-            />
-          )}
+          {form}
         </div>
       )}
       <More node={node} now={now} onWalk={onWalk} />
@@ -293,7 +222,7 @@ function TopicNode({ host, node, neighbours, now, filters, onWalk, ...ways }: Om
 
 export function NodePanel({ id, ...rest }: NodePanelProps): ReactElement {
   const { host, onBack, onClose } = rest;
-  const { value, problem, refresh } = useGraphNode(host, { id });
+  const { value, problem, change } = useGraphNode(host, { id });
   // While the next node is read the one before stays, so that walking along does not blink.
   const [shown, setShown] = useState<{ id: string; answer: GraphNodeAnswer } | null>(null);
   if (value !== null && shown?.answer !== value) setShown({ id, answer: value });
@@ -301,7 +230,7 @@ export function NodePanel({ id, ...rest }: NodePanelProps): ReactElement {
   const inside = ((): ReactElement => {
     if (answer?.node != null && answer.neighbours !== null) {
       const { node, neighbours } = answer;
-      return node.kind === "signal" ? <PieceNode key={node.id} {...rest} node={node} neighbours={neighbours} refresh={refresh} /> : <TopicNode key={node.id} {...rest} node={node} neighbours={neighbours} />;
+      return node.kind === "signal" ? <PieceNode key={node.id} {...rest} node={node} neighbours={neighbours} change={change} /> : <TopicNode key={node.id} {...rest} node={node} neighbours={neighbours} />;
     }
     return (
       <div className={styles.inner}>

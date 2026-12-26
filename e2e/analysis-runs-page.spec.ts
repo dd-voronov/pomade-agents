@@ -27,6 +27,7 @@ import {
   type KnowledgeFind,
   type LanguageFind,
   type ListItem,
+  type MarkParams,
   type NextAnswer,
   type RunStarted,
   type RunTold,
@@ -145,6 +146,8 @@ class Backend {
     said(2, "could-be-richer", "We worked very much this winter.", "We put in the hours this winter.", "An idiom that suits a warm speech."),
     said(3, "structure", "The thanks come before anybody knows what for.", "Tell of the winter first, then thank.", "Thanks land better after the story."),
   ];
+  /** Runs while a mark is on its way. */
+  beforeMark: () => Promise<unknown> = () => Promise.resolve();
   /** Why a method says no now. */
   readonly refuses = new Map<string, string>();
   readonly calls: [method: string, params: unknown][] = [];
@@ -197,7 +200,13 @@ class Backend {
       [ANALYSIS_AGAIN_METHOD]: accepted,
       [ANALYSIS_RETRY_METHOD]: accepted,
       [ANALYSIS_RUN_METHOD]: () => ({ tabId: "tab-1", launch: { agentId: "claude", projectId: "__workspace__", mode: "normal", prompt: "" }, left: [], sources: [] }),
-      [ANALYSIS_MARK_METHOD]: () => ({ mark: null, signal: null, status: null }),
+      [ANALYSIS_MARK_METHOD]: async ({ id, wrong, note }: MarkParams) => {
+        // The graph is written first and told of, and only then the mark is kept.
+        await this.beforeMark();
+        const mark = wrong ? { note: note ?? null, markedAt: NOW.toISOString() } : null;
+        this.language = this.language.map((find) => (find.id === id ? { ...find, mark } : find));
+        return { mark, signal: null, status: null };
+      },
       [ANALYSIS_ADD_DOCUMENT_METHOD]: ({ name = "", for: whom, situation }: AddDocumentParams) => {
         const document: DocumentTold = { name, state: "waiting", reason: null, for: whom ?? null, situation: situation ?? null, aboutProblem: null, words: 12, writtenAt: NOW.toISOString() };
         this.documents = [...this.documents, document];
@@ -209,11 +218,11 @@ class Backend {
       Object.fromEntries(
         Object.entries(answers).map(([method, reply]) => [
           method,
-          (params: unknown) => {
+          async (params: unknown) => {
             this.calls.push([method, params]);
             const why = this.refuses.get(method);
             if (why !== undefined) throw new HostError("not-ready", why);
-            return reply(params as never) as JsonValue;
+            return (await reply(params as never)) as JsonValue;
           },
         ]),
       ),
@@ -329,10 +338,54 @@ test.describe("every state", () => {
     await tab.getByTestId("wrong-text").fill("I meant it");
     await page.keyboard.press("Enter");
     await expect(finds.first().getByTestId("wrong-note")).toContainText("Marked as wrong: I meant it");
+    await expect(finds.first().getByTestId("wrong-undo")).toBeFocused();
+    await expect(toastText(tab)).toHaveText("Marked as wrong");
     backend.refuses.set(ANALYSIS_MARK_METHOD, "The database is busy.");
     await finds.first().getByTestId("wrong-undo").click();
     await expect(toastText(tab)).toHaveText("The mark was not taken back. The database is busy.");
-    expect(backend.asked(ANALYSIS_MARK_METHOD)).toEqual([["mark", { kind: "language", id: 1, wrong: true, note: "I meant it" }], ["mark", { kind: "language", id: 1, wrong: false }]]);
+    await expect(finds.first().getByTestId("wrong-note")).toContainText("Marked as wrong: I meant it");
+    backend.refuses.clear();
+    await finds.first().getByTestId("wrong-undo").click();
+    await expect(toastText(tab)).toHaveText("The mark is taken back");
+    await expect(finds.first().getByTestId("wrong-note")).toHaveCount(0);
+    // Undo of the toast puts the mark back, with its note.
+    await tab.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+    await expect(finds.first().getByTestId("wrong-note")).toContainText("Marked as wrong: I meant it");
+    await expect(toastText(tab)).toHaveText("Marked as wrong");
+    const marked = { kind: "language", id: 1, wrong: true, note: "I meant it" };
+    const back = { kind: "language", id: 1, wrong: false };
+    expect(backend.asked(ANALYSIS_MARK_METHOD)).toEqual([marked, back, back, marked].map((params) => ["mark", params]));
+  });
+
+  test("a mark stays on while the results are read again before the backend has it", async ({ page, openShell, pomade }) => {
+    const tab = await openRuns(page, openShell, pomade, 1440);
+    await row(tab, SPEECH).getByTestId("run-main").click();
+    const find = row(tab, SPEECH).getByTestId("find").first();
+    await expect(find).toBeVisible();
+    // Every state the find is in, so that a mark that goes for a moment is seen.
+    await find.evaluate((el) => {
+      const states: string[] = [];
+      Object.assign(window, { states });
+      new MutationObserver(() => states.push(el.hasAttribute("data-wrong") ? "wrong" : "plain")).observe(el, { attributes: true, attributeFilter: ["data-wrong"] });
+    });
+    const answers = (): number => backend.asked(ANALYSIS_RESULTS_METHOD).length;
+    backend.beforeMark = async () => {
+      for (const more of [1, 2]) {
+        const before = answers();
+        await backend.changed();
+        await expect.poll(answers, `read again, ${more}`).toBeGreaterThan(before);
+      }
+      await new Promise((done) => setTimeout(done, 100));
+    };
+    await find.getByTestId("mark-wrong").click();
+    await find.getByTestId("wrong-save").click();
+    await expect(find.getByTestId("wrong-note")).toBeVisible();
+    await expect(toastText(tab)).toHaveText("Marked as wrong");
+    const known = answers();
+    await backend.changed();
+    await expect.poll(answers).toBeGreaterThan(known);
+    await expect(find.getByTestId("wrong-note")).toBeVisible();
+    expect(await find.evaluate(() => (window as unknown as { states: string[] }).states)).toEqual(["wrong"]);
   });
 
   test("Run now, Analyze and Try again start an agent, or say why not and keep the session first in line", async ({ page, openShell, pomade }) => {
@@ -350,7 +403,7 @@ test.describe("every state", () => {
 
     backend.refuses.set(ANALYSIS_RUN_METHOD, "Runner is running this analysis already");
     await row(tab, "voices").getByTestId("try-again").click();
-    await expect(toastText(tab)).toHaveText("It is first in line for the next run. Runner is running this analysis already");
+    await expect(toastText(tab)).toHaveText("It is first in line. Runner is running this analysis already");
     backend.refuses.set(ANALYSIS_ASK_METHOD, "No workspace is open");
     await row(tab, "voices").getByTestId("try-again").click();
     await expect(toastText(tab)).toHaveText("It is not analyzed. No workspace is open");
@@ -358,14 +411,15 @@ test.describe("every state", () => {
 
     backend.running = [RUNNING];
     backend.lastRun = RUNNING;
+    backend.refuses.set(ANALYSIS_RUN_METHOD, "A run is on already: run 8");
     await backend.changed();
     await expect(tab.getByTestId("last-run")).toContainText("Running since today, 15:36: 8 sessions so far");
     await expect(tab.getByTestId("run-now")).toBeDisabled();
     await expect(tab.getByTestId("run-now")).toHaveAttribute("title", "A run is on already");
     backend.calls.length = 0;
     await row(tab, "invoice").getByTestId("run-one").click();
-    await expect(toastText(tab)).toHaveText("It is first in line: a run is on already.");
-    expect(asked()).toEqual([["ask", { sources: [of("invoice")] }]]);
+    await expect(toastText(tab)).toHaveText("It is first in line. A run is on already: run 8");
+    expect(asked()).toEqual([["ask", { sources: [of("invoice")] }], ["run", { sources: [of("invoice")], background: true }]]);
   });
 
   test("any session is found among hundreds and chosen by the keyboard, one that runs too", async ({ page, openShell, pomade }) => {
@@ -543,11 +597,13 @@ test.describe("every state", () => {
     await tab.getByTestId("doc-cancel").click();
     backend.running = [RUNNING];
     backend.lastRun = RUNNING;
+    backend.refuses.set(ANALYSIS_RUN_METHOD, "A run is on already: run 8");
     await backend.changed();
     await expect(tab.getByTestId("last-run")).toContainText("Running since");
     await row(tab, "seating").getByTestId("run-one").click();
     await expect(toastText(tab)).toBeVisible();
     await shoot("53-a-run-is-on");
+    backend.refuses.clear();
     backend.running = [];
     backend.lastRun = runTold();
     backend.graph = "refused";

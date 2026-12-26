@@ -13,7 +13,7 @@ import type {
   SignalWhole,
 } from "../../../shared/graph-page.ts";
 import { formatStamp } from "../../sessions/table-model.ts";
-import { countText, dayText } from "../parts/format.ts";
+import { countText, dayText, typeText } from "../parts/format.ts";
 
 export type Period = "yesterday" | "week" | "month" | "none";
 export const PERIODS: readonly { id: Period; label: string }[] = [
@@ -76,11 +76,6 @@ export function emptyText(look: Look): string {
   return look.orphans && !look.wrong && !more ? "Everything is linked to something." : "Nothing in the graph matches.";
 }
 
-/** `not_accurate` as "Not accurate". */
-export const typeText = (type: string): string => {
-  const words = type.replace(/[-_]+/g, " ");
-  return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
-};
 /** The types the app gives, in the order they are told in. */
 const TYPES: readonly string[] = ["preference", "decision", "correction", "fact", "insight", "pattern", "friction", "idea", "connection", "technical", "remark"];
 /** They name no thing that could be counted. */

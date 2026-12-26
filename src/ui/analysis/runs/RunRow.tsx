@@ -13,12 +13,14 @@ import type { ShowToast } from "../../core/useToast.ts";
 import { kindTooltip } from "../../sessions/kind-model.ts";
 import { KindGlyph } from "../../sessions/KindIcon.tsx";
 import { formatAgo, formatStamp } from "../../sessions/table-model.ts";
+import { markedResults, useMarking } from "../data/useMarking.ts";
 import { useResults } from "../data/useResults.ts";
-import { tokensText } from "../parts/format.ts";
+import { tokensOf, tokensText } from "../parts/format.ts";
+import { keyOf } from "../parts/item.ts";
 import { unansweredText } from "../parts/problem.ts";
+import { Steps } from "../parts/Steps.tsx";
 import { AboutDocument, DocumentFinds } from "./DocumentDetails.tsx";
-import { hasSteps, keyOf, projectText, rowStateOf, sayOf, titleOf, tokensOf } from "./runs-model.ts";
-import { Steps } from "./Steps.tsx";
+import { hasSteps, projectText, rowStateOf, sayOf, titleOf } from "./runs-model.ts";
 import styles from "./runs.module.css";
 
 export interface RunRowProps {
@@ -112,7 +114,8 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
 });
 
 function Details({ host, item: { source }, told, show }: Pick<RunRowProps, "host" | "item" | "told" | "show">): ReactElement {
-  const { value, problem } = useResults(host, source);
+  const { value, problem, change } = useResults(host, source);
+  const mark = useMarking(host, change, markedResults, show);
   const unanswered = unansweredText("the steps", problem);
   return (
     <div className={styles.details} data-testid="run-opened">
@@ -121,7 +124,7 @@ function Details({ host, item: { source }, told, show }: Pick<RunRowProps, "host
         <p className={styles.reading}>{problem === null ? `${unanswered.title}…` : `${unanswered.title}. ${unanswered.text}`}</p>
       ) : (
         <>
-          {source.kind === "document" && <DocumentFinds host={host} results={value} show={show} />}
+          {source.kind === "document" && <DocumentFinds results={value} mark={mark} />}
           <Steps results={value} />
         </>
       )}

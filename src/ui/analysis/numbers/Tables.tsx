@@ -4,9 +4,9 @@ import { useState, type ReactElement, type ReactNode } from "react";
 
 import type { Cost, NumbersAnswer } from "../../../shared/numbers.ts";
 import { ChevronIcon } from "../../core/icons.tsx";
-import { costText, numberText, tokensText } from "../parts/format.ts";
+import { costText, numberText, tokensOf, tokensText } from "../parts/format.ts";
 import styles from "./Numbers.module.css";
-import { NONE, measureText, projectNameOf, shownValue, slotOf, tokensOf, toolRows, unpricedTitle, valueOf, wordsText, type Measure } from "./numbers-model.ts";
+import { NONE, measureText, projectNameOf, shownValue, slotOf, toolRows, unpricedTitle, valueOf, wordsText, type Measure } from "./numbers-model.ts";
 import type { Slots } from "./slots.ts";
 import { colorOf } from "./Weeks.tsx";
 

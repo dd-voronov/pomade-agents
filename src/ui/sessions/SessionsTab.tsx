@@ -25,8 +25,9 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ty
 import { SESSION_STATUSES, WORKSPACE_PROJECT_ID, type ProjectInfo, type SessionStatus } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { useAnalyze } from "../analysis/data/useAnalyze.ts";
 import { mayAnalyze, menuOfferOf } from "../analysis/results/results-model.ts";
-import { useAnalyze, useGlance } from "../analysis/results/useAnalysis.ts";
+import { useGlance } from "../analysis/results/useAnalysis.ts";
 import { SearchIcon, SessionsIcon } from "../core/icons.tsx";
 import { sessionOf, sessionResultsRoute, sessionsPresetOf, sessionsRoute } from "../core/routes.ts";
 import { Menu, type MenuAnchor, type MenuEntry } from "../core/Menu.tsx";
@@ -198,7 +199,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
     return session !== undefined && inTab(session) && (!filtering || matches(session, criteria));
   });
 
-  const analyze = useAnalyze(host, toasts.show);
+  const { analyze } = useAnalyze(host, toasts.show);
   const menuTargets = menu?.kind === "row" ? targetsOf(menu.session, checked).flatMap((id) => copy?.byId.get(id) ?? []) : NO_SESSIONS;
   const [menuOne] = menuTargets;
   // The state of one session is asked for while its menu is open, and of several not at all.
@@ -680,7 +681,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
             dismissCrash: edits.dismissCrash,
             rename: startRename,
             move: askMove,
-            analyze: menuOffer === null ? null : { ...menuOffer, run: () => void analyze(menuOffer.ids, menuOffer.how) },
+            analyze: menuOffer === null ? null : { ...menuOffer, run: () => analyze(menuOffer.ids.map((id) => ({ kind: "session", id })), menuOffer.how) },
           })}
         />
       )}
