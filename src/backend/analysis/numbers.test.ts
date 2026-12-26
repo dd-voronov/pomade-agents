@@ -105,6 +105,8 @@ describe("the numbers of a period", () => {
     const alpha = ask(given, { project: "alpha" });
     expect(alpha).toMatchObject({ split: "kind", projects: [], total: { costUsd: 120, sessions: 3 } });
     expect(alpha.weeks.at(-1)?.parts.map(({ key: kind, costUsd }) => [kind, costUsd])).toEqual([["job", 60], ["yours", 60]]);
+    // What the Sessions table leaves out of its sums.
+    expect([all.leftOut, alpha.leftOut, ask(given, { period: "last-week" }).leftOut]).toEqual([{ sessions: 1, costUsd: 60 }, { sessions: 1, costUsd: 60 }, { sessions: 0, costUsd: 0 }]);
     expect(ask(given, { project: "__workspace__", period: "all" }).total).toMatchObject({ costUsd: 20, sessions: 2 });
   });
 
@@ -112,7 +114,7 @@ describe("the numbers of a period", () => {
     const answer = ask({ a: { turns: [[TODAY, { ...out(OPUS, 1), ...out("some-new-model", 2) }]] }, b: { session: inProjects("alpha"), turns: [[TODAY, out("some-new-model", 1)]] } });
     expect(answer.total).toMatchObject({ costUsd: 20, unpricedTokens: 3e6 });
     expect(answer.projects).toMatchObject([{ project: "__workspace__", costUsd: 20, unpricedTokens: 2e6 }, { project: "alpha", costUsd: null, unpricedTokens: 1e6 }]);
-    expect(answer.models).toMatchObject([{ model: OPUS, costUsd: 20, unpricedTokens: 0 }, { model: "some-new-model", costUsd: null, unpricedTokens: 3e6 }]);
+    expect(answer.models).toMatchObject([{ model: OPUS, costUsd: 20, unpricedTokens: 0, sessions: 1 }, { model: "some-new-model", costUsd: null, unpricedTokens: 3e6, sessions: 2 }]);
   });
 
   it("have the money beyond turns on its day, under no model", () => {
@@ -183,5 +185,31 @@ describe("the most expensive sessions", () => {
     ]);
     // A large part of little time is nothing to speak of.
     expect(stands({ turns, counted: { time: { workedMs: 8 * MIN, testsMs: 7 * MIN, toolsMs: 7 * MIN }, compactions: 2 } })).toEqual([]);
+  });
+
+  describe("with more messages of the user's than usual", () => {
+    const wrote = (messages: number, more: Given = {}): Given => ({ ...more, counted: { activity: [{ at: LONG_AGO, messages: 1 }, { at: TODAY, messages: messages - 1 }] } });
+    /** Ten of the user's sessions with 6 to 15 messages, 11 in the middle one, and `one`, which alone cost something. */
+    const messagesIn = (one: number, others: Record<string, Given> = {}, params: Partial<NumbersParams> = {}): unknown =>
+      ask({ ...Object.fromEntries(Array.from({ length: 10 }, (_, i): [string, Given] => [`s${i}`, wrote(6 + i)])), one: wrote(one, { session: { ...inProjects("alpha"), kind: "crew" }, turns: [[TODAY, out(OPUS, 1)]] }), ...others }, params).expensive[0]?.standsOut;
+
+    it("say so from twice as many on, all of the session's messages counted, whichever project is asked for", () => {
+      expect(messagesIn(22)).toEqual([{ what: "messages", count: 22, usual: 11 }]);
+      expect(messagesIn(22, {}, { project: "alpha" })).toEqual([{ what: "messages", count: 22, usual: 11 }]);
+      expect(messagesIn(21)).toEqual([]);
+    });
+
+    it("say nothing of a few messages, however few are usual", () => {
+      const short = Object.fromEntries(Array.from({ length: 12 }, (_, i): [string, Given] => [`short${i}`, wrote(2)]));
+      expect(messagesIn(19, short)).toEqual([]);
+      expect(messagesIn(20, short)).toEqual([{ what: "messages", count: 20, usual: 2 }]);
+    });
+
+    it("know what is usual only from ten sessions of the user's own in the last eight weeks", () => {
+      const gone = (patch: Given): Record<string, Given> => ({ s0: { ...wrote(6), ...patch } });
+      expect(messagesIn(90, gone({ session: { kind: "job" } }))).toEqual([]);
+      expect(messagesIn(90, gone({ summary: { lastActiveAt: "2026-09-23T12:00:00Z" } }))).toEqual([]);
+      expect(messagesIn(90, gone({ summary: { lastActiveAt: "2026-09-23T13:00:00Z" } }))).toHaveLength(1);
+    });
   });
 });

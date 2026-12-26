@@ -71,3 +71,8 @@ export function comingText(iso: string | null, now: Date): string | null {
   const day = ahead === 1 && at.getHours() < 6 ? "tonight" : ahead <= 1 ? dayInWeek(at, now) : `on ${dayInWeek(at, now)}`;
   return `${day} at ${clockOf(at)}`;
 }
+
+const WEEK_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "Friday". */
+export const weekdayText = (at: Date): string => WEEK_LONG[at.getDay()] ?? "";

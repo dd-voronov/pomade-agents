@@ -143,7 +143,7 @@ names who calls it today.
 | `sessions.ofTab` | the session bound to an agent tab ([Session of a tab](../../CONTRACTS.md#session-of-a-tab)) | the command (default target) |
 | `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows, and per agent provider the part it reported ([Agent counts](../../CONTRACTS.md#agent-counts)) | the Roster's frames |
 | `sessions.usageByDay` | what named sessions spent on each calendar day ([Usage by day](../../CONTRACTS.md#usage-by-day)) | the Sessions tab (**Days active** of a group's session), other apps |
-| `sessions.numbers` | what sessions of every kind and status cost and took in a period ([Numbers](../../CONTRACTS.md#numbers)) | no caller yet |
+| `sessions.numbers` | what sessions of every kind and status cost and took in a period ([Numbers](../../CONTRACTS.md#numbers)) | the Numbers page |
 
 ### Live now ([Live now](../../CONTRACTS.md#live-now))
 

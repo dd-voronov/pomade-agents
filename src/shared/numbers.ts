@@ -60,7 +60,9 @@ export type StandsOut =
   /** Its own agent mostly waited for tools, tests and sub-agents not among them. */
   | { what: "tools"; ms: number; workMs: number }
   /** Its context was made shorter many times. */
-  | { what: "compactions"; count: number };
+  | { what: "compactions"; count: number }
+  /** The user wrote many more messages in it than usual. `usual`: in the middle one of the user's sessions of the last weeks. */
+  | { what: "messages"; count: number; usual: number };
 
 /** Its `Numbers` are of the period; `sessions` is 1. */
 export type ExpensiveSession = Numbers & {
@@ -96,8 +98,10 @@ export type NumbersAnswer = {
   projects: (Numbers & { project: string })[];
   /** The ten that cost most in the period. */
   expensive: ExpensiveSession[];
-  /** The most expensive first. `model: null`: what Claude Code's own total has above the turns, which names no model. */
-  models: (Cost & { model: string | null })[];
+  /** The part of `total` in sessions that are Done–skip/Failed: what the sums of the Sessions table leave out. */
+  leftOut: { sessions: number; costUsd: number | null };
+  /** The most expensive first; a session counts in each model it ran on. `model: null`: what Claude Code's own total has above the turns, which names no model. */
+  models: (Cost & { model: string | null; sessions: number })[];
   /** By the agent's roster id, the most expensive first. */
   agents: (Numbers & { agent: string })[];
   /** The tools of the sessions and their sub-agents, the longest first; `ms` holds waits for a permission or an answer. */
@@ -149,7 +153,10 @@ export function isNumbersAnswer(v: unknown): v is NumbersAnswer {
     all(v.weeks, (week) => isObject(week) && typeof week.monday === "string" && typeof week.inPeriod === "string" && all(week.parts, (part) => isNumbers(part) && typeof part.key === "string")) &&
     all(v.projects, (row) => isNumbers(row) && typeof row.project === "string") &&
     all(v.expensive, (row) => isNumbers(row) && typeof row.id === "string" && isObject(row.whole) && all(row.standsOut, (one) => isObject(one) && typeof one.what === "string")) &&
-    all(v.models, (row) => isCost(row) && (row.model === null || typeof row.model === "string")) &&
+    isObject(v.leftOut) &&
+    typeof v.leftOut.sessions === "number" &&
+    (v.leftOut.costUsd === null || typeof v.leftOut.costUsd === "number") &&
+    all(v.models, (row) => isCost(row) && typeof row.sessions === "number" && (row.model === null || typeof row.model === "string")) &&
     all(v.agents, (row) => isNumbers(row) && typeof row.agent === "string") &&
     all(v.tools, (row) => isObject(row) && typeof row.name === "string" && areNumbers(row, ["calls", "failed", "ms"])) &&
     isObject(v.uncounted) &&
