@@ -49,7 +49,7 @@ test("Run now opens one agent tab whose session is a Job and never analysed; a s
   await expect.poll(async () => (await get(TALK))?.record?.status, { message: backend.output() }).toBe("finished");
   // One stream is enough here.
   await pomade.fake.callApi(SETTINGS_SET_LANGUAGE_METHOD, { project: "alpha", on: false });
-  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analysed");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analyzed");
   await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
   await expect.poll(async () => (await list()).totals.waiting, { message: backend.output(), timeout: 15_000 }).toBe(1);
 
@@ -81,7 +81,7 @@ test("Run now opens one agent tab whose session is a Job and never analysed; a s
     await as(["end", "--run", String(run)]);
   };
   await lead(["start"], []);
-  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analysed");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow("Nothing waits to be analyzed");
 
   const again = await as<RunNowAnswer>(["run", "--session", TALK, "--again"]);
   expect(again.launch.prompt).toContain(`pomade-agents analysis start --session ${TALK}`);
@@ -95,7 +95,7 @@ test("Run now for how we work goes from the tab to a suggestion, by the set aim,
   const as = <T>(args: readonly string[], stdin?: string): Promise<T> => told<T>(sandbox, manifest.id, args, stdin);
   await apiServed(pomade, () => backend.output());
   await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then((found) => (found as { session: Session }).session.record?.status, () => null), { message: backend.output() }).toBe("finished");
-  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analysed");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analyzed");
   await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [TALK], status: "done" });
   await expect.poll(async () => (await as<Suggestions>(["suggestions"])).waiting, { message: backend.output(), timeout: 15_000 }).toEqual([{ project: "alpha", sessions: 1 }]);
 
@@ -122,7 +122,7 @@ test("Run now for how we work goes from the tab to a suggestion, by the set aim,
   };
   await look(begun, "effort", [{ title: "Read aloud first", text: "Have each question read aloud before the answers show.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: TALK, quote: FIND.quote }] }]);
   expect(await as<Suggestions>(["suggestions"])).toMatchObject({ suggestions: [{ optimisedFor: "effort", state: "new" }], waiting: [] });
-  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analysed");
+  await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow("Nothing waits to be analyzed");
 
   // Once more, with an aim of its own.
   const again = await as<RunNowAnswer>(["run", "--for", "work", "--project", "alpha", "--again", "--aim", "tokens"]);

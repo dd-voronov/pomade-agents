@@ -4,10 +4,9 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 
+import { DOCUMENT_EXTENSIONS, DOCUMENT_MAX_BYTES } from "../../../shared/language.ts";
 import { ProgramError, runProgram } from "../../core/run-program.ts";
 
-/** A larger file is no text somebody wrote. */
-export const FILE_MAX = 10 * 1024 * 1024;
 /** About 400,000 tokens. */
 export const TEXT_MAX = 1_000_000;
 const PROGRAM_MS = 30_000;
@@ -20,7 +19,6 @@ const OFFICE: ReadonlyMap<string, string> = new Map([
   [".doc", "\u00d0\u00cf\u0011\u00e0"],
   [".rtf", "{\\rtf"],
 ]);
-export const EXTENSIONS: readonly string[] = [...PLAIN, ...OFFICE.keys(), ".pdf"];
 
 const READ_PDF = `function run([path]) {
   ObjC.import("PDFKit");
@@ -36,8 +34,8 @@ const no = (reason: string): DocumentText => ({ ok: false, reason });
 /** Why a file of this name is not read; `null`: it is. */
 export function unknownKind(name: string): string | null {
   const extension = extname(name).toLowerCase();
-  if (EXTENSIONS.includes(extension)) return null;
-  return `${extension === "" ? "a file without an extension" : `a file of the kind ${extension}`} is not readable yet; the app reads ${EXTENSIONS.join(", ")}`;
+  if (DOCUMENT_EXTENSIONS.includes(extension)) return null;
+  return `${extension === "" ? "a file without an extension" : `a file of the kind ${extension}`} is not readable yet; the app reads ${DOCUMENT_EXTENSIONS.join(", ")}`;
 }
 
 function decoded(bytes: Buffer): string | null {
@@ -61,7 +59,7 @@ export async function documentText(path: string, name: string): Promise<Document
   if (unknown !== null) return no(unknown);
   const extension = extname(name).toLowerCase();
   const bytes = await readFile(path);
-  if (bytes.length > FILE_MAX) return no(`it is too large: at most ${FILE_MAX / 1024 / 1024} MB`);
+  if (bytes.length > DOCUMENT_MAX_BYTES) return no(`it is too large: at most ${DOCUMENT_MAX_BYTES / 1024 / 1024} MB`);
   let text: string | null;
   try {
     if (PLAIN.has(extension)) {

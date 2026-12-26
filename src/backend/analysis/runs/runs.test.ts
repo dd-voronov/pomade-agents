@@ -256,12 +256,31 @@ describe("work", () => {
     expect(merges.filter(({ then }) => then === "wait")).toHaveLength(3);
   });
 
+  it("shows in the list as going on between two steps, and a failed one in its run, of the kinds that are asked for", async () => {
+    await rig.put(ID, TALK);
+    const { run } = await rig.service.start({});
+    expect(await item()).toMatchObject({ state: "waiting" });
+    const { work } = await given(rig.service, run);
+    await rig.service.handIn({ work, result: EXTRACTED });
+    expect(await item()).toMatchObject({ state: "waiting", goesOn: true, streams: [{ step: "review" }] });
+    const review = await given(rig.service, run);
+    expect((await rig.service.list({})).lastRun?.failedSources).toBeUndefined();
+    rig.service.fail(review.work, "No tokens were left");
+    // This run does not try it again.
+    expect((await item())?.goesOn).toBeUndefined();
+    const sessions = await rig.service.list({ kinds: ["session"] });
+    expect(sessions).toMatchObject({ totals: { waiting: 1 }, lastRun: { run, failedSources: 1 }, running: [{ run }] });
+    expect(await rig.service.list({ kinds: ["project"] })).toMatchObject({ totals: { waiting: 0 }, items: [], lastRun: null, running: [] });
+  });
+
   it("of an agent that is gone is given out again, and one that comes back late counts only when nobody has it", async () => {
     await rig.put(ID, TALK);
     const first = await rig.service.start({ session: LEADER });
     const { work } = await given(rig.service, first.run);
     rig.service.sessionEnded(LEADER);
     expect((await rig.service.list({})).lastRun).toMatchObject({ endedHow: "closed", steps: { stopped: 1 } });
+    // The list does not say of a stopped one that a run goes on with it.
+    expect((await item())?.goesOn).toBeUndefined();
     await expect(rig.service.next(first.run)).rejects.toThrow("is over");
     const second = await rig.service.start({});
     const again = await given(rig.service, second.run);

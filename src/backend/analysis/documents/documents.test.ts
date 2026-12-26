@@ -7,13 +7,12 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { DocumentTold } from "../../../shared/language.ts";
+import { DOCUMENT_MAX_BYTES, type DocumentTold } from "../../../shared/language.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { readAgain, readingsOf } from "../runs/again.ts";
 import { languageStream } from "../runs/language.ts";
 import { rows } from "../runs/rows.ts";
 import { createAnalysisRuns, type AnalysisRuns } from "../runs/runs.ts";
-import { FILE_MAX } from "./document-text.ts";
 import { documentsFolder } from "./folder.ts";
 import { documentsSource, type Documents } from "./source.ts";
 
@@ -163,7 +162,7 @@ describe("a file", () => {
     await put("latin.txt", Buffer.from([0x63, 0x61, 0x66, 0xe9]));
     await put("fake.docx", "just text");
     await put("huge.txt", "");
-    await truncate(at("huge.txt"), FILE_MAX + 1);
+    await truncate(at("huge.txt"), DOCUMENT_MAX_BYTES + 1);
     await mkdir(at("older"));
     await symlink(at("letter.md"), at("link.md"));
     await writeFile(at("new.md"), "Still being wri");

@@ -209,7 +209,7 @@ names who calls it today.
 | `settings.addTranscriptFolder` | adds a folder to read, or says why not | the Settings page |
 | `settings.removeTranscriptFolder` | takes an added folder off the list, its files left as they are; the settings after | the Settings page |
 | `settings.setArchive` | turns the archive on or off; the settings after | the Settings page |
-| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | no caller yet |
+| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | the Runs page |
 | `settings.setGraphFolder` | names another folder, or the usual one again | no caller yet |
 | `settings.language` | the projects the language stream is switched off for ([Language](../../CONTRACTS.md#language)) | no caller yet |
 | `settings.setLanguage` | switches it off or on for one | no caller yet |
@@ -235,10 +235,10 @@ without is kept and listed nowhere.
 | `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../CONTRACTS.md#analysis)) | the command |
 | `analysis.text` | its prepared text, in pieces | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
-| `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command; the tab's bar for its number |
+| `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the command; the tab's bar for its number; the Runs page (`ask`, `retry`, `list`, `results`, `mark`) |
 | `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for how to work, and what the user makes of them ([Suggestions](../../CONTRACTS.md#suggestions)) | the command; the tab's bar for its number |
 | `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command |
-| `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command |
+| `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command; the Runs page (`documents`, `addDocument`) |
 
 ### The knowledge graph ([looking through it](../../CONTRACTS.md#looking-through-the-knowledge-graph))
 

@@ -5,6 +5,10 @@
 
 import type { LanguageFind, SourceKind, SourceRef } from "./analysis-runs.ts";
 
+/** The kinds of document the app reads, by the file's extension, and its size at most: a larger one is no text somebody wrote. */
+export const DOCUMENT_EXTENSIONS: readonly string[] = [".txt", ".text", ".md", ".markdown", ".docx", ".odt", ".doc", ".rtf", ".pdf"];
+export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+
 /** What a find is: five kinds of what a native speaker would write another way, and the user's own style. */
 export const LANGUAGE_TYPES = ["mistake", "not-natural", "not-accurate", "could-be-richer", "structure", "style"] as const;
 export type LanguageType = (typeof LANGUAGE_TYPES)[number];
