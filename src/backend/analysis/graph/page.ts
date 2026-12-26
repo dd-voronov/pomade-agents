@@ -37,6 +37,7 @@ import type {
   Neighbours,
   Outcome,
   ProjectNamed,
+  SessionCounted,
   SessionNamed,
   SignalNamed,
   SignalRelation,
@@ -46,6 +47,7 @@ import type {
   TopicNamed,
 } from "../../../shared/graph-page.ts";
 import type { AnalysisDatabase } from "../database.ts";
+import { pastPieces } from "../runs/again.ts";
 import { row, rows, text as textIn } from "../runs/rows.ts";
 import { lastChanges, outcomeOf, timeOf, type Changed, type FindWritten } from "./changes.ts";
 import { openContradictions } from "./judged.ts";
@@ -62,6 +64,7 @@ export const LATELY_PIECES = 20;
 export const SEARCH_LIMIT = 50;
 export const NEIGHBOURS_LIMIT = 12;
 const TOPICS_MAX = 8;
+export const SESSIONS_MAX = 20;
 /** How much a shared topic adds to a likeness, for each unit of how rare it is. */
 const SHARED_WEIGHT = 0.15;
 /** What a signal can be for. */
@@ -406,8 +409,53 @@ function topicsFor(laid: Laid, typed: string): TopicFound[] {
     .sort((a, b) => Number(b.whole) - Number(a.whole) || b.signals - a.signals);
 }
 
+/** A find with whether it is of the reading of its session that holds in this graph. */
+type FindKept = FindWritten & { holds: boolean };
+
+interface Within {
+  has(placed: Placed): boolean;
+  /** Those that were meant, the newest first; none when none was asked for. */
+  sessions: SessionCounted[];
+}
+/** What `session`, `sessionName` and `outcome` leave. The graph says what comes from a session, for a repeat links its signal to it too; the finds say
+ *  what became of it, and which of it only an earlier reading found. */
+function withinOf({ graph, signals, bySession }: Laid, describe: Describer, { session, sessionName, outcome }: GraphSearchParams, finds: readonly FindKept[]): Within {
+  if ([session, sessionName, outcome].every((one) => one === undefined)) return { has: () => true, sessions: [] };
+  const part = sessionName?.trim().toLowerCase();
+  const isMeant = (id: string): boolean => (session === undefined || id === session) && (part === undefined || describe.session(id).name.toLowerCase().includes(part));
+  const meant = session === undefined && part === undefined ? null : new Map([...graph.nodes.keys()].filter((id) => isSession(graph, id) && isMeant(id)).map((id) => [id, new Set<string>()]));
+
+  const keyOf = (id: string, signal: string): string => `${id} ${signal}`;
+  const holding = new Set<string>();
+  const became = new Set<string>();
+  for (const find of finds) {
+    if (!find.holds) continue;
+    holding.add(keyOf(find.session, find.signal));
+    if (find.verdict === outcome && meant?.has(find.session) !== false) became.add(find.signal);
+  }
+  const past = new Set(finds.map((find) => keyOf(find.session, find.signal)).filter((key) => !holding.has(key)));
+  const from = new Set<string>();
+  if (meant !== null) {
+    for (const [signal, { node, sessions }] of signals) {
+      for (const id of sessions) {
+        const its = meant.get(id);
+        if (its === undefined || past.has(keyOf(id, signal))) continue;
+        from.add(signal);
+        if (node.status !== "disputed") its.add(signal);
+      }
+    }
+  }
+  return {
+    has: ({ node: { id } }) => (meant === null || from.has(id)) && (outcome === undefined || became.has(id)),
+    sessions: [...(meant ?? [])]
+      .map(([id, its]) => ({ ...describe.session(id), signals: its.size }))
+      .sort((a, b) => compare(timeOf(b.date), timeOf(a.date)) || (bySession.get(b.id)?.last ?? -1) - (bySession.get(a.id)?.last ?? -1)),
+  };
+}
+
 /** What the app's database adds to the graph's signals. */
 interface Told {
+  finds: readonly FindKept[];
   changes: ReadonlyMap<string, Changed>;
   /** When the user marked a signal as wrong. */
   marks: ReadonlyMap<string, string>;
@@ -427,7 +475,7 @@ const byChange = (a: { placed: Placed; changed: Changed }, b: { placed: Placed; 
   compare(timeOf(b.changed.at), timeOf(a.changed.at)) || compare(b.changed.place, a.changed.place) || b.placed.at - a.placed.at;
 
 /** `search`: `null` when there is no text to look for. */
-function find(laid: Laid, describe: Describer, params: GraphSearchParams, search: WordSearch | null, { changes, marks }: Told): Omit<GraphFound, keyof GraphSeen | "databaseProblem"> {
+function find(laid: Laid, describe: Describer, params: GraphSearchParams, search: WordSearch | null, { finds, changes, marks }: Told): Omit<GraphFound, keyof GraphSeen | "databaseProblem"> {
   const { signals, graph, orphans } = laid;
   const typed = (params.text ?? "").trim();
   const asked = signals.get(typed.toLowerCase());
@@ -446,6 +494,7 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
   })();
 
   const { project, types, from, to, replaced = false, disputed = false, undated = false, by } = params;
+  const within = withinOf(laid, describe, params, finds);
   /** Marked as wrong: a signal that was replaced already keeps that status, and only the database knows of the mark. */
   const isWrong = ({ node: { id, status } }: Placed): boolean => status === "disputed" || (status === "superseded" && marks.has(id));
   const leftOut = { replaced: 0, disputed: 0, undated: 0 };
@@ -453,9 +502,9 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
   for (const [id, score] of scores) {
     const placed = signals.get(id);
     const changed = changes.get(id);
-    if (placed === undefined || changed === undefined) continue;
+    if (placed === undefined || changed === undefined || !within.has(placed)) continue;
     const { date } = describe.dateOf(placed);
-    // Who asks for one signal by its id gets it, whatever the filters.
+    // Who asks for one signal by its id gets it, whatever the filters below.
     if (asked === undefined) {
       const { status, signal_type } = placed.node;
       const day = date?.slice(0, 10) ?? null;
@@ -477,7 +526,7 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
   hits.sort((a, b) => compare(b.score, a.score) || (params.order === "changed" ? byChange(a, b) : compare(b.time, a.time) || b.placed.at - a.placed.at));
 
   // An entity has none of what these filters look for.
-  const signalsOnly = asked !== undefined || [project, types, from, to, params.topic].some((one) => one !== undefined) || undated || disputed === "only";
+  const signalsOnly = asked !== undefined || [project, types, from, to, params.topic, params.session, params.sessionName, params.outcome].some((one) => one !== undefined) || undated || disputed === "only";
   const things = params.orphans !== true || signalsOnly ? [] : typed === "" ? orphanTopics(laid) : topics.flatMap(({ entity }) => (orphans.has(entity.id) ? [entity] : []));
 
   type Row = (typeof hits)[number] & { group: string | null };
@@ -513,6 +562,8 @@ function find(laid: Laid, describe: Describer, params: GraphSearchParams, search
     topic: topic === null || asked !== undefined ? null : topicNamed(topic),
     topics: (params.orphans === true ? thingsHere : meant).map((entity) => countedTopic(laid, entity)),
     topicsTotal: (params.orphans === true ? things : meant).length,
+    sessions: within.sessions.slice(0, SESSIONS_MAX),
+    sessionsTotal: within.sessions.length,
     items: page.map(({ placed, changed, group }): FoundRow => ({ ...pieceOf(laid, describe, placed, changed), matches: matches?.get(placed.node.id) ?? { text: [], quote: [] }, group })),
     total: hits.length,
     groups: [...new Set(page.map(({ group }) => group))].flatMap((id) => {
@@ -705,12 +756,13 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
   };
 
   /** What the app wrote into this graph, and what the user marked there as wrong. */
-  const writtenIn = (folder: string): { value: { finds: FindWritten[]; marks: Map<string, string> }; databaseProblem: string | null } =>
+  const writtenIn = (folder: string): { value: { finds: FindKept[]; marks: Map<string, string> }; databaseProblem: string | null } =>
     ask({ finds: [], marks: new Map<string, string>() }, (db) => {
-      const sql = `SELECT f.signal, p.source_id AS session, coalesce(p.done_at, f.found_at) AS at, f.verdict, f.verdict_target AS target FROM finds f JOIN pieces p ON p.id = f.piece
+      const past = pastPieces(db, folder, "knowledge");
+      const sql = `SELECT f.piece, f.signal, p.source_id AS session, coalesce(p.done_at, f.found_at) AS at, f.verdict, f.verdict_target AS target FROM finds f JOIN pieces p ON p.id = f.piece
         WHERE f.graph = ? AND f.signal IS NOT NULL AND f.verdict IS NOT NULL AND p.source_kind = 'session'`;
       return {
-        finds: rows(db, sql, folder).map((r): FindWritten => ({ signal: String(r.signal), session: String(r.session), at: String(r.at), verdict: r.verdict as FindWritten["verdict"], target: textIn(r.target) })),
+        finds: rows(db, sql, folder).map((r): FindKept => ({ holds: !past.has(Number(r.piece)), signal: String(r.signal), session: String(r.session), at: String(r.at), verdict: r.verdict as FindWritten["verdict"], target: textIn(r.target) })),
         marks: new Map(rows(db, "SELECT id, marked_at FROM marks WHERE kind = 'signal' AND graph = ?", folder).map((r) => [String(r.id), String(r.marked_at)])),
       };
     });
@@ -798,11 +850,11 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
 
     async search(params) {
       const now = await looked();
-      if (now.laid === null) return { ...now.seen, topic: null, topics: [], topicsTotal: 0, items: [], total: 0, groups: [], leftOut: { replaced: 0, disputed: 0, undated: 0 }, choices: { types: [], projects: [] }, databaseProblem: null, next: null, startedOver: false };
+      if (now.laid === null) return { ...now.seen, topic: null, topics: [], topicsTotal: 0, sessions: [], sessionsTotal: 0, items: [], total: 0, groups: [], leftOut: { replaced: 0, disputed: 0, undated: 0 }, choices: { types: [], projects: [] }, databaseProblem: null, next: null, startedOver: false };
       const { seen, laid, folder } = now;
       const describe = describer(laid, { sessionKnown, projectShown });
       const { value: written, databaseProblem } = writtenIn(folder);
-      const told: Told = { changes: lastChanges(laid.graph, written.finds, written.marks, (id) => describe.session(id).date), marks: written.marks };
+      const told: Told = { finds: written.finds, changes: lastChanges(laid.graph, written.finds, written.marks, (id) => describe.session(id).date), marks: written.marks };
       const found = (params.text ?? "").trim() === "" ? find(laid, describe, params, null, told) : await words.use(laid, () => worded(laid), (search) => find(laid, describe, params, search, told));
       return { ...seen, ...found, databaseProblem };
     },

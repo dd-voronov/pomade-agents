@@ -43,6 +43,8 @@ describe("pomade-agents graph", () => {
     [["search"], "graph.search", {}],
     [["search", "oboe", "--orphans"], "graph.search", { text: "oboe", orphans: true }],
     [["search", "read", "aloud", "--type", "fact", "--type=decision", "--project", "quizlab", "--from", "2026-09-01", "--replaced"], "graph.search", { text: "read aloud", types: ["fact", "decision"], project: "quizlab", from: "2026-09-01", replaced: true }],
+    [["search", "--session", "s-1", "--outcome", "new"], "graph.search", { session: "s-1", outcome: "new" }],
+    [["search", "aloud", "--session-name", "step 5"], "graph.search", { text: "aloud", sessionName: "step 5" }],
     [["show", "sig-000001", "--limit", "5"], "graph.node", { id: "sig-000001", limit: 5 }],
   ])("%j asks %s", async (args, method, params) => {
     expect(await run(args)).toEqual({ code: EXIT.ok, err: "", out: '{\n  "a": 1\n}\n', calls: [[method, params]] });

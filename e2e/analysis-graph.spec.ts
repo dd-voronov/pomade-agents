@@ -417,7 +417,7 @@ test("a mark that is refused is told and goes back; one that is taken holds whil
   let asked = 0;
   let marking = (): Promise<unknown> => Promise.reject(new HostError("io-error", "The graph is being changed by another program."));
   await host.api.serve({
-    [GRAPH_SEARCH_METHOD]: () => ({ ...seen, topic: null, topics: [], topicsTotal: 0, items: [row], total: 1, groups: [], leftOut: { replaced: 0, disputed: 0 }, choices: { projects: [], types: [{ type: "fact", signals: 1 }] } }) as never,
+    [GRAPH_SEARCH_METHOD]: () => ({ ...seen, topic: null, topics: [], topicsTotal: 0, sessions: [], sessionsTotal: 0, items: [row], total: 1, groups: [], leftOut: { replaced: 0, disputed: 0 }, choices: { projects: [], types: [{ type: "fact", signals: 1 }] } }) as never,
     [GRAPH_NODE_METHOD]: () => ({ ...seen, node: ((asked += 1), node), neighbours: { linked: none, topics: none, alike: none, latest: none, links: [] } }) as never,
     [ANALYSIS_MARK_METHOD]: () => marking() as never,
   });

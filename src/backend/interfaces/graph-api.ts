@@ -4,7 +4,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
-import { GRAPH_LATELY_METHOD, GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, LATELY_GROUPS, type GraphLatelyParams, type GraphNodeParams, type GraphSearchParams, type LatelyGroups } from "../../shared/graph-page.ts";
+import { GRAPH_LATELY_METHOD, GRAPH_NODE_METHOD, GRAPH_SEARCH_METHOD, LATELY_GROUPS, VERDICTS, type GraphLatelyParams, type GraphNodeParams, type GraphSearchParams, type LatelyGroups, type Outcome } from "../../shared/graph-page.ts";
 import { PageMarkError, type GraphReads } from "../analysis/graph/page.ts";
 import { isDate } from "../analysis/graph/shape.ts";
 
@@ -35,6 +35,7 @@ const isAnyText = (v: unknown): v is string => typeof v === "string" && v.length
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every(isText);
 const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
 const isGroups = (v: unknown): v is LatelyGroups => (LATELY_GROUPS as readonly unknown[]).includes(v);
+const isVerdict = (v: unknown): v is Outcome["verdict"] => (VERDICTS as readonly unknown[]).includes(v);
 const isDisputed = (v: unknown): v is boolean | "only" => isFlag(v) || v === "only";
 const isOrder = (v: unknown): v is "changed" => v === "changed";
 const isDay = (v: unknown): v is string => isDate(v) && v.length === 10;
@@ -57,6 +58,9 @@ function searchParams(raw: unknown): GraphSearchParams {
     // An empty field is no search for words.
     ...given(params, "text", isAnyText, `a text of at most ${TEXT_MAX} characters`),
     ...textIn(params, "topic"),
+    ...textIn(params, "session"),
+    ...textIn(params, "sessionName"),
+    ...given(params, "outcome", isVerdict, `one of ${VERDICTS.join(", ")}`),
     ...textIn(params, "project"),
     ...given(params, "types", isTexts, "a list of at least one type"),
     ...dayIn(params, "from"),

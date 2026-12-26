@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { LANGUAGE_TYPES } from "../../../shared/language.ts";
 import { STRENGTHS } from "../../../shared/suggestions.ts";
-import { VERDICTS } from "../graph/hand-in.ts";
+import { VERDICTS } from "../../../shared/graph-page.ts";
 import { ENTITY_TYPES, SIGNAL_TYPES } from "../graph/shape.ts";
 import { EDGES, NODES, edge, putGraph, signal } from "../graph/test-rig.ts";
 import { claude, minute } from "../test-transcripts.ts";

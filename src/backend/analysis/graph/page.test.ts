@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphFound, GraphLately, GraphLatelyParams, GraphSearchParams } from "../../../shared/graph-page.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "./graph.ts";
-import { LATELY_PIECES, LATELY_SIGNALS, PageMarkError, createGraphReads, type GraphReads, type SessionKnown } from "./page.ts";
+import { LATELY_PIECES, LATELY_SIGNALS, PageMarkError, SESSIONS_MAX, createGraphReads, type GraphReads, type SessionKnown } from "./page.ts";
 import { edge, putGraph, signal } from "./test-rig.ts";
 import { watchGraph } from "./watch.ts";
 
@@ -88,11 +88,11 @@ afterEach(async () => {
 });
 
 /** The finds of a session as the pipeline leaves them. */
-function keep(session: string, at: string, finds: [signal: string, verdict: string, target?: string][]): void {
+function keep(session: string, at: string, finds: [signal: string, verdict: string, target?: string][], { piece: number = 1, of = folder }: { piece?: number; of?: string } = {}): void {
   database.use((db) => {
-    const piece = db.prepare("INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, version, part, parts, line_from, line_through, tokens, made_at, done_at) VALUES ('session', ?, 'knowledge', 1, 0, 9, 1, 'v1', 1, 1, 1, 9, 10, ?, ?)").run(session, at, at).lastInsertRowid;
+    const piece = db.prepare("INSERT INTO pieces (source_kind, source_id, stream, number, read_from, read_through, rules, version, part, parts, line_from, line_through, tokens, made_at, done_at) VALUES ('session', ?, 'knowledge', ?, 0, 9, 1, 'v1', 1, 1, 1, 9, 10, ?, ?)").run(session, number, at, at).lastInsertRowid;
     for (const [i, [id, verdict, target]] of finds.entries()) {
-      db.prepare("INSERT INTO finds (piece, find, type, text, quote, line, details, verdict, verdict_target, signal, graph, found_at) VALUES (?, ?, 'fact', 'x', 'x', 1, '{}', ?, ?, ?, ?, ?)").run(piece, `s${i}`, verdict, target ?? null, id, folder, at);
+      db.prepare("INSERT INTO finds (piece, find, type, text, quote, line, details, verdict, verdict_target, signal, graph, found_at) VALUES (?, ?, 'fact', 'x', 'x', 1, '{}', ?, ?, ?, ?, ?)").run(piece, `s${i}`, verdict, target ?? null, id, of, at);
     }
   });
 }
@@ -406,6 +406,133 @@ describe("a search as the page shows it", () => {
     expect((await search({ text: "nor" })).topics).toEqual([{ id: "nora", name: "Nora", type: "persona", signals: 1205 }]);
     // Linked to one person alone is linked.
     expect((await search({ orphans: true })).total).toBe(0);
+  });
+});
+
+describe("a search by session and by what became of the finds", () => {
+  // Three sessions, two with a word in common in the names the app shows; the graph's own name of the third is all that is known of it.
+  const [FIRST, SECOND, FAR] = ["aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002", "cccccccc-0000-4000-8000-000000000003"];
+  const sig = (n: number): string => `sig-00000${n}`;
+  const session = (id: string, day: string, name = `Session ${id.slice(0, 8)}`): object => entity(id, "session", name, { date: day });
+  const its = [
+    entity("nora", "persona", "Nora"),
+    session(FIRST, "2026-10-01"),
+    session(SECOND, "2026-10-03"),
+    session(FAR, "2026-10-02", "Letters from the lighthouse"),
+    signal(sig(1), "The lamp burns oil."),
+    signal(sig(2), "The lamp turns once a minute."),
+    signal(sig(3), "The lamp turned by hand.", { status: "superseded" }),
+    signal(sig(4), "Letters come by boat."),
+    signal(sig(5), "The boat has a lamp."),
+    signal(sig(6), "The boat is red."),
+  ];
+  const links = [
+    ...from(sig(1), FIRST, "nora"),
+    ...from(sig(3), FIRST, "nora"),
+    ...from(sig(6), FIRST, "nora"),
+    ...from(sig(2), SECOND, "nora"),
+    ...from(sig(5), SECOND, "nora"),
+    ...from(sig(4), FAR, "nora"),
+    // Said again in another session.
+    edge(sig(1), "extracted_from", SECOND),
+    edge(sig(2), "supersedes", sig(3)),
+    edge(sig(5), "contradicts", sig(4)),
+  ];
+  const found = async (params: GraphSearchParams): Promise<string[]> => ids((await search(params)).items).sort();
+  const readAgainAfter = (id: string, piece: number): unknown => database.use((db) => db.prepare("INSERT INTO rereads (source_kind, source_id, stream, after_piece, asked_at) VALUES ('session', ?, 'knowledge', ?, '2026-12-05T00:00:00.000Z')").run(id, piece));
+
+  beforeEach(async () => {
+    await putGraph(folder, its, links);
+    for (const [id, name] of [[FIRST, "Grilling the plan, step 5"], [SECOND, "grilling: the lamp"]] as const) known[id] = { name, agent: "claude", startedAt: null, project: null, listed: true };
+    keep(FIRST, "2026-12-01T03:00:00.000Z", [[sig(1), "new"], [sig(3), "new"], [sig(6), "new"]]);
+    // Two finds repeat one piece of the other session, one a piece of its own.
+    keep(SECOND, "2026-12-03T03:00:00.000Z", [[sig(1), "repeat", sig(1)], [sig(1), "repeat", sig(1)], [sig(2), "replaces", sig(3)], [sig(5), "contradicts", sig(4)], [sig(5), "repeat", "bbbbbbbb-s01:s3"]]);
+  });
+  afterEach(() => {
+    for (const id of [FIRST, SECOND]) Reflect.deleteProperty(known, id);
+  });
+
+  it("finds what comes from one session, what it only repeated too, and says which session it is", async () => {
+    const answer = await search({ session: SECOND });
+    expect(ids(answer.items).sort()).toEqual([sig(1), sig(2), sig(5)]);
+    expect(answer).toMatchObject({ total: 3, sessions: [{ id: SECOND, name: "grilling: the lamp", date: "2026-10-03", inApp: true, signals: 3 }], sessionsTotal: 1 });
+    // What was replaced since is left out and counted, as in any search.
+    expect(await search({ session: FIRST })).toMatchObject({ total: 2, leftOut: { replaced: 1 }, sessions: [{ signals: 3 }] });
+    expect(await found({ session: FIRST, replaced: true })).toEqual([sig(1), sig(3), sig(6)]);
+  });
+
+  it("finds what comes from every session with a part of the name, the newest session first", async () => {
+    const answer = await search({ sessionName: " GRILLING " });
+    expect([ids(answer.items).sort(), answer.total]).toEqual([[sig(1), sig(2), sig(5), sig(6)], 4]);
+    expect(answer.sessions.map(({ id }) => id)).toEqual([SECOND, FIRST]);
+    expect(await found({ sessionName: "step 5" })).toEqual([sig(1), sig(6)]);
+    expect(await found({ sessionName: "grilling", session: FIRST })).toEqual([sig(1), sig(6)]);
+    // Only the name that is shown counts, not the one the graph has beside it.
+    expect(await search({ sessionName: "aaaaaaaa" })).toMatchObject({ items: [], sessions: [], sessionsTotal: 0 });
+  });
+
+  it("finds a session only the graph knows; and none is an empty answer", async () => {
+    expect(await search({ sessionName: "lighthouse" })).toMatchObject({ items: [{ id: sig(4) }], sessions: [{ id: FAR, name: "Letters from the lighthouse", inApp: false, signals: 1 }] });
+    expect(await found({ session: FAR })).toEqual([sig(4)]);
+    for (const params of [{ session: "gone" }, { sessionName: "gone" }, { session: "nora" }]) expect(await search(params), JSON.stringify(params)).toMatchObject({ state: "ready", items: [], total: 0, sessions: [], sessionsTotal: 0, next: null });
+    expect(await search({})).toMatchObject({ total: 5, sessions: [], sessionsTotal: 0 });
+  });
+
+  it("goes with words, an id, a topic, filters, groups and pages", async () => {
+    expect(await found({ session: SECOND, text: "lamp" })).toEqual([sig(1), sig(2), sig(5)]);
+    expect(await found({ session: FIRST, text: "lamp" })).toEqual([sig(1)]);
+    expect(await found({ session: FIRST, text: "Nora" })).toEqual([sig(1), sig(6)]);
+    expect(await found({ session: FIRST, text: sig(5) })).toEqual([]);
+    expect(await found({ session: FIRST, text: sig(3) })).toEqual([sig(3)]);
+    expect(await found({ session: SECOND, topic: "nora", types: ["decision"] })).toEqual([]);
+    expect((await search({ sessionName: "grilling", by: "session" })).groups.map(({ group, items }) => [group, items])).toEqual([[SECOND, 2], [FIRST, 2]]);
+    const first = await search({ session: SECOND, limit: 2 });
+    const rest = await search({ session: SECOND, limit: 2, after: first.next ?? "" });
+    expect([first.items.length, rest.items.length, rest.next, rest.sessions]).toEqual([2, 1, null, first.sessions]);
+  });
+
+  it("finds by what became of the finds of these sessions, whatever became of the piece elsewhere", async () => {
+    expect(await found({ session: FIRST, outcome: "new", replaced: true })).toEqual([sig(1), sig(3), sig(6)]);
+    expect(await found({ session: FIRST, outcome: "repeat" })).toEqual([]);
+    // Three finds, two pieces; one of them also contradicts another.
+    expect(await found({ session: SECOND, outcome: "repeat" })).toEqual([sig(1), sig(5)]);
+    expect(await found({ session: SECOND, outcome: "contradicts" })).toEqual([sig(5)]);
+    expect(await found({ session: SECOND, outcome: "replaces" })).toEqual([sig(2)]);
+    expect(await found({ session: SECOND, outcome: "new" })).toEqual([]);
+    expect(await found({ sessionName: "grilling", outcome: "new" })).toEqual([sig(1), sig(6)]);
+    // Without a session, of any; the database knows nothing of the third.
+    expect(await found({ outcome: "new" })).toEqual([sig(1), sig(6)]);
+    expect(await found({ outcome: "repeat", text: "oil" })).toEqual([sig(1)]);
+    expect(await found({ session: FAR, outcome: "new" })).toEqual([]);
+  });
+
+  it("counts of a session read twice only the reading whose finds hold", async () => {
+    readAgainAfter(FIRST, 1);
+    expect(await found({ session: FIRST })).toEqual([sig(1), sig(6)]);
+    keep(FIRST, "2026-12-06T03:00:00.000Z", [[sig(1), "repeat", sig(1)]], { piece: 2 });
+    expect(await search({ session: FIRST, replaced: true })).toMatchObject({ total: 1, items: [{ id: sig(1) }], sessions: [{ signals: 1 }] });
+    expect(await found({ session: FIRST, outcome: "new", replaced: true })).toEqual([]);
+    expect(await found({ session: FIRST, outcome: "repeat" })).toEqual([sig(1)]);
+    expect(await found({ outcome: "new" })).toEqual([]);
+  });
+
+  it("keeps the reading that wrote into this graph when a later one wrote into another", async () => {
+    readAgainAfter(FIRST, 1);
+    keep(FIRST, "2026-12-06T03:00:00.000Z", [["sig-000001", "new"]], { piece: 2, of: "/another/graph" });
+    expect(await found({ session: FIRST, outcome: "new", replaced: true })).toEqual([sig(1), sig(3), sig(6)]);
+  });
+
+  it("tells a limited number of the sessions, and how many there are", async () => {
+    const days = Array.from({ length: SESSIONS_MAX + 3 }, (_, i) => `2026-11-${String(i + 1).padStart(2, "0")}`);
+    await putGraph(folder, [entity("nora", "persona", "Nora"), ...days.map((day) => session(day, day, `Talk of ${day}`)), signal(sig(1), "x")], [edge(sig(1), "about", "nora"), ...days.map((day) => edge(sig(1), "extracted_from", day))]);
+    const { sessions, sessionsTotal, total } = await search({ sessionName: "talk" });
+    expect([sessions.length, sessions[0]?.date, sessionsTotal, total]).toEqual([SESSIONS_MAX, days.at(-1), SESSIONS_MAX + 3, 1]);
+  });
+
+  it("goes by the graph alone while the database cannot be used, and says so", async () => {
+    await writeFile(join(root, "data/analysis.sqlite"), "no database at all, but long enough to be looked at".repeat(40));
+    expect(await search({ session: SECOND })).toMatchObject({ total: 3, databaseProblem: expect.stringContaining("is damaged") });
+    expect(await search({ session: SECOND, outcome: "new" })).toMatchObject({ total: 0, databaseProblem: expect.stringContaining("is damaged") });
   });
 });
 

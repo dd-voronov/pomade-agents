@@ -92,6 +92,7 @@ export type LatelyGroups = "session" | "project";
 export const LATELY_GROUPS: readonly LatelyGroups[] = ["session", "project"];
 /** What became of a session's find: `replaces` and `contradicts` with the signal it is about, when that is known. */
 export type Outcome = { verdict: NonNullable<KnowledgeFind["verdict"]>; target: string | null };
+export const VERDICTS = ["new", "repeat", "replaces", "contradicts"] as const satisfies readonly Outcome["verdict"][];
 export type LatelyRow = SignalRow & { /** `null`: the app's database does not know it. */ outcome: Outcome | null };
 /** `repeated`: another find said the same and added its proof. `replaced`: another signal took its place. `marked`: the user marked it as wrong. */
 export type ChangeKind = "added" | "repeated" | "replaced" | "marked";
@@ -146,6 +147,13 @@ export type GraphSearchParams = {
   text?: string;
   /** Only what is linked to this entity; a session's id: what comes from it. */
   topic?: string;
+  /** Only what comes from the session of this id, what it only repeated too. */
+  session?: string;
+  /** Only what comes from a session with this in its name, as `SessionNamed.name` has it, case ignored. With `session`, both hold. */
+  sessionName?: string;
+  /** Only signals of which a find had this verdict: with `session` or `sessionName` a find of those sessions, else of any. A signal has several when
+   *  several finds are of it. */
+  outcome?: Outcome["verdict"];
   /** A project's id, as rows and `choices` have it. */
   project?: string;
   types?: string[];
@@ -168,6 +176,8 @@ export type GraphSearchParams = {
   /** Rows a page, 1 to 200; absent: 50. */
   limit?: number;
 };
+/** `signals`: how many come from it, those marked as wrong left out, whatever else the search asks for. */
+export type SessionCounted = SessionNamed & { signals: number };
 /** Where the words matched: from (included) and to (not included), in UTF-16 units, in order, none within another. */
 export type Matches = { text: [number, number][]; quote: [number, number][] };
 /** `group`: with `by`, the one of `GraphFound.groups` it stands in; else `null`. */
@@ -189,6 +199,10 @@ export type GraphFound = GraphSeen &
     topics: TopicCounted[];
     /** Entities in all, over all pages. */
     topicsTotal: number;
+    /** The sessions of the graph that `session` and `sessionName` mean, the newest first, at most 20; without the two, empty. */
+    sessions: SessionCounted[];
+    /** Of these in all. */
+    sessionsTotal: number;
     /** With a topic its signals first; then the best match first, else the newest. */
     items: FoundRow[];
     /** Signals in all, each once. */

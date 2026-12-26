@@ -507,7 +507,7 @@ test("a map that is still being made, or cannot be had, says so", async ({ page,
   const seen = { folder: { path: "/Users/me/Graphs/Main", shown: "Graphs/Main" }, state: "ready", problem: null, signals: 1, entities: 0, links: 0, startedOver: false, databaseProblem: null, next: null };
   let refuse = (): void => undefined;
   await host.api.serve({
-    [GRAPH_SEARCH_METHOD]: () => ({ ...seen, topic: null, topics: [], topicsTotal: 0, items: [], total: 0, groups: [], leftOut: { replaced: 0, disputed: 0 }, choices: { projects: [], types: [] } }) as never,
+    [GRAPH_SEARCH_METHOD]: () => ({ ...seen, topic: null, topics: [], topicsTotal: 0, sessions: [], sessionsTotal: 0, items: [], total: 0, groups: [], leftOut: { replaced: 0, disputed: 0 }, choices: { projects: [], types: [] } }) as never,
     [GRAPH_MAP_METHOD]: () => new Promise((_, no) => (refuse = () => no(new HostError("io-error", "The graph could not be read.")))) as never,
   });
   try {

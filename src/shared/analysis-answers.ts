@@ -91,6 +91,8 @@ export const isGraphFound = (v: unknown): v is GraphFound =>
     topic: or(isObject),
     topics: all(isObject),
     topicsTotal: isNumber,
+    sessions: all(has({ id: isText, name: isText, signals: isNumber })),
+    sessionsTotal: isNumber,
     groups: all(has({ group: isText, session: or(isObject), items: isNumber })),
     items: all((row) => isPiece(row) && has({ matches: has({ text: all(Array.isArray), quote: all(Array.isArray) }) })(row)),
     total: isNumber,

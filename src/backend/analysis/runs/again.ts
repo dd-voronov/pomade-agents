@@ -27,6 +27,25 @@ export function readingShown(db: DatabaseSync, { kind, id }: SourceRef, stream: 
   return found === undefined ? null : Number(found.reading);
 }
 
+/** The pieces of sessions whose finds no longer hold in a graph, for the session was read once more since. A reading that wrote only into other
+ *  graphs says nothing of this one: the one before it holds here. */
+export function pastPieces(db: DatabaseSync, folder: string, stream: Stream): Set<number> {
+  const past = new Set<number>();
+  for (const { id } of rows(db, "SELECT DISTINCT source_id AS id FROM rereads WHERE source_kind = 'session' AND stream = ?", stream)) {
+    const source: SourceRef = { kind: "session", id: String(id) };
+    const pieces = rows(db, `SELECT p.id, ${READING} AS reading FROM pieces p WHERE p.source_kind = ? AND p.source_id = ? AND p.stream = ?`, source.kind, source.id, stream);
+    const wrote = rows(db, `SELECT DISTINCT ${READING} AS reading, f.graph FROM finds f JOIN pieces p ON p.id = f.piece WHERE p.source_kind = ? AND p.source_id = ? AND p.stream = ? AND f.graph IS NOT NULL`, source.kind, source.id, stream);
+    const isElsewhere = (reading: number): boolean => {
+      const graphs = wrote.filter((one) => one.reading === reading).map(({ graph }) => graph);
+      return graphs.length > 0 && !graphs.includes(folder);
+    };
+    let holds = readingShown(db, source, stream) ?? 0;
+    while (holds > 0 && isElsewhere(holds)) holds -= 1;
+    for (const { id: piece, reading } of pieces) if (reading !== holds) past.add(Number(piece));
+  }
+  return past;
+}
+
 /** After which piece the last reading of a source begins; 0: it is the first. */
 export const lastReadingAfter = (db: DatabaseSync, { kind, id }: SourceRef, stream: Stream): number =>
   Number(row(db, "SELECT coalesce(max(after_piece), 0) AS n FROM rereads WHERE source_kind = ? AND source_id = ? AND stream = ?", kind, id, stream)?.n);

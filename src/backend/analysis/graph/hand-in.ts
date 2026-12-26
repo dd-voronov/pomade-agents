@@ -2,6 +2,7 @@
 // more pieces of sessions, and the verdicts on them. Here its form is checked, every problem at once and each with its place,
 // in words an agent can mend it by; what the graph has to say to it is `plan.ts`'s.
 
+import { VERDICTS } from "../../../shared/graph-page.ts";
 import { ENTITY_TYPES, REL_RE, SIGNAL_ID_RE, SIGNAL_TYPES, isDate, isObject, type EntityType, type SignalType } from "./shape.ts";
 
 /** One piece of knowledge an agent found in a session. */
@@ -53,7 +54,6 @@ export interface Piece {
   entities: NewEntity[];
 }
 
-export const VERDICTS = ["new", "repeat", "replaces", "contradicts"] as const;
 export type VerdictKind = (typeof VERDICTS)[number];
 
 /** `target` and `supports`: the id of a signal, or the name of another find that is handed in. */

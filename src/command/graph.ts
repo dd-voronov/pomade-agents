@@ -16,11 +16,15 @@ Look through the knowledge graph: what was learned in sessions, and what it is a
          [--after <mark>]
                       what was added or changed last, one list or in groups; --group: only
                       the entries of a group that "--by project" named
-  search [<words>] [--topic <id>] [--project <id>] [--type <type>]…
+  search [<words>] [--topic <id>] [--session <id>] [--session-name <part>]
+         [--outcome new|repeat|replaces|contradicts] [--project <id>] [--type <type>]…
          [--from <day>] [--to <day>] [--replaced] [--disputed] [--orphans]
          [--limit <n>] [--after <mark>]
                       by words, by a topic's id or name, or by the id of an entry; replaced
-                      ones and those marked as wrong only when asked for
+                      ones and those marked as wrong only when asked for; --session: only what
+                      comes from that session, what it repeated too; --session-name: from any
+                      with this in its name; --outcome: what became of the finds, of these
+                      sessions when one is named
   show <id> [--limit <n>]
                       an entry or a topic with its neighbours, at most <n> of each kind
 
@@ -40,7 +44,7 @@ const COMMANDS: Readonly<Record<string, { method: string; argument: { key: strin
   search: {
     method: GRAPH_SEARCH_METHOD,
     argument: { key: "text", needed: false },
-    options: { topic: TEXT, project: TEXT, type: { type: "string", multiple: true }, from: TEXT, to: TEXT, replaced: FLAG, disputed: FLAG, orphans: FLAG, limit: TEXT, after: TEXT },
+    options: { topic: TEXT, session: TEXT, "session-name": TEXT, outcome: TEXT, project: TEXT, type: { type: "string", multiple: true }, from: TEXT, to: TEXT, replaced: FLAG, disputed: FLAG, orphans: FLAG, limit: TEXT, after: TEXT },
   },
   show: { method: GRAPH_NODE_METHOD, argument: { key: "id", needed: true }, options: { limit: TEXT } },
 };
@@ -59,13 +63,14 @@ export async function graphCommand([what = "", ...args]: readonly string[], deps
   } catch (err) {
     throw usageFailure((err instanceof Error ? err.message : String(err)).split("\n")[0]?.replace(/\.$/, "") ?? "", HELP);
   }
-  const { limit, type, ...values } = parsed.values;
+  const { limit, type, "session-name": sessionName, ...values } = parsed.values;
   const words = parsed.positionals.join(" ");
   if (argument?.needed === true && parsed.positionals.length !== 1) throw usageFailure(`graph ${what} needs one ${argument.key}`, HELP);
   if (limit !== undefined && !/^[1-9]\d{0,4}$/.test(String(limit))) throw usageFailure("--limit needs a number from 1", HELP);
   const params = {
     ...(argument === null || words === "" ? {} : { [argument.key]: words }),
     ...values,
+    ...(sessionName === undefined ? {} : { sessionName }),
     ...(type === undefined ? {} : { types: type }),
     ...(limit === undefined ? {} : { limit: Number(limit) }),
   } as JsonValue;

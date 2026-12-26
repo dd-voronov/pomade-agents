@@ -1953,7 +1953,7 @@ type SignalRow = {
 | … without `by` | `by: null, pieces`: one list of the signals added or changed last. `limit` 50, at most 200. `group`: only those of one group of `by: "project"`. Each is a `SignalRow` with `outcome` and `change` |
 | … `by: "project"` | `projects`: of each `project` (`{ id, name }`, `"everywhere"`, or `null`: not known), `group` (what the parameter `group` takes), its newest 20 `pieces`, as above, and `more`. `limit` 10 groups, at most 50 |
 | … `by: "session"` | `sessions`: of each `session`, `addedAt`, at most 100 `signals` in the order they came in, each a `SignalRow` with `outcome`, and `more`. `limit` 10, at most 50 |
-| `graph.search` | `{ text?, topic?, project?, types?, from?, to?, undated?, replaced?, disputed?, orphans?, order?, by?, after?, limit? }` → `{ topic, topics, topicsTotal, items, total, groups, leftOut, choices, databaseProblem, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `outcome`, `change`, `matches` (ranges in `text` and `quote`) and `group` |
+| `graph.search` | `{ text?, topic?, session?, sessionName?, outcome?, project?, types?, from?, to?, undated?, replaced?, disputed?, orphans?, order?, by?, after?, limit? }` → `{ topic, topics, topicsTotal, sessions, sessionsTotal, items, total, groups, leftOut, choices, databaseProblem, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `outcome`, `change`, `matches` (ranges in `text` and `quote`) and `group` |
 | `graph.node` | `{ id, limit? }` → `{ node, neighbours, databaseProblem }`. `limit` 12 of each group, at most 50 |
 
 - **Missing is `null`:** a quote, a date, a project; a node that is gone; the signal a link names (`evidence: { id, there: false }`). A graph that is new or refused gives empty lists.
@@ -1966,16 +1966,24 @@ type SignalRow = {
 - **Lately:** newest first by these times, a day before its hours; what has none comes last. Of the same time, what stands later in the file comes first. By project, a signal is in the group of each project it holds for, and
   the groups go by their newest one. By session, a session goes by when the app added its finds, else by its day.
 - **`text`:** every word must match, in the text, the quote or the names of the topics, by its stem; the last one also as the beginning of a word. No sign has a meaning. The id of a signal gives that signal,
-  whatever its status and the filters. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant, a person as any other, each with how many `signals` it has beside the disputed ones.
+  whatever its status and the filters below. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant, a person as any other, each with how many `signals` it has beside the disputed ones.
 - **`topic`:** only what is linked to that entity; a session's id: what comes from it.
+- **`session`, `sessionName`:** only what comes from the session of that id; from any session with that text in its name, the one rows show, case ignored. That is also what a session only repeated, added proof to, and what
+  was put together of signals from it. With both, both hold. `sessions` names those meant: `{ id, name, date, agent, inApp, signals }`, the newest first, at most 20, `sessionsTotal` in all; `signals`: how many come from it,
+  replaced ones too and disputed ones not, whatever else is asked for. None meant: an empty answer. A session is found when the graph has it, also when the app does not know it.
+- **`outcome`** (`new`, `repeat`, `replaces`, `contradicts`): only signals of which a find had that verdict: with `session` or `sessionName` a find of those sessions, else of any. It need not be the row's `outcome`, which is
+  that of the last change. These are the numbers of the Merge step of a session: finds, so several that repeat one signal are one row, and a signal replaced or disputed since is in `leftOut` until it is asked for. Without the app's database nothing is found.
+- **A session read once more** gives what its last reading found, the one `analysis.results` tells as `shown`; what only an earlier one found is left out by `session`, `sessionName` and `outcome`, and still found by `topic`.
+  A reading that wrote into another graph does not take the place of the one before it here.
+- **All of them together:** each param narrows what the others leave, `text` too. The id of a signal in `text` finds it only within the sessions and the outcome asked for.
 - **Filters:** `project` an id as rows and `choices` have it, `types`, `from` and `to` (days, both included), `undated`: only those without a date. Replaced and disputed signals only with `replaced` and `disputed`, and with `disputed: "only"` no others. One that was replaced and then marked as wrong counts as disputed here; `leftOut` counts those left out, and
   with a period those without a date.
 - **`orphans`:** only what is linked to nothing: signals with no link but to sessions they come from (every signal of a graph is `about` something, so such a one is about its own session), and
   entities with no link at all, sessions left out. The entities are the `topics` of the answer, `topicsTotal` of them; they come first, over as many pages as it takes. A `text` is looked for in their names. An entity has no
-  project, type or date, so with `project`, `types`, `from`, `to`, `undated`, `disputed: "only"`, `topic` or `group` only signals are found.
+  project, type or date, so with `project`, `types`, `from`, `to`, `undated`, `disputed: "only"`, `topic`, `session`, `sessionName`, `outcome` or `group` only signals are found.
 - **Order of a search:** the topic the text names, then the best match, then the newest: by `date`, or with `order: "changed"` by `change`, as lately.
 - **A search in groups:** with `by` (`project`, `session`) the items of a group stand together and the group with the first result comes first; the pages go through the items. `groups` tells those of this page:
-  `{ group, session, project, items }`, `items` on all pages. By session, that is the row's `session`. A signal that holds for several projects is in each; `total` counts it once.
+  `{ group, session, project, items }`, `items` on all pages. By session, that is the row's `session`, the first one, which with `session` may be another than the one asked for. A signal that holds for several projects is in each; `total` counts it once.
 - **Pages:** `next` is passed as `after`. When the list is another one by then, its first page comes again with `startedOver`.
 - **A signal's neighbours:** `linked` (signals: `replaces`, `contradicts`, `replaced`, `supports`, `supported`; `bothHold`), `topics` (`rels`), and `alike`: signals that hold and share a topic, the most alike
   first, with `likeness` (0 to 1) and the topics `shared`. **An entity's:** `topics` and `latest`, its newest signals that hold; how many it has is `node.signals`, and `node.types` by type without the disputed ones. Each group says in `more` how many there was
@@ -2204,7 +2212,7 @@ pomade-agents analysis suggestions [--state <state>]… [--project <id> | --ever
 pomade-agents analysis accept --id <n> [--text <text>] · refuse --id <n> [--reason <text>] [--in-docs] · apply --id <n> · take-back --id <n>
 pomade-agents analysis to-apply --project <id> | --everywhere
 pomade-agents graph lately [--by session|project | --group <group>] [--orphans] [--limit <n>] [--after <mark>] · show <id> [--limit <n>]
-pomade-agents graph search [<words>] [--topic <id>] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--orphans] [--limit <n>] [--after <mark>]
+pomade-agents graph search [<words>] [--topic <id>] [--session <id>] [--session-name <part>] [--outcome new|repeat|replaces|contradicts] [--project <id>] [--type <type>]… [--from <day>] [--to <day>] [--replaced] [--disputed] [--orphans] [--limit <n>] [--after <mark>]
 pomade-agents --help · pomade-agents <command> --help
 ```
 
