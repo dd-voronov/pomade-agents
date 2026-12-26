@@ -15,6 +15,9 @@ import type {
 import { formatStamp } from "../../sessions/table-model.ts";
 import { countText, dayText, typeText } from "../parts/format.ts";
 
+/** The two ways the page shows the graph. */
+export type GraphView = "list" | "map";
+
 export type Period = "yesterday" | "week" | "month" | "none";
 export const PERIODS: readonly { id: Period; label: string }[] = [
   { id: "yesterday", label: "Since yesterday" },

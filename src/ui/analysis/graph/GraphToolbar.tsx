@@ -45,9 +45,11 @@ export interface GraphToolbarProps {
   onLook: (next: Partial<Look>) => void;
   choices: GraphFound["choices"];
   field: Ref<HTMLInputElement>;
+  /** "List · Map". */
+  views: ReactNode;
 }
 
-export function GraphToolbar({ look, onLook, choices, field }: GraphToolbarProps): ReactElement {
+export function GraphToolbar({ look, onLook, choices, field, views }: GraphToolbarProps): ReactElement {
   const { query, project, type, period, wrong, orphans, group } = look;
   // What a filter is set to stays in its menu when the graph has none of it any more.
   const projects = choices.projects.map(({ id, name }) => ({ id, label: name }));
@@ -96,9 +98,10 @@ export function GraphToolbar({ look, onLook, choices, field }: GraphToolbarProps
           </button>
         )}
         <span className={styles.groupBy}>
-<GroupBy value={group} onChange={(next) => onLook({ group: next })} />
+          <GroupBy value={group} onChange={(next) => onLook({ group: next })} />
         </span>
       </div>
+      {views}
     </div>
   );
 }

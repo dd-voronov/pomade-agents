@@ -80,15 +80,19 @@
 
 @container page (max-width: 700px) {
   .bar {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
+    flex-wrap: wrap;
+    align-content: center;
     height: 80px;
   }
 
   .bar .search {
-    flex: none;
     max-width: none;
+  }
+
+  /* A row of their own, under the search and "List · Map". */
+  .filters {
+    flex: 1 0 100%;
+    order: 1;
   }
 }
 

@@ -43,7 +43,7 @@ Hidden things and kinds change the layout, so each set of them has a map of its 
 - It is made in slices (`slices.ts`): the work is a generator that says where it can pause, and the backend answers others between two slices.
 - Who asks while one is made waits; of many changes one after another only the last is drawn. The map before answers until the new one is whole.
 - **The mark** is a hash of the graph's nodes and links, of what is hidden, of the day and of all places (`drawn.ts`).
-- **Levels** (`levels.ts`): at level L a unit is 2^L pixels. From the finest one up, dots that would touch become one, which knows how many it holds and which piece stands for it. Each level is cut into tiles of 512 pixels.
+- **Levels** (`levels.ts`): at level L a unit is 2^L pixels. From the finest one up, dots that would touch become one, which knows how many it holds and which piece stands for it. Those are drawn larger than the room they stood in, so the dots of every level but the finest are then pushed apart (`apart.ts`), off each other and off the marks of topics and areas. Each level is cut into tiles of 512 pixels.
 - `parts.ts` makes the answers, `cards.ts` the cards.
 
 `node scripts/measure-map.ts` measures it with a made-up graph of 50,000 nodes and 160,000 links. On a Mac with an M-series chip and little else to do a new map takes about half a second, and no pause between slices is longer than 0.05 s; a part of

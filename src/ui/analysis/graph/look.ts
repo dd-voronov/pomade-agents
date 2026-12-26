@@ -1,8 +1,8 @@
-// What the page keeps while the user reads a session and comes back: what the list is set to, and the walk from neighbor to neighbor.
+// What the page keeps while the user reads a session and comes back: list or map, what the list is set to, and the walk from neighbor to neighbor.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { NO_FILTERS, type Look } from "./graph-model.ts";
+import { NO_FILTERS, type GraphView, type Look } from "./graph-model.ts";
 
 /** The nodes that were walked through on the way to `at`, the last one last. */
 interface Walk {
@@ -10,7 +10,7 @@ interface Walk {
   before: readonly string[];
 }
 
-const kept: { look: Look; walk: Walk } = { look: { ...NO_FILTERS, group: null }, walk: { at: null, before: [] } };
+const kept: { view: GraphView; look: Look; walk: Walk } = { view: "list", look: { ...NO_FILTERS, group: null }, walk: { at: null, before: [] } };
 
 export function useLook(): [Look, (next: Partial<Look>) => void] {
   const [look, setLook] = useState(kept.look);
@@ -19,6 +19,19 @@ export function useLook(): [Look, (next: Partial<Look>) => void] {
     setLook(kept.look);
   }, []);
   return [look, change];
+}
+
+/** `selected`: the node the route names. It is opened in the list, so the page shows that. */
+export function useView(selected: string | null): [GraphView, (view: GraphView) => void] {
+  const [view, setView] = useState(kept.view);
+  const change = useCallback((next: GraphView) => {
+    kept.view = next;
+    setView(next);
+  }, []);
+  useEffect(() => {
+    if (selected !== null) change("list");
+  }, [selected, change]);
+  return [selected === null ? view : "list", change];
 }
 
 /** The walk to `selected`. A node that was opened in any other way, from the list or another page, has none behind it. */
