@@ -540,6 +540,7 @@ export function SessionsTab({ host, route, navigate }: { host: HostClient; route
           onClose={close}
           results={sessionOf(route)?.results ?? false}
           onResults={(open) => navigate(open ? sessionResultsRoute(selected.id) : sessionsRoute(selected.id))}
+          onToast={toasts.show}
           onSetStatus={(id, status) => void move([id], status, "panel")}
           saveNote={async (id, note) => {
             const session = copy.byId.get(id);

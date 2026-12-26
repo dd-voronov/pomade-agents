@@ -2,23 +2,21 @@
 // opened all that was found. Closed, only the line is asked for (`analysis.glance`); the finds are read when it opens.
 
 import { useCallback, useLayoutEffect, useRef, useState, type ReactElement } from "react";
-import { createPortal } from "react-dom";
 import type { HostClient } from "pomade-kit/sdk";
 
-import type { AnalysisResults, SourceRef } from "../../../shared/analysis-runs.ts";
+import type { SourceRef } from "../../../shared/analysis-runs.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import { Button } from "../../core/Button.tsx";
 import { ChevronIcon, WarningIcon } from "../../core/icons.tsx";
 import { LiveMark } from "../../core/LiveMark.tsx";
-import { Toast } from "../../core/Toast.tsx";
 import { useNow } from "../../core/useNow.ts";
-import { useToast } from "../../core/useToast.ts";
+import type { ShowToast } from "../../core/useToast.ts";
 import detail from "../../sessions/DetailPanel.module.css";
-import { useMark, useResults } from "../data/useResults.ts";
 import { refusalOf, unansweredText } from "../parts/problem.ts";
 import { Groups, type OnMark } from "./Groups.tsx";
 import { analyzedText, gaveText, hasResults, lineOf, offerOf, type Line, type Offer } from "./results-model.ts";
 import { useAnalyze, useGlance } from "./useAnalysis.ts";
+import { markNow, useMarkedResults } from "./useMarkedResults.ts";
 import styles from "./SessionResults.module.css";
 
 const CLOCK_MS = 30_000;
@@ -31,24 +29,17 @@ export interface SessionResultsProps {
   open: boolean;
   /** Opens or closes it in the route, so that a reload shows the same. */
   onOpen: (open: boolean) => void;
+  /** Tells what became of a change; the tab's toast, which outlives the panel. */
+  show: ShowToast;
 }
 
-/** The finds that a mark on one is on: a piece of the graph is marked, whichever find says it. */
-function marked(results: AnalysisResults, kind: "knowledge" | "language", id: number, mark: { note: string | null; markedAt: string } | null): AnalysisResults {
-  if (kind === "language") return { ...results, language: results.language.map((find) => (find.id === id ? { ...find, mark } : find)) };
-  const signal = results.knowledge.find((find) => find.id === id)?.signal ?? null;
-  return { ...results, knowledge: results.knowledge.map((find) => (find.id === id || (signal !== null && find.signal === signal) ? { ...find, mark } : find)) };
-}
-
-export function SessionResults({ host, session, open, onOpen }: SessionResultsProps): ReactElement {
+export function SessionResults({ host, session, open, onOpen, show }: SessionResultsProps): ReactElement {
   const now = useNow(CLOCK_MS);
-  const { toast, show } = useToast();
   const { value: glance, problem } = useGlance(host, session.id);
   const has = glance !== null && hasResults(glance.item);
   const [source] = useState<SourceRef>({ kind: "session", id: session.id });
-  const results = useResults(host, open && has ? source : null);
-  const { change } = results;
-  const mark = useMark(host);
+  const results = useMarkedResults(host, open && has ? source : null);
+  const { mark } = results;
   const analyze = useAnalyze(host, show);
   const [starting, setStarting] = useState(false);
 
@@ -64,23 +55,15 @@ export function SessionResults({ host, session, open, onOpen }: SessionResultsPr
 
   const onMark = useCallback<OnMark>(
     (kind, id, wrong, note) => {
-      const set = (now: boolean, words: string): Promise<void> =>
-        change(
-          async () => {
-            await mark({ kind, id, wrong: now, ...(now && words !== "" ? { note: words } : {}) });
-            return null;
-          },
-          (held) => marked(held, kind, id, now ? { note: words === "" ? null : words, markedAt: new Date().toISOString() } : null),
-        );
       const refused = (unchanged: string) => (err: unknown) => {
         const { text, title } = refusalOf(err, unchanged);
         show(text, null, title);
       };
-      const takeBack = (): Promise<void> => set(false, "").then(() => show("The mark is taken back", null), refused("The mark was not taken back."));
+      const takeBack = (): Promise<void> => mark({ kind, id, mark: null }).then(() => show("The mark is taken back", null), refused("The mark was not taken back."));
       if (!wrong) return void takeBack();
-      set(true, note).then(() => show(kind === "knowledge" ? "Marked as wrong. Search leaves it out now, for agents too" : "Marked as wrong", () => void takeBack()), refused("It was not marked."));
+      mark({ kind, id, mark: markNow(note) }).then(() => show(kind === "knowledge" ? "Marked as wrong. Search leaves it out now, for agents too" : "Marked as wrong", () => void takeBack()), refused("It was not marked."));
     },
-    [change, mark, show],
+    [mark, show],
   );
 
   const offer = glance === null ? null : offerOf(session, glance);
@@ -116,8 +99,6 @@ export function SessionResults({ host, session, open, onOpen }: SessionResultsPr
           </div>
         )}
       </div>
-      {/* The panel is a container of its own, and what is fixed stands in the window. */}
-      {toast !== null && createPortal(<Toast key={toast.key} toast={toast} />, document.body)}
     </section>
   );
 }

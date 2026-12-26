@@ -2,7 +2,7 @@
 // the words that changed between the user's and the better ones, and the steps that did it.
 
 import type { SessionFacts, Stream } from "../../../shared/analysis.ts";
-import type { AnalysisGlance, AnalysisResults, KnowledgeFind, LanguageFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
+import type { AnalysisGlance, AnalysisResults, KnowledgeFind, LanguageFind, ListItem, Mark, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
 import { startsAnalysis } from "../../../shared/analysis-starting.ts";
 import type { LanguageType } from "../../../shared/language.ts";
 import type { SessionKind } from "../../../shared/session-kinds.ts";
@@ -109,12 +109,12 @@ export function lineOf(session: Session, glance: AnalysisGlance, now: Date): Lin
     const head = "Not analyzed yet";
     const refused = left.find(({ stream }) => stream === "knowledge");
     if (refused !== undefined) return { tone: null, head, why: "It waits: the graph folder cannot be used.", title: refused.why };
-    if (item.asked) return { tone: null, head, why: "You asked for it. The next run reads it first." };
     const tried = item.streams.find(({ attempts }) => attempts !== undefined);
     if (tried !== undefined) {
       const when = failedAt === null ? triedText(tried.attempts ?? 1) : `Tried ${inlineStamp(failedAt, now)}`;
-      return { tone: null, head, why: `${ended(`${when}${tried.reason === undefined ? "" : `: ${tried.reason}`}`)} ${coming === null ? "It waits until you start it." : `It is tried again ${coming}.`}` };
+      return { tone: null, head, why: `${ended(`${when}${tried.reason === undefined ? "" : `: ${tried.reason}`}`)} ${item.asked ? "The next run tries it again." : coming === null ? "It waits until you start it." : `It is tried again ${coming}.`}` };
     }
+    if (item.asked) return { tone: null, head, why: "You asked for it. The next run reads it first." };
     const held = item.streams.find(({ reason }) => reason !== undefined)?.reason;
     return { tone: null, head, why: held === undefined ? waits : ended(capital(held)) };
   }
@@ -158,12 +158,12 @@ type Of = Pick<AnalysisResults, "shown">;
 const ofShown = (results: Of, stream: Stream, { reading }: { reading: number }): boolean => results.shown[stream] === reading;
 
 export type Fate = { kind: "contradicts" | "replaced" | "new" | "known" | "pending"; text: string; tone?: "accent" | "warning"; title?: string };
-export function fateOf({ verdict, signal, graph }: Pick<KnowledgeFind, "verdict" | "signal" | "graph">): Fate {
+export function fateOf({ verdict, signal, graph, mark }: Pick<KnowledgeFind, "verdict" | "signal" | "graph" | "mark">): Fate {
   if (signal === null) return { kind: "pending", text: "Not in the graph yet", title: "The merge comes after the review" };
   if (verdict === "repeat") return { kind: "known", text: graph === null || graph.recurrence < 2 ? "Known, said again" : `Known, said ${countText(graph.recurrence, "time")}`, title: "It was in the graph already" };
   if (verdict === "replaces") return { kind: "replaced", text: "Replaced one", tone: "accent" };
-  // Once the user said which one holds, or that both do, there is nothing left to look at.
-  if (verdict === "contradicts" && graph?.open !== false) return { kind: "contradicts", text: "Contradicts one", tone: "warning" };
+  // Once the user said which one holds, or that both do, there is nothing left to look at. A mark on this one settles it too, and must not move it away.
+  if (verdict === "contradicts" && (graph?.open !== false || mark !== null)) return { kind: "contradicts", text: "Contradicts one", tone: "warning" };
   return { kind: "new", text: "New" };
 }
 const FATES: readonly Fate["kind"][] = ["contradicts", "replaced", "new", "pending", "known"];
@@ -177,6 +177,14 @@ export function piecesOf(results: Of & Pick<AnalysisResults, "knowledge">): { fi
 }
 export const droppedOf = (results: Of & Pick<AnalysisResults, "knowledge">): KnowledgeFind[] => results.knowledge.filter((find) => ofShown(results, "knowledge", find) && find.decision === "drop");
 export const languageOf = (results: Of & Pick<AnalysisResults, "language">): LanguageFind[] => results.language.filter((find) => ofShown(results, "language", find));
+
+export type Marking = { kind: "knowledge" | "language"; id: number; mark: Mark | null };
+/** The results with a mark on a find, or without it: a piece of the graph is marked, whichever find says it. */
+export function withMark(results: AnalysisResults, { kind, id, mark }: Marking): AnalysisResults {
+  if (kind === "language") return { ...results, language: results.language.map((find) => (find.id === id ? { ...find, mark } : find)) };
+  const signal = results.knowledge.find((find) => find.id === id)?.signal ?? null;
+  return { ...results, knowledge: results.knowledge.map((find) => (find.id === id || (signal !== null && find.signal === signal) ? { ...find, mark } : find)) };
+}
 
 /** "preference" → "Preference". */
 export const typeText = (type: string): string => capital(type.replace(/[-_]/g, " "));
