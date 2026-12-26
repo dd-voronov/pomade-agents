@@ -73,7 +73,7 @@ test.describe("the analysis in Pomade", () => {
     for (const name of ["run", "extract", "review", "merge", "language", "work"]) {
       expect(await readFile(join(desk.sandbox.workspace, SKILLS, `analysis-${name}`, "SKILL.md"), "utf8")).toBe(await readFile(new URL(`../../public/skills/analysis-${name}/SKILL.md`, import.meta.url), "utf8"));
     }
-    await expect(runNow()).rejects.toThrow("Nothing waits to be analysed");
+    await expect(runNow()).rejects.toThrow("Nothing waits to be analyzed");
 
     talk = await desk.beginAndRest(SAID);
     expect((await list()).items).toEqual([]);
@@ -150,7 +150,7 @@ test.describe("the analysis in Pomade", () => {
     await expect.poll(async () => ((await desk.call("analysis.facts", { id: lead.id }).catch(() => null)) as { user?: unknown } | null)?.user !== undefined, { timeout: 20_000 }).toBe(true);
     expect((await list()).items.map(({ source }) => source.id).sort()).toEqual([talk.id, "letter.docx"].sort());
     expect(await desk.call("analysis.ask", { sources: [{ kind: "session", id: lead.id }] })).toMatchObject({ sources: [{ asked: [] }] } satisfies { sources: Partial<Asked["sources"][number]>[] });
-    await expect(runNow()).rejects.toThrow("Nothing waits to be analysed");
+    await expect(runNow()).rejects.toThrow("Nothing waits to be analyzed");
   });
 
   test("a run over how the work goes: a tab closed in the middle ends its run, and the next one ends in a suggestion", async () => {

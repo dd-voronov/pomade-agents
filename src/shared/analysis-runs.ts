@@ -161,6 +161,8 @@ export type ListItem = {
   state: SourceState;
   /** The user asked for it. */
   asked: boolean;
+  /** A run that goes on has done some of it and has more to give out of it: between two steps `state` is `waiting`. */
+  goesOn?: true;
   /** When something last happened to it here; for one that waits, since when it is due. ISO 8601. */
   at: string | null;
   streams: StreamState[];
@@ -179,12 +181,14 @@ export type RunTold = {
   endedHow: "ended" | "closed" | "silent" | null;
   /** How many of each kind of source it took. */
   sources: Record<string, number>;
+  /** In how many of them a step failed; absent: in none. */
+  failedSources?: number;
   steps: { done: number; failed: number; stopped: number; running: number };
   /** What the session that led it spent meanwhile, sub-agents included, to the quarter of an hour; `null`: not known. */
   spent: Spent | null;
 };
 
-export type AnalysisListParams = { states?: SourceState[]; /** Absent: 200. */ limit?: number };
+export type AnalysisListParams = { states?: SourceState[]; /** Only sources of these kinds, in the totals too, and only runs that read them; absent: all. */ kinds?: SourceKind[]; /** Absent: 200. */ limit?: number };
 export type AnalysisList = {
   totals: Record<SourceState, number>;
   /** The last one started, and those that go on, the newest first. */

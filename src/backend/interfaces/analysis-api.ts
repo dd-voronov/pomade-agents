@@ -31,6 +31,7 @@ import {
   type RunLimit,
   type SettleParams,
   type SourceRef,
+  type SourceKind,
   type SourceState,
   type StartRunParams,
 } from "../../shared/analysis-runs.ts";
@@ -190,7 +191,7 @@ export const answering =
   <From>(from: From | null) =>
   (work: (from: From, raw: unknown) => unknown): ApiHandler =>
     async (raw) => {
-      if (from === null) throw new HostError("not-ready", "No workspace is open, so no sessions are analysed");
+      if (from === null) throw new HostError("not-ready", "No workspace is open, so no sessions are analyzed");
       try {
         return (await work(from, raw)) as JsonValue;
       } catch (err) {
@@ -222,9 +223,10 @@ export function analysisHandlers(service: AnalysisService | null): Record<string
     [ANALYSIS_RETRY_METHOD]: answer((from, raw) => from.retry(askParams(raw))),
     [ANALYSIS_LIST_METHOD]: answer((from, raw) => {
       const params = paramsOf(raw ?? {});
-      const { states } = params;
+      const { states, kinds } = params;
       if (states !== undefined && (!Array.isArray(states) || !states.every((state) => (SOURCE_STATES as readonly unknown[]).includes(state)))) throw wrong(`"states" must be a list of ${SOURCE_STATES.join(", ")}`);
-      return from.list({ ...(states === undefined ? {} : { states: states as SourceState[] }), ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }) });
+      if (kinds !== undefined && (!Array.isArray(kinds) || kinds.length === 0 || !kinds.every((kind) => (SOURCE_KINDS as readonly unknown[]).includes(kind)))) throw wrong(`"kinds" must be a list of ${SOURCE_KINDS.join(", ")}`);
+      return from.list({ ...(states === undefined ? {} : { states: states as SourceState[] }), ...(kinds === undefined ? {} : { kinds: kinds as SourceKind[] }), ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }) });
     }),
     [ANALYSIS_RESULTS_METHOD]: answer((from, raw) => from.results(sourceOf(raw))),
     [ANALYSIS_MARK_METHOD]: answer((from, raw) => from.mark(markParams(raw))),

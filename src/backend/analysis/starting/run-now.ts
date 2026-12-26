@@ -69,7 +69,7 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
 
     let asked: Asked["sources"] = [];
     if (sources === undefined) {
-      if (waiting === 0) throw new RunError("not-now", "Nothing waits to be analysed");
+      if (waiting === 0) throw new RunError("not-now", "Nothing waits to be analyzed");
     } else {
       const params = { sources, streams };
       asked = (await (again ? service.again(params) : service.ask(params))).sources;

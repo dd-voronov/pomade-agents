@@ -16,8 +16,9 @@ import { basename, dirname, extname, join } from "node:path";
 
 import { isMap, parseDocument, type Document } from "yaml";
 
+import { DOCUMENT_MAX_BYTES } from "../../../shared/language.ts";
 import { keepOutOfGit } from "../database.ts";
-import { FILE_MAX, documentText, unknownKind, type DocumentText } from "./document-text.ts";
+import { documentText, unknownKind, type DocumentText } from "./document-text.ts";
 
 export const DOCUMENTS_FOLDER = "documents";
 const ABOUT = ".about.yaml";
@@ -123,7 +124,7 @@ export function documentsFolder(dataDir: string): DocumentsFolder {
     if (file.startsWith(".")) return no("it is hidden: give it a name that does not begin with a dot");
     const before = known.get(file);
     if (before?.mark === seen.mark) return before;
-    if (seen.size > FILE_MAX) return no(`it is too large: at most ${FILE_MAX / 1024 / 1024} MB`);
+    if (seen.size > DOCUMENT_MAX_BYTES) return no(`it is too large: at most ${DOCUMENT_MAX_BYTES / 1024 / 1024} MB`);
     const age = Date.now() - seen.at;
     if (age >= 0 && age < SETTLED_MS && !whole.has(seen.mark)) return no("it changed a moment ago and may still be written; it is looked at again");
     let text: DocumentText;
@@ -228,7 +229,7 @@ export function documentsFolder(dataDir: string): DocumentsFolder {
             const from = await realpath(content.path);
             const found = await lstat(from);
             if (!found.isFile()) return no(`${content.path} is not a file`);
-            if (found.size > FILE_MAX) return no(`It is too large: at most ${FILE_MAX / 1024 / 1024} MB`);
+            if (found.size > DOCUMENT_MAX_BYTES) return no(`It is too large: at most ${DOCUMENT_MAX_BYTES / 1024 / 1024} MB`);
             if (dirname(from) === (await realpath(path).catch(() => path))) return no("It is in the documents’ folder already");
             at ??= found.mtime;
             bytes = await readFile(from);

@@ -89,8 +89,8 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   documents(): Promise<DocumentsTold>;
   addDocument(params: AddDocumentParams): Promise<AddDocumentResult>;
   setDocument(params: SetDocumentParams): Promise<DocumentTold>;
-  /** A setting changed that says what is read. */
-  settingsChanged(): void;
+  /** A setting or a session's record changed, which say what is read. */
+  recordsChanged(): void;
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
   /** Go on with what the last backend left. */
   resume(): Promise<void>;
@@ -297,7 +297,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       runs.changed();
       return document;
     },
-    settingsChanged: () => runs.changed(),
+    recordsChanged: () => runs.changed(),
 
     onChange(listener) {
       return runs.onChange(() => {

@@ -1,0 +1,70 @@
+.room {
+  container: steps / inline-size;
+}
+
+.steps {
+  width: 100%;
+  margin: 0 0 var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps :is(th, td) {
+  height: 24px;
+  padding: 0 var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-weight: var(--fw-normal);
+  line-height: 24px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.steps th {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.steps td:first-child {
+  color: var(--text);
+}
+
+.steps :is(th, td):nth-child(n + 4) {
+  text-align: right;
+}
+
+/* What a step gave: a column of its own, and under the step's name where there is no room for one. */
+.steps .gave {
+  width: 100%;
+  padding-block: 4px;
+  line-height: 16px;
+  white-space: normal;
+}
+
+.steps small {
+  display: none;
+  padding-bottom: 5px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+  white-space: normal;
+}
+
+.steps tr[data-at="stopped"] :is(td:first-child, .gave, small) {
+  color: var(--danger);
+}
+
+@container steps (max-width: 420px) {
+  .steps .gave {
+    display: none;
+  }
+
+  .steps td:first-child {
+    width: 100%;
+  }
+
+  .steps small {
+    display: block;
+  }
+}

@@ -11,6 +11,7 @@ import {
   type KnowledgeFind,
   type ListItem,
   type RunTold,
+  type SourceKind,
   type SourceRef,
   type SourceState,
   type StepTold,
@@ -70,6 +71,8 @@ interface Known {
   spent: Map<string, Spent[]>;
   counts: Map<string, Counts>;
   due: Map<string, Due>;
+  /** Those a run that goes on has begun with and has more to give out of. */
+  goingOn: ReadonlySet<string>;
 }
 
 export function createAnalysisReads({ database, runs, about, spentBetween, since, now }: ReadsOptions): AnalysisReads {
@@ -96,6 +99,15 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
       spent,
       counts: new Map([...kinds].map(({ def, kind }) => [`${def.stream} ${kind}`, def.counts(db, kind)])),
       due,
+      goingOn: new Set(
+        rows(
+          db,
+          `SELECT DISTINCT p.source_kind, p.source_id FROM pieces p JOIN run_sources s ON s.source_kind = p.source_kind AND s.source_id = p.source_id JOIN runs r ON r.id = s.run
+           WHERE r.ended_at IS NULL AND EXISTS (SELECT 1 FROM json_each(r.streams) WHERE value = p.stream) AND p.step IS NOT NULL AND p.failed = 0 AND (p.failed_run IS NULL OR p.failed_run <> r.id)
+             AND EXISTS (SELECT 1 FROM work w JOIN pieces b ON b.id = w.piece WHERE w.run = r.id AND b.source_kind = p.source_kind AND b.source_id = p.source_id) ${where}`,
+          ...its,
+        ).map((r) => `${String(r.source_kind)} ${String(r.source_id)}`),
+      ),
     };
   };
 
@@ -133,6 +145,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
       ...about(source),
       state,
       asked: progress.some(({ askedAt }) => askedAt !== null),
+      ...(known.goingOn.has(sourceKey(source)) ? { goesOn: true as const } : {}),
       at: state === "waiting" ? (waits[0]?.candidate.readyAt ?? changedAt) : changedAt,
       streams,
       spent: sumSpent(known.spent.get(sourceKey(source)) ?? []),
@@ -141,6 +154,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
 
   const runTold = (db: DatabaseSync, r: Record<string, unknown>): RunTold => {
     const { id, session, streams, options, startedAt, endedAt } = runOf(r);
+    const failed = Number(row(db, "SELECT count(DISTINCT p.source_kind || ' ' || p.source_id) AS n FROM work w JOIN pieces p ON p.id = w.piece WHERE w.run = ? AND w.state = 'failed'", id)?.n);
     const works = new Map(rows(db, "SELECT CASE state WHEN 'writing' THEN 'given' ELSE state END AS state, count(*) AS n FROM work WHERE run = ? GROUP BY 1", id).map((one) => [String(one.state), Number(one.n)]));
     return {
       run: id,
@@ -151,20 +165,30 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
       endedAt,
       endedHow: text(r.ended_how) as RunTold["endedHow"],
       sources: Object.fromEntries(rows(db, "SELECT source_kind, count(*) AS n FROM run_sources WHERE run = ? GROUP BY source_kind", id).map((one) => [String(one.source_kind), Number(one.n)])),
+      ...(failed === 0 ? {} : { failedSources: failed }),
       steps: { done: works.get("done") ?? 0, failed: works.get("failed") ?? 0, stopped: works.get("stopped") ?? 0, running: works.get("given") ?? 0 },
       spent: session === null ? null : spentBetween(session, startedAt, endedAt ?? now().toISOString()),
     };
   };
 
+  /** Whether a run reads sources of one of `kinds`. */
+  const reads = ({ streams }: RunTold, kinds: readonly SourceKind[]): boolean => runs.streams.some((def) => streams.includes(def.stream) && def.sources.some(({ kind }) => kinds.includes(kind)));
+
+  const lastOf = (db: DatabaseSync, kinds: readonly SourceKind[] | undefined): RunTold | null => {
+    const wanted = runs.streams.filter((def) => kinds === undefined || def.sources.some(({ kind }) => kinds.includes(kind))).map(({ stream }) => stream);
+    const last = row(db, "SELECT * FROM runs WHERE EXISTS (SELECT 1 FROM json_each(streams) WHERE value IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT 1", JSON.stringify(wanted));
+    return last === undefined ? null : runTold(db, last);
+  };
+
   return {
-    async list({ states, limit = LIST_MAX }) {
+    async list({ states, kinds, limit = LIST_MAX }) {
       const due = await dueNow();
       return database.use((db): Omit<AnalysisList, "skillNotes" | "next"> => {
         const known = look(db, due, null);
         const sources = new Map<string, SourceRef>();
         const progress = bySource(known.progress);
         const pieces = bySource(known.pieces);
-        for (const { source } of [...known.progress, ...due.values()]) sources.set(sourceKey(source), source);
+        for (const { source } of [...known.progress, ...due.values()]) if (kinds?.includes(source.kind) !== false) sources.set(sourceKey(source), source);
         const items = [...sources].flatMap(([key, source]) => itemOf(known, source, progress.get(key) ?? [], pieces.get(key) ?? []) ?? []);
         const totals = Object.fromEntries(SOURCE_STATES.map((state) => [state, items.filter((item) => item.state === state).length])) as Record<SourceState, number>;
         const order = (item: ListItem): number => SOURCE_STATES.indexOf(item.state);
@@ -174,11 +198,12 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
           const [x, y] = [a.at ?? "", b.at ?? ""];
           return (x < y ? -1 : x > y ? 1 : 0) * (a.state === "waiting" ? 1 : -1);
         });
-        const last = row(db, "SELECT * FROM runs ORDER BY id DESC LIMIT 1");
         return {
           totals,
-          lastRun: last === undefined ? null : runTold(db, last),
-          running: rows(db, "SELECT * FROM runs WHERE ended_at IS NULL ORDER BY id DESC").map((r) => runTold(db, r)),
+          lastRun: lastOf(db, kinds),
+          running: rows(db, "SELECT * FROM runs WHERE ended_at IS NULL ORDER BY id DESC")
+            .map((r) => runTold(db, r))
+            .filter((run) => kinds === undefined || reads(run, kinds)),
           items: items.filter((item) => states === undefined || states.includes(item.state)).slice(0, limit),
           since: since(),
         };
