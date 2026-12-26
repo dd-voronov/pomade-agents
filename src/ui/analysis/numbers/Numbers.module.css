@@ -385,6 +385,12 @@
   text-overflow: ellipsis;
 }
 
+/* Collapsed borders would leave the cells that stay in place without their shadow. */
+.weekTable {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
 .weekTable th {
   max-width: 150px;
 }
