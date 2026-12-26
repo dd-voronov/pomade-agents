@@ -29,8 +29,8 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 pomade-agents analysis start                     → {"run": 4, "streams": ["knowledge", "language"], "limit": 10, "waiting": 3, "left": [], "skillNotes": []}
 pomade-agents analysis next --run 4              → {"assignment": {"work": 17, "step": "extract", "skill": "analysis-extract", "skillPath": "/…/analysis-extract/SKILL.md", …}, "running": 1, "then": "do"}
    a fresh sub-agent, with the path of the skill and the number:
-   pomade-agents analysis work --id 17 --out <folder>
-   pomade-agents analysis hand-in --work 17 --file <result.json> --skill <version>
+   pomade-agents analysis work --id 17 --out /tmp/pomade-analysis/17
+   pomade-agents analysis hand-in --work 17 --file /tmp/pomade-analysis/17/result.json --skill <version>
 pomade-agents analysis next --run 4              … until "then" is "end"
 pomade-agents analysis end --run 4
 ```
@@ -76,6 +76,9 @@ The database decides, by rows that can be there once only: one agent per piece, 
 - **Read is what is done.** The last line read moves when all pieces of a source are done. A session that leaves Done keeps what was read; its other pieces wait until it is Done again.
 
 ## The knowledge steps
+
+`work --out` and `hand-in --file` take only paths inside `/tmp/pomade-analysis/`, with no link that leads out of it (`src/command/steps-folder.ts`): a user who allows the two commands
+allows no writing or reading elsewhere. Without `--out` all is printed; without `--file` the result comes from standard input.
 
 What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `options` and `material`, and the texts beside it.
 

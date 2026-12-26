@@ -6,10 +6,10 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
-import { copyText } from "../../core/clipboard.ts";
 import { CaretIcon, CheckIcon, WarningIcon } from "../../core/icons.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../../core/Menu.tsx";
 import { Switch } from "../../core/Switch.tsx";
+import { copyLabel, useCopy } from "../../core/useCopy.ts";
 import { EFFORT_LEVELS } from "../../../shared/model-choices.ts";
 import {
   ROSTER_MODEL_CONFIG_METHOD,
@@ -42,7 +42,6 @@ import { useAgentRead } from "./useAgentRead.ts";
 import { useLaunchLines, type LaunchLine } from "./useLaunchLines.ts";
 
 const ANSWER_TIMEOUT_MS = 5000;
-const COPIED_MS = 1500;
 
 /** Why the agent's settings cannot be changed here, or `null` when they can. */
 function lockedReason(context: AgentContext): string | null {
@@ -54,19 +53,11 @@ function lockedReason(context: AgentContext): string | null {
 }
 
 function CopyButton({ text, testId }: { text: string; testId: string }): ReactElement {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async (): Promise<void> => {
-    await copyText(text);
-    setCopied(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
-  };
-  const label = copied ? "Copied" : "Copy the launch line";
+  const { outcome, copy } = useCopy(text);
+  const label = copyLabel(outcome, "Copy the launch line");
   return (
-    <button type="button" className={styles.iconBtn} title={label} aria-label={label} data-testid={testId} data-copied={copied || undefined} onClick={() => void copy()}>
-      {copied ? <CheckIcon size={14} /> : <CopyGlyph size={14} />}
+    <button type="button" className={styles.iconBtn} title={label} aria-label={label} data-testid={testId} data-copied={outcome === "copied" || undefined} onClick={copy}>
+      {outcome === "copied" ? <CheckIcon size={14} /> : outcome === "failed" ? <WarningIcon size={14} /> : <CopyGlyph size={14} />}
     </button>
   );
 }

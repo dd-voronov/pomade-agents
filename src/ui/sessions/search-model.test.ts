@@ -3,6 +3,7 @@ import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { SessionReport } from "../../shared/providers.ts";
 import type { Session, SessionRecord } from "../../shared/sessions.ts";
+import { startingMessage } from "../../shared/analysis-starting.ts";
 import { testSession, testSummary } from "../../shared/test-sessions.ts";
 import {
   NO_FILTERS,
@@ -109,6 +110,12 @@ describe("the snippet line", () => {
     expect(snippetOf(session({ name: "N", note: "needle", answer: "needle" }), pattern("needle"))).toBeNull();
     expect(snippetOf(session({ first: "a needle early", answer: "needle" }), pattern("needle"))).toBeNull();
     expect(snippetOf(session({ name: "N", first: "x" }), pattern("needle"))).toBeNull();
+  });
+
+  it("knows a session that leads an analysis by the name its row shows, and shows its first message for a match in that", () => {
+    const own = session({ first: startingMessage("Find out how it could go better.\n\n    pomade-agents analysis start --stream work") });
+    expect([searchHits(own, pattern("how we work")), snippetOf(own, pattern("how we work"))]).toEqual([true, null]);
+    expect(snippetOf(own, pattern("context (not"))?.label).toBe("First message");
   });
 
   it("shows a match far into an unnamed row's first message", () => {

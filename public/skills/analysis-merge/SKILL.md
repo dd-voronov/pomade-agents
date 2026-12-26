@@ -1,7 +1,7 @@
 ---
 name: analysis-merge
 description: One step of the session analysis of Pomade's Agents app - compare reviewed finds with what the knowledge graph holds, say of each whether it is new, a repeat, a replacement or a contradiction, and hand the verdicts in. Use only when you were given the number of a work whose step is merge; analysis-run leads the whole.
-version: 1
+version: 2
 ---
 
 # Merge: compare what was found with what is known
@@ -17,7 +17,7 @@ verdict stays: two copies of one thought, or an old rule that no longer counts t
 pomade-agents analysis work --id <work> --out <folder>
 ```
 
-`<work>` is your number, written out in each command; `<folder>` a new folder in your scratch or temporary folder. Read `work.json` there whole, in parts if it is long. A **signal** is a piece of knowledge in the graph. The `material` has:
+`<work>` is your number, written out in each command; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers. Read `work.json` there whole, in parts if it is long. A **signal** is a piece of knowledge in the graph. The `material` has:
 
 - `finds`, each with:
   - `text`, `quote`, `said` (when), `about`, `involves`, `projects`;
@@ -81,7 +81,7 @@ Where they lie close:
 Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
 
 ```
-pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 1
+pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 2
 ```
 
 - **Exit 0:** done, and the graph is written.
@@ -91,4 +91,4 @@ pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill
 - **You cannot do it,** or a fourth try is refused: `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete the folder. Your last message is one line: `work <work>: handed in, <n> new, <n> repeated, <n> replaced, <n> contradict`, or `given up: <why>`, or `given to another agent`; name each contradiction in a few words.
+Delete the folder with `rm -r <folder>`. Your last message is one line: `work <work>: handed in, <n> new, <n> repeated, <n> replaced, <n> contradict`, or `given up: <why>`, or `given to another agent`; name each contradiction in a few words.

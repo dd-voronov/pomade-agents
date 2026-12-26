@@ -8,8 +8,9 @@
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import { nameOfAnalysis } from "../../shared/analysis-starting.ts";
 import { SESSION_KINDS } from "../../shared/session-kinds.ts";
-import { withoutPasteTags } from "../../shared/session-title.ts";
+import { withoutPasteTags } from "../../shared/paste-tags.ts";
 import type { Session, TimedText } from "../../shared/sessions.ts";
 import { relativeTo, sameMessage } from "./detail-model.ts";
 import { WORKSPACE_TARGET } from "./edit-model.ts";
@@ -42,7 +43,7 @@ export function searchTexts(session: Session): [HitField, string][] {
   const { firstMessage, lastMessage, lastAnswer } = session.summary;
   const said = (message: TimedText | null): string | undefined => (message === null ? undefined : withoutPasteTags(message.text));
   const texts: [HitField, string | undefined][] = [
-    ["name", session.record?.name],
+    ["name", session.record?.name ?? nameOfAnalysis(firstMessage?.text) ?? undefined],
     ["task", session.reported?.task?.label],
     ["task-title", session.reported?.task?.title],
     ["role", session.reported?.role.label],
@@ -59,7 +60,7 @@ export function searchHits(session: Session, pattern: RegExp): boolean {
   return searchTexts(session).some(([, text]) => pattern.test(text));
 }
 
-/** An unnamed row shows its first message as the name, cut at the row's width: a match this far
+/** An unnamed row, but one that leads an analysis, shows its first message as the name, cut at the row's width: a match this far
  *  into it is taken to show; one further in adds a "First message" snippet. */
 export const FIRST_SHOWN_CHARS = 48;
 
@@ -68,7 +69,7 @@ export const FIRST_SHOWN_CHARS = 48;
 function shownInRow(field: HitField, text: string, session: Session, pattern: RegExp): boolean {
   if (field === "name" || field === "task" || field === "note") return true;
   if (field === "role") return session.reported?.task === null;
-  if (field !== "first" || session.record?.name !== undefined) return false;
+  if (field !== "first" || session.record?.name !== undefined || nameOfAnalysis(session.summary.firstMessage?.text) !== null) return false;
   const index = text.replace(/\s+/g, " ").trim().search(pattern);
   return index >= 0 && index < FIRST_SHOWN_CHARS;
 }

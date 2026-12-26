@@ -302,6 +302,11 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   };
   /** A project's name as its folder says it; `null`: Pomade does not list it. */
   const projectName = (id: string): string | null => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null;
+  /** A project as Pomade shows it, by its id or by its folder's name, as the pieces of the graph have it. */
+  const projectShown = (id: string): string | null => {
+    const all = sessions.projects() ?? [];
+    return (all.find((project) => project.id === id) ?? all.find(({ root }) => root.split("/").at(-1) === id))?.name ?? null;
+  };
   const graphShown = (path: string): string => shownFolder(path, { home, workspace: locations.workspace });
   const sessionKnown = (id: string): SessionKnown | null => {
     const session = sessions.known(id);
@@ -309,9 +314,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     const project = projectOf(session);
     return { name: titleOf(session), agent: session.summary.agent, startedAt: session.summary.startedAt, project: project === null ? null : { id: project, name: projectName(project) ?? project }, listed: sessions.get(id) !== undefined };
   };
-  const graphReads = createGraphReads({ graph, shown: graphShown, database, sessionKnown });
+  const graphReads = createGraphReads({ graph, shown: graphShown, database, sessionKnown, projectShown });
   const mapSetting = createGraphMapSetting({ store: records, off: noSessionSettings, settingsPath });
-  const graphMaps = createGraphMaps({ graph, setting: mapSetting, stateDir: locations.stateDir, shown: graphShown, sessionKnown, now: options.now, log });
+  const graphMaps = createGraphMaps({ graph, setting: mapSetting, stateDir: locations.stateDir, shown: graphShown, sessionKnown, projectShown, now: options.now, log });
   const mapEpoch = randomUUID();
   let mapRevision = 0;
   const unfollowMap = mapSetting.onChange(() => {

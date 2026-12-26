@@ -10,7 +10,7 @@ import { formatSchedule, formatScheduleError, type Schedule } from "pomade-kit/s
 
 import type { Stream } from "../../../shared/analysis.ts";
 import type { RunLimit, SourceRef } from "../../../shared/analysis-runs.ts";
-import { AIM_OPTION, readRepeating, startingMessage, type Aim, type ScheduleFields, type StartKind } from "../../../shared/analysis-starting.ts";
+import { AIM_OPTION, START_NAMES, readRepeating, startingMessage, type Aim, type ScheduleFields, type StartKind } from "../../../shared/analysis-starting.ts";
 import { RunError } from "../runs/runs.ts";
 
 export const RUNNER_FOLDER = "Apps/pomade-runner";
@@ -47,7 +47,7 @@ export function scheduleOf(fields: ScheduleFields): Schedule {
 export const STARTS: Readonly<Record<StartKind, Start>> = {
   sessions: {
     file: `${JOBS_FOLDER}/session-analysis.md`,
-    name: "Session analysis",
+    name: START_NAMES.sessions,
     description: "Reads the sessions that became Done and keeps what they teach",
     task: "Analyze the sessions that are due",
     skill: LEAD_SKILL,
@@ -55,7 +55,7 @@ export const STARTS: Readonly<Record<StartKind, Start>> = {
   },
   work: {
     file: `${JOBS_FOLDER}/how-we-work.md`,
-    name: "How we work",
+    name: START_NAMES.work,
     description: "Looks through the sessions of each project for a better way to work, and suggests it",
     task: "Find out how the work in the sessions could go better",
     skill: LEAD_SKILL,

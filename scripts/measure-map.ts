@@ -39,7 +39,7 @@ async function measure(pieces: number, stateDir: string): Promise<void> {
   let text: string | null = null;
   const store = { settings: () => ({ ok: true as const, value: { adoptedAt: null, finishedSince: null } }), settingsText: () => text, onChange: () => () => undefined, rewriteSettings: (rewrite: (old: string | null) => string) => Promise.resolve(void (text = rewrite(text))) };
   const setting = createGraphMapSetting({ store, off: "", settingsPath: null });
-  const open = (folder: string) => createGraphMaps({ graph: { look: () => Promise.resolve(look) }, setting, stateDir: join(stateDir, folder), shown: (path) => path, sessionKnown: () => null, now: () => DAY, log: (line) => process.stderr.write(`${line}\n`) });
+  const open = (folder: string) => createGraphMaps({ graph: { look: () => Promise.resolve(look) }, setting, stateDir: join(stateDir, folder), shown: (path) => path, sessionKnown: () => null, projectShown: () => null, now: () => DAY, log: (line) => process.stderr.write(`${line}\n`) });
 
   const tell = (what: string, all: { took: number; block: number }[]): void => {
     process.stdout.write(`${what.padEnd(34)} ${middle(all.map(({ took }) => took)).toFixed(1).padStart(8)} ms   block ${Math.max(...all.map(({ block }) => block)).toFixed(0).padStart(4)} ms\n`);

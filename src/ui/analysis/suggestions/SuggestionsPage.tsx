@@ -141,7 +141,7 @@ export function SuggestionsPage({ host, route, navigate }: PageProps): ReactElem
     forAgent(project)
       .then(async ({ ids, text }) => {
         if (ids.length === 0) return show("There is nothing to copy anymore", null);
-        await copyText(text);
+        if (!(await copyText(text))) return show("The suggestions could not be copied. Click the page, then copy again", null);
         show(`Copied ${countText(ids.length, "suggestion")} for an agent, with the proof`, null);
       })
       .catch((err: unknown) => sayNo(err, "Nothing was copied."));

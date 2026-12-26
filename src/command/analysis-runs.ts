@@ -2,7 +2,7 @@
 // and correct what came of it (docs/CONTRACTS.md "Analysis runs"). Each prints one JSON document; texts to read and results go
 // through files or standard input, so no agent has to carry them in a command line.
 
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
@@ -32,6 +32,7 @@ import {
 import { AIMS, AIM_OPTION } from "../shared/analysis-starting.ts";
 import { SUGGESTION_STATES } from "../shared/suggestions.ts";
 import { HELP, SOURCE_OPTIONS, asking, limitIn, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
+import { STEPS_FOLDER, pathInside } from "./steps-folder.ts";
 import { STARTING_COMMANDS } from "./analysis-starting.ts";
 import { SUGGESTION_COMMANDS } from "./analysis-suggestions.ts";
 import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_LANGUAGE_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, LANGUAGE_TYPES, type AddDocumentResult } from "../shared/language.ts";
@@ -58,11 +59,13 @@ A run, by the agent that leads it:
 A piece of work, by the agent that does it:
   work --id <n> [--out <folder>]
                       what the step needs. With --out it goes into files there: work.json
-                      and the texts to read; else all of it is printed
+                      and the texts to read; else all of it is printed. The folder is one
+                      inside ${STEPS_FOLDER}
   hand-in --work <n> [--file <path>] [--skill <version>]
                       hand in the result, JSON from the file or standard input. It is
                       checked: with exit status 8 nothing was kept, and every problem is
-                      told; mend it and hand it in again
+                      told; mend it and hand it in again. The file is one inside
+                      ${STEPS_FOLDER}
   fail --work <n> --reason <text>
                       give it up; it is tried again in the next two runs
 
@@ -143,6 +146,13 @@ function aboutIn(options: Options): Record<string, string> {
 /** File names as the app gives them; nothing else is written. */
 const FILE_RE = /^[a-z][a-z0-9-]*\.[a-z]+$/;
 
+/** `path` as it is, inside the steps' folder. */
+function inStepsFolder(command: string, option: string, path: string): string {
+  const real = pathInside(STEPS_FOLDER, path);
+  if (real === null) throw usageFailure(`analysis ${command} takes as ${option} only a path inside ${STEPS_FOLDER}/, and no link that leads out of it`, HELP);
+  return real;
+}
+
 async function resultOf(deps: CommandDeps, file: string | undefined): Promise<JsonValue> {
   let text: string | null;
   try {
@@ -183,10 +193,12 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     const options = parse("work", args, ["--id", "--out"]);
     const work = needed(options.number("--id"), "work", "--id <n>");
     const folder = options.one("--out");
+    if (folder !== undefined) inStepsFolder("work", "--out", folder);
     return async (ask, deps) => {
       const { files, ...told } = await ask<WorkAnswer>(ANALYSIS_WORK_METHOD, { work });
       if (folder === undefined) return print(deps, { ...told, files });
       const names = Object.keys(files).filter((name) => FILE_RE.test(name) && name !== "work.json");
+      for (const name of ["work.json", ...names]) inStepsFolder("work", "--out", join(folder, name));
       await deps.write(folder, { "work.json": `${JSON.stringify(told, null, 2)}\n`, ...Object.fromEntries(names.map((name) => [name, files[name] ?? ""])) });
       return print(deps, { assignment: told.assignment, folder, files: ["work.json", ...names] });
     };
@@ -195,8 +207,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     const options = parse("hand-in", args, ["--work", "--file", "--skill"]);
     const work = needed(options.number("--work"), "hand-in", "--work <n>");
     const skill = options.one("--skill");
+    const named = options.one("--file");
+    const file = named === undefined ? undefined : inStepsFolder("hand-in", "--file", named);
     return async (ask, deps) => {
-      const answer = await ask<HandInAnswer>(ANALYSIS_HAND_IN_METHOD, { work, result: await resultOf(deps, options.one("--file")), ...(skill === undefined ? {} : { skill }) });
+      const answer = await ask<HandInAnswer>(ANALYSIS_HAND_IN_METHOD, { work, result: await resultOf(deps, file), ...(skill === undefined ? {} : { skill }) });
       if (answer.ok) return print(deps, answer);
       if ("gone" in answer) throw new Failure(EXIT.gone, answer.gone);
       deps.err(`${COMMAND}: the result is not right, and nothing was kept. Mend it and hand it in again:\n${answer.problems.map((problem) => `- ${problem}\n`).join("")}`);

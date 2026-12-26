@@ -33,7 +33,7 @@ Columns, left to right: **Name**, **Project** (Workspace's tab), **Agent**, **Mo
 **~$ est.**, **Last active**. A narrow tab drops them in this order: effort, model, ~$ est., context, agent.
 Name and Last active always stay.
 
-- **Name** — the name you gave the session; a session without one shows its first message in grey.
+- **Name** — the name you gave the session; a session without one shows its first message in grey, and one that leads an analysis what it does: "Session analysis" or "How we work".
   A grey icon before it shows its [kind](#kinds); a fork has a fork mark after it. Chips say `shared folder`,
   `outside Pomade` (you started it in a terminal of your own, not in a Pomade tab), or the job's name for a run of a
   Runner job. In a narrow tab a chip that does not fit is left out. A session another app runs has a mark of its own

@@ -63,6 +63,8 @@ const known: Record<string, SessionKnown> = {
   [KNOWN]: { name: "Reading aloud", agent: "claude", startedAt: "2026-10-05T23:30:00.000Z", project: { id: "p-1", name: "letters" }, listed: true },
   [OLD]: { name: null, agent: "claude", startedAt: null, project: null, listed: false },
 };
+/** The names Pomade shows projects by. */
+const shownAs: Record<string, string> = {};
 const ids = (rows: { id: string }[]): string[] => rows.map(({ id }) => id);
 type By<K> = Extract<GraphLately, { by: K }>;
 const bySession = async (params: GraphLatelyParams = {}): Promise<By<"session">> => (await reads.lately({ by: "session", ...params })) as By<"session">;
@@ -76,7 +78,7 @@ beforeEach(async () => {
   await mkdir(join(root, "data"));
   database = analysisDatabase(join(root, "data"));
   graph = openKnowledgeGraph({ folder: () => ({ ok: true, path: folder }), workspace: root, stateDir: join(root, "state"), waitMs: 300 });
-  reads = createGraphReads({ graph, shown: (path) => path.replace(`${root}/`, ""), database, sessionKnown: (id) => known[id] ?? null });
+  reads = createGraphReads({ graph, shown: (path) => path.replace(`${root}/`, ""), database, sessionKnown: (id) => known[id] ?? null, projectShown: (id) => shownAs[id] ?? null });
   await putGraph(folder, NODES, EDGES);
 });
 afterEach(async () => {
@@ -252,6 +254,18 @@ describe("a row", () => {
       ["sig-000007", "2026-08-20", "session", [quizlab], "session", 1, null],
     ]);
     expect(rows["sig-000001"]?.topics).toEqual([{ id: "quizlab", name: "QuizLab", type: "app" }, { id: "nora", name: "Nora", type: "persona" }]);
+  });
+
+  it("shows a project the graph has no entity for by Pomade's name, wherever it learned of it", async () => {
+    Object.assign(shownAs, { "p-1": "Letters to Nora", "gone-project": "The old quiz", quizlab: "Quiz laboratory" });
+    try {
+      const { items, choices } = await search({ replaced: true, disputed: true });
+      const named = Object.fromEntries(items.map(({ id, projects }) => [id, projects?.map(({ name }) => name)]));
+      expect([named["sig-000002"], named["sig-000005"]]).toEqual([["QuizLab", "The old quiz"], ["Letters to Nora"]]);
+      expect(choices.projects.map(({ id, name }) => [id, name])).toEqual([["quizlab", "QuizLab"], ["p-1", "Letters to Nora"], ["gone-project", "The old quiz"]]);
+    } finally {
+      for (const id of Object.keys(shownAs)) delete shownAs[id];
+    }
   });
 
   it("takes the project from what it is about when its session has none", async () => {

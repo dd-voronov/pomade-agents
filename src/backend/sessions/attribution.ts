@@ -15,6 +15,8 @@ import type { Attribution, SessionRecord } from "../../shared/sessions.ts";
 export interface ProjectPlace {
   /** Stable id. */
   id: string;
+  /** As Pomade shows it. */
+  name?: string;
   /** Workspace-relative, as Pomade names it (`ProjectRef.root`). */
   root: string;
   /** Absolute, symlinks resolved: what start folders are compared with. */
