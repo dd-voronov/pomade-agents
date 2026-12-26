@@ -1,4 +1,4 @@
-// The pages of the analysis inside a real Pomade, as a person goes through them: what they start opens Pomade's own tabs, what they show comes from
+// The pages of the analysis inside a real Pomade, as a person goes through them: what they start works with no tab, what they show comes from
 // the app's backend in Pomade's runtime, a file is dropped into the app's frame by the browser itself, and a link leads from one tab of Pomade to
 // another. What the pages show in every state is for the specs over the fake Pomade. The agents are the full-screen stand-in.
 
@@ -42,16 +42,16 @@ test.describe("the pages of the analysis in Pomade", () => {
   const list = async (): Promise<AnalysisList> => (await desk.call(ANALYSIS_LIST_METHOD, { kinds: ["session", "document"] })) as AnalysisList;
   const frontProject = (): Promise<string | null> => desk.page.locator('[data-testid^="project-"][data-active="true"]').first().getAttribute("data-testid");
 
-  /** The agent of the tab that a page had Pomade open, once it has its message; `known` are those before it. */
+  /** The agent that a page started, once it has its message; `known` are those before it. */
   const leads: string[] = [];
   const lead = async (): Promise<string> => {
     let id: string | undefined;
     await expect
       .poll(async () => {
         const answer = await desk.call(SESSIONS_LIST_METHOD, {});
-        id = isSessionsAnswer(answer) ? answer.sessions.find((one) => one.kind === "job" && one.tab !== null && one.summary.firstMessage !== null && !leads.includes(one.id))?.id : undefined;
+        id = isSessionsAnswer(answer) ? answer.sessions.find((one) => one.kind === "job" && one.tab === null && one.summary.firstMessage !== null && !leads.includes(one.id))?.id : undefined;
         return id !== undefined;
-      }, { message: "the session of an analysis in a tab of its own", timeout: 20_000 })
+      }, { message: "the session of an analysis", timeout: 20_000 })
       .toBe(true);
     leads.push(id ?? "");
     return id ?? "";
@@ -81,7 +81,7 @@ test.describe("the pages of the analysis in Pomade", () => {
 
   test.afterAll(() => desk.close());
 
-  test("a file dropped on Runs waits beside the Done sessions; Run now opens a tab, and the rows follow its agent to the end", async () => {
+  test("a file dropped on Runs waits beside the Done sessions; Run now starts an agent, and the rows follow its agent to the end", async () => {
     await desk.panel.getByTestId("open-analysis").click();
     await expect(page().getByTestId("suggestions")).toBeVisible();
     const runs = await goTo("runs");
@@ -107,7 +107,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     const before = await desk.tabs();
     await runs.getByTestId("run-now").click();
     const id = await lead();
-    // It opens behind: the page stays in front.
+    // No tab is opened: the page stays in front.
     expect(await desk.tabs()).toEqual(before);
     await expect(runs.getByTestId("runs")).toBeVisible();
 

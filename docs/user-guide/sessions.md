@@ -85,8 +85,8 @@ sessions by itself; the line under the status buttons then says why, for example
 | **Active** (full blue square) | Work goes on | It is new. Or its agent starts a new turn while it is On hold, Finished or Done |
 | **On hold** (two amber bars) | You put it aside | Nothing, only you |
 | **Finished** (empty grey square) | It ended, and nobody said the work is done | It was Active, and: its tab was closed, its agent was quit (`/exit`), `/clear` started a new session, its script ended, or it had no open tab and nothing happened in it for 3 days |
-| **Done** (green square with a tick) | The work is done | The Runner job that ran it ended well, or its task was closed in the app that runs it |
-| **Done–skip/Failed** (grey square with a dash) | Dropped, or it failed. Its cost is in no total | The Runner job that ran it failed or was stopped |
+| **Done** (green square with a tick) | The work is done | The Runner job or the analysis that ran it ended well, or its task was closed in the app that runs it |
+| **Done–skip/Failed** (grey square with a dash) | Dropped, or it failed. Its cost is in no total | The Runner job or the analysis that ran it failed or was stopped |
 
 - Your own session never becomes Done by itself. Only you say that.
 - **Resume alone changes no status.** The session becomes Active when its agent starts a new turn. The panel says so under

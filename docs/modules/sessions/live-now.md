@@ -19,7 +19,7 @@ Built by the backend (`backend/sessions/live-now.ts`, `startLiveNow`) from the l
 - **Tab row** — one per live agent-tab entry (`working`, `needs-you`, `waiting`, `idle`; `exited` is not live). Waiting is an idle tab whose last turn the user has not seen. The tab is bound to
   a session no provider reported or not yet prompted. Carries the session's name and first message (one line, without a paste's tags), the agent's
   roster id (`agent`) and roster name (`agentName`, its id when the roster has none) and `since`.
-- **Run row** — one per Runner agent run from its run started to its run finished: Needs you while Runner says it waits (`run.waiting`), else Working, titled
+- **Run row** — one per Runner agent run from its run started to its run finished, and one per [agent the app runs itself](../analysis/leads.md) (`app`): Needs you while it waits (Runner says so with `run.waiting`), else Working, titled
   by the job's name, with the run's attached terminal when Runner named it ([session-data](session-data.md)
   "Runner runs"). A run stays a run row whether its session is reported or not.
 - **Crashed row** — one per session whose agent crashed, Needs you since the crash, until it runs again, is dismissed, gets another status from the user or its dead tab is closed
@@ -61,7 +61,7 @@ The answer is unordered; the panel orders it.
   "— opens the run’s terminal tab" / "— Runner did not say which terminal it runs in" (`rowTooltip`); the
   mark's own title is the state word.
 - **Clicks** — tab row: `agentTabs.focus` (Pomade switches to the tab's project). Run row:
-  `tabs.openAttached({ session: { app: "pomade-runner", session: terminal }, title, projectId })`; a run
+  `tabs.openAttached({ session: { app: "pomade-runner", session: terminal }, title, projectId })`, for the app's own with its `app` and without a project, so in the one in front; a run
   without a known terminal is disabled. Crashed row: `sessions.open`, which resumes it in a new tab; its × is `sessions.dismissCrash`, which takes the row away and
   changes no status. Group row (`groupRowTarget`): the provider's page
   (`apps.open(app, page)`); without one `agentTabs.focus`, or, for a group's own tab (in no tab strip),

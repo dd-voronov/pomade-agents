@@ -112,10 +112,13 @@ test can never read the real stores or the real `Apps/`.
 - The socket path must fit the OS limit; a too-long temp path throws at creation.
 
 `spawnBackend(sandbox, { entry, nodeArgs?, echo?, pomade?, env? })` (`harness/backend-process.ts`) runs
-the backend as Pomade does — Node in the build folder, SIGTERM then SIGKILL after the 3 s grace — and
+the backend as Pomade does — Node in the build folder, SIGTERM then SIGKILL after the grace the manifest names — and
 exposes `output()`, `running()` and `stop()` (`{ code, signal, killed }`). Environment layers: sandbox,
 then `pomade.env()`, then `env` (`undefined` unsets). It refuses to start a backend whose `HOME`, workspace or state folder lies
 outside the sandbox: the backend can delete agents' files ([archive](../stores/archive.md)).
+
+**An agent the app starts itself:** `useClaudeInShell(sandbox)` (`harness/stand-in-claude.ts`) makes the full-screen stand-in the `claude` of the sandbox's shell, `orderAgent` and `agentRuns` tell it what to do, and `placeShim` puts the built
+command where it finds it. `cleanup()` ends the sandbox's keeper and what runs in it.
 
 `runCommand(entry, args, env)` (`harness/command-process.ts`) runs the built `pomade-agents` command
 (`BUILT_COMMAND` in `harness/app.ts`, `dist/cli/pomade-agents.mjs`) on Node as Pomade's shim does and
@@ -213,8 +216,8 @@ The specs cover what a fake cannot:
   (the shim, `POMADE_TAB_ID`, the socket and the broker are Pomade's) and gets the session that tab is
   bound to; run with a `pomadeHome`.
 - `analysis` — the [analysis](../analysis/runs.md) on Pomade's own runtime, shim and tabs: the skills placed, a session marked Done copied and due, a Word document dropped into
-  the folder read. Run now opens a tab whose agent gets the message whole, in one paste; the session is a Job, a second start is refused, and the closed tab leaves it Finished and
-  never analysed. That agent leads a run from its terminal, over extract, review, merge and language, into the graph and the database; a tab closed in the middle ends its run; a run
+  the folder read. Run now starts an agent with no tab, which gets the message whole; the session is a Job and a second start is refused. Open shows it in a tab, a second click brings that to the front, and closing it stops nothing. That agent leads a
+  run from its terminal, over extract, review, merge and language, into the graph and the database, ends by itself, is resumed and never analysed; one stopped in the middle ends its run; a run
   over how the work goes ends in a suggestion.
 - `analysis-runner` — the analysis' two jobs with the real Runner app, whose built `dist/` `RUNNER_DIST` names (skipped without it). Runner takes both files, plans the times this app
   tells, and shows them on and off; what is switched with `pomade-runner` or saved in Runner's form is what `analysis.schedule` answers. At its time Runner starts the

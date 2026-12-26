@@ -39,6 +39,7 @@ pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
 | `MarkedItem`, `useWrong` (`Wrong.tsx`) | The mark "wrong": the flag, the field, the note with Undo, and the focus that stays among them. `useWrong` gives the parts to a place with a layout of its own |
 | `LanguageItem` | A find in the user's language; `copies` adds the icon (`CopyFind`) that copies the better words, or what is said of a style or a structure; `words.ts` compares their words with the better ones |
 | `LanguagePopup` | The language finds of one session over the page: to read, mark and copy |
+| `OpenLead` | **Open**: a tab on the session of the agent that works on something |
 | `item.ts` | What an item of the list says: `isRunning` (also between two steps, `goesOn`), `onlyFactsFailed`, `gaveText` |
 | `problem.ts` | The backend's reasons as sentences to the user: `refusalOf`, `reasonText`, `whyText` |
 | `Tokens` | Tokens spent, everywhere they are shown: the new ones and, in brackets and paler, those read from the cache, `1.2M (884M)`, with a tooltip that says what the two are. It never breaks over two lines |
@@ -59,6 +60,7 @@ Each hook asks through the broker, checks the answer with its guard (`src/shared
 | `useGraph.ts` | `useGraphLately`, `useGraphSearch` (pages), `useGraphNode` | |
 | `useRuns.ts` | `useRuns(params)`, `useDocuments` | `useRunSteps`: `runNow`, `ask`, `retry`, `again`, `addDocument`, `setDocument` |
 | `useResults.ts` | `useResults(source)` | |
+| `useLeads.ts` | `useLeads`: [the agents that lead runs](leads.md) | `open`, `stop`, with their toasts |
 | `useMarking.ts` | | the mark "wrong" on a find or a piece, with its toasts and Undo |
 | `useAnalyze.ts` | | `runAll`, `analyze(sources, how)`, with their toasts |
 | `useSchedule.ts` | `useSchedule` | its `set`, which shows at once and goes back when refused |
@@ -97,7 +99,7 @@ A session the app does not know, and a tab that does not open, are told in a toa
 ## Suggestions: `suggestions/`
 
 `useMoves.ts` lays the steps on their way over the answer and sends them one after another, so a step and its Undo never cross. `model.ts` has the
-order and the texts; `Optimize.tsx` is the head: its news line (`newsText`) says how many sessions are new, how many wait for the analysis to read them, and what the last run gave when that was no suggestion; `Card.tsx`, `ToApply.tsx` and `Contradiction.tsx` the lists. A route's target is taken once: it sets the state,
+order and the texts; `Optimize.tsx` is the head: while an agent works, its state with **Open**, and **Stop** in the place of Run optimization; else its news line (`newsText`) says how many sessions are new, how many wait for the analysis to read them, and what the last run gave when that was no suggestion; `Card.tsx`, `ToApply.tsx` and `Contradiction.tsx` the lists. A route's target is taken once: it sets the state,
 clears a filter that hides it, opens the card and scrolls to it. Choosing another state goes back to the plain route. *Apply all* applies one by one, each for itself.
 
 ## Runs: `runs/`
@@ -105,6 +107,8 @@ clears a filter that hides it, opens the card and scrolls to it. Choosing anothe
 `RunsPage` asks `analysis.list` with `kinds: [session, document]` and filters and counts itself. `runs-model.ts` has the rows and their words.
 A click anywhere on a row that has steps folds or unfolds them, as its chevron does; the row's buttons keep their own action, and a pointer dragged over the row
 selects words and folds nothing. A session's name is the link to its results; a document's name opens its row.
+A row that an agent works on has **Open** in the place of Analyze (`leadOfRow`): the sources its run took, and before there is a run those it was started for. While the app's own agent works, **Stop** stands in the place of
+Run now, and the line of the last run has **Open** too. How the last one ended badly is on the rows it had (`badEndOf`) and in a line above the list, until another run.
 `DocumentDetails` shows what a document gave, in its row. `useKeptFocus` keeps the focus with a row that changes its group.
 
 ## Graph: `graph/`

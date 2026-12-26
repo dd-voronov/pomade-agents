@@ -39,7 +39,7 @@ what.
   | `crashes` (`Crashes`) | memory, mirroring `crashes.json` in the state folder | `sessions.dismissCrash` |
   | `analysis` (`Analysis`) | the app's copies and the analysis database | `analysis.facts`, `analysis.text` |
   | `analysisRuns` (`AnalysisService`) | the analysis database, the graph and the app's copies; params in `analysis-api.ts` and `suggestions-api.ts` | the other `analysis.*` |
-  | `analysisStarting` (`AnalysisStarting`) | Runner's job files, `settings.yaml` and Pomade (`agentTabs.launch`); params in `analysis-starting-api.ts` | `analysis.run`, `again`, `schedule`, `setSchedule` |
+  | `analysisStarting` (`AnalysisStarting`) | Runner's job files, `settings.yaml` and [the leads](../analysis/leads.md); params in `analysis-starting-api.ts` | `analysis.run`, `leads`, `stop`, `again`, `schedule`, `setSchedule` |
   | `counting` (`Counting`) | memory: the facts counted so far | `sessions.numbers` |
   | `graphReads` (`GraphReads`) | the graph's files, held in memory until they change; the analysis database and the sessions for what they add; params in `graph-api.ts` | `graph.lately`, `search`, `node` |
   | `graphMaps` (`GraphMaps`) | the map held in memory, laid out when it is asked for; `graph-map.sqlite` in the state folder; `settings.yaml`; params in `graph-map-api.ts` | `graph.map…`, `settings.graphMap`, `setGraphMap` |
@@ -312,6 +312,7 @@ that crossed the broker or came from disk has a guard; a consumer checks before 
 | `usage-by-day.ts` | `sessions.usageByDay`, its shapes, `daysSpent`, guard |
 | `numbers.ts` | `sessions.numbers`, its periods and shapes, guard |
 | `analysis.ts` | `analysis.facts`, `analysis.text`, the prepared text's and the facts' shapes, guards |
+| `analysis-leads.ts` | `analysis.leads`, `analysis.stop` and their shapes |
 | `analysis-answers.ts` | the guards of what the methods of the analysis answer, for the UI |
 | `analysis-runs.ts` | the methods of the runs, `analysis.changed`, their shapes, `RUN_LIMIT`, `SOURCE_KINDS`, `SOURCE_STATES` |
 | `language.ts` | the language methods, the find types, the documents' and the switch's shapes |

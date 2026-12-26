@@ -66,7 +66,7 @@ The command prints one line on stderr when it cannot answer, and exits with:
 Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
 [knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself until you switch the schedule on.
 
-To start one, run `pomade-agents analysis run`: it opens an agent tab in the Workspace project that does the work. It opens none while a run is on or when nothing waits. Or tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with helpers for the steps, and tells you what
+To start one, run `pomade-agents analysis run`: it starts an agent that does the work, with no tab. **Open** in Analysis › Runs shows it, `pomade-agents analysis leads` tells how it goes, and `pomade-agents analysis stop --lead <id>` ends it. None is started while a run is on or when nothing waits. Or tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with helpers for the steps, and tells you what
 came of it. Name a session, or a number of them, if you do not want all.
 
 The graph is in `Knowledge/02-Graphs/Test` until `graphFolder` in `<workspace>/Apps/pomade-agents/settings.yaml` names another folder: a graph you have elsewhere is not written into before that.
@@ -116,8 +116,8 @@ pomade-agents analysis start --help                         # and the commands f
 ### Suggestions for how you work
 
 A second kind of run looks at how the work went, not at what was said: long waits, costly stretches, rules you had to say twice, sessions that went well. It suggests a few rules or changes,
-each with quotes and numbers from your sessions. Start it with `pomade-agents analysis run --for work --aim speed`, or with `effort` (what you have to do yourself) or `tokens`; it opens an agent tab that
-does the work. It covers what became Done since the last such run, once the usual run has read it: the rules you said come from there.
+each with quotes and numbers from your sessions. Start it with `pomade-agents analysis run --for work --aim speed`, or with `effort` (what you have to do yourself) or `tokens`; it starts an agent that
+does the work, with no tab. It covers what became Done since the last such run, once the usual run has read it: the rules you said come from there.
 
 ```
 pomade-agents analysis schedule --for work --on             # once a week by itself; --weekly fri@18:00, --aim effort

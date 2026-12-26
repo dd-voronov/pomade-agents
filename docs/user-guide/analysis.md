@@ -20,7 +20,7 @@ What to do differently, with the proof from your sessions.
   clearer words for one that is there, or a change of a skill, tool or setting. Then click **Applied** or **Apply all**.
 - **Contradictions,** under To decide: two pieces of the graph that cannot both hold. Pick the one that does, or say **Both hold**.
 - **Run optimization** looks at the sessions that became Done since the last time. The usual analysis has to read them first: the line below says how many still wait for that, and with only such ones the button is off. Choose what it is for: speed, your effort or tokens. The switch lets it run by
-  itself (needs Runner).
+  itself (needs Runner). While an agent works on it, **Open** shows it and **Stop** ends it, as [in Runs](#runs).
 - **Notes for later:** a weak sign that is not worth a suggestion yet. The next runs get it and look for more of it, so a second case can make a suggestion. More proof also goes to suggestions you have not decided on. An agent or you can list
   the notes with [a command](agents-and-scripts.md#suggestions-for-how-you-work).
 
@@ -69,6 +69,11 @@ Type these words in the search, alone or with plain words. Each becomes a chip w
 When the analysis last ran, when it runs next, and every session and document by state.
 
 - **Run now** reads all that wait. **Analyze** on a row reads that one. **Analyze a session** takes any session, also one that still runs or was read before.
+- An agent does the work, with no tab. **Open**, on each row it works on and beside the last run, shows its session in a new tab. You can type there; closing the tab stops nothing.
+- **Needs you** on a row: the agent has a question. **Open** and answer it. Without an answer it is ended after an hour.
+- **Stop** ends the agent. What it handed in stays, and the next run takes the rest. It also ends when Pomade quits, and after 12 hours.
+- **Not finished** on a row says why the last agent did not get to its end. The next run takes it again.
+- When it is done, the agent's session is in Sessions, in the Workspace, as a **Job**: resume it there.
 - Click a session's name for its results. A click anywhere else on the row, or on its chevron, shows the steps with their time and tokens. A document opens in its place.
 - Tokens are two numbers, `1.2M (884M)`: the new ones, and in brackets those [read from the cache](numbers.md).
 - One agent can read several short sessions at one go. Its time and tokens are then shared among them by their length.
@@ -129,4 +134,4 @@ the run until you answer it. Allow what a run needs once, in the `.claude/settin
   - read, write and delete files in `/tmp/pomade-analysis/`. The app's command takes files nowhere else.
 - What they do not: accept a suggestion, settle a contradiction or mark a piece as wrong. An agent that wants to do that still asks.
 - Starting the agents that read, and reading in the workspace, needs no rule. With Claude Code's **auto** mode its own check decides on starting them.
-- Try it by day first: **Run now**, and see that the tab goes to its end without a question.
+- Try it by day first: **Run now**, then **Open**, and see that the agent goes to its end without a question.

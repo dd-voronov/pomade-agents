@@ -67,7 +67,7 @@ An agent that starts anew reads some 35,000 tokens before it begins, so small wo
 Each step (`src/shared/analysis-models.ts`) has a model, `sonnet`, `opus` or `haiku`, and so has the leader. The assignment names it, and the leader starts the sub-agent on it.
 
 - **Where it comes from:** `start --model`, for that run; else the setting `analysisModels`; else Sonnet for the leader and `extract`, Opus for the others. `agents` goes the same way: `start --agents`, `analysisAgents`, 4.
-- **The leader's own** holds when the app opens its tab. Runner starts its agent as its job says.
+- **The leader's own** holds when the app starts it. Runner starts its agent as its job says.
 - **An agent that cannot choose** a model for a sub-agent, or is no Claude, uses its own. Which one did a work is read from its transcript, and kept with the work.
 
 ## What is due
@@ -200,18 +200,18 @@ The app judges no progress: it keeps the finds, and others read them with [`anal
 Shapes: [CONTRACTS "Starting an analysis"](../../CONTRACTS.md#starting-an-analysis).
 
 **The first message** is the same from the app and from Runner: a fixed line, `[pomade-agents] context (not the user): an analysis of sessions`, then the skill by its path and the command to begin with.
-Pomade hands it to the agent of a tab as one paste, which Claude Code records in `<pasted_content>` tags; Codex, and an agent that Runner starts, have it as it is.
+The agent has it as it is. Handed over in a Pomade tab it is one paste, which Claude Code records in `<pasted_content>` tags.
 By that line, in tags or not, the session is known (`startsAnalysis`): its kind is Job as soon as the transcript has its first message, before the run began, after a restart and without the database, and also when the user writes in
 it. A user who takes the line out of the job's text gets a session known only by Runner's word and by the run it led.
 
 ### Now
 
-`analysis.run` opens an agent tab in the Workspace project (`starting/run-now.ts`). The backend opens it, so two windows get one tab.
+`analysis.run` starts an agent with no tab, in the workspace's root (`starting/run-now.ts`): [a lead](leads.md), which the app follows to its end.
 
 - **Who leads:** the agent named, else the one of the Runner job with its mode, else `claude`, else the first other Claude agent of the roster; mode `normal`. The account is the one that agent is signed in to.
-- **Refused** while a run over one of the same streams is on, while Runner runs that job, while a tab opened for it has not begun its run (until it closes, Pomade goes, or 10 minutes pass), when nothing waits, and for
+- **Refused** while a run over one of the same streams is on, while Runner runs that job, while an agent started for it has not begun its run, when nothing waits, and for
   sources of which none can be read.
-- **A stream that cannot run now** (the graph is refused) is left out and told in `left`, as by `start`: the others run. Only when none can, or `work` cannot, is there no tab.
+- **A stream that cannot run now** (the graph is refused) is left out and told in `left`, as by `start`: the others run. Only when none can, or `work` cannot, is no agent started.
 - **Named sources** are asked for first, for the streams that can run, and the command in the message names them.
 
 ### By Runner's schedule

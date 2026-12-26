@@ -86,12 +86,13 @@ does not ask in vain. Every few minutes it answers all the same, and the lead lo
 <div class="tw"><table>
 <thead><tr><th>Start</th><th>What it takes</th><th>Who leads</th></tr></thead>
 <tbody>
-<tr><td><b>Run now</b>, on the page Runs</td><td>what waits, up to the number of sessions per run in Settings: 10 at first, or all. A document counts as one</td><td rowspan="2">an agent in a tab the app opens</td></tr>
+<tr><td><b>Run now</b>, on the page Runs</td><td>what waits, up to the number of sessions per run in Settings: 10 at first, or all. A document counts as one</td><td rowspan="2">an agent the app starts, with no tab: Open shows it</td></tr>
 <tr><td><b>Analyze a session</b>, on the page Runs; <b>Analyze now</b>, at the session</td><td>that session, also one that is not Done or was read before</td></tr>
 <tr><td>A schedule, through Runner</td><td>what waits, as with Run now. Off at first; daily at 3:00 until you set another time</td><td rowspan="2">the agent of the Runner job</td></tr>
 <tr><td>A schedule for how we work</td><td>projects with sessions that became Done since the last look, once knowledge has read them. Off at first; Sundays at 4:00 until you set another time</td></tr>
-<tr><td><b>Run optimization</b>, on the page Suggestions</td><td>the same, at once</td><td>an agent in a tab the app opens</td></tr>
+<tr><td><b>Run optimization</b>, on the page Suggestions</td><td>the same, at once</td><td>an agent the app starts, with no tab: Open shows it</td></tr>
 </tbody></table></div>
+<p>The agent the app starts ends by itself when it is done. Stop ends it before; so do 12 hours of work, an hour without an answer to its question, and the end of Pomade. What was handed in stays, and the next run takes the rest.</p>
 <p>How we work is always a run of its own; no other stream runs in it. The other agent streams share a run.</p>
 
 <h2>The steps</h2>
@@ -237,7 +238,7 @@ down(4, 3, 4, "their text");
 
 // 3 Run
 box(2, 5, "script", "Give out works in batches", ["small ones together, by their size;", "numbers, a model, a skill's path"]);
-box(3, 5, "ai", "Lead agent", ["skill analysis-run; asks for work until", "none is left, and reads no session"]);
+box(3, 5, "ai", "Lead agent", ["skill analysis-run; asks for work until", "none is left. No tab; Open shows it"]);
 box(4, 5, "you", "Start it by hand", ["Run now: what waits;", "Analyze a session: that one"]);
 box(2, 6, "ai", "A fresh sub-agent for each batch, up to 4 at a time", ["On the model of its step. Reads the skill, fetches the material of each work from the app,", "hands in a result for each. The app refuses one until every problem is mended."], 2);
 box(4, 6, "script", "Schedule in Runner", ["off at first; daily at 3:00, or", "when you say in Settings"]);

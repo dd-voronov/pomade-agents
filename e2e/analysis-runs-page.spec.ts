@@ -539,12 +539,7 @@ test.describe("every state", () => {
     backend.lastRun = RUNNING;
     backend.leads = [works];
     const tab = await openRuns(page, openShell, pomade, 1440);
-    const shoot = async (name: string): Promise<void> => {
-      for (const theme of ["light", "dark"] as const) {
-        pomade.fake.setTheme(theme);
-        await page.screenshot({ path: join(ARTIFACTS, `analysis-runs-lead-${name}-${theme}.png`), animations: "disabled" });
-      }
-    };
+    const shoot = (name: string): Promise<Buffer> => tabFrameElement(page, "alpha").screenshot({ path: `${ARTIFACTS}/runs-lead-${name}.png`, animations: "disabled" });
     await expect(row(tab, "seating").getByTestId("run-say")).toHaveText("An agent has it");
     await expect(row(tab, "invoice").getByTestId("open-lead")).toHaveCount(0);
     const open = row(tab, "avatars").getByTestId("open-lead");
@@ -570,11 +565,13 @@ test.describe("every state", () => {
     await expect(tab.getByTestId("run-now")).toBeVisible();
 
     backend.running = [];
+    backend.items = ITEMS.map((one) => (one.source.id === "avatars" ? waiting("avatars", "Pictures for the pupils’ profiles", "quizlab", at(18, 11)) : one));
     backend.lastRun = { ...RUNNING, endedAt: at(18, 15, 50), endedHow: "closed" };
     backend.leads = [{ ...works, ended: { at: at(18, 15, 50), state: "failed", reason: "the agent waited an hour for you" } }];
     await backend.changed();
-    await expect(row(tab, "seating").getByTestId("run-say")).toHaveText("Not finished: the agent waited an hour for you.");
+    for (const id of ["avatars", "seating"]) await expect(row(tab, id).getByTestId("run-say")).toHaveText("Not finished: the agent waited an hour for you.");
     await expect(tab.getByText("The last run did not finish: the agent waited an hour for you.")).toBeVisible();
+    await expect(toastText(tab)).toHaveCount(0, { timeout: 15_000 });
     await shoot("ended-badly");
   });
 

@@ -595,9 +595,9 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     host?.work.report({ agents }).catch((err: unknown) => log(`could not tell Pomade who works: ${message(err)}`));
   }
 
-  /** Whether Pomade quits, and does not only stop this backend: then its windows are gone, and what they answer with them. */
+  /** Whether Pomade quits, and does not only stop this backend: then its windows are gone, and what they answer with them. Without a connection nobody is known to come after this backend. */
   async function pomadeQuits(): Promise<boolean> {
-    if (host === null) return false;
+    if (host === null) return true;
     const answer = host.project.list().then(
       () => false,
       () => true,

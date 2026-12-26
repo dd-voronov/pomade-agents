@@ -30,6 +30,7 @@ built is in `docs/modules/`; how to use the app is in `docs/user-guide/` (§1.6)
 |---|---|
 | **UI** | one web app (iframe on `pomade-app://pomade-agents/`) rendering three surfaces, chosen by route: the **Live now** panel, the **Sessions** tab, the **Roster** tab (cards, agent detail page, create agent) |
 | **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache and its own copies of the transcripts, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` and `codex` (§3.9) |
+| **Keeper** | a process that holds the terminals of the agents the app runs itself, those that lead [the analysis](modules/analysis/leads.md). Started when one is needed; it lives through a restart of the backend, and ends with Pomade |
 | **Commands** | `pomade-agents` (§7) |
 
 ### 1.2 Stack
@@ -39,7 +40,7 @@ built is in `docs/modules/`; how to use the app is in `docs/user-guide/` (§1.6)
 | UI | TypeScript + React + Vite |
 | Backend | a TypeScript Node process, built by Vite |
 | Command | a TypeScript Node program, built by Vite |
-| SDK | `pomade-kit`'s SDK (`github:dd-voronov/pomade-kit`, the tag pinned in `package.json`), under the UI, the backend and the command |
+| SDK | `pomade-kit`'s SDK (`github:dd-voronov/pomade-kit`, the tag pinned in `package.json`), under the UI, the backend, the keeper and the command. The app is built for Pomade 0.6.0 or later (`engines.pomade` in `package.json`): `npm run install-app` refuses while an older one runs |
 | Unit tests | vitest, for pure logic (transcript parsing, attribution, cost math) |
 | Behavior tests | Playwright against the SDK's fake host, plus a dev-linked Pomade smoke spec |
 
@@ -90,6 +91,7 @@ A module is a real area of the app with a home in the code; the module map is
 | `src/backend/archive/` | removing the originals of old sessions: which, when, how, and what it keeps of it (§4) | `stores` |
 | `src/backend/analysis/` | the prepared text and the facts of a session, the numbers over many, and the analysis database (§4) | `analysis` |
 | `src/backend/analysis/runs/` | the work of the analysis: given to agents, checked, kept; what is due; the reads for the UI ([runs](modules/analysis/runs.md)) | `analysis` |
+| `src/backend/analysis/leads/`, `src/keeper/` | the agents the app runs itself to lead the runs, and the keeper that holds them ([leads](modules/analysis/leads.md)) | `analysis` |
 | `src/backend/settings/` | the app's settings: the skill folders, the accounts' names and switches, the models by difficulty, which sessions are watched, the added transcript folders, the archive's switch | `core` |
 | `src/backend/analysis/documents/` | the folder of the user's own texts, how each kind is read, and the source they are for the runs ([documents](modules/analysis/runs.md#documents)) | `analysis` |
 | `src/backend/analysis/work/` | the stream that looks at how the work goes: the numbers of a project's sessions, the suggestions and what the user made of them ([how we work](modules/analysis/how-we-work.md)) | `analysis` |
@@ -839,6 +841,7 @@ data (`app-state/pomade-agents/`).
 | the knowledge graph (`graphFolder` in the settings) | `<workspace>/Knowledge/02-Graphs/Test/`, or the folder named | yes |
 | the index for its search, made from it | `<userData>/app-state/pomade-agents/graph-index.sqlite` | no |
 | where everything stands on its map, for the last 40 choices of what is hidden; made again when it is gone, but what came later may then stand elsewhere | `<userData>/app-state/pomade-agents/graph-map.sqlite` | no |
+| the agents that lead runs of the analysis, in the app's keeper ([leads](modules/analysis/leads.md#the-record)) | `<userData>/app-state/pomade-agents/leads.json` | no |
 | the crashes neither resumed nor dismissed (§2.8) | `<userData>/app-state/pomade-agents/crashes.json` | no |
 | parse index, stats cache | `<userData>/app-state/pomade-agents/` | no |
 
@@ -954,7 +957,7 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `analysis.facts({ id })`, `analysis.text({ id, stream?, from? })` | a session's numbers, and its conversation prepared for reading, from the app's copy | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | give the work of the analysis to agents and take in their results ([runs](modules/analysis/runs.md)) | the command |
 | `analysis.ask`, `retry`, `list`, `glance`, `results`, `mark`, `contradictions`, `settle`, `job` | what is waiting, running, analysed, failed or skipped, and all that came of one; what the user asks for, marks as wrong and settles; the Runner job. `analysis.changed` says when they change | the pages of the analysis and a session's panel; the command |
-| `analysis.run`, `again`, `schedule`, `setSchedule` | open an agent tab that leads a run now, have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their schedule ([starting a run](modules/analysis/runs.md#starting-a-run)) | the pages Runs and Suggestions, a session's panel, the Settings page; the command |
+| `analysis.run`, `leads`, `stop`, `again`, `schedule`, `setSchedule` | start an agent that leads a run now, with no tab, tell which work and how they ended, and stop one ([leads](modules/analysis/leads.md)), have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their schedule ([starting a run](modules/analysis/runs.md#starting-a-run)) | the pages Runs and Suggestions, a session's panel, the Settings page; the command |
 | `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the page Runs, a session's panel, the Settings page; the command, but for the switch |
 | `graph.lately`, `search`, `node`; `settings.graph`, `setGraphFolder` | the knowledge graph looked through: added or changed lately, by words and topics, one node with its neighbours; `graph.changed` says when it changed, by whomever. The folder it is in, and another in its place | the page Graph, the Settings page; the command, but for the folder |
 | `graph.map` and the ten `graph.map…` beside it, `settings.graphMap`, `setGraphMap` | the graph as a map: areas, dots, links, cards, what is hidden; `graphMap.changed` says when its settings changed | the app's own frames |

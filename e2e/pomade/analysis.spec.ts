@@ -183,7 +183,7 @@ test.describe("the analysis in Pomade", () => {
     await desk.order(lead.id, "done");
     await expect.poll(async () => (await leadOf(lead.lead))?.ended, { timeout: 30_000 }).toMatchObject({ state: "done", reason: null });
     await expect.poll(async () => (await session(lead.id)).live).toBe("closed");
-    await expect.poll(async () => (await desk.status(lead.id))).toBe("finished");
+    await expect.poll(async () => (await desk.status(lead.id))).toBe("done");
     await desk.goTo("__workspace__");
     const resumed = await desk.resume(lead.id);
     expect(await session(lead.id)).toMatchObject({ kind: "job", tab: { tabId: resumed } });

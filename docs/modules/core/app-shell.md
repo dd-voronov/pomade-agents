@@ -139,8 +139,8 @@ on `SIGTERM`/`SIGINT`. `startBackend` wires the parts in this order and returns 
    it) and waits; a returning Pomade lists its tabs again. A refused connection is logged.
 
 Lifecycle with Pomade: Pomade starts the backend with the app (and restarts one that crashed),
-stops it on quit and on an update with `SIGTERM`, and kills it after 3 s. A requested stop
-ends the reads of the limits under way,
+stops it on quit and on an update with `SIGTERM`, and kills it after 10 s (`stopGraceMs`). A requested stop
+on a quit ends [the agents that lead runs](../analysis/leads.md#when-pomade-quits-updates-or-opens-another-workspace), ends the reads of the limits under way,
 publishes the status changes still inside their window first, closes the connection, removes the
 run record and exits 0. The backend outlives a Pomade restart: it logs "Pomade went away; reconnecting"
 and serves again when the socket is back. Details: [CONTRACTS "Backend"](../../CONTRACTS.md#backend).
@@ -152,7 +152,7 @@ The UI side of the same life: `useBackendInfo` asks the app's own `app.info` thr
 
 The backend build is one self-contained ES module (`vite.backend.config.ts`: `ssr.noExternal`,
 `dist/backend/main.mjs`), because an installed copy has no `node_modules`. Every import — the kit
-included — is bundled; a dependency that cannot be bundled breaks the installed app, which only
+included — is bundled, but for the [keeper's](../analysis/leads.md#the-keeper), a second entry (`vite.keeper.config.ts`) with its packages beside it; a dependency that cannot be bundled breaks the installed app, which only
 the Pomade smoke's "installed" run catches.
 
 ## Locations

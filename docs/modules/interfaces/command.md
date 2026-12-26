@@ -73,7 +73,8 @@ line.
 installable folder (`buildFolderProblems`, `scripts/build-folder.ts`): the manifest parses, every file
 it names exists (UI entry, icon, backend, each command's entry), and each skill folder holds a
 `SKILL.md` whose frontmatter `name` is the folder's name and whose `description` is present and at most
-1024 characters (`skillProblems`). `src/shared/manifest.test.ts` applies `skillProblems` to the master
+1024 characters (`skillProblems`). It also starts the built keeper from a copy with nothing beside it and runs a session in it, so what it loads at run time is there
+([leads](../analysis/leads.md#the-keeper)). `src/shared/manifest.test.ts` applies `skillProblems` to the master
 copy, checks the manifest's `commands` and `skills` entries, and checks that `vite.command.config.ts`
 builds `src/command/main.ts` into `dist/cli/pomade-agents.mjs`.
 

@@ -34,7 +34,7 @@ The record's `moved` keeps the last change: the status it led to, when, and `why
 
 - **An end** makes an Active session Finished: its tab was closed, its agent quit, or `/clear` started another session in the tab.
   It is no end while another tab, a run or its provider still holds the session.
-- **A Runner run's end** makes a Job Done, or Done–skip/Failed when it failed or was stopped. A Job the app had already Finished moves
+- **The end of a Runner run, and of [an agent the app runs itself](../analysis/leads.md),** makes a Job Done, or Done–skip/Failed when it failed or was stopped. A Job the app had already Finished moves
   too. A session of any other kind only becomes Finished.
 - **Silence** ends what no event tells of. A sweep looks once a minute (`overBySilence`): a session outside Pomade is Finished after 3 quiet
   days, and one that only a script ran after 15 minutes. It runs only while every open tab is known.
@@ -73,7 +73,7 @@ Yours · Crew · Job · Background · Test. `findKind` takes the first that hold
 session is built. The found kind is not stored.
 
 - **Job** is a session whose first message is the app's own for an analysis ([starting a run](../analysis/runs.md#starting-a-run)), however many follow. Any other needs a Runner run and no message of the user's beside the
-  job's prompt; with a second message it is Yours. A Job in an agent tab becomes Finished when the tab closes; one Runner ran becomes Done.
+  job's prompt; with a second message it is Yours. A Job in an agent tab becomes Finished when the tab closes; one Runner or the app itself ran becomes Done.
 - **Test** goes by the start folder: a temporary one, or one with a folder named `pomade-test` or `pomade-test-…` in its path. The open workspace is
   never such a place.
 - **By hand** (`sessions.setKind`): the record's `kind` wins over the found one. Setting it moves no status; the new kind's

@@ -40,7 +40,7 @@ Hover the row for "Working since 09:05 — switches project and focuses the tab"
 
 - **Agent tabs** — the title is the session's name; an unnamed session shows its first message in grey, one that
   leads an analysis what it does ("Session analysis", "How we work"); a tab that has not been prompted yet shows the agent's name.
-- **Unattended runs** — agents Runner runs on a schedule or trigger — show with ⏱, the job's name as the
+- **Unattended runs** — agents Runner runs on a schedule or trigger, and the one that [studies your sessions](analysis.md#runs) — show with ⏱, the job's name as the
   title and `unattended · <agent>`. They are Working, or Need you while the
   job waits for your answer; such a run counts in the badge.
 - **Crashed sessions** — `Needs you · crashed`. The row stays, also after Pomade restarts, until you resume the
@@ -49,7 +49,7 @@ Hover the row for "Working since 09:05 — switches project and focuses the tab"
 ## Go there
 
 - Click an agent-tab row: Pomade switches to that tab's project and focuses the tab.
-- Click an unattended run: its terminal opens as a tab in its project. A run whose terminal Runner did not
+- Click an unattended run: its terminal opens as a tab in its project, that of an analysis in the project you are in. A run whose terminal Runner did not
   report cannot be clicked; its tooltip says so.
 - Click a crashed session: it resumes in a new tab.
 - Click a project's header (`Switch to <project>`): the project comes to the front with the tab it last had

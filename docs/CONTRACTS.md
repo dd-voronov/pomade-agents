@@ -19,7 +19,7 @@ projects in `THIRD-PARTY-NOTICES.txt`: a bundle keeps no comment that would carr
 `src/shared/manifest.test.ts` keeps `package.json`'s version, the backend's handlers, the command's
 build entry and the skill's master copy in step with it; `npm run build` ends with
 `scripts/check-build.ts` (`scripts/build-folder.ts`), which fails when `dist/` is not installable:
-an invalid manifest, a file it names (UI entry, icon, backend, command entry) missing, or a skill
+an invalid manifest, a file it names (UI entry, icon, backend, command entry) missing, a keeper (`backend/keeper.mjs`) that does not run a session, or a skill
 folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `description` is set
 (at most 1024 characters).
 
@@ -30,7 +30,7 @@ folder without a `SKILL.md` whose frontmatter `name` is the folder's and whose `
 | `capabilities` | `project.read` (projects, their stable ids, names and folders, their visible agents) · `agentTabs.read` (each agent tab's session, folder, title and live state) · `agentTabs.write` (an agent tab's title, the unnamed mark) — the backend's project attribution, live state, tab titles and the project ↔ agent connection; the Sessions tab's and Live now's project names · `tabs.open` — Live now focuses agent tabs (`agentTabs.focus`) and opens a Runner run's attached terminal (`tabs.openAttached`), and opens the page an agent provider reported for a session that works for a group (`apps.open`, "Live now" below); the backend's `sessions.open` does the same and resumes sessions (`agentTabs.resume`); the Sessions tab opens the page of a session an agent provider reported, and the Roster the provider's settings page (`apps.open`, "Agent providers" below) · `files.read` — the Settings page's **Add folder…** asks Pomade's folder picker (`files.pickFolder`) · `project.write` — a new agent is connected to the projects chosen for it (`project.setAgents`, `roster.create`), and the agent page's Projects tab connects and disconnects an agent (`project.setAgents`, from the frame) |
 | `strip` | one icon, `agents` — action `panel` |
 | `events` | publishes `sessions.changed`, `roster.changed`, `liveNow.changed` and `roster.creating` (for its own UI frames) and `session.turnFinished` (declared, never published), `session.closed`, `session.statusChanged` ("Published events" below); subscribes to `pomade-agents:sessions.changed`, `pomade-agents:roster.changed`, `pomade-agents:liveNow.changed` and `pomade-agents:roster.creating` (its own, for its UI frames), `project.created`, `project.renamed` and `project.removed` (the backend, and the UI frames for project names), `project.updated` (every UI frame's project list, and the Roster's and the agent page's frames for the agents each project offers and its group) and, for the backend, `pomade.ready`, `agentTab.changed`, `agentTab.exited` and Runner's `pomade-runner:run.started`, `pomade-runner:run.waiting`, `pomade-runner:run.finished` ("Subscribed events" below); publishes `skills.changed` and subscribes to `pomade-agents:skills.changed` (its own, for the Settings page and the Skills tab; "Skills" below); publishes `limits.changed` and subscribes to `pomade-agents:limits.changed` (its own, for the Roster's and Live now's frames; "Limits" below); publishes `models.changed` and subscribes to `pomade-agents:models.changed` (its own, for the Settings page; "Model choice" below); publishes `sessionSettings.changed` and subscribes to `pomade-agents:sessionSettings.changed` (its own, for the Settings page; "Session settings" below); publishes `provider.changed` and subscribes to `pomade-agents:provider.changed` (its own, for its UI frames), and publishes `provider.ready` for agent providers ("Agent providers" below); publishes `analysis.changed` and subscribes to `pomade-agents:analysis.changed` (its own, for its UI frames; "Analysis runs" below), and `graph.changed`, subscribed to as `pomade-agents:graph.changed` (the same; "Looking through the knowledge graph" below), and `graphMap.changed`, subscribed to as `pomade-agents:graphMap.changed` (the same; "The map of the graph" below) |
-| `backend` | `backend/main.mjs`, mode `with-pomade` |
+| `backend` | `backend/main.mjs`, mode `with-pomade`, `stopGraceMs` 10000: on a quit it ends the agents it runs itself |
 | `api` | the methods of "Published API" below — `sessions.forRepo`, `sessions.liveIn` and `roster.list` among them, which Pomade reads (HOST-API §4, "Platform reads of app APIs") |
 | `commands` | one, `pomade-agents` — entry `cli/pomade-agents.mjs` ("Command" below) |
 | `skills` | one, `skills/pomade-agents-sessions` — the session-data format skill ("Command" below). The `skills/analysis-*` of the build are not declared: the backend places them ("Analysis runs" below) |
@@ -518,8 +518,8 @@ connection the API is served on:
 - `Session.crashedAt` set → its tab, where nothing runs any more, is passed over: the resume below.
 - `Session.tab` set → `agentTabs.focus` of that tab (`opened: "tab"`); no status change. A tab
   that left the list meanwhile (`not-found`) is passed over.
-- No tab, and a Runner agent run of the session is live → `tabs.openAttached` of the run's
-  terminal (its job name as the title, in its project; `opened: "run"`): a resume would put a
+- No tab, and an agent run of the session is live, Runner's or the app's own → `tabs.openAttached` of the run's
+  terminal (its job name as the title, in its project; one of the app's own in the project in front; `opened: "run"`): a resume would put a
   second agent on the transcript. A run whose terminal Runner did not name is `not-ready`.
 - No tab to focus (none, or a group's own session, which is in no tab strip), no run, and its provider named a
   page for it (`reported.page`) → refused, `not-found` ("No agent tab shows it: the app that runs it, <app id>,
@@ -651,16 +651,17 @@ type LiveTabRow = {
 };
 type LiveRunRow = {
   kind: "run";
-  job: string;                // the job's id
+  app?: string;               // the app whose run it is; absent: Runner. "pomade-agents": an agent that leads an analysis
+  job: string;                // the job's id; of the app's own the app's
   run: string;                // the run's id, within its job
   name: string;               // the job's name: the row's title
   project: string;            // the job's project id; "__workspace__" for a workspace job
   sessionId: string | null;   // the session it runs; null while not known
   agent: string;              // roster id: as LiveTabRow's — its session's agent once known, else the run's
   agentName: string;          // as LiveTabRow's
-  state: "working" | "needs-you";  // Needs you while Runner says it waits for the user, else Working
-  since: string;              // ISO 8601: a wait since it began, as Runner says; else when the backend heard of it
-  terminal: string | null;    // its session in Runner's keeper: what a click attaches to; null: not named
+  state: "working" | "needs-you";  // Needs you while it waits for the user, else Working
+  since: string;              // ISO 8601: a wait since it began; else when the backend heard of it
+  terminal: string | null;    // its session in the keeper of its app: what a click attaches to; null: not named
 };
 type LiveGroupRow = {         // a session an agent provider reported for a group ("Agent providers" below), in a tab or run by it
   kind: "group";
@@ -701,7 +702,7 @@ type LiveNowAnswer = {
 
 - **Rows** — one per live agent-tab entry (a tab whose `state` is not `exited`), bound to a
   session or not, except the reported ones below, and one per Runner agent run from its run started to its run finished ("Subscribed
-  events" below). The answer is unordered; the panel groups and orders
+  events" below), and one per agent the app runs itself (`analysis.leads`). The answer is unordered; the panel groups and orders
   (`src/ui/sessions/live-now-model.ts`); a run that waits for the user counts in Needs you.
 - **Crashed rows** — one per session with a `crashedAt`, wherever it started and whatever is watched (`settings.setWatch`), except one that holds no messages: there is nothing to resume.
 - **Reported sessions** — a tab whose session has a report, and a session its provider runs itself, is a
@@ -2137,11 +2138,28 @@ A run now, by Runner's schedule, and once more over what was read (`src/shared/a
 
 | Method | Params → answer |
 |---|---|
-| `analysis.run` | `{ what?, sources?, limit?, again?, aim?, agent?, background? }` → `{ tabId, launch, sources, left }`. Opens an agent tab that leads a run; the caller opens nothing. `what`: `sessions` (absent) or `work`. `limit`: as in `analysis.start`, for this run only. At most 100 `sources`. `again`: the `sources` from their beginning. `launch`: what Pomade was asked for, `{ agentId, projectId, mode, model?, prompt, background? }`; `model`: the leader's, for a Claude agent. `sources`: what became of each, as in `analysis.ask`. `left`: the streams that cannot run now, as in `analysis.start`. `not-ready` with the reason: a run is on, or nothing waits |
+| `analysis.run` | `{ what?, sources?, limit?, again?, aim?, agent? }` → `{ lead, launch, sources, left }`. Starts an agent that leads a run, with no tab ([leads](modules/analysis/leads.md)). `lead`: its session in the app's keeper. `what`: `sessions` (absent) or `work`. `limit`: as in `analysis.start`, for this run only. At most 100 `sources`. `again`: the `sources` from their beginning. `launch`: what was started, `{ agentId, mode, model?, prompt }`; `model`: the leader's, for a Claude agent. `sources`: what became of each, as in `analysis.ask`. `left`: the streams that cannot run now, as in `analysis.start`. `not-ready` with the reason: a run is on, an agent is about to begin one, nothing waits, or Pomade is older than 0.6.0 |
+| `analysis.leads` | → `{ leads: LeadTold[] }`: the agents that lead a run now, and of each `what` the app's last one that ended |
+| `analysis.stop` | `{ lead }` → as `analysis.leads`. Ends one of the app's own; what it handed in stays, and the next run takes the rest. `not-found`: it has ended, or is Runner's |
 | `analysis.again` | `{ sources, streams? }` → as `analysis.ask`: read from the beginning in the next run; a document whole, as it is now; a project, in the stream `work`, with all its sessions |
 | `analysis.schedule` | → `{ noRunner, sessions, sessionsPerRun, work, aim, models, agents, off }`. `noRunner`: why there is no schedule, or `null`. `sessions`, `work`: `{ path, exists, problem, on, schedule, words, next, agent, mode }` as the job's file says. `sessionsPerRun`: how many sources a run takes, sessions and documents alike, 1–100 or `"all"`. `models`: `{ lead, extract, review, merge, language, suggest }`, each `sonnet`, `opus` or `haiku`. `agents`: how many sub-agents a run has at a time, 1–10. `off`: why these settings cannot be changed or are not taken, or `null` |
 | `analysis.setSchedule` | `{ what, on?, schedule?, sessionsPerRun?, aim?, models?, agents? }` → as `analysis.schedule`. `sessionsPerRun` (1–100 or `"all"`) with `sessions`, `aim` (`speed`, `effort`, `tokens`) with `work`. `models` (those that change) and `agents` with either. `not-ready`: no Runner, or a file that cannot be used |
 
+- **`LeadTold`** (`src/shared/analysis-leads.ts`), told anew with `analysis.changed`:
+
+  ```ts
+  type LeadTold = {
+    lead: string;               // its session in the keeper of `app`: what tabs.openAttached opens while it goes on
+    app: string;                // "pomade-agents", or "pomade-runner" for one that a schedule started
+    what: "sessions" | "work";
+    run: number | null;         // the run it leads; null: it has begun none
+    session: string | null;     // the agent's own session; null while not known
+    sources: SourceRef[];       // what its run took; before there is one, what it was started for by name
+    startedAt: string;
+    waitsSince: string | null;  // since when it waits for the user; null: it does not
+    ended: { at: string; state: "done" | "failed" | "stopped-by-you"; reason: string | null } | null;  // reason: why it failed
+  };
+  ```
 - **`schedule`:** the `schedule:` of a Runner job as JSON, in the format of `pomade-kit/schedule`, for both kinds. It is `null` when the job has a schedule that cannot be set here, or another trigger; `words` tells it.
 
   | Shape | Example |
@@ -2155,7 +2173,7 @@ A run now, by Runner's schedule, and once more over what was read (`src/shared/a
 - **A schedule that is not saved yet** needs no call: `readRepeating(fields)` (`src/shared/analysis-starting.ts`) gives the schedule or the errors by field, and `describeSchedule` and `nextOccurrence` of `pomade-kit/schedule`
   its words and next runs. The backend uses the same three. A key without a value is left out; `null` is an error.
 - **The job files:** `Apps/pomade-runner/jobs/session-analysis.md` and `how-we-work.md`, in Runner's format. The app writes `enabled` and the trigger (`schedule`, taking away `hook` and `after`), and keeps every other byte.
-- **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`, as it is or as one paste. A session that begins so is of kind `job` and is never analysed.
+- **The first message** of an agent the app or its job starts begins with `[pomade-agents] context (not the user): an analysis of sessions`, as it is or, in a tab, as one paste. A session that begins so is of kind `job` and is never analysed.
 
 ### Language
 
@@ -2224,7 +2242,7 @@ pomade-agents analysis next --run <n> [--wait <seconds>] · end --run <n>
 pomade-agents analysis work --id <n> [--out <folder>]                                   folder and path: inside /tmp/pomade-analysis/ only
 pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] · fail --work <n>… --reason <text>
 pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
-pomade-agents analysis run [--for sessions|work] [--session <id>]… [--limit <n>|all] [--again] [--aim <aim>] [--agent <id>] [--background]
+pomade-agents analysis run [--for sessions|work] [--session <id>]… [--limit <n>|all] [--again] [--aim <aim>] [--agent <id>] · leads · stop --lead <id>
 pomade-agents analysis schedule [--for sessions|work] [--on|--off] [--limit <n>|all] [--aim <aim>] [--model <model>|<step>=<model>]… [--agents <n>]
     [--every <n>m|<n>h[@<from>-<to>] | --daily <times> | --weekly <days>@<times> | --monthly <days>@<times>] [--only weekdays|weekends]
 pomade-agents analysis ask|again|retry --session <id>… [--stream <s>]…
@@ -2327,7 +2345,7 @@ it. `reason` is the platform's, or `run-finished`:
 | `exit` | the agent quit with status 0 — `/exit`, or interrupted with Ctrl+C (status 130); the two are not told apart |
 | `tab-closed` | the tab was closed with the agent running — by the user or a bulk action; also an agent a bulk "exit all agents" had to kill |
 | `crash` | it ended with any other status, or the tab's shell died under it; the cause is not told |
-| `run-finished` | a Runner agent run of the session finished — whatever its `result` (`done`, `failed`, `stopped-by-you`); `startedByRunner: true` and `job` the job's name, whether or not the record holds the mark yet |
+| `run-finished` | an agent the app ran itself for an analysis ended, without the mark; or a Runner agent run of the session finished — whatever its `result` (`done`, `failed`, `stopped-by-you`); `startedByRunner: true` and `job` the job's name, whether or not the record holds the mark yet |
 
 - Pomade's `quit` (it quit or closed the workspace, and resumes the session at its next launch)
   is a pause, not an end: no event.
