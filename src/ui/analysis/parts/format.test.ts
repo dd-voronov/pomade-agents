@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { comingText, costText, countText, dayText, durationText, numberText, tokensText } from "./format.ts";
+import { comingText, costText, countText, dayText, durationText, numberText, tokensText, weekdayText } from "./format.ts";
 
 const now = new Date(2026, 11, 18, 15, 40);
 const at = (day: number, hour: number, minute = 0): string => new Date(2026, 11, day, hour, minute).toISOString();
+
+it("names the day of the week", () => {
+  expect([weekdayText(now), weekdayText(new Date(2026, 11, 20))]).toEqual(["Friday", "Sunday"]);
+});
 
 describe("numbers", () => {
   it("counts things", () => {
