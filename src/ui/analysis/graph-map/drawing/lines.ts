@@ -113,6 +113,8 @@ export function tieLines(map: Pick<GraphMap, "areas" | "ties" | "user" | "tooLar
 }
 const strongestTie = (ties: GraphMap["ties"], giant: number): number => Math.max(1, ...ties.filter(({ a, b }) => a !== giant && b !== giant).map(({ count }) => count));
 
+/** All ties of the user meet in one point, and are drawn weaker for that. */
+const USER_TIES = 0.25;
 /** Of each tie as many threads as it is strong, spread within the areas. */
 export function tieRows(lines: readonly TieLine[], map: Pick<GraphMap, "areas" | "ties" | "tooLarge">, palette: Palette, userColor: Color): Float32Array {
   const night = palette.look === "night";
@@ -131,7 +133,7 @@ export function tieRows(lines: readonly TieLine[], map: Pick<GraphMap, "areas" |
     for (let i = 0; i < threads; i++) {
       const [fromX, fromY] = spread(a === "user" ? 2 : (map.areas[a]?.r ?? 0));
       const [toX, toY] = spread(map.areas[b]?.r ?? 0);
-      const alpha = (night ? 0.2 : 0.15) * (0.45 + 0.55 * random());
+      const alpha = (night ? 0.2 : 0.15) * (a === "user" ? USER_TIES : 1) * (0.45 + 0.55 * random());
       rows.push(x0 + fromX, y0 + fromY, x1 + toX, y1 + toY, ...light(from, alpha), ...light(to, alpha), night ? 0.9 : 0.8, bend + (random() - 0.5) * 0.05, STYLE.plain, NOWHERE);
     }
   }

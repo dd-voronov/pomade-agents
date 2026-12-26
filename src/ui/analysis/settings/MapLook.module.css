@@ -1,0 +1,78 @@
+.looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.look {
+  position: relative;
+  display: flex;
+  flex: 0 1 200px;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 140px;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.look:hover {
+  background: var(--hover-bg);
+}
+
+.look:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.look:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.look:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The whole card is the button; the arrow keys go from one to the other. */
+.look input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.look > span {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px;
+  line-height: 17px;
+}
+
+.look b {
+  font-weight: var(--fw-medium);
+}
+
+.look small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+}
+
+.sample {
+  --night-sky: #070a19;
+  --paper: #ffffff;
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.sample[data-look="night"] {
+  background: var(--night-sky);
+}

@@ -10,7 +10,7 @@ import { dotsForCard, type Dots } from "./dots.ts";
 import { contextOf } from "./gl.ts";
 import { hitAt, isSameHit, lineOf, type Hit } from "./hit.ts";
 import { ZOOM_STEP, listen } from "./input.ts";
-import { finenessOf, isApart, opennessOf } from "./levels.ts";
+import { calmOfAll, finenessOf, isApart, opennessOf } from "./levels.ts";
 import { firstRows, lineRows, linkRows, secondRows, tieRows, type Line, type Palette } from "./lines.ts";
 import { Loader } from "./Loader.ts";
 import { PLAIN_MARK, type Color, type Look } from "../../parts/map-looks.ts";
@@ -51,6 +51,7 @@ interface Leaving {
   mean: number;
   colors: readonly Color[];
   open: readonly number[];
+  calm: readonly number[];
   apart: number;
   words: Float32Array;
 }
@@ -363,6 +364,7 @@ export class MapView {
       mean: before.dots.mean,
       colors,
       open: before.map.areas.map(({ r }) => opennessOf(r, this.camera)),
+      calm: calmOfAll(before.map),
       apart: this.apart,
       words: this.words.rows,
     };
@@ -537,10 +539,10 @@ export class MapView {
     return this.words.rows;
   }
   private dotsSeen(scene: Scene, { colors, open, chosen, seen }: Moment, passed: number): Picture["dots"] {
-    const here: DotsSeen = { set: "here", apart: this.apart, glide: 0, seen: seen * (this.change === null ? 1 : rise(0.6, 0.95, passed)), mean: scene.dots.mean, colors, open, lit: chosen?.lit.isArea === true ? chosen.lit.area : -1 };
+    const here: DotsSeen = { set: "here", apart: this.apart, glide: 0, seen: seen * (this.change === null ? 1 : rise(0.6, 0.95, passed)), mean: scene.dots.mean, colors, open, calm: calmOfAll(scene.map), lit: chosen?.lit.isArea === true ? chosen.lit.area : -1 };
     if (this.change === null) return [here];
     const { leaving } = this.change;
-    return [{ set: "before", apart: leaving.apart, glide: eased(passed), seen: 1 - rise(0.65, 1, passed), mean: leaving.mean, colors: leaving.colors, open: leaving.open, lit: -1 }, here];
+    return [{ set: "before", apart: leaving.apart, glide: eased(passed), seen: 1 - rise(0.65, 1, passed), mean: leaving.mean, colors: leaving.colors, open: leaving.open, calm: leaving.calm, lit: -1 }, here];
   }
   /** What the page shows beside the map. */
   private tell(scene: Scene): void {

@@ -6,9 +6,9 @@ import { mix, rise } from "./curve.ts";
 import { dotInWindow, radiusOf } from "./dots.ts";
 import { hitOf, type Word } from "./hit.ts";
 import { CROWD } from "./lines.ts";
-import { opennessOfAll, textsAt } from "./levels.ts";
+import { calmOf, opennessOfAll, textsAt } from "./levels.ts";
 import { isHollow, starRadius, type Placed } from "./marks.ts";
-import { AROUND, Places, UNDER, boxAt, type Box, type Spot } from "./placing.ts";
+import { AROUND, AROUND_WIDELY, Places, UNDER, boxAt, type Box, type Spot } from "./placing.ts";
 import { areaPlace, lightOf, type Moment } from "./scene.ts";
 import type { Style, Written } from "./writer.ts";
 
@@ -40,6 +40,8 @@ const FADE = 0.2;
 const MOST_NUMBERS = 900;
 /** Neighbors of what is chosen that show their text. */
 const MOST_NEIGHBORS = 40;
+/** A topic of so many pieces has its name even where it is crowded. */
+const LARGE_TOPIC = 20;
 const NEIGHBOR_TEXTS_SCALE = 20;
 const SESSION_NAMES_SCALE = 70;
 /** `graph.mapNames` takes no more at once. */
@@ -74,7 +76,9 @@ interface Wanted {
 }
 
 class Sheet {
+  /** Of words, and of numbers in dots, which only a large name may cover. */
   readonly places = new Places();
+  readonly numbers = new Places();
   private readonly rows: number[] = [];
   private readonly words: Word[] = [];
   private readonly seen = new Set<string>();
@@ -102,7 +106,7 @@ class Sheet {
     spots.forEach((spot, i) => {
       const box = boxAt(px, py, gap, word.width, word.height, spot);
       const own = `${key}/${i}`;
-      const free = !found && this.isInWindow(box) && this.places.isFree(box, this.shown.has(own) ? 3 : -1);
+      const free = !found && this.isInWindow(box) && this.isFree(box, this.shown.has(own) ? 3 : -1);
       if (free) {
         found = true;
         this.take(box, hit);
@@ -110,6 +114,20 @@ class Sheet {
       this.fade(own, free, box, word, alpha);
     });
     return found;
+  }
+  /** For a name that must not be missing: over numbers, where the fewest are, but never over a word. */
+  putOver(wanted: Wanted): void {
+    const { key, text, style, at: [px, py], gap, alpha } = wanted;
+    const word = this.writing.write(text, style);
+    if (word === null || alpha < 0.02) return;
+    AROUND.some((spot, i) => {
+      const box = boxAt(px, py, gap, word.width, word.height, spot);
+      const own = `${key}/over ${i}`;
+      if (!this.isInWindow(box) || !this.places.isFree(box) || !this.numbers.isFree(box, 7)) return false;
+      this.take(box, wanted.hit);
+      this.fade(own, true, box, word, alpha);
+      return true;
+    });
   }
   /** Where the fewest others lie under it, though none may be free. */
   putAnyway(wanted: Omit<Wanted, "spots">, crossed: (box: Box) => number): void {
@@ -120,7 +138,7 @@ class Sheet {
     }
     const [px, py] = wanted.at;
     const boxes = AROUND.map((spot) => boxAt(px, py, wanted.gap, word.width, word.height, spot));
-    const costs = boxes.map((box, i) => crossed(box) + (this.isWhole(box) ? 0 : 5) + (this.places.isFree(box) ? 0 : 5) + i * 0.01);
+    const costs = boxes.map((box, i) => crossed(box) + (this.isWhole(box) ? 0 : 5) + (this.isFree(box) ? 0 : 5) + i * 0.01);
     const best = costs.indexOf(Math.min(...costs));
     boxes.forEach((box, i) => {
       if (i === best) this.take(box, wanted.hit);
@@ -135,6 +153,11 @@ class Sheet {
     const word = this.writing.write(text, { size: count > 99 ? 10 : 10.5, weight: 620, color: "number", bare: true });
     if (word === null) this.goesOn = true;
     else this.draw({ x: px - word.width / 2, y: py - word.height / 2, width: word.width, height: word.height }, word, alpha);
+  }
+
+  /** Whether neither a word nor a number lies there. */
+  isFree(box: Box, slack = 0): boolean {
+    return this.places.isFree(box, slack) && this.numbers.isFree(box, slack);
   }
 
   finish(unknown: number[]): Words {
@@ -214,11 +237,11 @@ function addAreaNames(sheet: Sheet, moment: Moment): void {
       alpha: lightOf(moment, area.node, 0.42) * seen * (isGeneral ? 1 - opened * 0.6 : 1),
       hit: { is: "area", area: i } as const,
     };
-    const style: Style = { size, weight: isGeneral ? 500 : 640, color: isGeneral ? "soft" : "strong" };
+    const style: Style = { size, weight: isGeneral ? 500 : 640, color: isGeneral && calmOf(area) === 1 ? "soft" : "strong" };
     const withCount = area.r * camera.scale > 44 ? { ...style, under: area.standing.toLocaleString("en-US") } : style;
     const spots = isGeneral ? [{ side: 0, level: 0 }] : AROUND;
     if (sheet.put({ ...wanted, key: `area ${area.id ?? ""}`, style: withCount, spots })) continue;
-    sheet.put({ ...wanted, key: `area ${area.id ?? ""} small`, style: { ...style, size: Math.min(size, 11) }, spots });
+    sheet.put({ ...wanted, key: `area ${area.id ?? ""} small`, style: { ...style, size: Math.min(size, 11) }, spots: isGeneral ? spots : AROUND_WIDELY });
   }
 }
 
@@ -235,7 +258,7 @@ function addNumbers(sheet: Sheet, moment: Moment, { now, to }: { now: number; to
     const pieces = isOwn ? of(DOT.count) : of(DOT.intoCount);
     const opened = open[of(DOT.area)] ?? 0;
     if (pieces <= 1 || opened <= 0.35) continue;
-    const [px, py] = dotInWindow(scene.dots, i, now, opened, camera);
+    const [px, py] = dotInWindow(scene.dots, i, now, camera);
     if (px < -20 || py < -20 || px > camera.width + 20 || py > camera.height + 20) continue;
     if (!isOwn) {
       const key = `${of(DOT.intoX)} ${of(DOT.intoY)}`;
@@ -250,12 +273,12 @@ function addNumbers(sheet: Sheet, moment: Moment, { now, to }: { now: number; to
       taken.push({ x: px - half, y: py - half, width: half * 2, height: half * 2 });
     }
   }
-  for (const box of taken) sheet.places.take(box);
+  for (const box of taken) sheet.numbers.take(box);
 }
 
 /** Topics, neighbors and sessions: neighbors of what is chosen first, sessions last, then by how many pieces they have. */
 function addNames(sheet: Sheet, moment: Moment, things: readonly Placed[]): void {
-  const { camera, chosen, dim, seen } = moment;
+  const { scene, camera, chosen, dim, seen } = moment;
   const isNeighbor = ({ node }: Placed): boolean => chosen?.neighbors.has(node) ?? false;
   const order = things
     .filter(({ area, name, node }) => area === null && name !== "" && node !== chosen?.lit.node)
@@ -274,11 +297,11 @@ function addNames(sheet: Sheet, moment: Moment, things: readonly Placed[]): void
         ? { size: 11.5, weight: 450, color: "strong", wrap: 170 }
         : isHollow(kind)
           ? { size: 11, weight: 450, color: "faint", wrap: 150, lines: 2 }
-          : { size: count > 60 ? 13 : 12, weight: 560, color: near ? "strong" : "soft" };
-    sheet.put({ key: `thing ${node}`, text: name, style, at: camera.toWindow(x, y), gap: radius + 4, alpha: lightOf(moment, node, 0.42) * seen * (kind === null ? dim : 1), spots: kind === null ? AROUND : NAME_SPOTS, hit: hitOf(thing) });
+          : { size: count > 60 ? 13 : 12, weight: 560, color: near || node === scene.map.user?.node ? "strong" : "soft" };
+    const wanted = { key: `thing ${node}`, text: name, style, at: camera.toWindow(x, y), gap: radius + 4, alpha: lightOf(moment, node, 0.42) * seen * (kind === null ? dim : 1), spots: AROUND, hit: hitOf(thing) };
+    if (!sheet.put(wanted) && kind !== null && count >= LARGE_TOPIC) sheet.putOver(wanted);
   }
 }
-const NAME_SPOTS: readonly Spot[] = [UNDER, { side: 0, level: -1 }, { side: 1, level: 0 }, { side: -1, level: 0 }];
 const TEXT_SPOTS: readonly Spot[] = [UNDER, { side: 0, level: -1 }];
 
 /** Close up the pieces' own words, the newest first. Answers those that are not known yet. */

@@ -17,13 +17,13 @@ import { useGraphSearch } from "../data/useGraph.ts";
 import { countText } from "../parts/format.ts";
 import { Page, PageHead } from "../parts/Page.tsx";
 import { Unanswered } from "../parts/Unanswered.tsx";
-import { filterParams, graphName, hasFilters, listParams, type Look } from "./graph-model.ts";
+import { filterParams, graphName, hasFilters, listParams, type GraphView, type Look } from "./graph-model.ts";
 import styles from "./Graph.module.css";
 import { GraphList, listed, type Place } from "./GraphList.tsx";
 import { GraphToolbar } from "./GraphToolbar.tsx";
 import { useLook, useView, walkBack, walkTo, walkedBefore } from "./look.ts";
 import { NodePanel } from "./NodePanel.tsx";
-import { ViewSwitch, type GraphView } from "./ViewSwitch.tsx";
+import { ViewSwitch } from "./ViewSwitch.tsx";
 
 const GraphMap = lazy(() => import("../graph-map/GraphMap.tsx"));
 

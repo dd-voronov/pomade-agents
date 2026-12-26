@@ -1,5 +1,5 @@
 // Settings › Analysis: whether and when Done sessions are analyzed by themselves and how many at a time, the graph's folder, and for which
-// projects the user's language is studied.
+// projects the user's language is studied, and how the map of the graph looks.
 
 import { useRef, useState, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
@@ -15,12 +15,14 @@ import type { ShowToast } from "../../core/useToast.ts";
 import rows from "../../settings/SessionSettings.module.css";
 import page from "../../settings/SettingsPage.module.css";
 import { useGraphFolder, useLanguageSettings } from "../data/useAnalysisSettings.ts";
+import { useMapSettings } from "../data/useGraphMap.ts";
 import { useSchedule } from "../data/useSchedule.ts";
 import { refusalOf } from "../parts/problem.ts";
 import { ScheduleField } from "../parts/ScheduleField.tsx";
 import styles from "./AnalysisSettings.module.css";
 import { GraphFolder } from "./GraphFolder.tsx";
 import { LanguageField } from "./LanguageField.tsx";
+import { MapLook } from "./MapLook.tsx";
 import { limitChoices, limitText } from "./settings-model.ts";
 import { Waiting } from "./Waiting.tsx";
 
@@ -28,6 +30,7 @@ export function AnalysisSettings({ host, show }: { host: HostClient; show: ShowT
   const schedule = useSchedule(host);
   const graph = useGraphFolder(host);
   const language = useLanguageSettings(host);
+  const map = useMapSettings(host);
   const projects = useProjectList(host)?.projects ?? null;
   const orSay = (change: Promise<void>, unchanged: string): void => {
     change.catch((err: unknown) => {
@@ -35,8 +38,8 @@ export function AnalysisSettings({ host, show }: { host: HostClient; show: ShowT
       show(text, null, title);
     });
   };
-  // One broken settings file is the reason of all three.
-  const off = [...new Set([schedule.value?.off, graph.value?.off, language.value?.off])].filter((why) => typeof why === "string");
+  // One broken settings file is the reason of all four.
+  const off = [...new Set([schedule.value?.off, graph.value?.off, language.value?.off, map.value?.off])].filter((why) => typeof why === "string");
   return (
     <section className={rows.section} data-testid="analysis-settings">
       <div className={page.secHead}>
@@ -58,6 +61,12 @@ export function AnalysisSettings({ host, show }: { host: HostClient; show: ShowT
 
       <h3 className={styles.part}>Graph folder</h3>
       <GraphFolder value={graph.value} problem={graph.problem} setFolder={graph.setFolder} show={show} />
+
+      <h3 className={styles.part}>Map look</h3>
+      <p className={page.hint}>How Graph › Map draws the graph.</p>
+      <div className={page.block}>
+        {map.value === null ? <Waiting what="the look of the map" problem={map.problem} /> : <MapLook value={map.value} onChange={(look) => orSay(map.set({ look }), "The look of the map was not changed.")} />}
+      </div>
 
       <h3 className={styles.part}>Language</h3>
       <p className={page.hint}>Your English in the sessions: mistakes, and better ways to say it.</p>

@@ -3,7 +3,7 @@
 
 import { DOT, DOT_WIDTH } from "../../../../shared/graph-map.ts";
 import type { Camera } from "./camera.ts";
-import { mix, rise } from "./curve.ts";
+import { mix } from "./curve.ts";
 import type { Color } from "../../parts/map-looks.ts";
 
 /** Numbers of a dot on the graphics card, by attribute. */
@@ -70,21 +70,8 @@ export function dotsForCard({ rows, count }: Dots, goals: Goals | null = null): 
 /** An open one's radius in pixels: a merged one has room for its number. */
 export const radiusOf = (pieces: number): number => (pieces > 1 ? Math.min(18, 6.5 + 1.2 * Math.sqrt(pieces)) : 4);
 
-/** Out of the way of its topic's star and name, an oval around both. Close up every dot stands at its own place. */
-export function asideOf(at: readonly [number, number], topic: readonly [number, number], hasTopic: boolean, radius: number, open: number, scale: number): [number, number] {
-  const [x, y] = [topic[0], topic[1] + (hasTopic ? 9 : 20)];
-  const [wide, high] = [(hasTopic ? 54 : 62) + radius, (hasTopic ? 25 : 44) + radius];
-  const [dx, dy] = [(at[0] - x) / wide, (at[1] - y) / high];
-  const far = Math.hypot(dx, dy);
-  if (far >= 1 || far < 0.01) return [at[0], at[1]];
-  const much = open * (1 - rise(20, 34, scale));
-  return [mix(at[0], x + (dx / far) * wide, much), mix(at[1], y + (dy / far) * high, much)];
-}
-
 /** Where a dot stands in the window; `apart`: 1 at its own place, 0 in the one it goes into. */
-export function dotInWindow({ rows }: Dots, i: number, apart: number, open: number, camera: Pick<Camera, "toWindow" | "scale">): [number, number] {
+export function dotInWindow({ rows }: Dots, i: number, apart: number, camera: Pick<Camera, "toWindow">): [number, number] {
   const of = (key: number): number => rows[i * DOT_WIDTH + key] ?? 0;
-  const at = camera.toWindow(mix(of(DOT.intoX), of(DOT.x), apart), mix(of(DOT.intoY), of(DOT.y), apart));
-  const radius = mix(radiusOf(of(DOT.intoCount)), radiusOf(of(DOT.count)), apart);
-  return asideOf(at, camera.toWindow(of(DOT.topicX), of(DOT.topicY)), of(DOT.topic) >= 0, radius, open, camera.scale);
+  return camera.toWindow(mix(of(DOT.intoX), of(DOT.x), apart), mix(of(DOT.intoY), of(DOT.y), apart));
 }

@@ -17,13 +17,15 @@ vec2 toWindow(vec2 place) { return (place - uCenter) * uScale + uWindow * .5; }
 vec4 onScreen(vec2 at) { return vec4(at.x / uWindow.x * 2. - 1., 1. - at.y / uWindow.y * 2., 0., 1.); }
 `;
 
-/** Of each area its color, how far it is open (0 a cloud seen from afar, 1 its single dots), and whether it stays lit when the others are dimmed. */
+/** Of each area its color, how far it is open (0 a cloud seen from afar, 1 its single dots), whether it stays lit when the others are dimmed, and how much
+ *  of a dot's light is left where dots are packed (`calmOf`). */
 const AREAS = `
 uniform sampler2D uAreas;
 uniform float uDim; // how much all is dimmed that does not belong to what is chosen
 
 vec3 areaColor(int area) { return texelFetch(uAreas, ivec2(area, 0), 0).rgb; }
 float areaOpen(int area) { return texelFetch(uAreas, ivec2(area, 1), 0).x; }
+float areaCalm(int area) { return texelFetch(uAreas, ivec2(area, 1), 0).z; }
 float lightOf(int area, float dimmed) { return mix(1., mix(dimmed, 1., texelFetch(uAreas, ivec2(area, 1), 0).y), uDim); }
 `;
 
@@ -50,18 +52,9 @@ vec3 dotColor() {
   return mix(here, vec3(floor(iGoal.z / 65536.), floor(mod(iGoal.z / 256., 256.)), mod(iGoal.z, 256.)) / 255., uGlide);
 }
 
-// The same as asideOf and radiusOf in dots.ts.
-vec2 aside(vec2 at, float open, float radius) {
-  bool topic = iWhat.y > .5;
-  vec2 middle = toWindow(iOf.xy) + vec2(0., topic ? 9. : 20.);
-  vec2 size = (topic ? vec2(54., 25.) : vec2(62., 44.)) + radius;
-  vec2 way = (at - middle) / size;
-  float far = length(way);
-  if (far >= 1. || far < .01) return at;
-  return mix(at, middle + way / far * size, open * (1. - uGlide) * (1. - smoothstep(20., 34., uScale)));
-}
+// The same as radiusOf in dots.ts.
 float dotRadius(float pieces, float open) {
-  float cloud = .6 + .7 * sqrt(pieces / uMean);
+  float cloud = .6 + .7 * sqrt(pieces * areaCalm(dotArea()) / uMean);
   float single = pieces > 1.5 ? min(6.5 + 1.2 * sqrt(pieces), 18.) : mix(2.9, 4.6, uClose);
   return mix(cloud, single, open);
 }

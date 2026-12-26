@@ -64,7 +64,7 @@ function dotAt(px: number, py: number, moment: Moment): Hit | null {
     const opened = open[of(one, DOT.area)] ?? 0;
     // From afar they are points of light.
     if (opened < 0.4) return Infinity;
-    const [x, y] = dotInWindow(scene.dots, one, 1, opened, camera);
+    const [x, y] = dotInWindow(scene.dots, one, 1, camera);
     return Math.hypot(x - px, y - py) - radiusOf(of(one, DOT.count));
   });
   if (i === null) return null;

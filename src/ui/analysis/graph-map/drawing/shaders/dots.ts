@@ -24,10 +24,10 @@ void main() {
   // Those that lie on each other where a level begins share the light of the one they are.
   part = mix(1. / iWhat.w, 1., uApart * uApart);
   hue = dotColor();
-  light = lightOf(area, .26) * dotSeen();
+  light = lightOf(area, .26) * dotSeen() * mix(mix(sqrt(areaCalm(area)), 1., .35), 1., open);
   float room = uPaper > .5 ? radius + 2.5 : max(radius * 2.6, radius + 7. * open + 2.);
   q = corner * room;
-  gl_Position = onScreen(aside(toWindow(dotPlace()), open, radius) + q);
+  gl_Position = onScreen(toWindow(dotPlace()) + q);
 }`),
   fragment: fragment(`
 uniform float uPaper;

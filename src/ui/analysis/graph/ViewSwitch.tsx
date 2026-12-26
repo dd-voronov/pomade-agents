@@ -2,9 +2,9 @@
 
 import type { ReactElement } from "react";
 
+import type { GraphView } from "./graph-model.ts";
 import styles from "./ViewSwitch.module.css";
 
-export type GraphView = "list" | "map";
 const VIEWS: readonly { view: GraphView; name: string; title: string }[] = [
   { view: "list", name: "List", title: "Pieces and topics, one under the other" },
   { view: "map", name: "Map", title: "The whole graph as a map of its topics" },

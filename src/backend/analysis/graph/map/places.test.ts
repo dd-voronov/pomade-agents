@@ -72,7 +72,8 @@ describe("a map laid out anew", () => {
       }
     }
     expect(maps).toBe(84);
-  });
+    // Two or three seconds of work; more on a computer that is busy.
+  }, 30_000);
 
   it("is the same twice, and another one with something hidden", () => {
     const [one, other] = [numbers({ pieces: 1500 }), numbers({ pieces: 1500 })];

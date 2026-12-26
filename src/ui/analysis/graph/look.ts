@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { NO_FILTERS, type Look } from "./graph-model.ts";
-import type { GraphView } from "./ViewSwitch.tsx";
+import { NO_FILTERS, type GraphView, type Look } from "./graph-model.ts";
 
 /** The nodes that were walked through on the way to `at`, the last one last. */
 interface Walk {

@@ -2,6 +2,7 @@
 // can move between two levels without a jump. Only pieces of one area and one topic are put together: what a dot says stays true.
 
 import { DOT, DOT_WIDTH, MAP_FINEST, mapTileSide } from "../../../../shared/graph-map.ts";
+import { pushApart, type Round } from "./apart.ts";
 import type { Steps } from "./slices.ts";
 
 /** Closer than so many pixels at a level's scale two dots are one. */
@@ -33,8 +34,18 @@ export interface Dots {
   /** Of each node: the index of its area, and its topic or -1. */
   area: Int32Array;
   topic: Int32Array;
+  /** Discs that the dots of an area stay in. */
+  areas: readonly { x: number; y: number; r: number }[];
   isFresh: (piece: number) => boolean;
 }
+
+/** A page draws the dots of level L, once they are open, at 2^(L + this) pixels a unit at the least. */
+const OPEN_AT = 0.6;
+/** Pixels, as the page draws them: a dot by its pieces, a topic's mark, an area's mark, and the name under it. */
+const dotRadius = (pieces: number): number => (pieces > 1 ? Math.min(18, 6.5 + 1.2 * Math.sqrt(pieces)) : 4);
+const TOPIC_MARK = 8;
+const AREA_MARK = 18;
+const AREA_NAME = { down: 32, r: 24 };
 
 const tileKey = (x: number, y: number): number => (x + HALF) * HALF * 2 + (y + HALF);
 /** The dots of a tile; of one that is beyond the map none. */
@@ -96,8 +107,30 @@ function* above(below: Level, group: readonly number[], groups: number, near: nu
   };
 }
 
+/** The level with its dots pushed apart. One that would leave its area stays where it was. */
+function* spread(level: Level, at: number, { x, y, topic, area, areas }: Dots): Steps<Level> {
+  const scale = 2 ** (at + OPEN_AT);
+  const topics = new Set<number>();
+  for (const first of level.first) if ((topic[first] ?? -1) >= 0) topics.add(topic[first] ?? -1);
+  const fixed: Round[] = [...topics].map((one) => ({ x: x[one] ?? 0, y: y[one] ?? 0, r: TOPIC_MARK }));
+  for (const one of areas) fixed.push({ x: one.x, y: one.y, r: AREA_MARK }, { x: one.x, y: one.y + AREA_NAME.down / scale, r: AREA_NAME.r });
+  const dots = Array.from(level.x, (own, i): Round => ({ x: own, y: level.y[i] ?? 0, r: dotRadius(level.count[i] ?? 1) }));
+  yield;
+  yield* pushApart(dots, fixed, scale);
+  for (const [i, dot] of dots.entries()) {
+    const [beforeX, beforeY] = [level.x[i] ?? 0, level.y[i] ?? 0];
+    const disc = areas[area[level.first[i] ?? 0] ?? -1];
+    if (disc === undefined || Math.hypot(dot.x - disc.x, dot.y - disc.y) > Math.max(disc.r, Math.hypot(beforeX - disc.x, beforeY - disc.y))) continue;
+    level.x[i] = dot.x;
+    level.y[i] = dot.y;
+    if ((level.count[i] ?? 1) > 1) level.reach[i] = (level.reach[i] ?? 0) + Math.hypot(dot.x - beforeX, dot.y - beforeY);
+  }
+  return level;
+}
+
 /** Every level, by its number. */
-export function* levelsOf(pieces: readonly number[], { x, y, area, topic, isFresh }: Dots): Steps<Level[]> {
+export function* levelsOf(pieces: readonly number[], dots: Dots): Steps<Level[]> {
+  const { x, y, area, topic, isFresh } = dots;
   const groupNumbers = new Map<number, number>();
   const group: number[] = [];
   for (const piece of pieces) {
@@ -122,7 +155,7 @@ export function* levelsOf(pieces: readonly number[], { x, y, area, topic, isFres
     levels.unshift({ ...level, tiles: tilesOf(level, at) });
     yield;
     if (at === 0) return levels;
-    level = yield* above(level, group, groupNumbers.size, NEAR / 2 ** (at - 1));
+    level = yield* spread(yield* above(level, group, groupNumbers.size, NEAR / 2 ** (at - 1)), at - 1, dots);
   }
 }
 

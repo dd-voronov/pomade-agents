@@ -14,7 +14,16 @@ const roomy = (scale: number): number => rise(16, 30, scale);
 /** An area by its radius: 0 a cloud, 1 its topics and dots. */
 export const opennessOf = (radius: number, { scale, depth }: Seen): number =>
   Math.max(rise(150, 330, radius * scale), rise(2.7, 4, depth), roomy(scale)) * Math.max(rise(0.5, 1.1, depth), roomy(scale));
-/** The same for the map as a whole. */
+/** Pieces in a square unit of an area as it is laid out, and more of them where it cannot grow: *General* is never larger than the largest other one. */
+const ROOMY_DENSITY = 1.3;
+/** How much of its light a dot keeps where dots are packed, so that a crowded area is no brighter than another and its name can be read. */
+export const calmOf = ({ r, standing }: { r: number; standing: number }): number => Math.min(1, ROOMY_DENSITY / Math.max(1e-6, standing / r ** 2));
+
+/** What is linked to a third of all pieces stands in the middle, where all strands cross as well. */
+const GIANT_CALM = 0.55;
+export const calmOfAll = ({ areas, tooLarge }: Pick<GraphMap, "areas" | "tooLarge">): number[] => areas.map((area) => calmOf(area) * (tooLarge !== null && area.id === tooLarge.id ? GIANT_CALM : 1));
+
+/** `opennessOf` for the map as a whole. */
 export const opennessOfAll = ({ scale, depth }: Seen): number => Math.max(rise(0.6, 3.4, depth), roomy(scale));
 
 /** Between which two levels the map stands: 3.4 is past level 3 on the way to 4. */

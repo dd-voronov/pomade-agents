@@ -12,7 +12,7 @@ flat out vec4 light;
 void main() {
   q = corner * 2.6;
   float wide = uSoft / uScale;
-  float strength = iOf.z / (6.2832 * wide * wide) * uGain * lightOf(dotArea(), .4) * dotSeen();
+  float strength = iOf.z / (6.2832 * wide * wide) * uGain * areaCalm(dotArea()) * lightOf(dotArea(), .4) * dotSeen();
   light = vec4(dotColor(), 1.) * strength;
   gl_Position = onScreen(toWindow(dotPlace()) + q * uSoft);
 }`),
