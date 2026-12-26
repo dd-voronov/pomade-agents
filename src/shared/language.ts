@@ -1,4 +1,4 @@
-// The language stream of the analysis as the UI, the command and other apps know it (docs/CONTRACTS.md "Language"): what was found in how the
+// The language stream of the analysis as the UI, the command and other apps know it (docs/contracts/analysis.md "Language"): what was found in how the
 // user writes, the documents they drop to be read, and the switch per project.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.

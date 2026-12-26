@@ -155,7 +155,7 @@ export interface FailureText {
   reason: string;
 }
 
-/** What went wrong, by the error's Host API code (HOST-API §4 `apps.call`, CONTRACTS "Published API"). */
+/** What went wrong, by the error's Host API code (HOST-API §4 `apps.call`, docs/contracts/published-api.md "Published API"). */
 const CAUSES: Partial<Record<ErrorCode, string>> = {
   "io-error": "The record file could not be written.",
   "not-ready": "Session records are not kept right now.",

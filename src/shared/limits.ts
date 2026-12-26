@@ -1,4 +1,4 @@
-// The accounts' usage limits (ARCHITECTURE §3.9, docs/CONTRACTS.md "Limits") as the UI, the backend and
+// The accounts' usage limits (ARCHITECTURE §3.9, docs/contracts/models-and-limits.md "Limits") as the UI, the backend and
 // other readers know them: the method that answers them, the one that has them read now, the event
 // that says they changed.
 //

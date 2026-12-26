@@ -1,4 +1,4 @@
-// What the sessions cost and took in a period (docs/CONTRACTS.md "Numbers"), in the user's own days and weeks.
+// What the sessions cost and took in a period (docs/contracts/session-reads.md "Numbers"), in the user's own days and weeks.
 
 import { useMemo } from "react";
 import type { HostClient } from "pomade-kit/sdk";

@@ -13,7 +13,7 @@ agent of each agent provider that is there has a card and a row of its own
 ([below](#an-agent-providers-card-and-row)). `RosterTab.tsx` picks the state by route: `roster` is this page,
 `roster/new` the New agent page ([creating-agents](creating-agents.md)), `roster/<agent>/<tab>` an agent's
 page ([agent-page](agent-page.md)). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.3. Routes:
-[CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes). Users:
+[CONTRACTS "Surfaces and routes"](../../contracts/manifest-and-surfaces.md#surfaces-and-routes). Users:
 [Roster](../../user-guide/roster.md).
 
 ## What it reads
@@ -107,7 +107,7 @@ only; Sessions and Open are entries of its ⋯ menu.
 ## An agent provider's card and row
 
 An **agent provider** is an app that reports an agent of its own and the sessions it runs
-([CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers); design: ARCHITECTURE §2.10, §3.3). Code:
+([CONTRACTS "Agent providers"](../../contracts/agent-providers.md#agent-providers); design: ARCHITECTURE §2.10, §3.3). Code:
 `ProviderCard.tsx` (card and row), `provider-model.ts` (`providerViews`), `ProviderIcon`
 (`src/ui/core/`, the reported SVG shown only as an image).
 

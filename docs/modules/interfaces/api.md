@@ -8,7 +8,7 @@ kind: reference
 # The published API
 
 The backend serves its methods through Pomade's broker. Shapes, semantics and error codes per method
-are in [CONTRACTS "Published API"](../../CONTRACTS.md#published-api) and the sections it points to;
+are in [CONTRACTS "Published API"](../../contracts/published-api.md#published-api) and the sections it points to;
 this page says where each lives in code, how the layer in front of the handlers behaves, and who calls
 what.
 
@@ -123,9 +123,9 @@ names who calls it today.
 
 | Method | Answer | Reads |
 |---|---|---|
-| `app.info` | `AppInfo`: version, start time, workspace as Pomade names it and resolved, data folder, state folder ([Published API](../../CONTRACTS.md#published-api)) | the app's frames (`useBackendInfo`) |
+| `app.info` | `AppInfo`: version, start time, workspace as Pomade names it and resolved, data folder, state folder ([Published API](../../contracts/published-api.md#published-api)) | the app's frames (`useBackendInfo`) |
 
-### Sessions ([Sessions](../../CONTRACTS.md#sessions))
+### Sessions ([Sessions](../../contracts/sessions.md#sessions))
 
 | Method | What it answers | Reads |
 |---|---|---|
@@ -136,23 +136,23 @@ names who calls it today.
 | `sessions.moveToProject` | sets or clears the project override; `SessionsUpdated` | the Sessions tab |
 | `sessions.open` | focuses the session's tab, opens its run's terminal, or resumes it (`SessionsOpenResult`); a session with neither whose provider named a page is refused (`not-found`) | the Sessions tab (Open / Resume), the Live now panel (a crashed session) |
 | `sessions.dismissCrash` | takes a crashed session out of Live now; its status stays; `SessionsUpdated` | the Live now panel (×), the Sessions tab |
-| `sessions.get` | one `Session` ([Reads for Runner](../../CONTRACTS.md#reads-for-runner)) | the command (`--session`), Runner, git |
+| `sessions.get` | one `Session` ([Reads for Runner](../../contracts/session-reads.md#reads-for-runner)) | the command (`--session`), Runner, git |
 | `sessions.lastMessage` | the agent's last answer, capped at 4000 characters | Runner (result cards) |
 | `sessions.find` | sessions started exactly in a folder within a time window | Runner (runs without a pre-set id) |
-| `sessions.forRepo` | sessions at or below a folder, optionally on a branch ([The sessions contract (git)](../../CONTRACTS.md#the-sessions-contract-git)) | Pomade (git views), git |
+| `sessions.forRepo` | sessions at or below a folder, optionally on a branch ([The sessions contract (git)](../../contracts/session-reads.md#the-sessions-contract-git)) | Pomade (git views), git |
 | `sessions.liveIn` | live agent tabs and Runner agent runs at or below a folder | Pomade (merge block, In progress), `pomade-git` |
-| `sessions.ofTab` | the session bound to an agent tab ([Session of a tab](../../CONTRACTS.md#session-of-a-tab)) | the command (default target) |
-| `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows, and per agent provider the part it reported ([Agent counts](../../CONTRACTS.md#agent-counts)) | the Roster's frames |
-| `sessions.usageByDay` | what named sessions spent on each calendar day ([Usage by day](../../CONTRACTS.md#usage-by-day)) | the Sessions tab (**Days active** of a group's session), other apps |
-| `sessions.numbers` | what sessions of every kind and status cost and took in a period ([Numbers](../../CONTRACTS.md#numbers)) | the Numbers page |
+| `sessions.ofTab` | the session bound to an agent tab ([Session of a tab](../../contracts/session-reads.md#session-of-a-tab)) | the command (default target) |
+| `sessions.agentCounts` | per-agent counts over work sessions in two caller-named windows, and per agent provider the part it reported ([Agent counts](../../contracts/session-reads.md#agent-counts)) | the Roster's frames |
+| `sessions.usageByDay` | what named sessions spent on each calendar day ([Usage by day](../../contracts/session-reads.md#usage-by-day)) | the Sessions tab (**Days active** of a group's session), other apps |
+| `sessions.numbers` | what sessions of every kind and status cost and took in a period ([Numbers](../../contracts/session-reads.md#numbers)) | the Numbers page |
 
-### Live now ([Live now](../../CONTRACTS.md#live-now))
+### Live now ([Live now](../../contracts/session-reads.md#live-now))
 
 | Method | What it answers | Reads |
 |---|---|---|
 | `liveNow.list` | one row per running agent tab, Runner agent run and crashed session, whole; a tab whose provider reported it for a group is a row of its own kind, one reported on a task or in a project is no row | the Live now panel |
 
-### Roster ([Roster](../../CONTRACTS.md#roster))
+### Roster ([Roster](../../contracts/roster.md#roster))
 
 | Method | What it answers | Reads |
 |---|---|---|
@@ -160,7 +160,7 @@ names who calls it today.
 | `roster.launchSpec` | the command line for one launch (`LaunchSpec`) | Pomade, Runner, the agent page |
 | `roster.projectsFor` | the projects an agent is connected to | Runner (job form) |
 | `roster.agentsFor` | the agents connected to a project | Runner (job form) |
-| `roster.options` | every agent that can be started, its models, account, limits and what blocks it ([The project roster](../../CONTRACTS.md#the-project-roster)) | other apps |
+| `roster.options` | every agent that can be started, its models, account, limits and what blocks it ([The project roster](../../contracts/models-and-limits.md#the-project-roster)) | other apps |
 | `roster.agents` | every agent with its profile, hidden ones and orphans included | the Roster's frames |
 | `roster.connections` | every agent's connected projects in one read | the Roster's frames |
 | `roster.checkName` | whether a name can be had for a new agent (`NameVerdict`); a provider's agent id is taken | the New agent page |
@@ -176,7 +176,7 @@ names who calls it today.
 | `roster.undoRelink` | takes a re-link back from its `undo`; `{ profile }` | the Roster's menus |
 | `roster.removeOrphan` | removes an orphan's profile, never a folder; `{ agent }` | the Roster's menus |
 
-### Skills ([Skills](../../CONTRACTS.md#skills))
+### Skills ([Skills](../../contracts/skills-and-settings.md#skills))
 
 | Method | What it answers | Reads |
 |---|---|---|
@@ -185,14 +185,14 @@ names who calls it today.
 | `skills.link` | makes a symlink in an agent's `skills/`; the catalog after the write | the Skills tab |
 | `skills.unlink` | takes a symlink away; the catalog after the write | the Skills tab |
 
-### Limits ([Limits](../../CONTRACTS.md#limits))
+### Limits ([Limits](../../contracts/models-and-limits.md#limits))
 
 | Method | What it answers | Reads |
 |---|---|---|
 | `limits.list` | every account's limits as last read and how each agent stands (`LimitsAnswer`) | the Roster, Live now, the agent page |
 | `limits.refresh` | starts a round of reads and answers at once | **Read the limits now** in the Roster's popover and Live now |
 
-### Model choice ([Model choice](../../CONTRACTS.md#model-choice))
+### Model choice ([Model choice](../../contracts/models-and-limits.md#model-choice))
 
 | Method | What it answers | Reads |
 |---|---|---|
@@ -201,7 +201,7 @@ names who calls it today.
 | `settings.setAccount` | renames an account or turns **Allow automatic starts**; the settings after | the Settings page |
 | `settings.setLevelModel` | sets a level's model; the settings after | the Settings page |
 
-### Session settings ([Session settings](../../CONTRACTS.md#session-settings))
+### Session settings ([Session settings](../../contracts/skills-and-settings.md#session-settings))
 
 | Method | What it answers | Reads |
 |---|---|---|
@@ -210,12 +210,12 @@ names who calls it today.
 | `settings.addTranscriptFolder` | adds a folder to read, or says why not | the Settings page |
 | `settings.removeTranscriptFolder` | takes an added folder off the list, its files left as they are; the settings after | the Settings page |
 | `settings.setArchive` | turns the archive on or off; the settings after | the Settings page |
-| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../CONTRACTS.md#the-knowledge-graphs-folder)) | the Settings page; the Runs page |
+| `settings.graph` | the knowledge graph's folder, whether it can be used, and what it holds ([the folder](../../contracts/knowledge-graph.md#the-knowledge-graphs-folder)) | the Settings page; the Runs page |
 | `settings.setGraphFolder` | names another folder, or the usual one again | the Settings page |
-| `settings.language` | the projects the language stream is switched off for ([Language](../../CONTRACTS.md#language)) | the Settings page |
+| `settings.language` | the projects the language stream is switched off for ([Language](../../contracts/analysis.md#language)) | the Settings page |
 | `settings.setLanguage` | switches it off or on for one or several, all of them or none | the Settings page |
 
-### Agent providers ([Agent providers](../../CONTRACTS.md#agent-providers))
+### Agent providers ([Agent providers](../../contracts/agent-providers.md#agent-providers))
 
 | Method | What it does | Reads |
 |---|---|---|
@@ -233,16 +233,16 @@ without is kept and listed nowhere.
 
 | Method | What it answers | Reads |
 |---|---|---|
-| `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../CONTRACTS.md#analysis)) | the command |
+| `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../contracts/analysis.md#analysis)) | the command |
 | `analysis.text` | its prepared text, in pieces | the command |
-| `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
+| `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../contracts/analysis.md#analysis-runs)) | the command |
 | `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the page Suggestions (`retry`, `contradictions`, `settle`); the Runs page (`ask`, `retry`, `list`, `results`, `mark`); the part Analysis of a session's panel; the command; the tab's bar for its number |
 | `analysis.glance` | what there is to say of one source in a line | the part Analysis of a session's panel; the menu of a session's row |
-| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent`, `notes` | the suggestions for how to work, what the user makes of them, and the notes ([Suggestions](../../CONTRACTS.md#suggestions)) | the page Suggestions; the command; the tab's bar for its number |
-| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command; the part Analysis of a session's panel |
+| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent`, `notes` | the suggestions for how to work, what the user makes of them, and the notes ([Suggestions](../../contracts/analysis.md#suggestions)) | the page Suggestions; the command; the tab's bar for its number |
+| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../contracts/analysis.md#language)) | the command; the part Analysis of a session's panel |
 | `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command; the Runs page (`documents`, `addDocument`) |
 
-### The knowledge graph ([looking through it](../../CONTRACTS.md#looking-through-the-knowledge-graph))
+### The knowledge graph ([looking through it](../../contracts/knowledge-graph.md#looking-through-the-knowledge-graph))
 
 | Method | What it answers | Reads |
 |---|---|---|
@@ -253,7 +253,7 @@ without is kept and listed nowhere.
 `analysis/graph/page.ts` answers all three; `changes.ts` says when each signal changed last. It lays a graph out once (`lay`), and a graph never changes: an edit makes another one. Its words are in `word-index.ts`, two FTS5 tables in memory, stems and
 plain words, brought from one graph to the next by what differs, in steps between which the backend goes on. `analysis/graph/watch.ts` publishes `graph.changed`.
 
-### The map of the graph ([its contract](../../CONTRACTS.md#the-map-of-the-graph))
+### The map of the graph ([its contract](../../contracts/knowledge-graph.md#the-map-of-the-graph))
 
 | Method | What it answers | Reads |
 |---|---|---|

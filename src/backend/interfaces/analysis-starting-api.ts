@@ -1,4 +1,4 @@
-// The methods by which an analysis is started (docs/CONTRACTS.md "Starting an analysis"): params are checked here, what they mean is `analysis/starting/`'s.
+// The methods by which an analysis is started (docs/contracts/analysis.md "Starting an analysis"): params are checked here, what they mean is `analysis/starting/`'s.
 
 import type { ApiHandler } from "pomade-kit/sdk";
 

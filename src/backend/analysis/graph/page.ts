@@ -1,4 +1,4 @@
-// The knowledge graph as the user looks through it (docs/CONTRACTS.md "Looking through the knowledge graph"): added lately, search, one node with
+// The knowledge graph as the user looks through it (docs/contracts/knowledge-graph.md "Looking through the knowledge graph"): added lately, search, one node with
 // its neighbours.
 //
 // - **What a graph lacks is said, not refused.** A signal's date is its own, else that of its session; its project what it names, else its

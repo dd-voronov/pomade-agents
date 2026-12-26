@@ -1,4 +1,4 @@
-// The methods of the suggestions (docs/CONTRACTS.md "Suggestions"): params are checked here, what they mean is `analysis/work/`'s.
+// The methods of the suggestions (docs/contracts/analysis.md "Suggestions"): params are checked here, what they mean is `analysis/work/`'s.
 
 import type { ApiHandler } from "pomade-kit/sdk";
 

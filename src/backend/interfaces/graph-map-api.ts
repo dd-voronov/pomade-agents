@@ -1,4 +1,4 @@
-// The methods of the graph's map (docs/CONTRACTS.md "The map of the graph"): params are checked here, the answers are `analysis/graph/map/map.ts`'s.
+// The methods of the graph's map (docs/contracts/knowledge-graph.md "The map of the graph"): params are checked here, the answers are `analysis/graph/map/map.ts`'s.
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError, type ApiHandler } from "pomade-kit/sdk";

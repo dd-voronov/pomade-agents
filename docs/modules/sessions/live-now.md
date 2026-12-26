@@ -9,7 +9,7 @@ kind: reference
 
 The side panel the Agents strip icon (`agents`, manifest `strip`, `action: "panel"`) opens: the agents
 running now across projects and the sessions whose agent crashed, but for an agent provider's sessions on a task or in a project. One bundle serves every surface; `viewFor` renders `LiveNowPanel` for the
-panel surface. Row shapes: [CONTRACTS "Live now"](../../CONTRACTS.md#live-now).
+panel surface. Row shapes: [CONTRACTS "Live now"](../../contracts/session-reads.md#live-now).
 
 ## Rows
 

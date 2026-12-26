@@ -1,4 +1,4 @@
-// The settings behind the sessions (ARCHITECTURE §3.8; docs/CONTRACTS.md "Session settings"): which sessions are
+// The settings behind the sessions (ARCHITECTURE §3.8; docs/contracts/skills-and-settings.md "Session settings"): which sessions are
 // watched, the transcript folders the user added to the agents' own, and the archive, with the numbers the Settings
 // page shows beside each.
 //

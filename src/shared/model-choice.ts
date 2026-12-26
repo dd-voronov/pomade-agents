@@ -1,4 +1,4 @@
-// Choosing a model by difficulty and remaining limits (ARCHITECTURE §3.10, docs/CONTRACTS.md "Model
+// Choosing a model by difficulty and remaining limits (ARCHITECTURE §3.10, docs/contracts/models-and-limits.md "Model
 // choice") as the UI, the backend and other apps know it: the levels and the models they stand for, what
 // `models.choose` takes and answers, and the settings behind it.
 //

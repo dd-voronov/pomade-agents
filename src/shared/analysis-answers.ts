@@ -1,5 +1,5 @@
-// Whether an answer of the analysis' methods is well formed, for those who ask through the broker (docs/CONTRACTS.md "Analysis runs",
-// "Starting an analysis", "Language", "Suggestions", "Looking through the knowledge graph"). What a screen takes apart is looked at:
+// Whether an answer of the analysis' methods is well formed, for those who ask through the broker (docs/contracts/analysis.md "Analysis runs",
+// "Starting an analysis", "Language", "Suggestions", docs/contracts/knowledge-graph.md "Looking through the knowledge graph"). What a screen takes apart is looked at:
 // lists, the objects in them, the words that name a state; not every text in them.
 
 import type { AnalysisGlance, AnalysisList, AnalysisResults, Asked, Contradictions, Marked, Settled } from "./analysis-runs.ts";

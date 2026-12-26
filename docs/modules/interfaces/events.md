@@ -12,8 +12,8 @@ asserts both. Events are live only: a subscriber that is not connected misses th
 everyone while the backend is not connected to Pomade (logged as `events: could not publish ...`, or
 `could not publish <name>: ...` for a change notice). Nothing is read from history after a
 reconnect: a frame asks again once its subscription stands. Payloads and the full rules for B and
-C: [Published events](../../CONTRACTS.md#published-events) and
-[Subscribed events](../../CONTRACTS.md#subscribed-events).
+C: [Published events](../../contracts/events.md#published-events) and
+[Subscribed events](../../contracts/events.md#subscribed-events).
 
 ## Published
 
@@ -49,7 +49,7 @@ Subscribers name them `pomade-agents:<name>`.
   final ones from `roster.create`'s answer.
 - **`provider.ready`** asks every agent provider to report its agent and its sessions: an event is
   not replayed, and a call made before the backend serves fails, so a provider reports when it starts
-  and again at each `provider.ready` ([Agent providers](../../CONTRACTS.md#agent-providers)).
+  and again at each `provider.ready` ([Agent providers](../../contracts/agent-providers.md#agent-providers)).
 - **Events for other apps** are built in `src/backend/sessions/session-events.ts`. A session without
   a usable record is not told of (logged).
 - **Timing of C.** Every status change that other apps are told of goes through the status window
@@ -93,7 +93,7 @@ Subscribers name them `pomade-agents:<name>`.
 
 The manifest's `capabilities` (`project.read`, `agentTabs.read`, `agentTabs.write`, `tabs.open`,
 `files.read`, `project.write`) bound what the app asks of Pomade; each is named in
-[Manifest](../../CONTRACTS.md#manifest) with the call that needs it. `project.write` is used where a
+[Manifest](../../contracts/manifest-and-surfaces.md#manifest) with the call that needs it. `project.write` is used where a
 project's visible agents are written (`project.setAgents`): by the backend's Create (the `projects`
 step) and by the frame's Projects tab. `files.read` is the Settings page's folder picker.
 

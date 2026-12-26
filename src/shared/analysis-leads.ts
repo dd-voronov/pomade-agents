@@ -1,4 +1,4 @@
-// The agents that lead the runs of the analysis, as the backend, the command and the UI know them (docs/CONTRACTS.md "Starting an analysis"). The
+// The agents that lead the runs of the analysis, as the backend, the command and the UI know them (docs/contracts/analysis.md "Starting an analysis"). The
 // app runs such an agent itself, with no tab, in a session of its keeper; a tab can be opened on that session and closed again while it goes on.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.

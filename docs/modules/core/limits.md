@@ -17,8 +17,8 @@ Two features on one set of data:
   starts nothing on it.
 
 Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.9 (limits) and §3.10 (the choice). Shapes, errors and the
-exact calls: [CONTRACTS "Limits"](../../CONTRACTS.md#limits), ["Model choice"](../../CONTRACTS.md#model-choice)
-and ["Backend"](../../CONTRACTS.md#backend). Users: [Roster](../../user-guide/roster.md),
+exact calls: [CONTRACTS "Limits"](../../contracts/models-and-limits.md#limits), ["Model choice"](../../contracts/models-and-limits.md#model-choice)
+and ["Backend"](../../contracts/backend.md#backend). Users: [Roster](../../user-guide/roster.md),
 [Live now](../../user-guide/live-now.md), [Settings](../../user-guide/settings.md).
 
 ## Code
@@ -103,7 +103,7 @@ Bars and full rows say the share **used**; an account in short says the share **
 - **A refusal** is an answer with a code and, for used-up limits, the first reset that allows a start.
 - **With a project** only agents it offers are chosen; `not-in-project` when none is left.
 - **The project roster** says of each agent and model what the chooser would answer for them, so the two agree
-  ([CONTRACTS](../../CONTRACTS.md#the-project-roster)).
+  ([CONTRACTS](../../contracts/models-and-limits.md#the-project-roster)).
 - **No e-mail** is in an answer of `models.choose` or `roster.options`: a `reason` names an account as the user did, else by the
   agent's id.
 

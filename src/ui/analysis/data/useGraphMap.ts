@@ -1,4 +1,4 @@
-// The map of the graph (docs/CONTRACTS.md "The map of the graph"): the map itself, its settings, and what is asked of one map by its mark.
+// The map of the graph (docs/contracts/knowledge-graph.md "The map of the graph"): the map itself, its settings, and what is asked of one map by its mark.
 
 import { useCallback, useMemo } from "react";
 import type { HostClient, JsonValue } from "pomade-kit/sdk";

@@ -1,4 +1,4 @@
-// Looking through the knowledge graph (docs/CONTRACTS.md "Looking through the knowledge graph"): what was added lately and a search, page by
+// Looking through the knowledge graph (docs/contracts/knowledge-graph.md "Looking through the knowledge graph"): what was added lately and a search, page by
 // page, and one node with its neighbours. All follow `graph.changed` and `analysis.changed`.
 
 import { useMemo } from "react";

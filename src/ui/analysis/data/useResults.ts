@@ -1,4 +1,4 @@
-// All that came of one source, a session or a document (docs/CONTRACTS.md "Analysis runs").
+// All that came of one source, a session or a document (docs/contracts/analysis.md "Analysis runs").
 
 import { useMemo } from "react";
 import type { HostClient } from "pomade-kit/sdk";

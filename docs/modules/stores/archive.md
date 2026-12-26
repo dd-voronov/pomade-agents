@@ -56,7 +56,7 @@ the next round removes the rest by the same rules.
 ## What it keeps (`ledger.ts`)
 
 `<stateDir>/archive.json`, on this Mac only: what was removed, with files and bytes, and since when a done session without a
-date has been seen done. The fields: [CONTRACTS "Backend"](../../CONTRACTS.md#backend), "The archive". A session put back by a resume leaves
+date has been seen done. The fields: [CONTRACTS "Backend"](../../contracts/backend.md#backend), "The archive". A session put back by a resume leaves
 the ledger at the next round.
 
 `state()` answers how many sessions are old enough, how many are archived, the bytes freed, and those the last round left. Each of

@@ -1,4 +1,4 @@
-// The agent folders that belong to agent providers (`ProviderAgent.folder`, docs/CONTRACTS.md "Agent
+// The agent folders that belong to agent providers (`ProviderAgent.folder`, docs/contracts/agent-providers.md "Agent
 // providers"): where an app's own sessions sign in and leave their transcripts. Such a folder is no agent
 // of the roster (`roster.ts`), and its sessions are the provider's agent's.
 

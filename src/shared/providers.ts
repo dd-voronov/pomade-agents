@@ -1,5 +1,5 @@
 // What agent providers — apps that run agents, as Crew does — tell the Agents app, as the UI and the
-// backend both know it (docs/CONTRACTS.md "Agent providers"). The two calls a provider makes,
+// backend both know it (docs/contracts/agent-providers.md "Agent providers"). The two calls a provider makes,
 // `provider.reportAgent` and `provider.reportSessions`, their shapes and checks are the kit's; here is
 // what the app says of the reports it kept: `Session.reported`, and `provider.agents`.
 //

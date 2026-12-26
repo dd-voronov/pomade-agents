@@ -1,4 +1,4 @@
-// Suggestions for how to work, as the backend, the command and the UI know them (docs/CONTRACTS.md "Suggestions"): what the stream `work` of
+// Suggestions for how to work, as the backend, the command and the UI know them (docs/contracts/analysis.md "Suggestions"): what the stream `work` of
 // the analysis found worth changing in how the user and the agents work, its proof, and what the user made of it. Nothing here puts one into effect.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.

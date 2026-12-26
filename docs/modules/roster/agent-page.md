@@ -19,7 +19,7 @@ the tabs read and write: [agent-config](agent-config.md); the profile and the ro
   build does not know, opens `overview`; `roster/new` is never an agent. The tab is the route, so a reload
   and a restart of Pomade open the same tab (`navigate` → `tabs.setRoute`). Helpers: `agentRoute`,
   `agentPageOf`, `agentSessionsRoute`, `agentProjectOf` in `src/ui/core/routes.ts`; the routes are in
-  [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes).
+  [CONTRACTS "Surfaces and routes"](../../contracts/manifest-and-surfaces.md#surfaces-and-routes).
 - The page reads `roster.agents` / `roster.changed` like the Roster (`useRoster`), the agents' counts
   (`useAgentCounts`) and the projects (`useProjects`), and hands each tab an `AgentContext`
   (`agent-context.ts`); a tab is one file listed in `tabs.tsx` that takes it and nothing else.
@@ -107,7 +107,7 @@ agent), in two bands.
   folded behind **Show all projects** (`N more`) when more than 5.
 - **Sessions (90 d)** is the agent's work sessions in the project active in the last 90 days (`—` for none
   ever); **Last session** is the latest work session there, however long ago (`ProjectCounts` from
-  `sessions.agentCounts`, [CONTRACTS "Agent counts"](../../CONTRACTS.md#agent-counts)). A row's project name
+  `sessions.agentCounts`, [CONTRACTS "Agent counts"](../../contracts/session-reads.md#agent-counts)). A row's project name
   is a button and the whole row is a click: it navigates to `roster/<agent>/sessions?project=<id>`.
 - **Connect** and **Disconnect** (`connectAgent`, `disconnectAgent`) read the project's list with
   `project.getAgents`, edit that list and write it whole with `project.setAgents`, so a change made elsewhere

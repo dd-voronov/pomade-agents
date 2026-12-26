@@ -7,7 +7,7 @@ kind: reference
 
 # Numbers
 
-`sessions.numbers`: what the sessions cost and took in a period. Shape and rules for callers: [CONTRACTS "Numbers"](../../CONTRACTS.md#numbers).
+`sessions.numbers`: what the sessions cost and took in a period. Shape and rules for callers: [CONTRACTS "Numbers"](../../contracts/session-reads.md#numbers).
 
 ## Where each number comes from
 

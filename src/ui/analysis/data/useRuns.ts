@@ -1,4 +1,4 @@
-// The runs of the analysis and what is read by them (docs/CONTRACTS.md "Analysis runs", "Starting an analysis", "Language"): the list, the
+// The runs of the analysis and what is read by them (docs/contracts/analysis.md "Analysis runs", "Starting an analysis", "Language"): the list, the
 // documents the user dropped, and what the user starts. What is started rejects with the backend's reason; the lists follow by themselves.
 
 import { useMemo } from "react";

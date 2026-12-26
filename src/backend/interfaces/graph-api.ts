@@ -1,4 +1,4 @@
-// The methods that look through the knowledge graph (docs/CONTRACTS.md "Looking through the knowledge graph"): params are checked here, the answers are
+// The methods that look through the knowledge graph (docs/contracts/knowledge-graph.md "Looking through the knowledge graph"): params are checked here, the answers are
 // `analysis/graph/page.ts`'s.
 
 import type { JsonValue } from "pomade-kit/protocol";

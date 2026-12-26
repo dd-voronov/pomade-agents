@@ -1,4 +1,4 @@
-// The analysis of sessions as the backend, the command and other apps know it (docs/CONTRACTS.md "Analysis"): the
+// The analysis of sessions as the backend, the command and other apps know it (docs/contracts/analysis.md "Analysis"): the
 // prepared text of a session, cut into pieces, and its technical facts. Both are made by rules, without a model, from the
 // app's copy of the session.
 //

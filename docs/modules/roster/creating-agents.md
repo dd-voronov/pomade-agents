@@ -10,7 +10,7 @@ kind: reference
 A new agent is a Claude Code **folder agent** — `Agents/<name>/` with its own `CLAUDE.md`, skills and
 settings, a profile, an alias in `~/.zshrc` — made from the blank template or cloned from an existing folder
 agent. Codex-based agents are not created (the Provider field's Codex button is off). Design:
-[ARCHITECTURE](../../ARCHITECTURE.md) §3.6. Contracts: [CONTRACTS "Roster"](../../CONTRACTS.md#roster) ("Creating an
+[ARCHITECTURE](../../ARCHITECTURE.md) §3.6. Contracts: [CONTRACTS "Roster"](../../contracts/roster.md#roster) ("Creating an
 agent"). Users: [New agent](../../user-guide/new-agent.md). Code: `src/ui/roster/new-agent/`
 (`NewAgentPage.tsx`, `new-agent-model.ts`, `useNewAgent.ts`), `src/ui/roster/needs-login.ts`,
 `src/backend/roster/create-agent.ts`, `src/backend/roster/shell.ts`, `src/shared/agent-name.ts`, the shapes
@@ -61,7 +61,7 @@ Rules the page applies at once and the backend again (`nameRuleProblem`, `src/sh
 `[a-z0-9-]`, a letter or digit first, at most 64 characters, not `new`, nothing with `template` in it. The
 rest needs the disk and the shell and is asked of `roster.checkName` after a 300 ms pause in typing
 (`NAME_CHECK_DELAY_MS`); an answer about a name no longer typed is dropped, and typing is never blocked by a
-slow shell. Order and the page's words ([CONTRACTS](../../CONTRACTS.md#roster) has the table):
+slow shell. Order and the page's words ([CONTRACTS](../../contracts/roster.md#roster) has the table):
 
 | Problem | The page says |
 |---|---|

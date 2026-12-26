@@ -1,4 +1,4 @@
-// The `pomade-agents` command (ARCHITECTURE §7, CONTRACTS "Command"): what it prints and how it exits for
+// The `pomade-agents` command (ARCHITECTURE §7, docs/contracts/command.md "Command"): what it prints and how it exits for
 // the arguments it is given. It reads no file itself — every answer comes from the app's backend
 // through Pomade's broker, so the command, the UI and other apps see one truth. Sub-commands are a
 // table (`SUB_COMMANDS`); each parses its own options and fails with a `Failure`, which becomes one

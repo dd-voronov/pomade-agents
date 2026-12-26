@@ -1,4 +1,4 @@
-// What the map's cards say: of a thing, of General, of a piece, of a link, and of what two areas share (docs/CONTRACTS.md "The map of the graph").
+// What the map's cards say: of a thing, of General, of a piece, of a link, and of what two areas share (docs/contracts/knowledge-graph.md "The map of the graph").
 
 import type { MapCard, MapDated, MapLinkCard, MapLinked, MapPart, MapPieceCard, MapRef, MapThingCard, MapTieCard } from "../../../../shared/graph-map.ts";
 import type { PieceTeller } from "../page.ts";

@@ -9,8 +9,8 @@ kind: reference
 
 An agent's page ([agent-page](agent-page.md)) shows and, in two places, changes files that are the
 provider's, not the app's. This page holds those reads and writes. The roster's own file, `agent.yaml`,
-is [roster-data](roster-data.md). Shapes: [CONTRACTS "Roster"](../../CONTRACTS.md#roster) and
-["Skills"](../../CONTRACTS.md#skills). Code: `src/backend/roster/` (`agent-files.ts`, `model-config.ts`,
+is [roster-data](roster-data.md). Shapes: [CONTRACTS "Roster"](../../contracts/roster.md#roster) and
+["Skills"](../../contracts/skills-and-settings.md#skills). Code: `src/backend/roster/` (`agent-files.ts`, `model-config.ts`,
 `claude-effort.ts`, `json-keys.ts`, `provider-config.ts`, `skill-links.ts`, `skills-catalog.ts`).
 
 All methods here answer `not-found` for an agent the roster does not hold and for an orphan, and resolve
@@ -43,7 +43,7 @@ digits written as `-`); other folders show their own name (`memory-model.ts`, `f
 
 The one resolver behind `roster.modelConfig`, `roster.setModel` and the roster's own `effort` (`modelDefaults`).
 Claude Code keeps effort per model, in `modelSettings.<model>.effortLevel`; the rules are in
-[CONTRACTS](../../CONTRACTS.md) under `roster.modelConfig`. What to know when changing it:
+[CONTRACTS "Roster"](../../contracts/roster.md#roster) under `roster.modelConfig`. What to know when changing it:
 
 - **When an alias moves to a new version**, update `CLAUDE_ALIASES` (`src/shared/model-choices.ts`). Until then
   the alias's own entry still reads and writes right. A full-name entry of the new version, which `/effort`
@@ -101,7 +101,7 @@ A skill is on for an agent when `<configDir>/skills/<name>` is a symlink to a sk
 The **skills catalog** (`skills.catalog`, `skills-catalog.ts`) lists the skills of the listed skill folders
 and every Claude Code agent's `skills/` entries; it is read from disk on request. The folder list and the
 Settings page that edits it belong to the Settings page ([ARCHITECTURE](../../ARCHITECTURE.md) §3.8,
-[CONTRACTS "Skills"](../../CONTRACTS.md#skills)); the agent page only reads the catalog and links.
+[CONTRACTS "Skills"](../../contracts/skills-and-settings.md#skills)); the agent page only reads the catalog and links.
 
 ## Invariants
 

@@ -8,7 +8,7 @@ kind: reference
 # How we work
 
 The stream `work` looks at how the user and the agents worked, and makes **suggestions**: rules, or changes of a skill, tool or setting, each with its proof. The user accepts or
-refuses them. The app puts none into effect: the accepted ones go to an agent as one text. Weak signs stay as **notes** for the next runs. Shapes and methods: [CONTRACTS "Suggestions"](../../CONTRACTS.md#suggestions). The frame of
+refuses them. The app puts none into effect: the accepted ones go to an agent as one text. Weak signs stay as **notes** for the next runs. Shapes and methods: [CONTRACTS "Suggestions"](../../contracts/analysis.md#suggestions). The frame of
 the runs: [runs](runs.md). Its skill: `analysis-work` ([skills](skills.md)). Code: `src/backend/analysis/work/`, `src/shared/suggestions.ts`, `src/command/analysis-suggestions.ts`.
 
 ## A run

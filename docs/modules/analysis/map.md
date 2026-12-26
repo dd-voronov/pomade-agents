@@ -8,7 +8,7 @@ kind: reference
 # The map of the graph
 
 The whole [knowledge graph](../../KNOWLEDGE-GRAPH.md) as one map: every piece of knowledge is a dot, the things that many pieces are linked to are areas.
-Methods and shapes: [CONTRACTS "The map of the graph"](../../CONTRACTS.md#the-map-of-the-graph). Code: `src/backend/analysis/graph/map/`, `src/shared/graph-map.ts`.
+Methods and shapes: [CONTRACTS "The map of the graph"](../../contracts/knowledge-graph.md#the-map-of-the-graph). Code: `src/backend/analysis/graph/map/`, `src/shared/graph-map.ts`.
 
 ## How places are found
 

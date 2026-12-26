@@ -1,4 +1,4 @@
-// Sessions as the UI and the backend both know them (docs/CONTRACTS.md "Sessions"): what the
+// Sessions as the UI and the backend both know them (docs/contracts/sessions.md "Sessions"): what the
 // backend learns from the providers' transcript stores (the summary, ARCHITECTURE §2.2–2.3), the session
 // record the app keeps for each one (ARCHITECTURE §4), the project(s) it shows in (ARCHITECTURE §2.6), its live
 // state (ARCHITECTURE §2.4), the methods that answer and change them and the event that says they changed.

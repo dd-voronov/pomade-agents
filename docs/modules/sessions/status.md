@@ -11,7 +11,7 @@ A session has a **status**, which is kept, and a **live state**, which is detect
 ([session-data](session-data.md#live-state-and-bound-tabs)). The user sets the status, and the app moves it by itself when a session ends, goes on or
 has its task closed. The **kind** of the session decides what an end does to it. A **crash** changes no status: it waits for the
 user. The design, with the tables of moves and kinds: [ARCHITECTURE](../../ARCHITECTURE.md) §2.4. Which event means what:
-[CONTRACTS "Sessions"](../../CONTRACTS.md#sessions), "Moves".
+[CONTRACTS "Sessions"](../../contracts/sessions.md#sessions), "Moves".
 
 | File (`src/backend/sessions/`) | Does |
 |---|---|
@@ -95,7 +95,7 @@ when, and Live now shows the session as Needs you ([live-now](live-now.md)).
 - **A session listed only for its crash** ([watched](../core/session-settings.md#which-sessions-are-watched)) leaves the list with it: the answer
   of the change does not hold it, so its row goes, its panel closes and no Undo is offered.
 
-What Pomade calls a crash and what the app cannot know: [CONTRACTS "Crashes"](../../CONTRACTS.md#crashes).
+What Pomade calls a crash and what the app cannot know: [CONTRACTS "Crashes"](../../contracts/sessions.md#crashes).
 
 ## What other apps hear
 

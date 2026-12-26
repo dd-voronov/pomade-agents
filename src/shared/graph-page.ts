@@ -1,4 +1,4 @@
-// The knowledge graph as it is looked through (docs/CONTRACTS.md "Looking through the knowledge graph"): what was added lately, what is known of
+// The knowledge graph as it is looked through (docs/contracts/knowledge-graph.md "Looking through the knowledge graph"): what was added lately, what is known of
 // something, and one node with its neighbours.
 //
 // What a graph does not hold (a quote, a date, a project) is `null`, never an error, and so is a node that is gone. The shapes are type

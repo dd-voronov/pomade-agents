@@ -1,4 +1,4 @@
-// The agents that lead the runs of the analysis, with no tab (docs/CONTRACTS.md "Starting an analysis"): which go on, how the last ones ended, and the
+// The agents that lead the runs of the analysis, with no tab (docs/contracts/analysis.md "Starting an analysis"): which go on, how the last ones ended, and the
 // two things the user does with one: open a tab on its session, and stop it.
 
 import { useCallback, useState } from "react";

@@ -1,4 +1,4 @@
-// The methods of the analysis' runs (docs/CONTRACTS.md "Analysis runs"): params are checked here, what they mean is `analysis/runs/`'s.
+// The methods of the analysis' runs (docs/contracts/analysis.md "Analysis runs"): params are checked here, what they mean is `analysis/runs/`'s.
 
 import { isAbsolute } from "node:path";
 

@@ -1,4 +1,4 @@
-// The settings of the analysis beside its schedule (docs/CONTRACTS.md "The knowledge graph's folder", "Language"): where the graph is, and
+// The settings of the analysis beside its schedule (docs/contracts/knowledge-graph.md "The knowledge graph's folder", docs/contracts/analysis.md "Language"): where the graph is, and
 // for which projects the user's language is studied.
 
 import { useCallback } from "react";

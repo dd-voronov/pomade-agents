@@ -1,4 +1,4 @@
-// How an analysis is started, as the backend, the command and the UI know it (docs/CONTRACTS.md "Starting an analysis"): now, by a Runner job's
+// How an analysis is started, as the backend, the command and the UI know it (docs/contracts/analysis.md "Starting an analysis"): now, by a Runner job's
 // schedule, and once more for what was read already.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.

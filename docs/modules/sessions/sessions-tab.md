@@ -11,9 +11,9 @@ kind: reference
 filters, the checks, the open menu and the toast, and hands them to presentational components. Every
 rule lives in a pure `*-model.ts` file beside it; components only draw. The data comes from
 `useSessions` (below); changes go out through `useStatusChange`, `useKindChange`, `useSessionEdits` and
-`useOpenSession`, each an `apps.call` to the app's own backend ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)).
+`useOpenSession`, each an `apps.call` to the app's own backend ([CONTRACTS "Sessions"](../../contracts/sessions.md#sessions)).
 Backend side: [session-data](session-data.md). The tab's route grammar (`sessions`, `sessions/<id>`,
-`project=…` for whose sessions, `sessions?agent=<id>&startedBy=<app id>`) is in [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes);
+`project=…` for whose sessions, `sessions?agent=<id>&startedBy=<app id>`) is in [CONTRACTS "Surfaces and routes"](../../contracts/manifest-and-surfaces.md#surfaces-and-routes);
 the layout intent is [ARCHITECTURE](../../ARCHITECTURE.md) §2.7, the counting rule §2.9.
 
 ## Data in the UI
@@ -84,7 +84,7 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
 - **The agent page's Sessions tab** is not this table: it lists one agent's sessions across every
   project from the same `useSessions` copy and the same row formatters (`table-model.ts`), and its
   Project filter is the route `roster/<agent>/sessions?project=<id>` ([CONTRACTS "Surfaces and
-  routes"](../../CONTRACTS.md#surfaces-and-routes)). Its **Open in Sessions** button opens this list with
+  routes"](../../contracts/manifest-and-surfaces.md#surfaces-and-routes)). Its **Open in Sessions** button opens this list with
   the Agent filter preset, of the project chosen there or of all projects. The page itself is the roster
   module's.
 
@@ -141,7 +141,7 @@ One path: `useStatusMoves.move(ids, status, from)` → `useStatusChange.change` 
 
 A session with `crashedAt` shows as Needs you (`shownLive`) with "…, when its agent crashed"; the panel's live line says when,
 with **Dismiss** (`sessions.dismissCrash`), which the row menu has too. Resume and another status set by hand end it as well
-([CONTRACTS "Crashes"](../../CONTRACTS.md#crashes)).
+([CONTRACTS "Crashes"](../../contracts/sessions.md#crashes)).
 
 ## Rename and Move to project
 
@@ -225,7 +225,7 @@ toast. A tab or a run that has it still opens.
 
 ## Sessions an agent provider runs
 
-`Session.reported` ([CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers)); rules in
+`Session.reported` ([CONTRACTS "Agent providers"](../../contracts/agent-providers.md#agent-providers)); rules in
 `reported-model.ts`, drawn by `SessionMark.tsx` and `StartedBy.tsx`. Reported texts are another app's data:
 shown as text, the icon only as an image (`ProviderIcon`). No role is known by name.
 

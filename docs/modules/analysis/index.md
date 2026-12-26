@@ -8,7 +8,7 @@ kind: reference
 # analysis
 
 What the app makes of a session for whoever studies it: the **prepared text**, the conversation as an agent can read it, and the **facts**,
-its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), each led by [an agent with no tab](leads.md), by [the skills](skills.md); one stream looks at [how we work](how-we-work.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
+its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), each led by [an agent with no tab](leads.md), by [the skills](skills.md); one stream looks at [how we work](how-we-work.md). The shapes and methods are in [CONTRACTS "Analysis"](../../contracts/analysis.md#analysis); this page
 says how they come about. What many sessions cost and took by period is in [numbers](numbers.md); the graph as [a map](map.md); the screens in [the UI](ui.md). Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
 
 **The whole workflow in one picture:** [workflow.html](workflow.html), to open in a browser. Who changes the workflow of the analysis (streams, steps, who does them, what passes

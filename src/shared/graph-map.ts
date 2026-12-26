@@ -1,4 +1,4 @@
-// The map of the knowledge graph (docs/CONTRACTS.md "The map of the graph"): the whole graph as areas, dots and links, asked for in parts.
+// The map of the knowledge graph (docs/contracts/knowledge-graph.md "The map of the graph"): the whole graph as areas, dots and links, asked for in parts.
 //
 // - **The backend holds the map, the page what is on its screen.** `graph.map` gives the areas; everything else is asked for as it comes into view.
 // - **One map has one mark.** `GraphMap.map` stands for the graph, for what is hidden and for the day ("new" depends on it). Every other question names the

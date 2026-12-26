@@ -1,4 +1,4 @@
-// What sessions, their sub-agents included, spent on each calendar day (docs/CONTRACTS.md "Usage by day").
+// What sessions, their sub-agents included, spent on each calendar day (docs/contracts/session-reads.md "Usage by day").
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
 

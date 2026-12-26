@@ -17,7 +17,7 @@ map of the parts that belong to no single feature.
 build copies it into `dist/`; the backend imports the same file for its id and version
 (`src/backend/main.ts`); the harness reads it too (`harness/app.ts`). `src/shared/manifest.test.ts`
 fails when `package.json`'s version, the `api` list or the handlers `createApi` serves drift from it.
-Key by key, with the capability rationale: [CONTRACTS "Manifest"](../../CONTRACTS.md#manifest).
+Key by key, with the capability rationale: [CONTRACTS "Manifest"](../../contracts/manifest-and-surfaces.md#manifest).
 
 Rules easy to break:
 
@@ -65,7 +65,7 @@ below a view, so no feature parses a route itself:
 | `analysis/graph[/<node>]?session-id=<id>&outcome=new` | the Graph searched by keys: `session-name` or `session-id`, and `outcome` | `graphRoute`, `graphKeysOf` |
 | `settings` | the app's Settings page | `SETTINGS_ROUTE` |
 
-Table of surfaces, routes and views: [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes).
+Table of surfaces, routes and views: [CONTRACTS "Surfaces and routes"](../../contracts/manifest-and-surfaces.md#surfaces-and-routes).
 
 How a tab's route moves (`usePlaces.ts`, `places.ts`, `App.tsx`, `TabView.tsx`):
 
@@ -143,7 +143,7 @@ stops it on quit and on an update with `SIGTERM`, and kills it after 10 s (`stop
 on a quit ends [the agents that lead runs](../analysis/leads.md#when-pomade-quits-updates-or-opens-another-workspace), ends the reads of the limits under way,
 publishes the status changes still inside their window first, closes the connection, removes the
 run record and exits 0. The backend outlives a Pomade restart: it logs "Pomade went away; reconnecting"
-and serves again when the socket is back. Details: [CONTRACTS "Backend"](../../CONTRACTS.md#backend).
+and serves again when the socket is back. Details: [CONTRACTS "Backend"](../../contracts/backend.md#backend).
 
 The UI side of the same life: `useBackendInfo` asks the app's own `app.info` through the broker
 (`apps.call`, 2 s timeout), every 15 s while it answers and every 1 s while it does not; `BackendStatus`
@@ -166,7 +166,7 @@ the Pomade smoke's "installed" run catches.
 | Home | `HOME` | the built-in agents' stores (`~/.claude`, `~/.codex`) and `~/.zshrc` |
 
 Rules: caches never go in the data folder (it syncs across devices); the app writes the data folder
-through the backend itself, not the Host API's file methods (files, formats and guarantees: [CONTRACTS "Backend"](../../CONTRACTS.md#backend),
+through the backend itself, not the Host API's file methods (files, formats and guarantees: [CONTRACTS "Backend"](../../contracts/backend.md#backend),
 "App data"); with no workspace there are no records and no profiles, and the answers say why
 (`recordsOff`, `profilesOff`). The run record names the live process; a record left behind names a
 backend that crashed. `removeRunRecord` removes only its own pid's record. `app.info` reports these
@@ -252,8 +252,8 @@ keeps the links; every change offers Undo.
   frame takes the catalog its answer carries. The agent page's Skills tab uses the same hook
   ([roster](../roster/index.md)).
 
-Interfaces: [CONTRACTS "Skills"](../../CONTRACTS.md#skills) and
-["Model choice"](../../CONTRACTS.md#model-choice). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.8, §3.10.
+Interfaces: [CONTRACTS "Skills"](../../contracts/skills-and-settings.md#skills) and
+["Model choice"](../../contracts/models-and-limits.md#model-choice). Design: [ARCHITECTURE](../../ARCHITECTURE.md) §3.8, §3.10.
 
 Tests that touch this page's parts: `routes.test.ts`, `places.test.ts`, `skill-folders.test.ts`,
 `settings-copy.test.ts`, `model-settings.test.ts`, `model-choice-copy.test.ts` (unit); the e2e specs

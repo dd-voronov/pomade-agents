@@ -9,8 +9,8 @@ kind: reference
 
 `src/backend/sessions/` joins what the stores know (`SessionSummary`, from the `stores` module) with
 what the app keeps (the record), what Pomade says (projects, agent tabs, Runner runs) and what an agent
-provider reported into one `Session` per id ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)); `src/backend/records/` is the
-files. Wiring and lifetime: `src/backend/core/backend.ts` ([CONTRACTS "Backend"](../../CONTRACTS.md#backend)).
+provider reported into one `Session` per id ([CONTRACTS "Sessions"](../../contracts/sessions.md#sessions)); `src/backend/records/` is the
+files. Wiring and lifetime: `src/backend/core/backend.ts` ([CONTRACTS "Backend"](../../contracts/backend.md#backend)).
 What moves a status, kinds and crashes: [status](status.md). UI side: [sessions-tab](sessions-tab.md), [live-now](live-now.md).
 
 ## Records on disk
@@ -74,7 +74,7 @@ session at a time, reconsidered once done.
 ## A session's agent
 
 `summary.agent` is the agent whose profile holds the session's store, not the name of the folder
-the transcript is in ([CONTRACTS "Sessions"](../../CONTRACTS.md), "A session's agent"). Each store
+the transcript is in ([CONTRACTS "Sessions"](../../contracts/sessions.md#sessions), "A session's agent"). Each store
 root carries its config folder and the folder's own agent (`StoreRoot.configDir`, `.folderAgent`,
 `stores/roots.ts`); the roster answers `storeAgent(root)` from every agent's answering profile's
 resolved `configDir` (absolute, normalized): the folder's own agent when it is among those naming
@@ -133,12 +133,12 @@ answers `Session.tab` — a live tab before an exited one, then the first listed
 Open / Resume, the rename retitle and the Live now click use. The other direction, `ofTab(tabId)`, answers
 `{ sessionId }` for an agent tab Pomade lists (`sessionId` `null` before its first prompt) and `null` for any
 other id; `sessions.ofTab` turns that into `{ agentTab, session }` and the `pomade-agents` command's default
-target uses it ([CONTRACTS "Session of a tab"](../../CONTRACTS.md#session-of-a-tab),
+target uses it ([CONTRACTS "Session of a tab"](../../contracts/session-reads.md#session-of-a-tab),
 [interfaces](../interfaces/api.md#session-of-a-tab)).
 
 ## Names are tab names
 
-`tab-titles.ts`, [CONTRACTS "Sessions"](../../CONTRACTS.md#sessions) "Tab titles". A rename retitles every tab bound to
+`tab-titles.ts`, [CONTRACTS "Sessions"](../../contracts/sessions.md#sessions) "Tab titles". A rename retitles every tab bound to
 the session (`agentTabs.setTitle`; `null` marks it unnamed: Pomade draws the agent's name in italics with the
 unnamed dot). A tab the user renamed (`titleSource: "user"`) renames its session. A tab that gets bound to
 a session — first session, after `/clear`, an in-session `/resume`, a resume in a new tab, a tab
@@ -156,7 +156,7 @@ way is applied, and one that already shows what it should is left alone. Specs: 
 ## Agent providers
 
 Another app that runs agents reports its one agent and its sessions; this app calls no provider. The
-calls, shapes, checks and rules: [CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers); the
+calls, shapes, checks and rules: [CONTRACTS "Agent providers"](../../contracts/agent-providers.md#agent-providers); the
 design: [ARCHITECTURE](../../ARCHITECTURE.md) §2.10.
 
 - **Keeping** — `reports.ts` holds `provider.reportAgent` and `provider.reportSessions`: a session is the
@@ -178,18 +178,18 @@ Tests: `reports.test.ts`, `rules.test.ts`, `provider-reports.spec.ts`. Tickets: 
 ## Work-session rule
 
 `isWorkSession` (`src/shared/work-sessions.ts`), the only place ([ARCHITECTURE](../../ARCHITECTURE.md) §2.9,
-[CONTRACTS "Sessions"](../../CONTRACTS.md#sessions) "Work session"): a session is a work session unless
+[CONTRACTS "Sessions"](../../contracts/sessions.md#sessions) "Work session"): a session is a work session unless
 its record's status is `done-skip`; one without a record counts. `session-data.ts` sets `Session.work`
 whenever it joins a session, so a status change changes it like any field and the revision moves.
 Every count and sum reads the field: the Sessions tab's header and group sums
 ([sessions-tab](sessions-tab.md) "Scope, groups, counts"), the command's `work session` line
-(`src/command/session-text.ts`), and `sessions.agentCounts` ([CONTRACTS "Agent counts"](../../CONTRACTS.md#agent-counts)).
+(`src/command/session-text.ts`), and `sessions.agentCounts` ([CONTRACTS "Agent counts"](../../contracts/session-reads.md#agent-counts)).
 `agentCounts` (same file) tallies per agent, from the whole session list: last activity, work sessions
 and the known ~$ spent within the caller's week (sub-agents' included, whenever the session began, so an
 agent may have a cost and no session), and per project (`attribution.projects`, `[]` → the Workspace
 bucket; a shared-folder session counts in each) the sessions within the caller's window and the last
 activity ever; `providerCounts` tallies the part of the same sessions each provider reported, split by its
-roles ([CONTRACTS "Agent counts"](../../CONTRACTS.md#agent-counts)); `agentsWithSessions` lists every agent with a session of any status, which is how the
+roles ([CONTRACTS "Agent counts"](../../contracts/session-reads.md#agent-counts)); `agentsWithSessions` lists every agent with a session of any status, which is how the
 Roster knows an agent never ran. The windows are the caller's, never the rule's. A hidden session is a
 work session here: only the Sessions tab leaves it out of its own count. Specs: `work-sessions.spec.ts`,
 `work-sessions.test.ts`. Tickets: T-033.
@@ -219,7 +219,7 @@ Tickets: T-010, T-061.
 
 ## Events B and C
 
-`session-events.ts`, `status-window.ts` ([CONTRACTS "Published events"](../../CONTRACTS.md#published-events)).
+`session-events.ts`, `status-window.ts` ([CONTRACTS "Published events"](../../contracts/events.md#published-events)).
 **C** `session.statusChanged` goes out `STATUS_WINDOW_MS` = 5 s after the session's last change — the
 user's or a move of the app's that other apps are told of ([status](status.md#what-other-apps-hear)) — and a
 change inside the window restarts it and keeps the first `from`, one that brings the status back to
@@ -247,7 +247,7 @@ ends; Runner tells of every running agent run by `run.waiting` once the backend 
 on a branch, newest first, only those answerable in full — folder, both times and a usable record;
 `sessions.liveIn`: what runs at or below a folder now) and `for-runner.ts` (`sessions.find`: sessions
 started in one folder within a time window). All compare real paths. Contracts: [CONTRACTS "The sessions
-contract (git)"](../../CONTRACTS.md#the-sessions-contract-git), ["Reads for Runner"](../../CONTRACTS.md#reads-for-runner).
+contract (git)"](../../contracts/session-reads.md#the-sessions-contract-git), ["Reads for Runner"](../../contracts/session-reads.md#reads-for-runner).
 Specs: `for-git.spec.ts`, `for-runner.spec.ts`, `records.spec.ts`.
 
 Tickets: T-004, T-005, T-010, T-011, T-013, T-015, T-027, T-030, T-033, T-036, T-060, T-064, T-070, T-071, T-072, T-073, T-076.

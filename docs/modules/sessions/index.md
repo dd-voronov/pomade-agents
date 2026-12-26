@@ -13,8 +13,9 @@ sessions count. Code: `src/ui/sessions/`, `src/backend/sessions/`, `src/backend/
 in `src/shared/sessions.ts`, `src/shared/session-kinds.ts`, `src/shared/providers.ts`, `src/shared/live-now.ts` and
 `src/shared/work-sessions.ts`; the Sessions routes in `src/ui/core/routes.ts`; end-to-end specs in `e2e/`.
 Reads the `stores` module's session summaries; the published API and events are in
-[CONTRACTS](../../CONTRACTS.md) ("Sessions", "Live now", "Agent providers", "Agent counts", "Published
-events"); the design is [ARCHITECTURE](../../ARCHITECTURE.md) §2.4–2.10. For users:
+[CONTRACTS](../../CONTRACTS.md) (["Sessions"](../../contracts/sessions.md#sessions), ["Live now"](../../contracts/session-reads.md#live-now),
+["Agent providers"](../../contracts/agent-providers.md#agent-providers), ["Agent counts"](../../contracts/session-reads.md#agent-counts),
+["Published events"](../../contracts/events.md#published-events)); the design is [ARCHITECTURE](../../ARCHITECTURE.md) §2.4–2.10. For users:
 [user guide](../../user-guide/index.md).
 
 **Work sessions.** Every count and sum the app shows is over work sessions: a session is one unless its

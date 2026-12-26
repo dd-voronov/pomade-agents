@@ -10,7 +10,7 @@ kind: reference
 A **lead** is the agent that leads a run of the analysis. Run now, Analyze, Run optimization and `pomade-agents analysis run` start it, and the app runs it itself: with no tab, in a session of the app's
 **keeper**. A tab can be opened on that session and closed again; the lead goes on either way. A run that [Runner's schedule](runs.md#by-runners-schedule) starts is Runner's, in Runner's keeper.
 
-Code: `src/backend/analysis/leads/`, `src/keeper/entry.ts`, `src/shared/analysis-leads.ts`. Shapes: [CONTRACTS "Starting an analysis"](../../CONTRACTS.md#starting-an-analysis).
+Code: `src/backend/analysis/leads/`, `src/keeper/entry.ts`, `src/shared/analysis-leads.ts`. Shapes: [CONTRACTS "Starting an analysis"](../../contracts/analysis.md#starting-an-analysis).
 
 | File | What |
 |---|---|

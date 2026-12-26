@@ -1,4 +1,4 @@
-// When each signal of a graph was added or changed last, and by what (docs/CONTRACTS.md "Looking through the knowledge graph").
+// When each signal of a graph was added or changed last, and by what (docs/contracts/knowledge-graph.md "Looking through the knowledge graph").
 //
 // A graph says nothing of times. What the app wrote it knows to the second, from its finds; of the rest there is only the day of the session it
 // comes from, which is no later than the day it was added. So the two stand in one order, and each says which it is. A graph does show that a

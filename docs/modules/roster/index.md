@@ -22,7 +22,8 @@ report in `src/backend/sessions/reports.ts` and `provider-starts.ts`, routes in 
 handlers in `src/backend/interfaces/api.ts` ([interfaces](../interfaces/index.md)). Specs:
 `e2e/roster*.spec.ts`, `e2e/agent-*.spec.ts`, `e2e/create-agent.spec.ts`, `e2e/clone-agent.spec.ts`,
 `e2e/provider-card.spec.ts`, unit tests beside the code. Interfaces:
-[CONTRACTS "Roster", "Agent providers", "Agent counts", "Skills"](../../CONTRACTS.md#roster); design:
+CONTRACTS ["Roster"](../../contracts/roster.md#roster), ["Agent providers"](../../contracts/agent-providers.md#agent-providers),
+["Agent counts"](../../contracts/session-reads.md#agent-counts), ["Skills"](../../contracts/skills-and-settings.md#skills); design:
 [ARCHITECTURE](../../ARCHITECTURE.md) §3. For users: [Roster](../../user-guide/roster.md),
 [Agent page](../../user-guide/agent-page.md), [New agent](../../user-guide/new-agent.md). The app's Settings
 page with the skill folders is the Settings page's own ([ARCHITECTURE](../../ARCHITECTURE.md) §3.8); this

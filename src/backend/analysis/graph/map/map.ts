@@ -1,4 +1,4 @@
-// The map of the graph as it is asked for (docs/CONTRACTS.md "The map of the graph"; how it is made: docs/modules/analysis/map.md).
+// The map of the graph as it is asked for (docs/contracts/knowledge-graph.md "The map of the graph"; how it is made: docs/modules/analysis/map.md).
 //
 // - **Nothing is laid out until somebody asks** for a map, and all of it is let go when nobody has asked for `IDLE_MS`.
 // - **One map at a time.** It is made in slices, so that the backend answers others meanwhile, and questions about the map before are answered until

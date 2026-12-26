@@ -1,4 +1,4 @@
-// The suggestions for the user's documents and what the user makes of them (docs/CONTRACTS.md "Suggestions"). A change resolves the
+// The suggestions for the user's documents and what the user makes of them (docs/contracts/analysis.md "Suggestions"). A change resolves the
 // suggestion after it and rejects with the backend's reason; the list follows by itself.
 
 import { useMemo } from "react";

@@ -1,4 +1,4 @@
-// When the analysis runs by itself (docs/CONTRACTS.md "Starting an analysis"): the two Runner jobs, how much a run takes, and what "how we
+// When the analysis runs by itself (docs/contracts/analysis.md "Starting an analysis"): the two Runner jobs, how much a run takes, and what "how we
 // work" optimizes for.
 
 import { useCallback } from "react";

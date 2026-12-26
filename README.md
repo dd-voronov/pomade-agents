@@ -7,7 +7,7 @@ Pomade runs. Both are built on `pomade-kit`.
 
 Part of the Pomade family — the platform and its rules live in the sibling repo `Pomade`
 (`docs/PLATFORM.md`, `docs/HOST-API.md`). Architecture: `docs/ARCHITECTURE.md`.
-The app's own interfaces: `docs/CONTRACTS.md`.
+The app's own interfaces: `docs/CONTRACTS.md`, the index of the docs in `docs/contracts/`.
 
 ## Scripts
 

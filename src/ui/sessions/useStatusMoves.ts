@@ -2,7 +2,7 @@
 // menu, a drag — and the toast each change shows: the session by name (or "N sessions") and the
 // status, with Undo for `TOAST_MS` (`useToast.ts`). Undo sets each session's earlier status back; the backend holds
 // `session.statusChanged` for 5 s after a session's last change, and a status back where it was
-// when that window ends publishes nothing (CONTRACTS "Published events"), so the toast leaves
+// when that window ends publishes nothing (docs/contracts/events.md "Published events"), so the toast leaves
 // before that window can close. A refused change made outside the panel says why in the toast.
 
 import { useCallback, useRef } from "react";

@@ -1,5 +1,5 @@
 // `pomade-agents analysis start | next | work | hand-in | …`: how agents get the work of the analysis and hand in what they found, and how to see
-// and correct what came of it (docs/CONTRACTS.md "Analysis runs"). Each prints one JSON document; texts to read and results go
+// and correct what came of it (docs/contracts/analysis.md "Analysis runs"). Each prints one JSON document; texts to read and results go
 // through files or standard input, so no agent has to carry them in a command line.
 
 import { join, resolve } from "node:path";

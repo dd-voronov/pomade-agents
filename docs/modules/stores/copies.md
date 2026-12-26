@@ -9,7 +9,7 @@ kind: reference
 
 An agent may delete its old transcripts. The app keeps a copy of each session's, so the session stays in the list with
 its name, cost and messages, and can still be resumed. Code: `src/backend/copies/`. The files, their fields and the
-timings: [CONTRACTS "Backend"](../../CONTRACTS.md#backend), "Transcript copies". How the session store reads a
+timings: [CONTRACTS "Backend"](../../contracts/backend.md#backend), "Transcript copies". How the session store reads a
 session from its copy: [stores](index.md#from-the-copies). What removes originals: [the archive](archive.md).
 
 | File | Does |

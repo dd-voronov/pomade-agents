@@ -8,7 +8,7 @@ kind: reference
 # The runs of the analysis
 
 Agents read sessions, and the app keeps what they find. The app says what is to be read, gives each step of it to an agent, checks what comes back and
-writes it down. The agents reach it only through `pomade-agents analysis …`. Shapes, methods and exit statuses: [CONTRACTS "Analysis runs"](../../CONTRACTS.md#analysis-runs).
+writes it down. The agents reach it only through `pomade-agents analysis …`. Shapes, methods and exit statuses: [CONTRACTS "Analysis runs"](../../contracts/analysis.md#analysis-runs).
 What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs/`, `src/backend/analysis/starting/`, `src/shared/analysis-runs.ts`, `src/command/analysis-runs.ts`.
 
 ## Words
@@ -147,7 +147,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 ## The language step
 
 One step, `language`: an agent reads both sides of a conversation, or a document, and hands in what a native speaker would have written another way, and the user's own style with its situation.
-The app judges no progress: it keeps the finds, and others read them with [`analysis.language`](../../CONTRACTS.md#language).
+The app judges no progress: it keeps the finds, and others read them with [`analysis.language`](../../contracts/analysis.md#language).
 
 `material`: `session` (`id`, `name`, `project`) or `document`, `for`, `situation`; `habits` named before, with their counts, so that one habit keeps one name; `atMost`, 40 finds. Files: `text.txt`;
 `drafts.txt`, with the agents' drafts from before the piece that the user changed in it.
@@ -197,7 +197,7 @@ The app judges no progress: it keeps the finds, and others read them with [`anal
 ## Starting a run
 
 `STARTS` (`starting/starts.ts`) has what can be started: `sessions`, all that waits, and `work`, how we work. Each has its leading skill, its streams, its job file and its first time; one more is one more entry.
-Shapes: [CONTRACTS "Starting an analysis"](../../CONTRACTS.md#starting-an-analysis).
+Shapes: [CONTRACTS "Starting an analysis"](../../contracts/analysis.md#starting-an-analysis).
 
 **The first message** is the same from the app and from Runner: a fixed line, `[pomade-agents] context (not the user): an analysis of sessions`, then the skill by its path and the command to begin with.
 The agent has it as it is. Handed over in a Pomade tab it is one paste, which Claude Code records in `<pasted_content>` tags.
@@ -222,7 +222,7 @@ it. A user who takes the line out of the job's text gets a session known only by
 | `work` | `how-we-work.md` | off, Sundays at 4:00 |
 
 - **The file is the truth** (`starting/schedules.ts`): it is read at each question, and nothing of it is kept elsewhere. A change of it is told by `analysis.changed`.
-- **A change** touches `enabled` and the trigger only (`starting/job-file.ts`). It takes [every schedule Runner's form can make](../../CONTRACTS.md#starting-an-analysis), read and written with `pomade-kit/schedule`. Any other one is told in words with `schedule: null`, and stays until one is set; the switch leaves it.
+- **A change** touches `enabled` and the trigger only (`starting/job-file.ts`). It takes [every schedule Runner's form can make](../../contracts/analysis.md#starting-an-analysis), read and written with `pomade-kit/schedule`. Any other one is told in words with `schedule: null`, and stays until one is set; the switch leaves it.
 - **Written** through a file beside it that takes its place, only while it still says what was read. Runner has no lock to share, so it is looked at again 200 ms later and the change made once more if Runner's write took it back.
 - **The file is made** by the first switch or schedule set, or by `analysis job --write`. Without `Apps/pomade-runner` nothing is made. One that cannot be understood is told of and stays.
 - **How many sources a run takes** (`analysisSessions`; `sessionsPerRun` in the answers) counts every session and every document as one, however many streams read it and however long it is. A run of `work` does not go by it: it takes up to 100 projects.

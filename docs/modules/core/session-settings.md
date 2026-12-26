@@ -10,7 +10,7 @@ kind: reference
 Three settings decide which sessions the app shows and what it does with old ones: which sessions are watched, which
 folders beside the agents' own are read, and whether [the archive](../stores/archive.md) is on. Code: `src/backend/settings/`, `src/ui/settings/`,
 shapes in `src/shared/session-settings.ts`. The methods, params and refusals:
-[CONTRACTS "Session settings"](../../CONTRACTS.md#session-settings). The page as a whole: [app shell](app-shell.md#settings).
+[CONTRACTS "Session settings"](../../contracts/skills-and-settings.md#session-settings). The page as a whole: [app shell](app-shell.md#settings).
 
 | File | Does |
 |---|---|

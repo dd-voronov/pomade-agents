@@ -1,4 +1,4 @@
-// Runner's agent runs in the session data (ARCHITECTURE §2.4, §5, §6; docs/CONTRACTS.md "Subscribed
+// Runner's agent runs in the session data (ARCHITECTURE §2.4, §5, §6; docs/contracts/events.md "Subscribed
 // events"), from its `run.started` / `run.waiting` / `run.finished` — the app never calls Runner (PLATFORM
 // rule 4).
 //

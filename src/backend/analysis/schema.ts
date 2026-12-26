@@ -1,4 +1,4 @@
-// The tables of the analysis database (docs/CONTRACTS.md "Analysis database").
+// The tables of the analysis database (docs/contracts/analysis.md "Analysis database").
 //
 // `MIGRATIONS[n]` brings a database of version n to n + 1. One that was in a release never changes: a change of the tables is one more at the end.
 // Times are ISO 8601 in UTC, texts are UTF-8, a list or an object is JSON.

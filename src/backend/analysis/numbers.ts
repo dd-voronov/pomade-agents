@@ -1,4 +1,4 @@
-// The numbers over many sessions, by period (docs/CONTRACTS.md "Numbers"). What was spent and when is the session store's, of every session; when
+// The numbers over many sessions, by period (docs/contracts/session-reads.md "Numbers"). What was spent and when is the session store's, of every session; when
 // the agents worked, their tools and what the user wrote are the facts' (`counting.ts`), of those counted so far. Both are kept by the quarter of an hour.
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";

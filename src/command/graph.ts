@@ -1,4 +1,4 @@
-// `pomade-agents graph lately | search | show`: the knowledge graph looked through from a terminal (docs/CONTRACTS.md "Looking through the knowledge
+// `pomade-agents graph lately | search | show`: the knowledge graph looked through from a terminal (docs/contracts/knowledge-graph.md "Looking through the knowledge
 // graph"). Each prints the method's answer as one JSON document.
 
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";

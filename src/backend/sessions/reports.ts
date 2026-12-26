@@ -1,4 +1,4 @@
-// What agent providers report of their agent and their sessions (docs/CONTRACTS.md "Agent
+// What agent providers report of their agent and their sessions (docs/contracts/agent-providers.md "Agent
 // providers"), kept in the app's data folder beside the session records: `providers/<app id>.yaml`
 // and `reports/<session id>.yaml`. The kit checks the reports; here is what only this app can say.
 //

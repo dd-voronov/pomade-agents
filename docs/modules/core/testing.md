@@ -10,7 +10,7 @@ kind: reference
 Three layers, each with one job, all running off the real machine: **unit tests** for logic with no
 host, **e2e against a fake Pomade** for the built app's frames and backend together, and a **smoke
 inside a real Pomade** for what only Pomade can show. Interfaces of the harness:
-[CONTRACTS "Test harness"](../../CONTRACTS.md#test-harness).
+[CONTRACTS "Test harness"](../../contracts/test-harness.md#test-harness).
 
 ## The gate
 

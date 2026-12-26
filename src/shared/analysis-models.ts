@@ -1,4 +1,4 @@
-// On which model each step of the analysis is done, and how many agents do them at a time (docs/CONTRACTS.md "Starting an analysis").
+// On which model each step of the analysis is done, and how many agents do them at a time (docs/contracts/analysis.md "Starting an analysis").
 //
 // The names are those Claude Code's own tools take for a sub-agent and its command for a session. An agent that is no Claude uses its own model.
 

@@ -1,5 +1,5 @@
 // `pomade-agents analysis suggestions | accept | refuse | …`: the suggestions for how to work and what the user makes of them
-// (docs/CONTRACTS.md "Suggestions"). None of them puts a suggestion into effect.
+// (docs/contracts/analysis.md "Suggestions"). None of them puts a suggestion into effect.
 
 import {
   NOTES_METHOD,

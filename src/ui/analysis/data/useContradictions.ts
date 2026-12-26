@@ -1,4 +1,4 @@
-// The pairs of pieces in the graph that contradict each other and wait for the user's word (docs/CONTRACTS.md "Analysis runs").
+// The pairs of pieces in the graph that contradict each other and wait for the user's word (docs/contracts/analysis.md "Analysis runs").
 
 import { useCallback, useMemo, useState } from "react";
 import type { HostClient } from "pomade-kit/sdk";

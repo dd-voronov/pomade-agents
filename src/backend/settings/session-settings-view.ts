@@ -1,4 +1,4 @@
-// What `settings.sessions` answers (docs/CONTRACTS.md "Session settings"): the settings behind the sessions with the numbers
+// What `settings.sessions` answers (docs/contracts/skills-and-settings.md "Session settings"): the settings behind the sessions with the numbers
 // they lead to now, and the methods that change them.
 
 import { randomUUID } from "node:crypto";

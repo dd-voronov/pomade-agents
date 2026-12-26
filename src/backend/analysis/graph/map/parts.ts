@@ -1,4 +1,4 @@
-// The parts of a map a page asks for (docs/CONTRACTS.md "The map of the graph"): all but the cards.
+// The parts of a map a page asks for (docs/contracts/knowledge-graph.md "The map of the graph"): all but the cards.
 
 import {
   LINK,

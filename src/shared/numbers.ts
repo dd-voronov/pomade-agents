@@ -1,4 +1,4 @@
-// What the sessions cost and took, by period (docs/CONTRACTS.md "Numbers"): dollars and tokens, the time the agents worked, what the user
+// What the sessions cost and took, by period (docs/contracts/session-reads.md "Numbers"): dollars and tokens, the time the agents worked, what the user
 // wrote, and how many sessions were active.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.

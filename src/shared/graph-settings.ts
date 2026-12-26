@@ -1,4 +1,4 @@
-// The knowledge graph's folder as the Settings page asks for it and sets it (docs/CONTRACTS.md "The knowledge graph's folder").
+// The knowledge graph's folder as the Settings page asks for it and sets it (docs/contracts/knowledge-graph.md "The knowledge graph's folder").
 
 /** Answers `GraphSettings`. */
 export const SETTINGS_GRAPH_METHOD = "settings.graph";

@@ -1,5 +1,5 @@
 // What sort of session a session is, and the moves of its status the app makes by itself (ARCHITECTURE
-// §2.4; docs/CONTRACTS.md "Sessions"). The kind sets what an end of the session does to its status, and
+// §2.4; docs/contracts/sessions.md "Sessions"). The kind sets what an end of the session does to its status, and
 // whether the app keeps a copy of its transcript.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.

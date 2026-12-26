@@ -13,7 +13,7 @@ Shapes, params, errors and semantics are in [CONTRACTS](../../CONTRACTS.md); the
 each lives in code, who reads it and the rules that are easy to break. The manifest
 (`public/manifest.json`) is the single source of the method and event lists. It also names the
 capabilities the app asks for: `project.read`, `agentTabs.read`, `agentTabs.write`, `tabs.open`,
-`files.read` and `project.write` ([Manifest](../../CONTRACTS.md#manifest)).
+`files.read` and `project.write` ([Manifest](../../contracts/manifest-and-surfaces.md#manifest)).
 
 Code: `src/backend/interfaces/` (`api.ts` the handlers, `platform.ts` what the backend learns from
 Pomade), `src/shared/` (names, shapes, guards, events), `src/command/`, `public/` (manifest, icon,
@@ -21,7 +21,7 @@ Pomade), `src/shared/` (names, shapes, guards, events), `src/command/`, `public/
 described in [roster](../roster/index.md), [sessions](../sessions/index.md) and
 [limits and model choice](../core/limits.md) and [analysis](../analysis/index.md). Agent providers — apps that run agents and report their
 agent and sessions to this one: [ARCHITECTURE §2.10](../../ARCHITECTURE.md#210-agent-providers),
-[CONTRACTS "Agent providers"](../../CONTRACTS.md#agent-providers).
+[CONTRACTS "Agent providers"](../../contracts/agent-providers.md#agent-providers).
 
 | Page | What it covers |
 |---|---|

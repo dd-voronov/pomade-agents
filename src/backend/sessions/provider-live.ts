@@ -1,5 +1,5 @@
 // The sessions agent providers run now, in processes of their own and not in a terminal
-// (`ProviderSession.live`; docs/CONTRACTS.md "Agent providers"): the live state's source `provider`.
+// (`ProviderSession.live`; docs/contracts/agent-providers.md "Agent providers"): the live state's source `provider`.
 //
 // - **In effect at once.** A call's sessions are taken in the moment it comes, before anything of it is
 //   written to a file, in the order the calls came. So whoever got the answer to a report without `live`

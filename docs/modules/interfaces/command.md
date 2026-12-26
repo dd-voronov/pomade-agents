@@ -14,7 +14,7 @@ scripts](../../user-guide/agents-and-scripts.md).
 
 ## The `pomade-agents` command
 
-Contract (arguments, output, exit statuses): [CONTRACTS "Command"](../../CONTRACTS.md#command).
+Contract (arguments, output, exit statuses): [CONTRACTS "Command"](../../contracts/command.md#command).
 
 - **Source and build.** `src/command/`: `main.ts` (the entry: connects as role `command` through the
   kit's `connectSocket`, reads `POMADE_TAB_ID`, `resolveWorkspace`), `cli.ts` (`runCli`, arguments,
@@ -32,7 +32,7 @@ Contract (arguments, output, exit statuses): [CONTRACTS "Command"](../../CONTRAC
 - **Output.** `--json` prints the `Session` exactly as `sessions.get` answers it, `work` included.
   Without it, `sessionText` prints the name and `label  value` lines in UTC, one line per message,
   no colour: status, `work session` (`yes — it counts`, or `no — left out of every count and sum`
-  from `Session.work`), live, agent, project, and the rest ([CONTRACTS "Command"](../../CONTRACTS.md#command), Text).
+  from `Session.work`), live, agent, project, and the rest ([CONTRACTS "Command"](../../contracts/command.md#command), Text).
 - **`analysis facts` and `analysis text`** print `analysis.facts` and `analysis.text` for the session `--session` names; there is no default
   target. The text form is in `analysis-text.ts`; `--piece` picks one piece out of the answer, `--lines` the entries that begin on some lines. A call may take up to 60 s, the broker's
   longest, since it reads a whole session. No copy yet is exit 1 with the reason.

@@ -1,4 +1,4 @@
-// The words of Settings › Sessions to watch, Transcript folders and Archive (docs/CONTRACTS.md "Session settings").
+// The words of Settings › Sessions to watch, Transcript folders and Archive (docs/contracts/skills-and-settings.md "Session settings").
 
 import type { ArchiveState, TranscriptFolder, WatchChoice } from "../../shared/session-settings.ts";
 import { PROVIDER_LABELS } from "../sessions/detail-model.ts";

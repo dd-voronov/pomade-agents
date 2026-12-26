@@ -41,8 +41,8 @@ Code: `public/`, `src/ui/core/`, `src/ui/settings/`, `src/backend/core/`, `src/b
   (`seed`, `workspaceLink`, `pomadeSeed`, `AGENTS_E2E_PORT_BASE`); `dev:fake`; the smoke inside a real
   Pomade (`e2e/pomade/`, `POMADE_REPO`).
 
-Interfaces this module realizes: [CONTRACTS "Manifest"](../../CONTRACTS.md#manifest),
-["Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes), ["Backend"](../../CONTRACTS.md#backend)
-and ["Test harness"](../../CONTRACTS.md#test-harness).
+Interfaces this module realizes: [CONTRACTS "Manifest"](../../contracts/manifest-and-surfaces.md#manifest),
+["Surfaces and routes"](../../contracts/manifest-and-surfaces.md#surfaces-and-routes), ["Backend"](../../contracts/backend.md#backend)
+and ["Test harness"](../../contracts/test-harness.md#test-harness).
 
 Tickets: T-002, T-029, T-031, T-032, T-035, T-060, T-061, T-062, T-073, T-074, T-076.

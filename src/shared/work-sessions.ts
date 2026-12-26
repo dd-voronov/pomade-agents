@@ -1,4 +1,4 @@
-// Work sessions (ARCHITECTURE §2.9, docs/CONTRACTS.md "Agent counts"): the one rule that decides which
+// Work sessions (ARCHITECTURE §2.9, docs/contracts/session-reads.md "Agent counts"): the one rule that decides which
 // sessions count, and the read the Roster's frames show from it — per agent, its last activity,
 // its work sessions and the ~$ spent within a week the caller names, and per project its work sessions within
 // a window the caller names and its last session's time; and per agent provider the part of those

@@ -57,7 +57,7 @@ How the app is tested: [testing](modules/core/testing.md). The scripts and the g
 - paths outside the workspace: `~/.claude/` (built-in Claude Code store, skills, settings),
   `~/.codex/` (sessions, config), `~/.zshrc` (aliases)
 
-Every key: [CONTRACTS](CONTRACTS.md) "Manifest".
+Every key: [CONTRACTS](contracts/manifest-and-surfaces.md#manifest) "Manifest".
 
 ### 1.4 Surfaces
 
@@ -110,7 +110,7 @@ the strip icon, and the backend bundled into one file, `backend/main.mjs`.
 
 | Doc | Holds |
 |---|---|
-| [CONTRACTS](CONTRACTS.md) | the interfaces this app offers and the ones its parts share — manifest, surfaces and routes, published API, published events, backend, test harness |
+| [CONTRACTS](CONTRACTS.md) | the index of the interfaces this app offers and the ones its parts share; each is a doc in `docs/contracts/` |
 | [the knowledge graph](KNOWLEDGE-GRAPH.md) | the shape of a graph's files, which folder is taken, what is handed in to be written |
 | [modules](modules/index.md) | the module map, and under it each module's pages (below) |
 | [user guide](user-guide/index.md) | how to use the app, task by task (below) |
@@ -506,7 +506,7 @@ length; the page that shows it.
   They are the same work sessions the agents that ran them count (§2.9): a view of a part, never added to a
   total.
 
-The calls, the read and the rules: [CONTRACTS](CONTRACTS.md) "Agent providers".
+The calls, the read and the rules: [CONTRACTS](contracts/agent-providers.md#agent-providers) "Agent providers".
 
 ## 3. Roster
 
@@ -902,7 +902,7 @@ updated: 2026-11-09T14:32:00Z
 
 Registered with Pomade's broker (`pomade:E-028`). Callers reach it through the Host API. Every
 method is in the manifest's `api`; only the two report calls tell callers apart (a report is its caller's), so "Callers" names who
-reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Published API".
+reads a method, not who may. Params, answers and errors: [CONTRACTS](contracts/published-api.md#published-api) "Published API".
 
 | Call | Returns | Callers |
 |---|---|---|
@@ -1080,7 +1080,7 @@ pomade-agents graph lately|search|show …
   teaches agents and scripts to read the session records (§4) and to use this command.
 - **The skills of the analysis**, `analysis-*`, tell the agents of a run what to do. The app puts them into the workspace, `Knowledge/_skills/apps/pomade-agents/`, and never over
   one the user changed ([skills](modules/analysis/skills.md)).
-- **Every failure** is one line on stderr with its own exit status (CONTRACTS "Command"); with
+- **Every failure** is one line on stderr with its own exit status ([CONTRACTS](contracts/command.md#command) "Command"); with
   Pomade closed, the line says where the record files are.
 
 ## 8. Platform and kit usage
@@ -1097,7 +1097,7 @@ pomade-agents graph lately|search|show …
 | the tab's own route when it navigates by itself (`tabs.setRoute`: the selection) | `pomade:E-045` |
 | Host API client, fake host (`pomade-kit`, §1.2) | `pomade-kit:E-001` |
 
-The capabilities the manifest asks for, and what each is used for: [CONTRACTS](CONTRACTS.md)
+The capabilities the manifest asks for, and what each is used for: [CONTRACTS](contracts/manifest-and-surfaces.md#manifest)
 "Manifest".
 
 ## 9. Placement

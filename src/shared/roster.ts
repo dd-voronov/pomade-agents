@@ -1,4 +1,4 @@
-// The roster as the UI and the backend both know it (docs/CONTRACTS.md "Roster"): the agent
+// The roster as the UI and the backend both know it (docs/contracts/roster.md "Roster"): the agent
 // profile the app keeps for each agent (`agent.yaml`, ARCHITECTURE §3.2), the roster Pomade and other
 // apps read (`roster.list`, Pomade's `RosterAgent`), launch specs (ARCHITECTURE §3.5), the project ↔
 // agent connection, and the app's own full read with its change notice.

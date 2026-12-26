@@ -1,4 +1,4 @@
-// What the Numbers page says, as pure functions of the answer (docs/CONTRACTS.md "Numbers"): the four measures, the weeks as a chart, what a
+// What the Numbers page says, as pure functions of the answer (docs/contracts/session-reads.md "Numbers"): the four measures, the weeks as a chart, what a
 // period is compared with, and what stands out in a session.
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";

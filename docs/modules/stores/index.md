@@ -10,8 +10,8 @@ kind: reference
 Turns the agents' transcript files into one `SessionSummary` per session and keeps them current.
 The `sessions` module takes the summaries and adds
 records, attribution, live state and what an agent provider reported. Code: `src/backend/stores/`, and `src/backend/copies/` and `src/backend/archive/` for the two pages below. The summary's shape:
-[CONTRACTS "Sessions"](../../CONTRACTS.md#sessions); the store's place in the backend:
-[CONTRACTS "Backend"](../../CONTRACTS.md#backend).
+[CONTRACTS "Sessions"](../../contracts/sessions.md#sessions); the store's place in the backend:
+[CONTRACTS "Backend"](../../contracts/backend.md#backend).
 
 | Page | Summary |
 |---|---|

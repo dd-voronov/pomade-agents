@@ -1,4 +1,4 @@
-// The runs of the analysis as the backend, the command and the UI know them (docs/CONTRACTS.md "Analysis runs"): how agents get their
+// The runs of the analysis as the backend, the command and the UI know them (docs/contracts/analysis.md "Analysis runs"): how agents get their
 // work and hand in what came of it, and what there is to see of it.
 //
 // The shapes are type aliases, so they are JSON values to the broker as they are.
