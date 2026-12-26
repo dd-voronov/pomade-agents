@@ -13,7 +13,7 @@ works, and how it is set up.
 
 | Page | What it covers |
 |---|---|
-| [sessions](sessions.md) | The Sessions tab: what each status and each kind means and what moves a session by itself, reading the table and a session's panel, setting a status and a note, what to do when an agent crashed, changing several sessions at once, renaming, moving to another project, searching and filtering, hidden sessions, opening or resuming a session, the sessions another app runs, and what the messages under the header mean. |
+| [sessions](sessions.md) | The Sessions tab: whose sessions it lists, links and the way back, what each status and each kind means and what moves a session by itself, reading the table and a session's panel, setting a status and a note, what to do when an agent crashed, changing several sessions at once, renaming, moving to another project, searching and filtering, hidden sessions, opening or resuming a session, the sessions another app runs, and what the messages under the header mean. |
 | [numbers](numbers.md) | The Numbers page beside the sessions' table: cost, work time, your effort and sessions by week and project, the most expensive sessions and what stands out in them. |
 | [analysis](analysis.md) | The Analysis pages: suggestions for how to work and what to do with them, contradictions, starting a run, analyzing one session, dropping a document, and what to allow so that a run at night does not stop to ask. |
 | [live-now](live-now.md) | The Live now panel behind the Agents icon: what red, amber, blue and grey mean, what runs right now by project, what a row and a click do, unattended runs, the sessions another app runs, the accounts' Limits, and the badge. |

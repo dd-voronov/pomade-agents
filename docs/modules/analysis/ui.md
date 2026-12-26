@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/analysis/ui.md
 audience: engineers
-holds: the UI of the analysis — its pages and folders, the shared parts, the hooks that read the API, how one page opens something on another, how the parts are tested
+holds: the UI of the analysis — its pages and folders, the shared parts, the hooks that read the API, how one page opens something on another, the rows of Runs, the Graph's search and its keys, how the parts are tested
 kind: reference
 ---
 
@@ -15,10 +15,10 @@ never from another page's folder. Several places still say "Not built yet" (`par
 | Folder | Component | Where | Scope |
 |---|---|---|---|
 | `suggestions/` | `SuggestionsPage` | `analysis/suggestions` | every project |
-| `graph/` | `GraphPage` | `analysis/graph`, `analysis/graph/<node id>` | every project |
+| `graph/` | `GraphPage` | `analysis/graph`, `analysis/graph/<node id>`, with or without search keys | every project |
 | `graph-map/` | `GraphMap` | `analysis/graph`, when **Map** is on | every project |
 | `runs/` | `RunsPage` | `analysis/runs` | every project |
-| `numbers/` | `NumbersPage` | `numbers`, in the Sessions area | the tab's project; every project in the Workspace's tab |
+| `numbers/` | `NumbersPage` | `numbers`, in the Sessions area | the tab's project; every project in the Workspace project's tab |
 | `results/` | `SessionResults` | the session's detail panel; `sessions/<id>/results` has it open | one session |
 | `settings/` | `AnalysisSettings` | the app's Settings page | the workspace |
 
@@ -35,15 +35,17 @@ pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
 | `ProjectFilter` | One project or all (`null`) |
 | `ScheduleField` | When something repeats: its words open the editor, a single time is typed in place. `onChange` gets only a schedule that holds, 600 ms after the last change or at once when the editor closes. `schedule: null` is one the editor has no controls for: only its `words` show |
 | `Unanswered` | What stands where an answer should be: loading, no backend, or the backend's reason. `refusalOf(err, unchanged)` is the text of a toast when a change failed |
-| `Steps` | "How it was analyzed" of a session or a document. `steps-model.ts`: the reading a stream is at a step of, else the one whose finds hold (`shown`); the merge's numbers add up to the pieces the review kept |
+| `Steps` | "How it was analyzed" of a session or a document. `steps-model.ts`: the reading a stream is at a step of, else the one whose finds hold (`shown`); the merge's numbers are finds and add up to those the review kept. Of a session's reading that holds, the merge's numbers open the Graph (`apart`: in its own tab) and the language finds open in `LanguagePopup` |
 | `MarkedItem`, `useWrong` (`Wrong.tsx`) | The mark "wrong": the flag, the field, the note with Undo, and the focus that stays among them. `useWrong` gives the parts to a place with a layout of its own |
-| `LanguageItem` | A find in the user's language; `words.ts` compares their words with the better ones |
+| `LanguageItem` | A find in the user's language; `copies` adds the icon (`CopyFind`) that copies the better words, or what is said of a style or a structure; `words.ts` compares their words with the better ones |
+| `LanguagePopup` | The language finds of one session over the page: to read, mark and copy |
 | `item.ts` | What an item of the list says: `isRunning` (also between two steps, `goesOn`), `onlyFactsFailed`, `gaveText` |
 | `problem.ts` | The backend's reasons as sentences to the user: `refusalOf`, `reasonText`, `whyText` |
 | `format.ts` | `numberText`, `countText` ("1 session"), `tokensText` (12.4k), `costText` (~$0.42), `durationText`, `dayText`, `clockOf`, `dayInWeek`, `comingText` ("Today, 14:10") |
 
 From `core/`: `Button` (`kind`: none, `primary`, `danger`), `FilterButton` with `FilterMenu`, `Popup`, `Menu`, `Switch`, `StatePage`, `useToast` with `Toast` (Undo), the icons.
 `Popup` hears its keys on the window: Esc closes it and Tab stays within it wherever the focus is, also after the focused control turned itself off.
+A field inside it that closes on Esc stops the event, and the box stays.
 
 ## Reading the API: `data/`
 
@@ -79,13 +81,17 @@ One way for every page: `const open = useOpenTarget()` (`core/open-target.ts`), 
 |---|---|
 | `{ kind: "session", id }` | the session in Sessions |
 | `{ kind: "session", id, results: true }` | the same with its results open |
+| `{ kind: "sessions", preset, project }` | the list of Sessions with the Agent or Started by filter on, of a project, of none or of all |
 | `{ kind: "piece", id }` | a node of the graph: a piece, a topic or a session |
+| `{ kind: "graph", session, outcome? }` | the Graph's list of what came from a session, and of that only what became new, a repeat and so on; with `apart: true` in the keyed tab **Agents · Graph** |
 | `{ kind: "suggestion", id }` | the suggestion on its page |
 | `{ kind: "page", page }` | a page of the Analysis |
+| `{ kind: "settings" }` | the app's Settings |
 
-A page never builds such a route itself, for the tab may be the wrong one. The pages of the Analysis show every project, and a project's Sessions tab only
-its own sessions. So a session of another project opens in the Workspace's tab (`OpenTargets.tsx`). A session the app does not know, and a tab that does not open, are told in a toast.
-The page that is opened reads its target from the route, so a reload keeps it.
+A page never builds such a route itself, for the tab may be the wrong one. The pages of the Analysis show every project, and Sessions lists what is chosen
+beside its title. So a link to a session, or to a list of them, that this list does not show opens in the app's tab **Agents · All projects**
+(`OpenTargets.tsx`, `sessions-project.ts`). No link changes the project in front. A target in the same tab leaves [a way back](../core/app-shell.md#the-way-back).
+A session the app does not know, and a tab that does not open, are told in a toast. The page that is opened reads its target from the route, so a reload keeps it.
 
 ## Suggestions: `suggestions/`
 
@@ -96,13 +102,28 @@ clears a filter that hides it, opens the card and scrolls to it. Choosing anothe
 ## Runs: `runs/`
 
 `RunsPage` asks `analysis.list` with `kinds: [session, document]` and filters and counts itself. `runs-model.ts` has the rows and their words.
+A click anywhere on a row that has steps folds or unfolds them, as its chevron does; the row's buttons keep their own action, and a pointer dragged over the row
+selects words and folds nothing. A session's name is the link to its results; a document's name opens its row.
 `DocumentDetails` shows what a document gave, in its row. `useKeptFocus` keeps the focus with a row that changes its group.
 
 ## Graph: `graph/`
 
-`graph-model.ts` has the params, the words and what stands in the picture; `look.ts` what is kept, and the walk; `GraphList`, `GraphToolbar`, `NodePanel` and
-`Picture` draw them. The open node is the route `analysis/graph/<id>`. A walk is remembered only while its last node is the open one. The list that shows is the
-last complete answer; it reads on only while its own rows are on the screen.
+`graph-model.ts` has the params, the words and what stands in the picture; `search-keys.ts` reads the keys out of the search; `look.ts` has what is kept, and the
+walk; `GraphList`, `GraphToolbar`, `SearchField`, `NodePanel` and `Picture` draw them. The open node is the route `analysis/graph/<id>`. A walk is remembered only
+while its last node is the open one. The list that shows is the last complete answer; it reads on only while its own rows are on the screen.
+
+**Keys in the search** are `session-name:`, `session-id:` and `outcome:`, among plain words. One that is written out becomes a chip (`Look.keys`), and the chips
+stand in the route: `analysis/graph?session-id=<id>&outcome=new`.
+
+- One session or one name, and one outcome, at a time: another takes its place. Quotes hold a name with spaces together.
+- A name searches while it is typed; an id only when it is whole or the typing is over.
+- A route with other keys than the page has is a link: it brings a list of its own, with no filter, no grouping and no words. A route without keys leaves the
+  search as it was, and the list writes its keys into the route. Words and filters are kept in memory only.
+- The list's head names the sessions the answer tells of (`sessions`). Pieces marked as wrong are left out, and with a key on, a line says how many; **Show
+  them** turns **Wrong** on.
+- The field's menu offers the keys, the outcomes and sessions of the graph, which it asks for by itself: the latest from `graph.lately`, those with a name from
+  `graph.search`. A `session-id:` typed in part is matched among the latest only. In a field with something in it the keys show for 3 seconds after a click, and
+  as long as the pointer or the arrows are on them.
 
 ## The map: `graph-map/`
 
@@ -120,7 +141,8 @@ A chunk of its own, loaded when **Map** is opened. How the backend lays the map 
 ## A session's results: `results/`
 
 `SessionResults` is a part of the detail panel. Closed it asks `analysis.glance` only; `analysis.results` is asked when it opens. `results-model.ts` holds every
-sentence and rule; the panel and the menu of a row share `offerOf`. `Groups` shows what was found: the finds are those of the reading in `shown`.
+sentence and rule; the panel and the menu of a row share `offerOf`. `Groups` shows what was found: the finds are those of the reading in `shown`. More than 5
+pieces show as the first 4 and **Open full list in a new tab**, the Graph by this session.
 
 ## Settings › Analysis: `settings/`
 
@@ -137,5 +159,6 @@ before, with the words of its own period. `e2e/analysis-numbers-page.spec.ts` an
 ## Tests
 
 `e2e/analysis-parts.spec.ts` runs the shared parts on a page of their own (`e2e/parts/`), over a host that is a stub: a part can be tried in states no page
-has yet. `analysis-frame.spec.ts` covers the bar, the routes, the number and Live now's button; `analysis-schedule.spec.ts` the schedule from Settings to Runner's job file.
+has yet. `analysis-frame.spec.ts` covers the bar, the routes, the number and Live now's button; `graph-keys.spec.ts` the Graph's search keys;
+`graph-search-by-session.spec.ts` the search by session and outcome over the built backend; `links-between-pages.spec.ts` the links, the way back and the tabs; `analysis-schedule.spec.ts` the schedule from Settings to Runner's job file.
 That the guards take what the built backend answers is checked in `analysis-starting`, `analysis-language` and `graph-page`. Unit tests stand beside the models.

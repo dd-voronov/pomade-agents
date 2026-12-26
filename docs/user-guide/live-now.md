@@ -65,7 +65,7 @@ An app that runs agents (Crew, for example) changes what you see of its own sess
   example "First mates"). A row has the app's icon, the group's name and how long ago it entered its state,
   then the state and how many of the sessions it started are working (`3 crewmates working`,
   `no crewmates working`). Click it to open the app's page for it; without one, its tab, or the session in
-  Sessions. A line above **Limits** says when nothing opened.
+  Sessions of all projects, in the project in front. A line above **Limits** says when nothing opened.
 - **Working on a task or in a project** — no row here, and not in the count or the badge, even when it
   Needs you: the app that runs it tells you. An unattended run keeps its row.
 

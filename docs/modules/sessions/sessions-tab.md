@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/sessions/sessions-tab.md
 audience: engineers, product
-holds: the Sessions tab — layouts, selection and checks, work-session counts and sums, status changes and Undo, rename and move, search and filters (and the filters a route presets), hidden sessions, Open / Resume and a provider's page, live marks, kinds, crashed sessions, sessions an agent provider runs; the model files and the specs that cover them
+holds: the Sessions tab — whose sessions it lists, layouts, selection and checks, work-session counts and sums, status changes and Undo, rename and move, search and filters (and the filters a route presets), hidden sessions, Open / Resume and a provider's page, live marks, kinds, crashed sessions, sessions an agent provider runs; the model files and the specs that cover them
 kind: reference
 ---
 
@@ -13,7 +13,7 @@ rule lives in a pure `*-model.ts` file beside it; components only draw. The data
 `useSessions` (below); changes go out through `useStatusChange`, `useKindChange`, `useSessionEdits` and
 `useOpenSession`, each an `apps.call` to the app's own backend ([CONTRACTS "Sessions"](../../CONTRACTS.md#sessions)).
 Backend side: [session-data](session-data.md). The tab's route grammar (`sessions`, `sessions/<id>`,
-`sessions?agent=<id>&project=<id>&startedBy=<app id>`) is in [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes);
+`project=…` for whose sessions, `sessions?agent=<id>&startedBy=<app id>`) is in [CONTRACTS "Surfaces and routes"](../../CONTRACTS.md#surfaces-and-routes);
 the layout intent is [ARCHITECTURE](../../ARCHITECTURE.md) §2.7, the counting rule §2.9.
 
 ## Data in the UI
@@ -30,11 +30,18 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
 
 ## Scope, groups, counts
 
-- **Scope** = the project the tab was opened in (`host.welcome.project`); it never changes. The
-  Workspace's tab lists every session and adds a Project column and filter (`table-model.ts` `inScope`).
+- **Scope** — whose sessions the list shows: a project's, those of no project, or all (`table-model.ts`
+  `inScope`). The name beside the title is a menu: **All projects**, then every project in the Projects panel's
+  order, then **Workspace (no project)**, with a search field from 12 entries on (`scope-model.ts`,
+  `scopeMenuEntries`). It starts on the tab's own: the project it was opened in (`host.welcome.project`), and
+  all projects in the Workspace project's tab and in the tab **Agents · All projects**. The choice is in the
+  route (`sessions-project.ts`), so a reload keeps it. The project whose tab strip holds the tab never changes.
+  Only the list of all projects has a Project column. Another choice keeps the search and the Agent, Kind and
+  Started by filters, clears the Folder filter and the checked rows, and keeps the selected session when the new
+  list holds it.
 - **Groups** — `groupByStatus`: five status groups, newest `lastActiveAt` first, ties by id. A session
   without a record yet counts as Finished, the status the first run gives it (`statusOf`).
-- **Header** — "Sessions", the scope name ("Workspace · all projects" in the Workspace's tab), and
+- **Header** — "Sessions", the scope's name with its menu, and
   `N work sessions · ~$X est.` (`formatHeaderSum`; "1 work session"; the sum is left out when no
   session has a cost). The count and the sum are over the scope's **work sessions** (`Session.work`,
   [ARCHITECTURE](../../ARCHITECTURE.md) §2.9; `workSessions`, `workCost` in `table-model.ts`): every status but
@@ -60,10 +67,13 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
 
 - **Selection is the tab's route** (`sessions/<id>`, `useSelection`): a click, ↑ ↓ and Esc navigate the
   tab by itself (`tabs.setRoute`; Pomade opens nothing), and a route Pomade sets selects what it names.
-  While the selected session is not in the tab's list (moved out, hidden, gone) the table shows and no
+  While the selected session is not in the tab's list (moved out, hidden again, gone) the table shows and no
   panel does.
+- **The panel's head** — the name and the close button — stays in sight while the panel scrolls. The facts end
+  with **Session ID**, the id with a copy button. **Started in** is the folder under the root, or, at the root
+  itself, "Project root" or "Workspace root" (`startedIn`).
 - **Columns** leave as the table narrows, in `DROP_ORDER`: effort, model, ~$ est., context, agent. Name
-  (min 240 px), Last active and the row's buttons stay (`columnsFor`, measured with a `ResizeObserver`).
+  (min 240 px), Last active and the row's buttons stay (`columnsFor`, measured with `watchSize`).
 - **Which status tab opens** (`openTab`): the selected session's status, unless the user picked another
   tab while that session was selected with that status; a new selection or a status change opens the
   session's own status again. A long tab shows every row when the selected session is past the latest 10.
@@ -74,8 +84,9 @@ the panel as the `Reported` context. `copy === null` shows "Reading the session 
 - **The agent page's Sessions tab** is not this table: it lists one agent's sessions across every
   project from the same `useSessions` copy and the same row formatters (`table-model.ts`), and its
   Project filter is the route `roster/<agent>/sessions?project=<id>` ([CONTRACTS "Surfaces and
-  routes"](../../CONTRACTS.md#surfaces-and-routes)). Its **Open in Sessions** button opens this tab in
-  the Workspace with the filters preset (below). The page itself is the roster module's.
+  routes"](../../CONTRACTS.md#surfaces-and-routes)). Its **Open in Sessions** button opens this list with
+  the Agent filter preset, of the project chosen there or of all projects. The page itself is the roster
+  module's.
 
 ## Checks
 
@@ -160,7 +171,7 @@ with **Dismiss** (`sessions.dismissCrash`), which the row menu has too. Resume a
   an unnamed row's first message counts as shown for a hit in its first 48
   characters (`FIRST_SHOWN_CHARS`). Matches are marked with `<mark>` (`Highlighted`, via the
   `SearchPattern` context).
-- **Filters** — Project (Workspace's tab only), Agent, Kind, Started by, Folder; each a menu "All …" ("Anyone"
+- **Filters** — Agent, Kind, Started by, Folder; each a menu "All …" ("Anyone"
   for Started by) + every value with a count computed over the search and the other filters (`filterMenu`,
   `startedByMenu`, `kindMenu`, which lists every kind, also one with no session). **Started by** offers "Me" and each provider that reported a session of the tab, by its
   agent's name (its app id while it has reported no agent), and the one the filter is on even with none; a
@@ -168,14 +179,13 @@ with **Dismiss** (`sessions.dismissCrash`), which the row menu has too. Resume a
   neither's (`startedByOf`). Its button reads "Started by Me" / "Started by <name>". Folder keys: `p:<rel>` relative
   to the project, `w:<rel>` to the workspace, `a:<abs>`, `none` (`folderOf`; project-relative uses
   `Session.folderInProject`, workspace-relative the workspace root as named and symlink-resolved).
-- **Preset by the route** — a route `sessions?agent=<id>&project=<id>&startedBy=<app id>`
+- **Preset by the route** — a route `sessions?agent=<id>&startedBy=<app id>`
   (`sessionsFilterRoute`, `sessionsPresetOf` in `src/ui/core/routes.ts`) starts those filters on those
-  values (every filter it does not name off, the search untouched): in the tab's first state, and again whenever its
+  values (the other filters off, the search untouched): in the tab's first state, and again whenever its
   `route` becomes such a route. A route that presets nothing — `sessions`, `sessions/<id>` — leaves the
   filters as the user has them, so selecting a session keeps them. The filters are state, not route:
   after a reload the tab shows the preset only while the route still is one, and a filter the user
-  picked is lost. A preset Project filter applies in a project's own tab too, although that tab shows
-  no Project button. Tests: `agent-page.spec.ts`, `started-by.spec.ts`.
+  picked is lost. Tests: `agent-page.spec.ts`, `started-by.spec.ts`.
 - **While filtering** the table shows every match per group; the list drops its status tabs' selection
   (`aria-selected` false) and shows the matches in collapsible groups; opening a status tab clears the
   search and filters. Nothing matching shows "No sessions match" with "Clear search and filters".
@@ -187,7 +197,7 @@ with **Dismiss** (`sessions.dismissCrash`), which the row menu has too. Resume a
 
 `Session.hidden` (`"empty"`, from the backend, [session-data](session-data.md) "Hidden rule") leaves a
 session out of the rows, counts, sums, search and filters. The header says "N hidden" (every hidden
-session of the scope); the toggle (`showHidden`) lists them dimmed in their groups with a "hidden — no
+session of the scope); the toggle (`showHidden`), which a link or a reload that selects a hidden session turns on, lists them dimmed in their groups with a "hidden — no
 messages" chip, still excluded from the header's count and sum. Hiding them again while one is selected deselects it. A hidden session cannot be
 resumed: the panel hint and the toast say why (`openHint`, backend refusal); its bound tab, if any, is
 still focused. Its first message or answer makes it a normal row.
@@ -231,8 +241,8 @@ shown as text, the icon only as an image (`ProviderIcon`). No role is known by n
   (`startedSessions`; hidden ones left out; what any session of the same member started counts, so a
   `/clear` loses none). The head gives their number and the ~$ of the work sessions among them. More than
   six show as the first five with "Show all N".
-- **A link** to another session selects it when this tab lists it, else opens `sessions/<id>` in the
-  Workspace's tab ("The session was not shown." when that fails).
+- **A link** to another session selects it when the list holds it, else opens it in the tab **Agents · All
+  projects** ([how](../analysis/ui.md#opening-something-on-another-page)).
 - **A group's session** (a group and no task, `ofGroup`) has no Move to project, in the panel or the row
   menu, and its panel shows **Days active**: the days of the user's calendar on which it spent anything
   (`useDaysActive`, `sessions.usageByDay`, `daysSpent`), "—" until known.
@@ -260,6 +270,7 @@ room (`SessionName.module.css`, by the estimate of `chipWidth`).
 | `edit-model.ts` | name to save, move targets, move back, rename and move toasts |
 | `detail-model.ts` | panel texts, marker notes, started-in folder, note to save, failure texts |
 | `search-model.ts` | search pattern, snippets, folders, filters and their menus |
+| `scope-model.ts` | the name beside the title and its menu |
 | `open-model.ts` | open kind, a provider's page, labels, hint, toast texts |
 | `reported-model.ts` | mark texts, who started a session, the sessions it started, whether Move to project is offered |
 | `sessions-copy.ts` | the UI's copy of the answers |
@@ -280,7 +291,8 @@ Unit specs sit beside each model (`*-model.test.ts`, `sessions-copy.test.ts`); `
 | `status-and-kind.spec.ts` | keys 1 to 5, the kinds' icons, filter, menus, Undo and Let the app decide, why a status moved, a crashed session, the bars' height at each width |
 | `rename-move.spec.ts`, `move-shared-folder.spec.ts` | rename in place, Move to project and Undo, shared folder |
 | `search-filters.spec.ts` | search, snippets, filters, grouped list, checks with a filter |
-| `agent-page.spec.ts`, `agent-projects.spec.ts` | Open in Sessions presets the Agent and Project filters; the agent page's Project filter is the route |
+| `agent-page.spec.ts`, `agent-projects.spec.ts` | Open in Sessions presets the Agent filter and the project; the agent page's Project filter is the route |
+| `links-between-pages.spec.ts` | the project menu, a link to a session of another project, the way back |
 | `hidden-sessions.spec.ts` | the "N hidden" toggle and the rule |
 | `open-resume.spec.ts`, `pomade/open-resume.spec.ts` | Open tab / Resume / run terminal, Enter, double-click, refusals (fake host; real Pomade) |
 | `live-marks.spec.ts` | live marks and the panel's live line |

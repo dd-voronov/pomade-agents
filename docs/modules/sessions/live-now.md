@@ -65,7 +65,8 @@ The answer is unordered; the panel orders it.
   without a known terminal is disabled. Crashed row: `sessions.open`, which resumes it in a new tab; its × is `sessions.dismissCrash`, which takes the row away and
   changes no status. Group row (`groupRowTarget`): the provider's page
   (`apps.open(app, page)`); without one `agentTabs.focus`, or, for a group's own tab (in no tab strip),
-  `tabs.openApp` of `sessions/<id>` in the Workspace. When nothing opened, a line above Limits says "The
+  `tabs.openApp` of `sessions/<id>` in the project in front, in its tab **Agents · All projects** (in the Workspace
+  project, in its own tab). When nothing opened, a line above Limits says "The
   first mate’s page was not opened." (tab, session), the reason on hover. Group header: `project.activate` of the group's project — it
   comes to the front with its own active tab, and no tab is focused; a project Pomade no longer has changes
   nothing.

@@ -140,7 +140,7 @@ first sessions: a role whose first session was reported for a group is purple, t
 amber, green, red, blue in turn; a tint taken again is darker.
 
 A click on the card or row, its name or **Sessions** is
-`tabs.openApp({ route: "sessions?startedBy=<app id>", projectId: "__workspace__" })`: the Workspace's Sessions
+a link to `sessions?startedBy=<app id>&project=__all__`: the Sessions of all projects
 tab with **Started by** set. **Settings** shows only while the provider names a settings page, and is
 `apps.open(app, settings)`; a refusal says `<name>’s settings were not opened.` (Pomade's cause on hover).
 
@@ -178,7 +178,7 @@ backend's own words on hover — and carries **Undo** where noted.
 | Action | What it does |
 |---|---|
 | **Start session ▾** | A menu: **Mode** (Normal / Full autonomy, only when more than Normal is enabled; Normal first), then **Connected** projects, **Not connected** projects, a separator, **Workspace**. A pick is `agentTabs.launch({ agentId, projectId, mode })`; Pomade builds the command line from `roster.launchSpec` and switches to the new tab, so nothing is said when it works. Off, with the reason as its title, for no workspace, an orphan (`Its config folder is gone`) and a hidden agent (`Hidden from the “+” menu: show it there to start a session`): Pomade launches only agents `roster.list` holds. A refusal says `The session was not started.` with its cause |
-| **Sessions** | `tabs.openApp({ route: "sessions?agent=<id>", projectId: "__workspace__" })`: the Workspace's Sessions tab with the Agent filter set |
+| **Sessions** | A link to `sessions?agent=<id>&project=__all__`: the Sessions of all projects with the Agent filter set ([how](../analysis/ui.md#opening-something-on-another-page)) |
 | **Open** (card) / name | the agent's page at Overview |
 | **⋯** | on the Roster: **Open agent page**, **Sessions**; then **Clone…** (Claude Code folder agents with a usable profile), **Hide from the “+” menu** / **Show in the “+” menu**, **Open CLAUDE.md** (Claude Code), **Open agent.yaml**. Not shown for an orphan |
 | **Hide / Show** | `roster.updateProfile({ hidden })`; the toast offers Undo (the opposite write). Off, with the reason, without a usable profile or workspace |

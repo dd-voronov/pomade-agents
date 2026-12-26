@@ -69,8 +69,8 @@ Three sections on top of the Settings page (`SessionSettings.tsx`), their words 
 - **Archive** — what it does stands beside the switch before it is on. Turning it on asks once more, with the number of
   sessions whose originals go (`oldEnough`). Turning it off does not ask, and gives no Undo: Undo would turn it on
   without asking.
-- **What the archive left** — the first three with **Show all N**, each with its `detail`; a name opens the session in the Workspace's
-  Sessions tab, which lists every one. The names come from `useSessions`, asked only while there is such a list.
+- **What the archive left** — the first three with **Show all N**, each with its `detail`; a name opens the session in
+  Sessions ([how](../analysis/ui.md#opening-something-on-another-page)). The names come from `useSessions`, asked only while there is such a list.
 - **Narrow** (560 px and less, a container query) — what a folder holds goes under its path, and a reason under its session's name.
 
 A session of an added folder (`summary.addedFolder`) cannot be resumed; the Sessions tab says so ([sessions tab](../sessions/sessions-tab.md#open--resume)).

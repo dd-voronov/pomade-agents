@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/sessions.md
 audience: users
-holds: how to find, read and organise sessions in the Sessions tab, task by task
+holds: how to choose whose sessions to list, follow links and go back, and how to find, read and organise sessions in the Sessions tab, task by task
 kind: reference
 ---
 
@@ -9,27 +9,46 @@ kind: reference
 
 The Sessions tab lists every agent session of a project, by status. Open it from the Agents icon's panel
 (**Sessions** button), from the switch at the top of the Agents tab, or from Pomade's
-History icon. Each project has its own tab; the Workspace's tab lists the sessions of every project.
-An agent's page in the Roster has a **Sessions** tab of its own and an **Open in Sessions** button, which opens the
-Workspace's Sessions tab already filtered to that agent (and to the project chosen there). In the Roster, a
-click on the card of another app's agent opens it filtered to what that app started.
+History icon. Each project has its own Agents tab, which lists that project's sessions until you choose another
+list; in the Workspace's tab it lists the sessions of all projects.
+An agent's page in the Roster has a **Sessions** tab of its own and an **Open in Sessions** button, which opens
+Sessions filtered to that agent, of the project chosen there or of all projects. In the Roster, a click on the card
+of another app's agent opens Sessions of all projects, filtered to what that app started.
 Shortcuts: [keyboard-shortcuts](keyboard-shortcuts.md).
+
+## Whose sessions
+
+The name beside **Sessions** says whose sessions are listed. Click it to choose: **All projects**, any project, or
+**Workspace (no project)**; with many projects the menu has a search. Your choice changes only this list: the
+project in front stays. The tab keeps the choice, also after a reload. Your search and filters stay too, but for
+**Folder** and the checked rows.
+
+## Links that lead elsewhere
+
+A link from one of the app's pages to another never takes you to another project. Opening or resuming a session may.
+
+- A link to a session that this list does not show (another project's, say) opens a second tab beside it,
+  **Agents · All projects**, with the session selected. The next such link uses the same tab.
+- A link that leads to another page in the same tab, for example from **Runs** to a session, leaves
+  **Back to …** at the top. It brings the page back as you left it: unfolded rows, filters, the selected session,
+  the place you had scrolled to. Several links make several steps back. Choosing a page at the top ends it, and a
+  reload does too. In a narrow tab it is an arrow; hover to read where it leads.
 
 ## What you see
 
-The header names the scope (**Workspace · all projects** in the Workspace's tab) and says
+The header names whose sessions are listed and says
 `3 work sessions · ~$4.20 est.` — the count and the estimated cost of the **work sessions**: every session
 except those in **Done–skip/Failed**. Hidden sessions are never counted, and neither a search nor a filter
 changes the header. `Indexing…` shows while the agents' stores are still being read for the first time.
 
-Below the header, a search field and filters (**Project** — in the Workspace's tab —, **Agent**, **Kind**, **Started by**,
+Below the header, a search field and filters (**Agent**, **Kind**, **Started by**,
 **Folder**), then
 five groups, each with its [status](#statuses), its count and the cost of its work sessions: **Active**, **On hold**,
 **Finished**, **Done**, **Done–skip/Failed**. The count of a group is of its rows; the Done–skip/Failed group shows
 `not in totals` instead of a cost. A group's chevron hides and shows its rows. A long Finished, Done or Done–skip/Failed group
 shows its latest 10 with **Show all N**; **Show the latest 10 only** goes back.
 
-Columns, left to right: **Name**, **Project** (Workspace's tab), **Agent**, **Model · effort**, **Context**,
+Columns, left to right: **Name**, **Project** (with **All projects**), **Agent**, **Model · effort**, **Context**,
 **~$ est.**, **Last active**. A narrow tab drops them in this order: effort, model, ~$ est., context, agent.
 Name and Last active always stay.
 
@@ -98,14 +117,14 @@ Click a row. The tab becomes a list with the session's panel on the right. The l
 **Active**, **On hold**, **Finished**, **Done**, **Skip/Failed**, each with a count — switch the status shown; the list
 opens on the selected session's status. The panel shows:
 
-- its name, the **×** (or Esc) that closes it, and its live state: "Working · since 09:05", or, Closed, "Closed · last active today, 09:05"; for a [crashed](#when-an-agent-crashed) one, when it crashed, and **Dismiss**;
+- its name and the **×** (or Esc) that closes it, which stay in sight while you scroll, and its live state: "Working · since 09:05", or, Closed, "Closed · last active today, 09:05"; for a [crashed](#when-an-agent-crashed) one, when it crashed, and **Dismiss**;
 - the buttons **Open tab** / **Resume**, **Rename**, **Move to project**;
 - for a session another app runs, who started it;
 - notes about how it started: an unattended run, a fork (a link to the parent), a shared folder, outside Pomade (not for a job);
 - **Status**: five buttons, why the app moved the status, and a note field;
-- facts: **Kind** (click it to change it), **Project**, **Started in** (the start folder relative to the project, `./` for its root, with the
-  branch), **Started**, **Last active**, **Agent**, **Model**, **Context**, **~$ est.** (`~$42.00 · sub-agents ~$31.00` when
-  sub-agents spent a part of it);
+- facts: **Kind** (click it to change it), **Project**, **Started in** (the start folder relative to the project, or
+  "Project root", with the branch), **Started**, **Last active**, **Agent**, **Model**, **Context**, **~$ est.**
+  (`~$42.00 · sub-agents ~$31.00` when sub-agents spent a part of it), **Session ID** with a button that copies it;
 - **First message**, **Last message**, **Last agent answer**. Long texts are cut; **Show more** / **Show less**.
 
 ↑ ↓ move to the previous and next session; Esc returns to the table with the row in view.
@@ -145,7 +164,7 @@ also the title of the session's agent tab, both ways: renaming the tab renames t
 **Move to project** in the panel (or right-click → **Move to project…**) lists the projects and
 **Workspace (no project)**; the one the session shows in now is ticked. Choosing one overrides where the
 session would otherwise go (the tab that started it, then the folder it started in). A session moved
-out of the tab's project leaves the list. **Undo** in the toast puts it back. A session in a
+out of the listed project leaves the list. **Undo** in the toast puts it back. A session in a
 `shared folder` (several projects on the same root) shows in each until you move it. A session an app runs
 for a group belongs to no one project: it is in the Workspace and has no **Move to project**.
 
@@ -155,11 +174,11 @@ for a group belongs to no one project: it is in the Workspace and has no **Move 
   session another app runs, its task and role. Several
   words are one phrase. Matches are marked; a hit hidden in the row appears as a line under it
   (`Agent: …`, `Task: …`, `Role: …`). The toolbar shows `N matches` and **Clear**.
-- **Project**, **Agent**, **Kind**, **Started by**, **Folder** open menus of the values the tab holds, each with a count
-  of what it would leave; **All projects** / **All agents** / **All kinds** / **Anyone** / **All folders** remove the filter.
+- **Agent**, **Kind**, **Started by**, **Folder** open menus of the values the list holds, each with a count
+  of what it would leave; **All agents** / **All kinds** / **Anyone** / **All folders** remove the filter.
   **Started by** offers **Me** and each app that runs sessions, by its agent's name; an unattended run is
-  neither. Coming from **Open in Sessions** on an agent's page, the tab opens with the **Agent** (and
-  **Project**) filter already set, and from an app's card in the Roster with **Started by**; **Clear**
+  neither. Coming from **Open in Sessions** on an agent's page, the list opens with the **Agent**
+  filter already set, and from an app's card in the Roster with **Started by**; **Clear**
   removes them. Folders read `project root`,
   `docs/api`, `workspace root`, `no folder recorded`.
 - While a search or filter is on, every match shows, grouped by status. Opening a status tab clears the
@@ -170,7 +189,8 @@ for a group belongs to no one project: it is in the Workspace and has no **Move 
 
 A session that holds no message from you and no answer from the agent — a file only a `/clear` wrote —
 is hidden from the list, the counts, the sums and the search. `N hidden` in the header shows them dimmed
-with a `hidden — no messages` chip; click again to hide. They appear in the list by themselves once
+with a `hidden — no messages` chip; click again to hide. A link to a hidden session shows them, so that it is
+selected. They appear in the list by themselves once
 they have a message. A hidden session cannot be resumed.
 
 ## Get back into a session
@@ -233,7 +253,7 @@ They stay the sessions of the agent that ran them and count once, for that agent
   when none is named, `Started by a session that is not listed.` when it cannot be shown.
 - **Sessions it started** lists what a session started, and what those started, indented under them, the
   ones at work first; the head gives their number and ~$. **Show all N** shows a long list. A click on a
-  link or a row shows that session, in the Workspace's tab when this one does not list it.
+  link or a row shows that session, in **Agents · All projects** when this list does not hold it.
 - A group's session also shows **Days active**: the days it spent anything on, over its whole life.
 - To see only these, or only your own, use **Started by**.
 

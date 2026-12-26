@@ -85,6 +85,8 @@ pomade-agents analysis settle --holds <id> --gives <id>     # which of the two h
 pomade-agents analysis settle --both <id> --both <id>       # both do; --undo takes it back
 pomade-agents graph lately                                  # what was added or changed last; --by project or session
 pomade-agents graph search read aloud                       # what is known of something: words, or a topic's name
+pomade-agents graph search --session <id> --outcome new     # what was new in one session; repeat, replaces, contradicts
+pomade-agents graph search --session-name grilling          # what came from all sessions with this in their name
 pomade-agents graph show <id>                               # one entry or topic, with its neighbours
 pomade-agents analysis start --help                         # and the commands for the agents
 ```

@@ -176,8 +176,8 @@ square, the live mark, the name (the first message, grey, when unnamed), the pro
 last active (full time on hover). The **Project** filter (`All projects` and every project the agent has
 sessions in, each with its count) is the route's: choosing one navigates to
 `roster/<agent>/sessions?project=<id>` (`agentSessionsRoute`; the id URI-encoded; `agentProjectOf` reads it
-back), so a reload and a restart keep it; **Clear** removes it. **Open in Sessions** opens the Workspace's
-Sessions tab at `sessions?agent=<id>[&project=<id>]`
+back), so a reload and a restart keep it; **Clear** removes it. **Open in Sessions** opens Sessions at
+`sessions?agent=<id>&project=<id>`, `__all__` when the filter is off
 ([sessions-tab](../sessions/sessions-tab.md) "Search and filters"). Empty: `No sessions yet.` /
 `No sessions of <agent> in <project>.`
 

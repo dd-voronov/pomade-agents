@@ -57,7 +57,7 @@ app's agent has a card and a list row, with its icon, name and role line, and:
   and a legend. A role whose cost is unknown shows its number of sessions and no part of the bar. In the list
   the split stands as text under the name.
 
-Click the card or row, or **Sessions**, to open the Workspace's [Sessions](sessions.md) tab filtered to the
+Click the card or row, or **Sessions**, to open [Sessions](sessions.md) of all projects filtered to the
 sessions that app started. **Settings** (the gear in the list) opens the app's own settings; it shows only when
 the app has such a page.
 
@@ -111,8 +111,9 @@ the reason on hover, when no workspace is open, the agent is an orphan, or it is
 
 ## See an agent's sessions
 
-**Sessions** on a card — or **Sessions** in the ⋯ menu on a row — opens the Workspace's Sessions tab already
-filtered to that agent. [Sessions](sessions.md) explains the tab.
+**Sessions** on a card — or **Sessions** in the ⋯ menu on a row — opens Sessions of all projects,
+filtered to that agent. In a project's tab that is the second tab, **Agents · All projects**
+([links](sessions.md#links-that-lead-elsewhere)).
 
 ## Edit the role line and tags
 

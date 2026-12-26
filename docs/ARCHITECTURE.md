@@ -324,9 +324,14 @@ selected, the **list with the detail panel** once one is.
 
 **Both layouts**
 
-- **Scope** is the tab's project: a project's tab shows that project's sessions; the Workspace's
-  tab shows every session, with the project named on each row and a Project filter (its
-  "Workspace (no project)" entry is the Workspace bucket).
+- **Scope** is chosen beside the title, from a menu: **All projects**, any project, or "Workspace (no
+  project)", the Workspace bucket. It starts on the tab's project, and on all projects in the Workspace
+  project's tab; the list of all projects names the project on each row. Choosing never changes the
+  project in front.
+- **Links** to a session, or to a list of them, open in this tab when its list shows them, else in the app's
+  second tab of the same project, **Agents · All projects**. A link to another page of the same tab leaves a
+  way back, **Back to <page>**, to the page as it was left. Only opening or resuming an agent session may
+  change the project.
 - **Header:** "Sessions", the scope's name, the session count and the sum of ~$ est.
   (Done–skip/Failed left out).
 - **Statuses**, in order: Active · On hold · Finished · Done · Done–skip/Failed. Rows are sorted by last
@@ -347,8 +352,8 @@ selected, the **list with the detail panel** once one is.
 - **Search** covers names, the first and last message, the last agent answer, notes, and of a
   provider's report the task's label and title and the role's label; a match
   outside what the row shows adds a snippet line under it ("Last message: …"), and matches are
-  highlighted. **Filters:** agent, kind, who started the session, folder (workspace-relative paths in the
-  Workspace scope) and, in the Workspace scope, project. **Started by** offers Anyone, Me and each
+  highlighted. **Filters:** agent, kind, who started the session, folder (relative to the project in a
+  project's list, to the workspace in any other). **Started by** offers Anyone, Me and each
   provider with a session of the tab, by its agent's name; an unattended run is neither the
   user's nor a provider's. Like Agent and Folder it always shows, with Me alone while there is no
   provider. In a narrow tab the search takes a line of its own, the Folder button is its icon and the match count leaves.
@@ -378,7 +383,7 @@ selected, the **list with the detail panel** once one is.
 - A column header, then five collapsible groups with sticky headers; each header carries the
   status mark, the count and the group's ~$ sum (Done–skip/Failed: "not in totals"). No group is
   ever hidden.
-- One 28 px line per session: checkbox · live mark · name · project (Workspace scope) · agent ·
+- One 28 px line per session: checkbox · live mark · name · project (all projects) · agent ·
   model · effort · context % · ~$ est. · last active · Open/Resume and ⋯ on hover.
 - As the tab narrows, columns go in this order: effort → model → ~$ est. → context % → agent.
   The name and last active always stay. Once the agent has left, the mark follows the name, before
@@ -389,10 +394,10 @@ becomes two panes:
 
 - **Left, the list:** status tabs with counts on top (the selected session's status is the open
   tab); below, that status's sessions as two-line rows — name, agent and last active; then
-  project (Workspace scope) · agent and its mark · model · effort, context % and ~$ est. While a search or
+  project (all projects) · agent and its mark · model · effort, context % and ~$ est. While a search or
   filter is on, the list shows the matches of every status, grouped, instead of one tab.
 - **Right, the detail panel**, over the rest of the width:
-  - the name (click or F2 to rename in place), close
+  - the name (click or F2 to rename in place) and close, both in sight while the rest scrolls
   - live state and since when, or last active; for a crashed session when it crashed, and **Dismiss**
   - **Open tab / Resume · Rename · Move to project**; for a session with a page in its provider's app the
     first is that page, named after the role ("Open first mate"), here, in the row and its menu, on Enter and on a double-click. A
@@ -403,13 +408,14 @@ becomes two panes:
   - notes for a Runner-started session, a fork (with a link to its parent), a shared folder,
     outside Pomade
   - **Status** as five buttons, under them why the app moved it, when it did, and the one-line note field
-  - facts: kind, project, started in (folder relative to the project, branch), started, last active,
+  - facts: kind, project, started in (folder relative to the project, "Project root" at the root itself;
+    branch), started, last active,
     days active (a group's session only: the days it spent anything on, over its whole life), agent and provider, model and effort, context %, ~$ est. and how much of it is the sub-agents'
-    ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none)
+    ("~$42.00 · sub-agents ~$31.00"; nothing added when there are none), session ID with a copy button
   - **Sessions it started,** when there are any, with their number and ~$: each with its live mark, name,
     mark in full, ~$ and last active, those it started in turn indented under it; at work first, then the
     latest; more than six show as the first 5 until "Show all N". What an earlier session of the same member started, before a
-    `/clear`, is among them. A click shows the session, in the Workspace's tab when this one does not list it
+    `/clear`, is among them. A click shows the session, in **Agents · All projects** when this list does not hold it
   - first message, last message, last agent answer — long texts are clamped, "Show more"
     expands in place
 - Closing the panel (its ×, or Esc) returns to the table.
@@ -600,7 +606,7 @@ that is there (§2.10) has an entry too.
 - **Start session ▾:** the mode (Normal / Full autonomy — only the enabled ones; no choice when
   only Normal is), then the project: connected ones first, then the others, then the Workspace.
   Off for a hidden agent (Pomade launches only what its "+" menu offers) and an orphan.
-- **Sessions:** the Sessions tab in the Workspace scope with the Agent filter set.
+- **Sessions:** the Sessions of all projects with the Agent filter set.
 - **Orphan:** **Re-link** to an unclaimed agent folder, or **Remove**.
 - **A provider's agent** shows what its provider reported — icon, name, role line — and:
   - the agents that ran its sessions, by name, each a link to its page, and that its sessions also
@@ -615,7 +621,7 @@ that is there (§2.10) has an entry too.
     accent, teal, amber, green, red, blue, then the same darker. No role is known by name.
   - **Settings**, beside Sessions, when it named a settings page: opens that page of the provider's app. In a list
     row it is the gear alone.
-  - a click anywhere else opens the Workspace's Sessions tab filtered to what it started. It has no Start session, no page and no ⋯ menu,
+  - a click anywhere else opens the Sessions of all projects filtered to what it started. It has no Start session, no page and no ⋯ menu,
     and is in no "+" menu: the provider starts its sessions itself.
 - **No workspace open:** the two built-ins, read-only.
 

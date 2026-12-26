@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/analysis.md
 audience: users
-holds: the Analysis pages — Suggestions, Graph with its map, and Runs with documents — and what the analysis gave for a session, task by task; what to allow so that a run at night does not stop to ask
+holds: the Analysis pages — Suggestions, Graph with its search and map, and Runs with documents — and what the analysis gave for a session, task by task; what to allow so that a run at night does not stop to ask
 kind: reference
 ---
 
@@ -26,12 +26,28 @@ The number beside **Suggestions** at the top counts what waits for your decision
 
 ## Graph
 
-Everything the analysis has kept, the newest change on top. The folder it comes from stands at the right; click it to change the folder in Settings.
+Everything the analysis has kept, of all projects, the newest change on top. The folder it comes from stands at the right; click it to change the folder in Settings.
 
-- **Search** finds pieces, quotes, topics and people. Click a row with # to see all that is linked to it; the filters work there too.
+- **Search** finds pieces, quotes, topics and people, and narrows by [session and outcome](#search-by-session-and-outcome). Click a row with # to see all that is linked to it; the filters work there too.
 - **Wrong** shows what you marked as wrong, **Orphans** what is linked to nothing.
 - Click a piece, then its neighbors. **Back** goes the same way back.
 - Keys: `/` search, `↑` `↓` through the list, `Esc` closes.
+
+### Search by session and outcome
+
+Type these words in the search, alone or with plain words. Each becomes a chip with its own ×.
+
+| Type | What you get |
+|---|---|
+| `session-name:grilling` | What came from all sessions with this in their name. Quotes hold a name with spaces together: `session-name:"step 5"` |
+| `session-id:…` | What came from one session. Paste the whole ID, from the session's panel |
+| `outcome:new` | What became of a find: `new`, `repeat` (known before, and given one more proof), `replaces` an older one, or `contradicts` one |
+
+- One session or one name, and one outcome, at a time.
+- While you type, sessions and outcomes are offered. `↓` and `Enter` choose.
+- Click into a search that has something in it to see these words again for a few seconds.
+- `Backspace` in an empty field takes out the last chip. `Esc` closes the menu, then clears the words.
+- If pieces marked as wrong are left out, a line says how many; **Show them** (or **Show it**) turns **Wrong** on.
 
 ### Map
 
@@ -51,7 +67,9 @@ Everything the analysis has kept, the newest change on top. The folder it comes 
 When the analysis last ran, when it runs next, and every session and document by state.
 
 - **Run now** reads all that wait. **Analyze** on a row reads that one. **Analyze a session** takes any session, also one that still runs or was read before.
-- Click a session for its results, its chevron for the steps with their time and tokens. A document opens in its place.
+- Click a session's name for its results. A click anywhere else on the row, or on its chevron, shows the steps with their time and tokens. A document opens in its place.
+- In the steps of a session, click a number beside **Merge** to see those pieces in the Graph; **Back to Runs** brings you back. A number counts finds, and the Graph has a piece once: `2 repeats of 1 piece` is one row there.
+- Click the finds beside **Language** to read them in a window: copy the better words, select text, mark a find as wrong.
 - **Drop a document** anywhere on the page: Word, RTF, ODT, PDF, Markdown or text, up to 10 MB. It is read for your language only. Whom it was for and in what
   situation can be left out.
 - **Failed:** tried three times, now it waits for you. **Try again** starts over.
@@ -62,8 +80,10 @@ When the analysis last ran, when it runs next, and every session and document by
 Under a session's facts, **Analysis** says in one line what was found, or why there is nothing yet. Click it to see the knowledge with your words as proof,
 your language beside better words, the facts, and the suggestions that came from this session.
 
+- With more than 5 pieces, the first 4 show, then **Open full list in a new tab**: the tab **Agents · Graph** with all pieces of this session. The session stays where it is.
+
 - The flag marks a find as wrong, with a note if you like; **Undo** takes it back. A piece marked as wrong is left out of search, for agents too.
-- **How it was analyzed** shows each step with its time and tokens.
+- **How it was analyzed** shows each step with its time and tokens. The numbers beside **Merge** open **Agents · Graph**, and the finds beside **Language** open in a window, as in Runs.
 - **Analyze now** reads a session at once, also one that still runs. It is in the menu of the session's row too. If a run is on, the session is first in line.
 
 ## So that a run at night does not wait for you
