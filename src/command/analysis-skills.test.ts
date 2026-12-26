@@ -16,7 +16,7 @@ const SKILLS = readdirSync(FOLDER).filter((name) => name.startsWith("analysis-")
 /** The command lines a text shows, in a block or in the middle of a sentence, with something in place of each `<placeholder>`. */
 const commandsIn = (text: string): string[][] =>
   [...text.matchAll(/^pomade-agents (analysis .+)$|`pomade-agents (analysis [^`]+)`/gm)].map(([, block, inline]) =>
-    [...(block ?? inline ?? "").replace(/<stream>/g, "knowledge").replace(/<from>-<to>/g, "1-9").replace(/<[^>]*>/g, "1").matchAll(/"([^"]*)"|(\S+)/g)].map(([, quoted, word]) => quoted ?? word ?? ""),
+    [...(block ?? inline ?? "").replace(/<stream>/g, "knowledge").replace(/<from>-<to>/g, "1-9").replace(/<folder>/g, "/tmp/pomade-analysis/1").replace(/<[^>]*>/g, "1").matchAll(/"([^"]*)"|(\S+)/g)].map(([, quoted, word]) => quoted ?? word ?? ""),
   );
 
 /** Whether the command takes these arguments: it looks them through before it connects. */

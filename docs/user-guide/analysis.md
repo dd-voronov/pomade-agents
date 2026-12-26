@@ -83,7 +83,11 @@ the run until you answer it. Allow what a run needs once, in the `.claude/settin
 ```
 
 - If the file has `permissions` already, add the lines to its `allow`.
-- They let an agent read what the sessions say and hand in what it found, and work in one temporary folder. Accepting a suggestion, settling a contradiction
-  and marking a piece as wrong are not among them: an agent that wants to do that still asks.
+- What they let any agent of this workspace do unasked:
+  - begin and end a run, take its work, give it up, and read what the sessions and documents say and what was found in them;
+  - `hand-in`: write finds and suggestions into the app's data, and, at the step that merges, pieces into the knowledge graph in the folder named in
+    [Settings](settings.md#analysis);
+  - read, write and delete files in `/tmp/pomade-analysis/`. The app's command takes files nowhere else.
+- What they do not: accept a suggestion, settle a contradiction or mark a piece as wrong. An agent that wants to do that still asks.
 - Starting the agents that read, and reading in the workspace, needs no rule. With Claude Code's **auto** mode its own check decides on starting them.
 - Try it by day first: **Run now**, and see that the tab goes to its end without a question.

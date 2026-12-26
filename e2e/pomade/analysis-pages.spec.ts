@@ -57,7 +57,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     return id ?? "";
   };
   const handIn = async (id: string, { work }: Assignment, result: unknown): Promise<void> => {
-    const file = join(desk.sandbox.root, "tmp", `result-${work}.json`);
+    const file = join(await desk.steps(), `result-${work}.json`);
     await writeFile(file, JSON.stringify(result));
     await desk.told(id, `analysis hand-in --work ${work} --file ${file} --skill 2`);
   };

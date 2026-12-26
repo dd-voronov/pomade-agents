@@ -2156,7 +2156,7 @@ pomade-agents analysis facts --session <id> [--json]
 pomade-agents analysis text --session <id> [--stream <stream>] [--from <line>] [--piece <n>] [--lines <a>-<b>] [--json]
 pomade-agents analysis start [--limit <n>|all] [--stream <s>]… [--session <id>]… [--document <name>]… [--project <id>]… [--set <k>=<v>]…
 pomade-agents analysis next --run <n> · end --run <n>
-pomade-agents analysis work --id <n> [--out <folder>]
+pomade-agents analysis work --id <n> [--out <folder>]                                   folder and path: inside /tmp/pomade-analysis/ only
 pomade-agents analysis hand-in --work <n> [--file <path>] [--skill <version>] · fail --work <n> --reason <text>
 pomade-agents analysis list [--state <state>]… [--limit <n>] · results --session|--document|--project <id>
 pomade-agents analysis run [--for sessions|work] [--session <id>]… [--limit <n>|all] [--again] [--aim <aim>] [--agent <id>] [--background]

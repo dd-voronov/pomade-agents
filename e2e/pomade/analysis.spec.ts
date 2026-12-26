@@ -110,7 +110,7 @@ test.describe("the analysis in Pomade", () => {
       const step = `${assignment.step} ${assignment.source.kind}`;
       done.push(step);
       expect(assignment.skillPath).toBe(join(desk.sandbox.workspace, SKILLS, assignment.skill, "SKILL.md"));
-      const folder = join(desk.sandbox.root, "tmp", `work-${assignment.work}`);
+      const folder = join(await desk.steps(), `${assignment.work}`);
       await told(lead.id, `analysis work --id ${assignment.work} --out ${folder}`);
       texts.push(`${step}: ${await readFile(join(folder, "text.txt"), "utf8").catch(() => "")}`);
       await writeFile(join(folder, "result.json"), JSON.stringify(RESULTS[step]));
@@ -119,6 +119,10 @@ test.describe("the analysis in Pomade", () => {
     expect(done.sort()).toEqual(Object.keys(RESULTS).sort());
     expect(texts.find((text) => text.startsWith("language session"))).toContain(SAID);
     expect(texts.find((text) => text.startsWith("language document"))).toContain("it depend from you");
+    const outside = join(desk.sandbox.root, "tmp", "elsewhere");
+    const refused = await desk.runs(lead.id, `pomade-agents analysis work --id 1 --out ${outside}`);
+    expect(refused).toMatchObject({ code: 2, stderr: expect.stringContaining("only a path inside /tmp/pomade-analysis/") });
+    expect(existsSync(outside)).toBe(false);
     await told(lead.id, `analysis end --run ${run}`);
 
     const nodes = (await readFile(join(desk.sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -171,7 +175,7 @@ test.describe("the analysis in Pomade", () => {
     expect(options).toEqual({ optimiseFor: "speed" });
     const { assignment } = await told<NextAnswer>(id, `analysis next --run ${run}`);
     expect(assignment).toMatchObject({ step: "suggest", skill: "analysis-work" });
-    const file = join(desk.sandbox.root, "tmp", "suggestions.json");
+    const file = join(await desk.steps(), "suggestions.json");
     await writeFile(file, JSON.stringify({ suggestions: [{ title: "Read aloud first", text: "Have each question read aloud before the answers show.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: talk.id, quote: "every question of the quiz should be read aloud" }] }] }));
     await told(id, `analysis hand-in --work ${assignment?.work ?? 0} --file ${file} --skill 1`);
     expect((await told<NextAnswer>(id, `analysis next --run ${run}`)).then).toBe("end");
