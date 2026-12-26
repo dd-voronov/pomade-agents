@@ -299,8 +299,14 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   };
   /** A project's name as its folder says it; `null`: Pomade does not list it. */
   const projectName = (id: string): string | null => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null;
+  /** A project as Pomade shows it, by its id or by its folder's name, as the pieces of the graph have it. */
+  const projectShown = (id: string): string | null => {
+    const all = sessions.projects() ?? [];
+    return (all.find((project) => project.id === id) ?? all.find(({ root }) => root.split("/").at(-1) === id))?.name ?? null;
+  };
   const graphReads = createGraphReads({
     graph,
+    projectShown,
     shown: (path) => shownFolder(path, { home, workspace: locations.workspace }),
     database,
     sessionKnown: (id) => {

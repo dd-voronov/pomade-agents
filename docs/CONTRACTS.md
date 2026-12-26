@@ -1936,7 +1936,7 @@ type SignalRow = {
   id: string; type: string; text: string; status: string;   // active, superseded (replaced), disputed (marked as wrong)
   quote: string | null;
   date: string | null; dateFrom: "said" | "session" | null; // its own, else the day its session began
-  projects: { id: string; name: string; inGraph: boolean }[] | null;  // []: everywhere; null: not known
+  projects: { id: string; name: string; inGraph: boolean }[] | null;  // []: everywhere; null: not known; not in the graph: the name Pomade shows, else the id
   projectsFrom: "signal" | "session" | "about" | null;      // about: a project or an app it is about
   session: { id: string; name: string; date: string | null; agent: string | null; inApp: boolean } | null;  // the first; inApp: it can be opened
   sessionCount: number;

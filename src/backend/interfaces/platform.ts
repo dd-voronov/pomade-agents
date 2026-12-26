@@ -67,7 +67,7 @@ async function resolved(path: string): Promise<string> {
 export async function placesOf(projects: readonly ProjectInfo[], workspace: string | null): Promise<ProjectPlace[]> {
   if (workspace === null) return [];
   const root = await resolved(workspace);
-  return Promise.all(projects.map(async (p) => ({ id: p.id, root: p.root, folder: await resolved(join(root, p.root)) })));
+  return Promise.all(projects.map(async (p) => ({ id: p.id, name: p.name, root: p.root, folder: await resolved(join(root, p.root)) })));
 }
 
 /** Whether `host` takes a session of source `provider` in `sessions.liveIn`'s answer. An older Pomade

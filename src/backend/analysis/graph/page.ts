@@ -87,6 +87,8 @@ export interface GraphReadsOptions {
   /** `null`: there is none. */
   database: Pick<AnalysisDatabase, "use"> | null;
   sessionKnown: (id: string) => SessionKnown | null;
+  /** The name Pomade shows a project by, found by its id or its folder's name; `null`: it lists none. */
+  projectShown: (id: string) => string | null;
 }
 
 export interface GraphReads {
@@ -233,7 +235,7 @@ interface Describer {
 }
 
 /** The graph and what the app knows of its sessions together, for one answer: each session is asked for once. */
-function describer({ graph, projects, contradicting }: Laid, sessionKnown: GraphReadsOptions["sessionKnown"]): Describer {
+function describer({ graph, projects, contradicting }: Laid, { sessionKnown, projectShown }: Pick<GraphReadsOptions, "sessionKnown" | "projectShown">): Describer {
   const held = new Map<string, { named: SessionNamed; project: ProjectNamed | null }>();
   const projectNamed = ({ id, name }: EntityNode): ProjectNamed => ({ id, name, inGraph: true });
   const sessionFacts = (id: string): { named: SessionNamed; project: ProjectNamed | null } => {
@@ -252,7 +254,7 @@ function describer({ graph, projects, contradicting }: Laid, sessionKnown: Graph
         agent: known?.agent ?? (typeof node?.agent === "string" ? node.agent : null),
         inApp: known?.listed ?? false,
       },
-      project: project !== undefined ? projectNamed(project) : own === null ? null : { ...own, inGraph: false },
+      project: project !== undefined ? projectNamed(project) : own === null ? null : { id: own.id, name: projectShown(own.id) ?? own.name, inGraph: false },
     };
     held.set(id, facts);
     return facts;
@@ -270,7 +272,7 @@ function describer({ graph, projects, contradicting }: Laid, sessionKnown: Graph
     if (node.projects !== undefined) {
       const named = [...new Set(node.projects)].map((id): ProjectNamed => {
         const entity = entityIn(graph, id);
-        return entity === null ? { id, name: id, inGraph: false } : projectNamed(entity);
+        return entity === null ? { id, name: projectShown(id) ?? id, inGraph: false } : projectNamed(entity);
       });
       return { projects: named, projectsFrom: "signal" };
     }
@@ -651,7 +653,7 @@ function groupsOf(describe: Describer, placed: Placed): Pick<LatelyProject, "pro
   return projects.length === 0 ? [{ project: "everywhere", group: "for all" }] : projects.map((project) => ({ project, group: project.id }));
 }
 
-export function createGraphReads({ graph: knowledge, shown, database, sessionKnown }: GraphReadsOptions): GraphReads {
+export function createGraphReads({ graph: knowledge, shown, database, sessionKnown, projectShown }: GraphReadsOptions): GraphReads {
   const words = openWordIndex();
 
   const looked = async (): Promise<{ seen: GraphSeen; laid: Laid; folder: string } | { seen: GraphSeen; laid: null }> => {
@@ -726,7 +728,7 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
       const listOf = (pieces: LatelyPiece[], sessions: LatelySession[], projects: LatelyProject[]) => (by === "session" ? { by, sessions } : by === "project" ? { by, projects } : { by: null, pieces });
       if (now.laid === null) return { ...now.seen, total: 0, topics: [], topicsTotal: 0, next: null, startedOver: false, databaseProblem: null, ...listOf([], [], []) };
       const { laid, folder, seen } = now;
-      const describe = describer(laid, sessionKnown);
+      const describe = describer(laid, { sessionKnown, projectShown });
       const { value: written, databaseProblem } = writtenIn(folder);
       const things = orphans && group === undefined ? orphanTopics(laid) : [];
       const toldOf = (topics: readonly EntityNode[], total: number) => ({ ...seen, total, topics: topics.map((entity) => countedTopic(laid, entity)), topicsTotal: things.length, databaseProblem });
@@ -766,7 +768,7 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
       const now = await looked();
       if (now.laid === null) return { ...now.seen, topic: null, topics: [], topicsTotal: 0, items: [], total: 0, groups: [], leftOut: { replaced: 0, disputed: 0, undated: 0 }, choices: { types: [], projects: [] }, databaseProblem: null, next: null, startedOver: false };
       const { seen, laid, folder } = now;
-      const describe = describer(laid, sessionKnown);
+      const describe = describer(laid, { sessionKnown, projectShown });
       const { value: written, databaseProblem } = writtenIn(folder);
       const told: Told = { changes: lastChanges(laid.graph, written.finds, written.marks, (id) => describe.session(id).date), marks: written.marks };
       const found = (params.text ?? "").trim() === "" ? find(laid, describe, params, null, told) : await words.use(laid, () => worded(laid), (search) => find(laid, describe, params, search, told));
@@ -778,7 +780,7 @@ export function createGraphReads({ graph: knowledge, shown, database, sessionKno
       const none = { node: null, neighbours: null, databaseProblem: null };
       if (now.laid === null) return { ...now.seen, ...none };
       const { laid, folder, seen } = now;
-      const describe = describer(laid, sessionKnown);
+      const describe = describer(laid, { sessionKnown, projectShown });
       const placed = laid.signals.get(id);
       if (placed !== undefined) {
         const neighbours = await words.use(laid, () => worded(laid), (search) => neighboursOf(laid, describe, id, limit, search));
