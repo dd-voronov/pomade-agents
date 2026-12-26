@@ -35,7 +35,8 @@
       "provider.changed",
       "provider.ready",
       "analysis.changed",
-      "graph.changed"
+      "graph.changed",
+      "graphMap.changed"
     ],
     "subscribe": [
       "pomade-agents:sessions.changed",
@@ -59,7 +60,8 @@
       "pomade-agents:sessionSettings.changed",
       "pomade-agents:provider.changed",
       "pomade-agents:analysis.changed",
-      "pomade-agents:graph.changed"
+      "pomade-agents:graph.changed",
+      "pomade-agents:graphMap.changed"
     ]
   },
   "backend": {
@@ -160,7 +162,20 @@
     "analysis.refuse",
     "analysis.apply",
     "analysis.takeBack",
-    "analysis.forAgent"
+    "analysis.forAgent",
+    "graph.map",
+    "graph.mapTiles",
+    "graph.mapTopics",
+    "graph.mapLinks",
+    "graph.mapAround",
+    "graph.mapNames",
+    "graph.mapPlaces",
+    "graph.mapSpots",
+    "graph.mapCard",
+    "graph.mapLink",
+    "graph.mapTie",
+    "settings.graphMap",
+    "settings.setGraphMap"
   ],
   "commands": [
     {

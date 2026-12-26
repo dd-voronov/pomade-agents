@@ -20,6 +20,7 @@ import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
 import { PROVIDER_CHANGED_EVENT, PROVIDER_READY_EVENT } from "../../shared/providers.ts";
 import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts";
 import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
+import { GRAPH_MAP_CHANGED_EVENT } from "../../shared/graph-map.ts";
 import { GRAPH_CHANGED_EVENT } from "../../shared/graph-page.ts";
 import { createAnalysisService, projectOf, titleOf } from "../analysis/runs/service.ts";
 import { createRunNow } from "../analysis/starting/run-now.ts";
@@ -68,9 +69,11 @@ import { startModelSettings } from "../settings/model-settings.ts";
 import { startSkillFolderSettings } from "../settings/settings.ts";
 import { createAnalysisSettings } from "../settings/analysis-keys.ts";
 import { createGraphFolder } from "../settings/graph-folder.ts";
+import { createGraphMapSetting } from "../settings/graph-map-keys.ts";
 import { createLanguageProjects } from "../settings/language-projects.ts";
 import { openKnowledgeGraph, type KnowledgeGraph } from "../analysis/graph/graph.ts";
-import { createGraphReads } from "../analysis/graph/page.ts";
+import { createGraphMaps } from "../analysis/graph/map/map.ts";
+import { createGraphReads, type SessionKnown } from "../analysis/graph/page.ts";
 import { watchGraph } from "../analysis/graph/watch.ts";
 import { startArchive } from "../archive/archive.ts";
 import { openLedger } from "../archive/ledger.ts";
@@ -299,16 +302,21 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   };
   /** A project's name as its folder says it; `null`: Pomade does not list it. */
   const projectName = (id: string): string | null => sessions.projects()?.find((project) => project.id === id)?.root.split("/").at(-1) ?? null;
-  const graphReads = createGraphReads({
-    graph,
-    shown: (path) => shownFolder(path, { home, workspace: locations.workspace }),
-    database,
-    sessionKnown: (id) => {
-      const session = sessions.known(id);
-      if (session === undefined) return null;
-      const project = projectOf(session);
-      return { name: titleOf(session), agent: session.summary.agent, startedAt: session.summary.startedAt, project: project === null ? null : { id: project, name: projectName(project) ?? project }, listed: sessions.get(id) !== undefined };
-    },
+  const graphShown = (path: string): string => shownFolder(path, { home, workspace: locations.workspace });
+  const sessionKnown = (id: string): SessionKnown | null => {
+    const session = sessions.known(id);
+    if (session === undefined) return null;
+    const project = projectOf(session);
+    return { name: titleOf(session), agent: session.summary.agent, startedAt: session.summary.startedAt, project: project === null ? null : { id: project, name: projectName(project) ?? project }, listed: sessions.get(id) !== undefined };
+  };
+  const graphReads = createGraphReads({ graph, shown: graphShown, database, sessionKnown });
+  const mapSetting = createGraphMapSetting({ store: records, off: noSessionSettings, settingsPath });
+  const graphMaps = createGraphMaps({ graph, setting: mapSetting, stateDir: locations.stateDir, shown: graphShown, sessionKnown, now: options.now, log });
+  const mapEpoch = randomUUID();
+  let mapRevision = 0;
+  const unfollowMap = mapSetting.onChange(() => {
+    mapRevision += 1;
+    host?.events.publish(GRAPH_MAP_CHANGED_EVENT, { epoch: mapEpoch, revision: mapRevision }).catch((err: unknown) => log(`could not publish ${GRAPH_MAP_CHANGED_EVENT}: ${message(err)}`));
   });
   const graphEpoch = randomUUID();
   let graphRevision = 0;
@@ -416,7 +424,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
@@ -576,6 +584,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       unfollowSettings?.();
       graphWatch.stop();
       graphReads.stop();
+      unfollowMap();
+      graphMaps.stop();
       graph.stop();
       await records?.stop();
       await copying?.stop();

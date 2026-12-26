@@ -58,7 +58,7 @@ two checkouts run their e2e at the same time.
 | `src/command/` | the `pomade-agents` command |
 | `harness/` | development and test tooling: the sandbox, the fake Pomade (pomade-kit's fake host, its socket side and its frame relay), fixtures (synthetic transcripts in `fixtures/transcripts/`) |
 | `e2e/` | Playwright specs against the fake Pomade; `e2e/pomade/` — the smoke spec in a real Pomade |
-| `scripts/` | `dev`, `dev:fake`, `try:pomade`, the `pomade` command runner, and `take-in-harvester.ts` |
+| `scripts/` | `dev`, `dev:fake`, `try:pomade`, the `pomade` command runner, `take-in-harvester.ts`, and `measure-map.ts` (how long the map of a made-up graph of 50,000 nodes takes) |
 
 ## Test isolation
 

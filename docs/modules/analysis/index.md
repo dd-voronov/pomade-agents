@@ -9,7 +9,7 @@ kind: reference
 
 What the app makes of a session for whoever studies it: the **prepared text**, the conversation as an agent can read it, and the **facts**,
 its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), by [the skills](skills.md); one stream looks at [how we work](how-we-work.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
-says how they come about. What many sessions cost and took by period is in [numbers](numbers.md); the screens in [the UI](ui.md). Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
+says how they come about. What many sessions cost and took by period is in [numbers](numbers.md); the graph as [a map](map.md); the screens in [the UI](ui.md). Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
 
 ## From a copy to an answer
 

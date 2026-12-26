@@ -43,7 +43,7 @@ agent and sessions to this one: [ARCHITECTURE §2.10](../../ARCHITECTURE.md#210-
   answer what `pomade-kit/protocol`'s checks accept, unchanged; their shapes are the platform's,
   not this app's.
 - **Notices carry no data.** `sessions.changed`, `roster.changed`, `liveNow.changed`,
-  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed` and `graph.changed` carry
+  `skills.changed`, `limits.changed`, `models.changed`, `sessionSettings.changed`, `provider.changed`, `analysis.changed`, `graph.changed` and `graphMap.changed` carry
   `{ epoch, revision }`; a frame asks the read again.
 - **The command and the skill answer from the backend and the code.** The command opens no file; the
   skill's tables equal the code's (`skill.test.ts`).
