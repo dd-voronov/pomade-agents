@@ -48,7 +48,7 @@ in [ARCHITECTURE](../ARCHITECTURE.md).
   model and effort, skill links) and creating an agent
   ([creating-agents](roster/creating-agents.md): the New agent page, the name check, Create's
   steps, the alias, Needs login and the setup prompt).
-- [analysis](analysis/index.md) — the prepared text (entries, authors, pieces, streams, secrets), the technical facts
+- [analysis](analysis/index.md) — the workflow in one picture ([workflow](analysis/workflow.html)); the prepared text (entries, authors, pieces, streams, secrets), the technical facts
   and the analysis database; the numbers over many sessions ([numbers](analysis/numbers.md)); the runs ([runs](analysis/runs.md): how work is given to agents and taken in, what is due,
   the JSON of each step, how to add a step); the stream that suggests how to work better ([how we work](analysis/how-we-work.md)); the skills its agents follow ([skills](analysis/skills.md): what each decides, changing one, how they get into the workspace); its screens ([UI](analysis/ui.md): pages, shared parts, hooks, how a page opens something on another).
 - [interfaces](interfaces/index.md) — the published API ([api](interfaces/api.md): every method

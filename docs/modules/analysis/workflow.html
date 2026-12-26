@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<!--
+doc: docs/modules/analysis/workflow.html
+audience: everyone who uses, changes or explains the analysis of sessions
+holds: the workflow of the analysis as a diagram and tables — streams, steps, who does each, what passes between them, how a run starts
+kind: reference
+
+How to change it: edit this file by hand; it is the only source, and nothing is built from or into it. The diagram is drawn when the page opens, by the
+script at its end: `box(column, row, kind, title, lines, span)` puts a box on the grid, `arrow(points, label, at)` a line. A box holds two lines of about 38
+characters for each column it spans. Then open the page in a browser, wide and narrow, and look that no line crosses a box and no text is cut.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Session analysis: the workflow</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbfaf8;--fg:#25231f;--mut:#6a655d;--line:#d9d4cb;--band:#f2efe9;--arrow:#79736a;
+--script:#e3ecf6;--script-l:#5a82ad;--ai:#fbe7c3;--ai-l:#b9791a;--store:#fff;--store-l:#8c857a;--you:#dcefdc;--you-l:#4c8a50;--screen:#ece6f5;--screen-l:#8067ab}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1a18;--fg:#ebe7e0;--mut:#a8a196;--line:#3b3833;--band:#22201d;--arrow:#978f83;
+--script:#22303f;--script-l:#6f9bcb;--ai:#41321a;--ai-l:#d59a3c;--store:#2a2825;--store-l:#8c857a;--you:#23382a;--you-l:#69ad6f;--screen:#312a3f;--screen-l:#9f86cc}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1300px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:18px;margin:36px 0 8px}
+p{max-width:78ch;margin:0 0 12px}
+ol,main ul:not(.key){max-width:84ch;margin:0 0 12px;padding-left:22px}
+li{margin:0 0 5px}
+a{color:inherit}
+code{font-size:.9em}
+.fig{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+svg{display:block;width:100%;min-width:1080px;height:auto;font-family:inherit}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0;padding:0;list-style:none;font-size:13px}
+.key i{display:inline-block;width:18px;height:12px;border:1.5px solid;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.band0{fill:var(--bg)}.band1{fill:var(--band)}
+.bt{font-size:15px;font-weight:650;fill:var(--fg)}
+.b rect{stroke-width:1.5}
+.t{font-size:13.5px;font-weight:650;fill:var(--fg)}
+.s{font-size:11.8px;fill:var(--fg)}
+.tag{font-size:9px;font-weight:650;letter-spacing:.05em;fill:var(--mut)}
+.l{font-size:11.5px;fill:var(--mut)}
+.a{fill:none;stroke:var(--arrow);stroke-width:1.5}
+.head{fill:var(--arrow)}
+.script rect,.k-script{fill:var(--script);background:var(--script);stroke:var(--script-l);border-color:var(--script-l)!important}
+.ai rect,.k-ai{fill:var(--ai);background:var(--ai);stroke:var(--ai-l);border-color:var(--ai-l)!important}
+.store rect,.k-store{fill:var(--store);background:var(--store);stroke:var(--store-l);border-color:var(--store-l)!important}
+.you rect,.k-you{fill:var(--you);background:var(--you);stroke:var(--you-l);border-color:var(--you-l)!important}
+.screen rect,.k-screen{fill:var(--screen);background:var(--screen);stroke:var(--screen-l);border-color:var(--screen-l)!important}
+.tw{overflow-x:auto;margin:0 0 14px}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{text-align:left;vertical-align:top;padding:7px 14px 7px 0;border-bottom:1px solid var(--line)}
+th{font-weight:650}
+td code{white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<h1>Session analysis: the workflow</h1>
+<p>How a session gets from an agent's folder to knowledge, finds about your language, numbers and suggestions. The details are in
+<a href="index.md">analysis</a>, <a href="runs.md">runs</a>, <a href="skills.md">skills</a> and <a href="how-we-work.md">how we work</a>.</p>
+<ul class="key">
+<li><i class="k-script"></i>Script, no AI</li>
+<li><i class="k-ai"></i>AI agent</li>
+<li><i class="k-store"></i>Stored data</li>
+<li><i class="k-you"></i>You</li>
+<li><i class="k-screen"></i>Screen in the app</li>
+</ul>
+<div class="fig" id="diagram" tabindex="0"><noscript><p>The diagram is drawn by a script in this page. The tables below say the same in words.</p></noscript></div>
+
+<h2>How a run goes</h2>
+<p>There are four streams: <b>facts</b>, <b>knowledge</b>, <b>language</b> and <b>how we work</b>. The app counts the facts by itself; the other three are done by agents, in a run.
+A <b>work</b> is one step of one piece of one session (or document), and has a number.</p>
+<ol>
+<li><b>The lead</b>, an agent with the skill <code>analysis-run</code>, begins a run and asks the app for the next work. It reads no session, no result and no other skill.</li>
+<li><b>The app</b> takes the next source that waits, cuts it into pieces and answers with a work: its number and the path of the skill for its step.</li>
+<li><b>The lead starts a fresh sub-agent</b> for it, with an empty context, and hands it only these two. It asks again at once, until 4 are at work, or as many as you said; then it waits for one to end.
+The sub-agents have the lead's model, unless you named one.</li>
+<li><b>The sub-agent</b> reads the skill, gets its material from the app and hands in one result. The app checks it, says every problem at once, and keeps nothing until all are mended.</li>
+<li>With a result kept, the next step of that piece can be given out. What is nearest to its end goes first. When nothing is left, the lead ends the run and tells you what came of it.</li>
+</ol>
+<p>A work that failed is not repeated in the same run; the next runs try it again, three times in all. Then it waits for you.</p>
+
+<h2>How a run starts</h2>
+<div class="tw"><table>
+<thead><tr><th>Start</th><th>What it takes</th><th>Who leads</th></tr></thead>
+<tbody>
+<tr><td><b>Run now</b>, on the page Runs</td><td>what waits, up to the number of sessions per run in Settings: 10 at first, or all. A document counts as one</td><td rowspan="2">an agent in a tab the app opens</td></tr>
+<tr><td><b>Analyze a session</b>, on the page Runs; <b>Analyze now</b>, at the session</td><td>that session, also one that is not Done or was read before</td></tr>
+<tr><td>A schedule, through Runner</td><td>what waits, as with Run now. Off at first; daily at 3:00 until you set another time</td><td rowspan="2">the agent of the Runner job</td></tr>
+<tr><td>A schedule for how we work</td><td>projects with sessions that became Done since the last look. Off at first; Sundays at 4:00 until you set another time</td></tr>
+<tr><td><b>Run optimization</b>, on the page Suggestions</td><td>the same, at once</td><td>an agent in a tab the app opens</td></tr>
+</tbody></table></div>
+<p>How we work is always a run of its own; no other stream runs in it. The other agent streams share a run.</p>
+
+<h2>The steps</h2>
+<div class="tw"><table>
+<thead><tr><th>Step and skill</th><th>Its sub-agent gets</th><th>It hands in</th><th>The app checks</th><th>At a time</th></tr></thead>
+<tbody>
+<tr><td><b>Extract</b><br><code>analysis-extract</code></td><td>one piece whole; the list of known entities</td><td>finds, each with its quote; none is a good answer</td><td>each quote stands word for word in one entry of the piece (the app takes the line and the time from there); types, entities and keys are right</td><td>side by side</td></tr>
+<tr><td><b>Review</b><br><code>analysis-review</code></td><td>the finds; the piece, to read around each; the 5 known pieces of knowledge most like each find</td><td>for each find: keep, perhaps in better words; drop, with a reason; or the same as another</td><td>one decision for each find; a drop has its reason; every entity is known or handed in</td><td>side by side</td></tr>
+<tr><td><b>Compare</b><br><code>analysis-merge</code></td><td>the kept finds; up to 12 similar pieces of knowledge for each. Not the text</td><td>verdicts: new, a repeat, replaces or contradicts a known one; links between entities</td><td>a verdict on every find that is much like something known; targets exist and are not replaced already; the whole change is tried before it is written</td><td>one, over all runs; the pieces of a session in their order</td></tr>
+<tr><td><b>Language</b><br><code>analysis-language</code></td><td>one piece of the conversation or document; agents' drafts you changed; habits named before</td><td>up to 40 finds: mistakes, more natural or richer words, structure, your style</td><td>each quote is your own words, not an agent's, an app's or a paste; a better wording differs from the quote; a style names its situation</td><td>side by side</td></tr>
+<tr><td><b>Suggest</b> (how we work)<br><code>analysis-work</code></td><td>up to 20 sessions of one project: their numbers and what stands out, what you said about working, earlier suggestions with your refusals</td><td>up to 5 suggestions, each with its proof</td><td>quotes stand in the session; numbers are those the app counted; "strong" has your own words or two sessions; none repeats an earlier one</td><td>one, over all projects</td></tr>
+</tbody></table></div>
+<p>Extract, review and compare are done by three different sub-agents, so nobody judges their own finds. Within a piece they follow one another. Different pieces, and the two streams, go on side by side.</p>
+
+<h2>How a session is cut into pieces</h2>
+<ul>
+<li>A piece is what one agent reads at one go: about 70,000 tokens, never over 100,000. The app estimates tokens from the length of the text and stops at 88,000 by that estimate.</li>
+<li>It ends where the context ended: at a compaction or <code>/clear</code>. Short stretches between these are joined.</li>
+<li>A stretch too long by itself is cut before a turn; if that cannot be, between two entries, else inside a text at the end of a paragraph. The piece says so in its last line.</li>
+<li>Each stream cuts its own text, so a session can have more pieces for knowledge than for language.</li>
+<li>A session that goes on later is read from the last line read.</li>
+</ul>
+
+<h2>What passes between the graph and the analysis</h2>
+<p>The graph is written to <code>Knowledge/02-Graphs/Test</code> in the workspace, until you name another folder in Settings.</p>
+<div class="tw"><table>
+<thead><tr><th>From</th><th>To</th><th>What</th></tr></thead>
+<tbody>
+<tr><td>Graph</td><td>Extract</td><td>The names of the entities it knows, so that one thing keeps one name.</td></tr>
+<tr><td>Graph</td><td>Review, compare</td><td>The known pieces most like each find. A script finds them by the stems of their words (full-text search, BM25) and puts those higher that share entities, the rarer the more. It uses no AI and no embeddings, and no agent reads the whole graph.</td></tr>
+<tr><td>Graph</td><td>Compare</td><td>Which finds must be answered: the same text, a likeness of 0.35 or more, one the reviewer was reminded of, or one like something you marked as wrong.</td></tr>
+<tr><td>Compare</td><td>Graph, through the app</td><td>New pieces, one more source for a repeat, "replaced by" and "contradicts". Nothing is ever taken out.</td></tr>
+<tr><td>Graph</td><td>How we work</td><td>What you said about working in these sessions, how often and where before; what each session was about; which sessions share a theme.</td></tr>
+<tr><td>You</td><td>Graph, through the app</td><td>A piece marked as wrong; which side of a contradiction holds, or that both do.</td></tr>
+</tbody></table></div>
+
+<h2>What each stream reads</h2>
+<p>The app makes the text from its copy of the session, with secrets hidden. A stream gets the entries it needs.</p>
+<div class="tw"><table>
+<thead><tr><th>Entry</th><th>Knowledge</th><th>Language</th><th>How we work, where a signal points</th><th>Facts</th></tr></thead>
+<tbody>
+<tr><td>Your messages</td><td>whole</td><td>whole; what is judged</td><td>whole, with how long they took to come</td><td>messages and words counted</td></tr>
+<tr><td>The agent's replies and remarks</td><td>whole</td><td>whole; to know what you answered and what you changed</td><td>whole</td><td>no</td></tr>
+<tr><td>Tools and commands</td><td>one line for those between two texts</td><td>no</td><td>one line, with the time they took</td><td>calls, time, tokens, test runs</td></tr>
+<tr><td>Sub-agents' reports</td><td>whole</td><td>no</td><td>whole</td><td>number, tokens, cost, time</td></tr>
+<tr><td>Texts of an app in your place</td><td>whole</td><td>one line that says there was one</td><td>whole</td><td>not counted as your words</td></tr>
+<tr><td>Refusals</td><td>with your words</td><td>with your words</td><td>with your words</td><td>counted</td></tr>
+<tr><td>Interruptions, failures</td><td>in short</td><td>no</td><td>in short</td><td>counted</td></tr>
+<tr><td>Compactions</td><td>the errors and fixes from the summary</td><td>no</td><td>the errors and fixes from the summary</td><td>counted</td></tr>
+</tbody></table></div>
+
+<h2>Which session gets which stream</h2>
+<div class="tw"><table>
+<thead><tr><th>What</th><th>Knowledge</th><th>Language</th><th>How we work</th><th>Facts</th></tr></thead>
+<tbody>
+<tr><td>Yours</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+<tr><td>An agent provider's first mate, the agent you talk to</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr>
+<tr><td>Another agent of a provider</td><td>only what was found out, not what somebody likes or decides</td><td>no</td><td>no</td><td>yes</td></tr>
+<tr><td>A Runner job, a script's session</td><td>no</td><td>no</td><td>no</td><td>yes</td></tr>
+<tr><td>A run of the analysis itself</td><td>no</td><td>no</td><td>no</td><td>yes</td></tr>
+<tr><td>A test</td><td>no</td><td>no</td><td>no</td><td>no: the app keeps no copy of it</td></tr>
+<tr><td>A document you drop</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr>
+</tbody></table></div>
+<ul>
+<li>Agents read a session by themselves once it is Done, watched, and became Done after the app began to analyze. The facts are counted of every session with a copy, Done or not.</li>
+<li>One in which you said fewer than 20 words is skipped, unless you ask for it.</li>
+<li>Language can be switched off for a project in Settings.</li>
+</ul>
+</main>
+<script>
+const W = 226, H = 72, GAP = 58, LEFT = 170, STEP = 122;
+const x = (column) => LEFT + (column - 1) * (W + GAP);
+const y = (row) => 44 + (row - 1) * STEP;
+const cx = (column) => x(column) + W / 2;
+const right = (column) => x(column) + W;
+const bottom = (row) => y(row) + H;
+const mid = (row) => y(row) + H / 2;
+const ROWS = 12, WIDTH = x(4) + W + 20, HEIGHT = bottom(ROWS) + 24;
+const TAGS = { script: "SCRIPT", ai: "AI", store: "STORED", you: "YOU", screen: "SCREEN" };
+const drawn = [];
+const text = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+
+function band(from, to, title, lines) {
+  const top = y(from) - 24;
+  drawn.push(`<rect class="band${drawn.length % 2}" x="0" y="${top}" width="${WIDTH}" height="${bottom(to) + 26 - top}"/>`);
+  labels.push(`<text class="bt" x="14" y="${top + 36}">${text(title)}</text>`, ...lines.map((line, i) => `<text class="l" x="14" y="${top + 56 + i * 14}">${text(line)}</text>`));
+}
+const labels = [];
+function box(column, row, kind, title, lines, span = 1) {
+  const left = x(column), top = y(row), width = W + (span - 1) * (W + GAP);
+  labels.push(`<g class="b ${kind}"><rect x="${left}" y="${top}" width="${width}" height="${H}" rx="${kind === "store" ? 16 : 6}"/>
+    <text class="tag" x="${left + width - 10}" y="${top + 15}" text-anchor="end">${TAGS[kind]}</text>
+    <text class="t" x="${left + 12}" y="${top + 29}">${text(title)}</text>
+    ${lines.map((line, i) => `<text class="s" x="${left + 12}" y="${top + 46 + i * 15}">${text(line)}</text>`).join("")}</g>`);
+}
+/** `at`: where the label begins; `|` in it begins another line. `turned`: it reads upwards. */
+function arrow(points, label, at, turned = false) {
+  labels.push(`<polyline class="a" points="${points.map((point) => point.join(",")).join(" ")}" marker-end="url(#head)"/>`);
+  if (label === undefined) return;
+  for (const [i, line] of label.split("|").entries()) {
+    const place = turned ? `transform="translate(${at[0]},${at[1]}) rotate(-90)"` : `x="${at[0]}" y="${at[1] + i * 13}"`;
+    labels.push(`<text class="l" ${place}>${text(line)}</text>`);
+  }
+}
+const down = (column, from, to, label) => arrow([[cx(column), bottom(from)], [cx(column), y(to)]], label, [cx(column) + 8, bottom(from) + 21]);
+const across = (column, row, label) => arrow([[right(column), mid(row)], [x(column + 1), mid(row)]], label, [right(column) + 7, mid(row) - 6]);
+
+band(1, 3, "1 Collect", ["by the app,", "all the time"]);
+band(4, 4, "2 Prepare", ["by the app"]);
+band(5, 6, "3 Run", ["started by you", "or on a schedule"]);
+band(7, 10, "4 Analyze", ["each step by a", "fresh sub-agent"]);
+band(11, 12, "5 Improve", ["a run of its own,", "led the same way"]);
+
+// 1 Collect
+box(1, 1, "store", "Agents' own folders", ["Claude Code, Codex and the agents", "of the workspace"]);
+box(2, 1, "store", "Folders you add", ["chosen in Settings, for sessions", "from elsewhere"]);
+box(1, 2, "script", "Find every session", ["wherever it was started,", "and tell its kind"]);
+box(2, 2, "you", "Setting: which sessions", ["every one found, or only those of", "the workspace: shown, analyzed"]);
+box(3, 2, "screen", "Sessions page", ["status and kind of each;", "you move a session to Done"]);
+box(1, 3, "script", "Copy", ["every hour, and at once at Done;", "every kind but Test"]);
+box(2, 3, "store", "Copies of the sessions", ["Apps/pomade-agents/sessions/,", "one folder per agent"]);
+box(3, 3, "script", "What waits", ["Done, of a kind that is read,", "with something new in it"]);
+box(4, 3, "you", "Documents you drop", ["letters, messages, posts", "you wrote: for language only"]);
+down(1, 1, 2);
+arrow([[cx(2), bottom(1)], [cx(2), bottom(1) + 25], [x(1) + 190, bottom(1) + 25], [x(1) + 190, y(2)]]);
+across(1, 2, "all");
+across(2, 2, "chosen");
+down(1, 2, 3, "all but Test");
+across(1, 3);
+down(3, 2, 3, "Done");
+
+// 2 Prepare
+box(1, 4, "script", "Count the facts", ["time, turns, tokens, cost, tools,", "tests. No agent and no run"]);
+box(2, 4, "script", "Prepare the text", ["When a run takes a source: labels each entry with whose words it is, hides secrets, leaves to each stream the entries it needs,",
+  "and cuts a long session into pieces at compactions and /clear, else before a turn: about 70,000 tokens, never over 100,000."], 3);
+arrow([[x(2) + 40, bottom(3)], [x(2) + 40, bottom(3) + 25], [cx(1), bottom(3) + 25], [cx(1), y(4)]]);
+down(2, 3, 4, "the transcript");
+down(3, 3, 4, "which sessions");
+down(4, 3, 4, "their text");
+
+// 3 Run
+box(2, 5, "script", "Give out a work", ["one step of one piece of one session:", "a number, and the path of a skill"]);
+box(3, 5, "ai", "Lead agent", ["skill analysis-run; asks for work until", "none is left, and reads no session"]);
+box(4, 5, "you", "Start it by hand", ["Run now: what waits;", "Analyze a session: that one"]);
+box(2, 6, "ai", "A fresh sub-agent for each work, up to 4 at a time", ["Gets only the number and the path. Reads the skill, fetches its material from the app,", "hands in one result. The app checks it, and refuses it until every problem is mended."], 2);
+box(4, 6, "script", "Schedule in Runner", ["off at first; daily at 3:00, or", "when you say in Settings"]);
+down(2, 4, 5, "pieces");
+arrow([[x(3), mid(5) - 12], [right(2), mid(5) - 12]], "next?", [right(2) + 15, mid(5) - 18]);
+arrow([[right(2), mid(5) + 12], [x(3), mid(5) + 12]], "a work", [right(2) + 9, mid(5) + 27]);
+arrow([[x(4), mid(5) - 12], [right(3), mid(5) - 12]]);
+arrow([[x(4), mid(6)], [x(4) - GAP / 2, mid(6)], [x(4) - GAP / 2, mid(5) + 12], [right(3), mid(5) + 12]]);
+down(3, 5, 6, "starts one for each");
+
+// 4 Analyze
+box(1, 7, "store", "Session facts", ["analysis.sqlite; seen in Numbers", "and at each session"]);
+box(2, 7, "ai", "Knowledge: extract", ["decisions, ideas, findings, rules", "you said out loud"]);
+box(3, 7, "store", "Every find", ["analysis.sqlite: with its quote and", "what became of it"]);
+box(4, 7, "ai", "Language", ["mistakes, natural and richer words,", "structure, your style"]);
+box(2, 8, "ai", "Knowledge: review", ["another agent keeps, mends or", "drops each find"]);
+box(4, 8, "screen", "Runs, session's panel", ["what each session gave: knowledge,", "language, facts, suggestions"]);
+box(2, 9, "ai", "Knowledge: compare", ["a third agent: new, a repeat, replaces", "or contradicts? One at a time"]);
+box(3, 9, "script", "Write to the graph", ["only the app writes it, and checks", "the whole change first"]);
+box(4, 9, "you", "You correct it", ["mark a piece as wrong; settle", "a contradiction"]);
+box(2, 10, "script", "Find similar pieces", ["by words and shared entities, up to", "12 for each find; no AI"]);
+box(3, 10, "store", "Knowledge graph", ["Knowledge/02-Graphs/Test, or the", "folder you choose in Settings"]);
+box(4, 10, "screen", "Graph page", ["search, one piece with its", "neighbors, the map"]);
+down(1, 4, 7);
+down(2, 6, 7, "extract");
+arrow([[cx(3), bottom(6)], [cx(3), bottom(6) + 25], [cx(4), bottom(6) + 25], [cx(4), y(7)]], "language, side by side with knowledge", [cx(3) + 12, bottom(6) + 19]);
+across(2, 7, "finds");
+arrow([[x(4), mid(7)], [right(3), mid(7)]], "finds", [right(3) + 16, mid(7) - 6]);
+down(2, 7, 8, "finds, each quote checked");
+arrow([[right(2), mid(8)], [x(3) + 60, mid(8)], [x(3) + 60, bottom(7)]], "decisions", [right(2) + 10, mid(8) - 6]);
+arrow([[right(3) - 60, bottom(7)], [right(3) - 60, mid(8)], [x(4), mid(8)]]);
+down(2, 8, 9, "kept finds");
+across(2, 9, "verdicts");
+arrow([[x(4), mid(9)], [right(3), mid(9)]]);
+down(3, 9, 10, "new and changed pieces");
+arrow([[x(3), mid(10)], [right(2), mid(10)]]);
+arrow([[cx(2), y(10)], [cx(2), bottom(9)]], "similar pieces", [cx(2) + 8, bottom(9) + 29]);
+across(3, 10);
+
+// 5 Improve
+box(1, 11, "ai", "How we work", ["what cost time, effort or tokens,", "and why; what went well"]);
+box(4, 11, "you", "Run optimization", ["by hand or on a schedule; for speed,", "your effort or tokens"]);
+box(1, 12, "store", "Suggestions", ["analysis.sqlite: up to 5 at a go,", "each with quotes and numbers"]);
+box(2, 12, "you", "You decide", ["accept, change the words, or", "refuse with a reason"]);
+box(3, 12, "you", "You apply it", ["yourself, or hand the accepted ones", "to an agent as one text"]);
+box(4, 12, "store", "Agreement docs", ["CLAUDE.md, skills, a project's rules;", "the app changes none of them"]);
+down(1, 7, 11);
+labels.push(`<text class="l" x="${cx(1) + 8}" y="${mid(9) - 6}">numbers, and</text><text class="l" x="${cx(1) + 8}" y="${mid(9) + 7}">what stands out</text>`);
+arrow([[x(2), mid(4) + 20], [x(2) - GAP / 2, mid(4) + 20], [x(2) - GAP / 2, bottom(10) + 34], [right(1) - 30, bottom(10) + 34], [right(1) - 30, y(11)]], "the text, only where a signal points", [x(2) - GAP / 2 - 6, bottom(9) + 10], true);
+arrow([[cx(3), bottom(10)], [cx(3), mid(11) - 14], [right(1), mid(11) - 14]], "what you said about working; what each session was about", [right(1) + 14, mid(11) - 20]);
+arrow([[x(4), mid(11) + 16], [right(1), mid(11) + 16]], "what to optimize for: speed, effort or tokens", [right(1) + 14, mid(11) + 10]);
+down(1, 11, 12);
+across(1, 12);
+across(2, 12, "if yes");
+across(3, 12);
+
+document.getElementById("diagram").innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="The workflow: sessions are found, copied and prepared; a lead agent gets works from the app and starts a sub-agent for each; what they hand in goes to the database and the knowledge graph; a run of its own makes suggestions. The tables below say it in words.">
+<defs><marker id="head" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0.5 L8,4 L0,7.5 z" class="head"/></marker></defs>
+${drawn.join("\n")}
+${labels.join("\n")}
+</svg>`;
+</script>
+</body>
+</html>

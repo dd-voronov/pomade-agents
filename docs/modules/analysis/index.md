@@ -11,6 +11,9 @@ What the app makes of a session for whoever studies it: the **prepared text**, t
 its numbers. Rules make both, without a model. Agents then read the text, and the app keeps what they find: [the runs](runs.md), by [the skills](skills.md); one stream looks at [how we work](how-we-work.md). The shapes and methods are in [CONTRACTS "Analysis"](../../CONTRACTS.md#analysis); this page
 says how they come about. What many sessions cost and took by period is in [numbers](numbers.md); the graph as [a map](map.md); the screens in [the UI](ui.md). Code: `src/backend/analysis/`, `src/shared/analysis.ts`, `src/command/analysis-text.ts`.
 
+**The whole workflow in one picture:** [workflow.html](workflow.html), to open in a browser. Who changes the workflow of the analysis (streams, steps, who does them, what passes
+between them, how a run starts) changes this diagram in the same change.
+
 ## From a copy to an answer
 
 1. `analysis.ts` answers `analysis.facts` and `analysis.text`. It reads the app's copy of the session ([copies](../stores/copies.md)),
