@@ -6,7 +6,7 @@ import type { Camera } from "./camera.ts";
 import { mix } from "./curve.ts";
 import { NO_DOTS, type Dots } from "./dots.ts";
 import { firstLines, linkLines, tieLines, type LinkLine, type TieLine } from "./lines.ts";
-import { KIND_COLORS, colorOf, kindOf, type Color, type Look } from "./looks.ts";
+import { KIND_COLORS, colorOf, kindOf, type Color, type Look } from "../../parts/map-looks.ts";
 
 /** What the backend answers about one map. Each rejects when that map is gone, and the page asks for the next one. */
 export interface Answers {

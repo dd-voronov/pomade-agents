@@ -6,7 +6,7 @@ import { DOT_ATTRIBUTES } from "./dots.ts";
 import { Batch, freeTarget, made, program, shape, target, type Program, type Source, type Target } from "./gl.ts";
 import { closenessOf, linksAt, opennessOfAll } from "./levels.ts";
 import { CROWD, LINE_ATTRIBUTES } from "./lines.ts";
-import type { Color } from "./looks.ts";
+import type { Color } from "../../parts/map-looks.ts";
 import { MARK_ATTRIBUTES } from "./marks.ts";
 import type { Moment } from "./scene.ts";
 import { dots, spokes } from "./shaders/dots.ts";

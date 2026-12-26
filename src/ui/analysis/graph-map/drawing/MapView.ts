@@ -13,7 +13,7 @@ import { ZOOM_STEP, listen } from "./input.ts";
 import { finenessOf, isApart, opennessOf } from "./levels.ts";
 import { firstRows, lineRows, linkRows, secondRows, tieRows, type Line, type Palette } from "./lines.ts";
 import { Loader } from "./Loader.ts";
-import { PLAIN_MARK, type Color, type Look } from "./looks.ts";
+import { PLAIN_MARK, type Color, type Look } from "../../parts/map-looks.ts";
 import { marksOf, type Placed } from "./marks.ts";
 import { Painter, type DotsSeen, type LineSet, type Picture } from "./Painter.ts";
 import type { Box } from "./placing.ts";

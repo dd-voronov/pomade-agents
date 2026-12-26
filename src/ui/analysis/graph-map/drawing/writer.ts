@@ -1,7 +1,7 @@
 // Writes words into one picture on the graphics card, each once; from there they are only moved, so that a hundred of them cost nothing.
 
 import { made, smoothTexture } from "./gl.ts";
-import { WORD_COLORS, type Look, type WordColor } from "./looks.ts";
+import { WORD_COLORS, type Look, type WordColor } from "../../parts/map-looks.ts";
 
 /** The picture's size. Close up it has room for about 250 texts of three lines. */
 const WIDE = 2048;

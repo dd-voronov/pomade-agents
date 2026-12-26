@@ -7,7 +7,7 @@ import { radiusOf } from "./dots.ts";
 import type { Hit } from "./hit.ts";
 import { CROWD, type Line } from "./lines.ts";
 import { closenessOf } from "./levels.ts";
-import { KIND_COLORS, KIND_SHAPE, PLAIN_MARK, SHAPE, colorOf, kindOf, type Color, type Look } from "./looks.ts";
+import { KIND_COLORS, KIND_SHAPE, PLAIN_MARK, SHAPE, colorOf, kindOf, type Color, type Look } from "../../parts/map-looks.ts";
 import { areaPlace, lightOf, type Moment } from "./scene.ts";
 
 /** Place, radius and shape; color; glow, hollow, white in the middle, ring. */

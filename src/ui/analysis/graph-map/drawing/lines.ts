@@ -1,7 +1,7 @@
 // Every line of the map as rows for the graphics card: strands between areas, links near by, the links of what is chosen, and one that the pointer is on.
 
 import { LINK, LINK_WIDTH, NEIGHBOR, NEIGHBOR_WIDTH, type GraphMap, type MapArea } from "../../../../shared/graph-map.ts";
-import { colorOf, LINK_COLORS, type Color, type Look } from "./looks.ts";
+import { colorOf, LINK_COLORS, type Color, type Look } from "../../parts/map-looks.ts";
 
 /** Ends, the color at both, and how: width, bend, style, area. */
 export const LINE_ATTRIBUTES = [4, 4, 4, 4] as const;

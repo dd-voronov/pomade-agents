@@ -1,4 +1,4 @@
-// Things with a shape, one for each kind (`SHAPE` in looks.ts), and words, which are pictures by then.
+// Things with a shape, one for each kind (`SHAPE` in map-looks.ts), and words, which are pictures by then.
 
 import type { Source } from "../gl.ts";
 import { cameraVertex, fragment } from "./common.ts";

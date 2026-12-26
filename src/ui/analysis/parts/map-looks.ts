@@ -1,6 +1,9 @@
-// The two looks. Each is a design of its own: `night` is light added on dark, `ink` is ink laid on paper.
+// The two looks of the graph's map, with the colors and shapes of things and links. Each is a design of its own: `night` is light added on dark, `ink`
+// is ink laid on paper.
 
-export type Look = "night" | "ink";
+import type { MapLook } from "../../../shared/graph-map.ts";
+
+export type Look = MapLook;
 /** Red, green and blue from 0 to 1. */
 export type Color = readonly [number, number, number];
 
@@ -11,7 +14,7 @@ export type Kind = "project" | "app" | "tool" | "concept" | "org" | "other";
 export const KINDS: readonly Kind[] = ["project", "app", "tool", "concept", "org", "other"];
 export const kindOf = (type: string): Kind => KINDS.find((kind) => kind === type) ?? "other";
 
-/** Shapes as `shaders/marks.ts` draws them. */
+/** Shapes as the map draws them. */
 export const SHAPE = { circle: 0, square: 1, diamond: 2, triangle: 3, hexagon: 5 } as const;
 /** A shape beside the color, so that color is never the only sign. */
 export const KIND_SHAPE: Record<Kind, number> = { project: SHAPE.square, app: SHAPE.diamond, tool: SHAPE.triangle, concept: SHAPE.circle, org: SHAPE.hexagon, other: SHAPE.circle };

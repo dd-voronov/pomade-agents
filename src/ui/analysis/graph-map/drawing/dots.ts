@@ -4,7 +4,7 @@
 import { DOT, DOT_WIDTH } from "../../../../shared/graph-map.ts";
 import type { Camera } from "./camera.ts";
 import { mix, rise } from "./curve.ts";
-import type { Color } from "./looks.ts";
+import type { Color } from "../../parts/map-looks.ts";
 
 /** Numbers of a dot on the graphics card, by attribute. */
 export const DOT_ATTRIBUTES = [4, 4, 4, 4] as const;
