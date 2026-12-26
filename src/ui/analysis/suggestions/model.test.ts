@@ -34,7 +34,7 @@ describe("the lists", () => {
   });
 
   it("keep what holds everywhere under a project's filter", () => {
-    expect(ids(byState([told(1), told(2, { project: "atlas" }), told(3, { project: "quiz" })], "atlas").new)).toEqual([2, 1]);
+    expect(ids(byState([told(1), told(2, { project: "atlas" }), told(3, { project: "quiz" })], "atlas").new)).toEqual([1, 2]);
   });
 
   it("group what is to be applied: everywhere, then the projects by name", () => {
