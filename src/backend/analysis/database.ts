@@ -19,8 +19,8 @@ export const DATABASE_FILE = "analysis.sqlite";
 const IGNORED = `/${DATABASE_FILE}*`;
 /** "PomA", in the file's header: whose database it is. */
 const APPLICATION_ID = 0x506f6d41;
-/** How long a use waits for another process's write. */
-const BUSY_MS = 2000;
+/** How long a use waits for another process's write. A write takes milliseconds; on a computer under heavy load its turn may still come late. */
+const BUSY_MS = 5000;
 
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;

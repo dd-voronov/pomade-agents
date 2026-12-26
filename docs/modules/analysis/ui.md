@@ -77,6 +77,13 @@ A page never builds such a route itself, for the tab may be the wrong one. The p
 its own sessions. So a session of another project opens in the Workspace's tab (`OpenTargets.tsx`). A session the app does not know, and a tab that does not open, are told in a toast.
 The page that is opened reads its target from the route, so a reload keeps it.
 
+## Numbers: `numbers/`
+
+`NumbersPage` keeps the period and the measure; `Weeks` draws the bars and their table, `Tables` the projects and the splits, `Expensive` the ten
+sessions. `numbers-model.ts` has every text and the axis as pure functions. `slots.ts` gives the projects their colors and keeps them in localStorage
+(`pomade-agents.numbers.colors`): six for projects, one for the Workspace, gray for the rest together. While `current` is false the page shows the answer
+before, with the words of its own period. `e2e/analysis-numbers-page.spec.ts` answers in the backend's place at a fixed time; one test runs over the built backend.
+
 ## Tests
 
 `e2e/analysis-parts.spec.ts` runs the shared parts on a page of their own (`e2e/parts/`), over a host that is a stub: a part can be tried in states no page
