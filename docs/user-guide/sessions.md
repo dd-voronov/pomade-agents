@@ -8,7 +8,7 @@ kind: reference
 # Sessions
 
 The Sessions tab lists every agent session of a project, by status. Open it from the Agents icon's panel
-(**Sessions** button), from the **Sessions | Roster** switch at the top of the Agents tab, or from Pomade's
+(**Sessions** button), from the switch at the top of the Agents tab, or from Pomade's
 History icon. Each project has its own tab; the Workspace's tab lists the sessions of every project.
 An agent's page in the Roster has a **Sessions** tab of its own and an **Open in Sessions** button, which opens the
 Workspace's Sessions tab already filtered to that agent (and to the project chosen there). In the Roster, a

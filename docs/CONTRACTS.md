@@ -45,6 +45,9 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
 | panel (the `agents` icon) | any | Live now |
 | tab | `sessions`, `""`, anything else | Sessions — the table |
 | tab | `sessions/<id>` | Sessions — the list with the detail panel, session `<id>` selected |
+| tab | `sessions/<id>/results` | the same, with the session's analysis results open (`sessionResultsRoute`) |
+| tab | `numbers` | Sessions — the Numbers page |
+| tab | `analysis/suggestions`, `analysis/graph`, `analysis/runs`; any other `analysis…` is the first | Analysis — the page; `analysis/<page>/<target>` with one suggestion or node of the graph open (`analysisRoute`) |
 | tab | `roster` | Roster |
 | tab | `roster/new` | Roster — the New agent page (`NEW_AGENT_ROUTE`) |
 | tab | `roster/new?clone=<id>` | Roster — the New agent page as a clone of agent `<id>` (`newAgentRoute`, `cloneSourceOf`) |
@@ -151,7 +154,7 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   written.", `not-ready`, `not-found`, `app-absent`, `app-not-responding`, else "Something went
   wrong."); the backend's message is its hover text.
 - **Undo.** Every status change shows a toast for 4 s (`TOAST_MS`,
-  `src/ui/sessions/useToast.ts`) with Undo, which sets each session's earlier status back —
+  `src/ui/core/useToast.ts`) with Undo, which sets each session's earlier status back —
   one `sessions.setStatus` per earlier status. The toast leaves before the backend's 5 s window
   ("Published events", C) can close, so an Undo lands inside it and `session.statusChanged` is
   never published for the change taken back.
@@ -199,11 +202,11 @@ One UI bundle; `welcome.surface` and the frame's route pick the view (`src/ui/co
   creating-claude-agent skill to set up <name>: role “<role>”, tags <a>, <b>.` — a part the profile
   lacks is left out.
 - The app has one tab per project — Pomade's icon-less app tab. `tabs.openApp({ route })` opens it
-  or navigates it (the panel's Sessions and Roster); the frame follows `route.changed`. The tab's
-  Sessions | Roster switch is the tab navigating by itself (`navigate`, `tabs.setRoute`), as the
+  or navigates it (the panel's Sessions, Roster and Analysis); the frame follows `route.changed`. The tab's
+  switch of areas and pages is the tab navigating by itself (`navigate`, `tabs.setRoute`), as the
   selection is (`src/ui/core/TabView.tsx`).
 - **Settings** — the gear at the right end of that bar navigates the tab to `settings` the same
-  way; while it is open neither Sessions nor Roster is marked current and the gear is
+  way; while it is open no area is marked current and the gear is
   (`aria-current="page"`).
 
 ## Published API
@@ -624,7 +627,7 @@ type LiveTabRow = {
   state: LiveRowState;        // "working" | "needs-you" | "waiting" | "idle"
   since: string;              // ISO 8601: when the backend saw the tab enter it; Waiting and the Idle after it, when the turn ended
   name: string | null;        // the session record's name; null: unnamed, or no session
-  firstMessage: string | null; // the session's first message, whitespace folded to one line
+  firstMessage: string | null; // the session's first message without the tags Claude Code puts around a paste, whitespace folded to one line
 };
 type LiveRunRow = {
   kind: "run";

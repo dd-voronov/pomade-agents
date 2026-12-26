@@ -27,8 +27,8 @@ number that wait. With neither there is no badge. It is right from Pomade's star
 
 ## What you see
 
-The header says who calls you, `1 needs you · 2 waiting`; when nobody does, `3 running`; nothing when nothing runs. Two buttons, **Sessions** and
-**Roster**, open the Agents tab at that view, or bring it forward if it is open.
+The header says who calls you, `1 needs you · 2 waiting`; when nobody does, `3 running`; nothing when nothing runs. Three buttons, **Sessions**,
+**Roster** and **Analysis**, open the Agents tab at that view, or bring it forward if it is open.
 
 Below any [sections for another app's groups](#sessions-another-app-runs), the rows are grouped by project: the project in front first, marked `current`, then the others in the
 Projects panel's order, the Workspace last. A group header shows the project's name and how many rows it has. Inside

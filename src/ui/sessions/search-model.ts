@@ -9,7 +9,8 @@
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import { SESSION_KINDS } from "../../shared/session-kinds.ts";
-import type { Session } from "../../shared/sessions.ts";
+import { withoutPasteTags } from "../../shared/session-title.ts";
+import type { Session, TimedText } from "../../shared/sessions.ts";
 import { relativeTo, sameMessage } from "./detail-model.ts";
 import { WORKSPACE_TARGET } from "./edit-model.ts";
 import { KIND_LABELS } from "./kind-model.ts";
@@ -39,13 +40,14 @@ export const SNIPPET_LABELS: Record<Exclude<HitField, "name" | "task" | "note">,
  *  role's label; the last message only when it is not the first. */
 export function searchTexts(session: Session): [HitField, string][] {
   const { firstMessage, lastMessage, lastAnswer } = session.summary;
+  const said = (message: TimedText | null): string | undefined => (message === null ? undefined : withoutPasteTags(message.text));
   const texts: [HitField, string | undefined][] = [
     ["name", session.record?.name],
     ["task", session.reported?.task?.label],
     ["task-title", session.reported?.task?.title],
     ["role", session.reported?.role.label],
-    ["first", firstMessage?.text],
-    ["last", sameMessage(firstMessage, lastMessage) ? undefined : lastMessage?.text],
+    ["first", said(firstMessage)],
+    ["last", sameMessage(firstMessage, lastMessage) ? undefined : said(lastMessage)],
     ["answer", lastAnswer?.text],
     ["note", session.record?.note],
   ];

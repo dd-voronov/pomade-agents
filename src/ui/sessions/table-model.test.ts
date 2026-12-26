@@ -263,6 +263,8 @@ describe("a row's texts", () => {
     expect(rowName(named)).toEqual({ text: "G4 tickets", unnamed: false });
     const unnamed = testSession({ id: "u", summary: testSummary({ id: "u", firstMessage: { text: "  Plan the\n  sessions table ", at: null } }) });
     expect(rowName(unnamed)).toEqual({ text: "Plan the sessions table", unnamed: true });
+    const pasted = testSession({ id: "p", summary: testSummary({ id: "p", firstMessage: { text: '<pasted_content id="d113">\nNotes of the evening\n</pasted_content id="d113">', at: null } }) });
+    expect(rowName(pasted)).toEqual({ text: "Notes of the evening", unnamed: true });
     expect(rowName(testSession({ id: "e" }))).toEqual({ text: "No message yet", unnamed: true });
     expect(rowName(testSession({ id: "r", record: null }))).toEqual({ text: "No message yet", unnamed: true });
   });

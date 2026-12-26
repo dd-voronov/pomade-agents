@@ -37,7 +37,7 @@ function typeAware(project, extra = {}) {
   };
 }
 
-const UI_FILES = ["src/ui/**/*.{ts,tsx}"];
+const UI_FILES = ["src/ui/**/*.{ts,tsx}", "e2e/parts/page.tsx"];
 const UI_TESTS = ["src/ui/**/*.test.ts"];
 
 export default tseslint.config(

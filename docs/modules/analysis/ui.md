@@ -1,0 +1,84 @@
+---
+doc: docs/modules/analysis/ui.md
+audience: engineers
+holds: the UI of the analysis — its pages and folders, the shared parts, the hooks that read the API, how one page opens something on another, how the parts are tested
+kind: reference
+---
+
+# The UI of the analysis
+
+Every page has a folder of its own under `src/ui/analysis/` and stands on shared parts. A page imports from `parts/`, `data/` and `src/ui/core/`,
+never from another page's folder. Several places still say "Not built yet" (`parts/NotBuilt.tsx`).
+
+## Pages
+
+| Folder | Component | Where | Scope |
+|---|---|---|---|
+| `suggestions/` | `SuggestionsPage` | `analysis/suggestions` | every project |
+| `graph/` | `GraphPage` | `analysis/graph`, `analysis/graph/<node id>` | every project |
+| `runs/` | `RunsPage` | `analysis/runs` | every project |
+| `numbers/` | `NumbersPage` | `numbers`, in the Sessions area | the tab's project; every project in the Workspace's tab |
+| `results/` | `SessionResults` | the session's detail panel; `sessions/<id>/results` has it open | one session |
+| `settings/` | `AnalysisSettings` | the app's Settings page | the workspace |
+
+A page takes `PageProps` (`core/page.ts`): `host`, `route`, `navigate`. `analysisPageOf(route)` gives its `target`, or null. The bar above, its areas and
+pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
+
+## A page's look: `parts/`
+
+| Part | Use |
+|---|---|
+| `Page`, `PageHead`, `PageToolbar`, `PageBody` | The page's column. `PageHead`: title, `scope` (`ALL_PROJECTS`, or `useScopeName(host)`), its children at the right end. `PageToolbar`: the row of filters. `PageBody scroll`: the part that scrolls. `Page` is the container `page`, for width queries |
+| `PageTitle` | The title and scope alone, for a head with a grid of its own; `large` puts the scope under a bigger title |
+| `States` | The row of states with their numbers, one always on. It measures its room and becomes one button with a menu. `bad` makes a number red |
+| `ProjectFilter` | One project or all (`null`) |
+| `ScheduleField` | When something repeats: its words open the editor, a single time is typed in place. `onChange` gets only a schedule that holds, 600 ms after the last change or at once when the editor closes. `schedule: null` is one the editor has no controls for: only its `words` show |
+| `Unanswered` | What stands where an answer should be: loading, no backend, or the backend's reason. `refusalOf(err, unchanged)` is the text of a toast when a change failed |
+| `format.ts` | `numberText`, `countText` ("1 session"), `tokensText` (12.4k), `costText` (~$0.42), `durationText`, `dayText`, `clockOf`, `dayInWeek`, `comingText` ("Today, 14:10") |
+
+From `core/`: `Button` (`kind`: none, `primary`, `danger`), `FilterButton` with `FilterMenu`, `Popup`, `Menu`, `Switch`, `StatePage`, `useToast` with `Toast` (Undo), the icons.
+`Popup` hears its keys on the window: Esc closes it and Tab stays within it wherever the focus is, also after the focused control turned itself off.
+
+## Reading the API: `data/`
+
+Each hook asks through the broker, checks the answer with its guard (`src/shared/analysis-answers.ts`) and asks again on its events. Nothing is polled.
+
+| File | Reads | Changes |
+|---|---|---|
+| `useSuggestions.ts` | `useSuggestions`, `useSuggestion(id)` | `useSuggestionSteps`: `accept`, `refuse`, `apply`, `takeBack`, `forAgent` |
+| `useContradictions.ts` | `useContradictions` | its `settle` |
+| `useGraph.ts` | `useGraphLately`, `useGraphSearch` (pages), `useGraphNode` | |
+| `useRuns.ts` | `useRuns(params)`, `useDocuments` | `useRunSteps`: `runNow`, `ask`, `retry`, `again`, `addDocument`, `setDocument` |
+| `useResults.ts` | `useResults(source)` | `useMark` |
+| `useSchedule.ts` | `useSchedule` | its `set`, which shows at once and goes back when refused |
+| `useAnalysisSettings.ts` | `useGraphFolder`, `useLanguageSettings` | `setFolder`, `setProject` |
+| `useNumbers.ts` | `useNumbers(period, project)` | |
+| `useDecisions.ts` | the number beside Suggestions: suggestions to decide and open contradictions | |
+
+- **An `Answer`** (`core/useAnswer.ts`) has `value` (null until the first one), `current` (false while the value belongs to the question before), `problem`
+  (why there is no answer; a value read earlier stays) and `refresh`. A backend that is away is asked again every second, one that refuses every 10 s.
+- **Pages of the graph** have `pages`, `more` (null on the last page) and `loading`. An event reads again as many pages as are shown.
+- **`null` as the question** asks nothing: for a closed part.
+- **A change** rejects with the backend's reason; the page tells it in a toast.
+
+## Opening something on another page
+
+One way for every page: `const open = useOpenTarget()` (`core/open-target.ts`), then `open(target)`.
+
+| Target | Opens |
+|---|---|
+| `{ kind: "session", id }` | the session in Sessions |
+| `{ kind: "session", id, results: true }` | the same with its results open |
+| `{ kind: "piece", id }` | a node of the graph: a piece, a topic or a session |
+| `{ kind: "suggestion", id }` | the suggestion on its page |
+| `{ kind: "page", page }` | a page of the Analysis |
+
+A page never builds such a route itself, for the tab may be the wrong one. The pages of the Analysis show every project, and a project's Sessions tab only
+its own sessions. So a session of another project opens in the Workspace's tab (`OpenTargets.tsx`). A session the app does not know, and a tab that does not open, are told in a toast.
+The page that is opened reads its target from the route, so a reload keeps it.
+
+## Tests
+
+`e2e/analysis-parts.spec.ts` runs the shared parts on a page of their own (`e2e/parts/`), over a host that is a stub: a part can be tried in states no page
+has yet. `analysis-frame.spec.ts` covers the bar, the routes, the number and Live now's button; `analysis-schedule.spec.ts` the schedule from Settings to Runner's job file.
+That the guards take what the built backend answers is checked in `analysis-starting`, `analysis-language` and `graph-page`. Unit tests stand beside the models.

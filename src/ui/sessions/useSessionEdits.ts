@@ -9,7 +9,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { SESSIONS_DISMISS_CRASH_METHOD, SESSIONS_MOVE_METHOD, SESSIONS_RENAME_METHOD, isSessionsUpdated, type DismissCrashParams, type MoveToProjectParams, type RenameParams, type Session } from "../../shared/sessions.ts";
 import { failureText, type ChangeKind } from "./detail-model.ts";
 import { moveBack, movedToText, renamedText, type MoveTarget } from "./edit-model.ts";
-import type { Toasts } from "./useToast.ts";
+import type { Toasts } from "../core/useToast.ts";
 
 const ANSWER_TIMEOUT_MS = 5000;
 

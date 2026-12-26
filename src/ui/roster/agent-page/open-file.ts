@@ -5,7 +5,7 @@
 import { useCallback } from "react";
 import { HostError, type HostClient } from "pomade-kit/sdk";
 
-import type { ShowToast } from "../../sessions/useToast.ts";
+import type { ShowToast } from "../../core/useToast.ts";
 import { openPathOf, type WorkspaceRoots } from "./agent-model.ts";
 
 const CAUSES: Record<string, string> = {

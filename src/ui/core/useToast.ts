@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** How long a toast shows. Shorter than the backend's 5 s status window, so an Undo of a status
- *  change always lands inside it (`useStatusMoves.ts`). */
+ *  change always lands inside it (`sessions/useStatusMoves.ts`). */
 export const TOAST_MS = 4000;
 
 export interface Toast {

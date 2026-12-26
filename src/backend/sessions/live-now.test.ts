@@ -128,7 +128,7 @@ describe("Live now", () => {
   it("answers one row per live agent tab: its project, session, state since when, and what the panel shows of the session", () => {
     const { tabs, liveNow, putSession } = setup();
     putSession(testSession({ id: "s1", record: { id: "s1", provider: "claude-code", agent: "claude", status: "active", name: "G4 tickets" } }));
-    putSession(testSession({ id: "s2", summary: testSummary({ id: "s2", agent: "claude-pm", firstMessage: { text: "  why does the\n panel flicker ", at: null } }), record: null }));
+    putSession(testSession({ id: "s2", summary: testSummary({ id: "s2", agent: "claude-pm", firstMessage: { text: 'why does <pasted_content id="1">\nthe\n panel flicker\n</pasted_content id="1">', at: null } }), record: null }));
     tabs.list([
       tab({ tabId: "t1", sessionId: "s1", state: "needs-you" }),
       tab({ tabId: "t2", sessionId: "s2", projectId: "beta", agentId: "claude-pm", state: "working" }),

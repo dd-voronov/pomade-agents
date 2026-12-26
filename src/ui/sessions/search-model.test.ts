@@ -49,6 +49,21 @@ const pattern = (query: string): RegExp => {
   return p;
 };
 
+describe("a pasted message", () => {
+  const pasted = session({ first: 'Look at\n<pasted_content id="7f2a">\nthe notes of the evening\n</pasted_content id="7f2a">' });
+
+  it("is found by its words, also across the paste's edge, and shows them in the row", () => {
+    for (const query of ["notes of the evening", "look at the notes"]) {
+      expect(searchHits(pasted, pattern(query)), query).toBe(true);
+      expect(snippetOf(pasted, pattern(query)), query).toBeNull();
+    }
+  });
+
+  it("is not found by the tag's name, which nobody saw", () => {
+    expect(searchHits(pasted, pattern("pasted_content"))).toBe(false);
+  });
+});
+
 describe("the search's pattern", () => {
   it("is null for a blank field", () => {
     expect(searchPattern("")).toBeNull();

@@ -12,7 +12,7 @@ import type { Session } from "../../shared/sessions.ts";
 import { changing, movedText, undoCalls } from "./check-model.ts";
 import { statusOf } from "./table-model.ts";
 import type { Change } from "./useStatusChange.ts";
-import type { Toasts } from "./useToast.ts";
+import type { Toasts } from "../core/useToast.ts";
 
 /** Where a change is made: the panel says a refused change itself; anywhere else the toast does. */
 export type MoveFrom = "panel" | "elsewhere";

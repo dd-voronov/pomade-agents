@@ -10,7 +10,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { SESSIONS_OPEN_METHOD, isSessionsOpenResult, type Session, type SessionsOpenParams } from "../../shared/sessions.ts";
 import { PUTTING_BACK, notOpenedText, openKind, openRefusal, openedText, pageNotOpenedText, pageOf } from "./open-model.ts";
 import { providerName, type ReportedNames } from "./reported-model.ts";
-import type { Toasts } from "./useToast.ts";
+import type { Toasts } from "../core/useToast.ts";
 
 /** A resume waits for Pomade to start the agent's tab. */
 const ANSWER_TIMEOUT_MS = 10_000;

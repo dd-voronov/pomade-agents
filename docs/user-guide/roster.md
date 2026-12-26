@@ -10,7 +10,7 @@ kind: reference
 The Roster tab lists your agents — Claude and Codex, and every folder agent in `Agents/` — with what each is
 for, where it is connected, when it last worked and how much it did this week — and the agent of each
 [app that runs agents](#an-app-that-runs-agents). Open it from the Agents icon's panel (**Roster** button) or
-from the **Sessions | Roster** switch at the top of the Agents tab. An agent's own page is
+from the switch at the top of the Agents tab. An agent's own page is
 [Agent page](agent-page.md); making a new one is [New agent](new-agent.md).
 
 ## What you see

@@ -15,7 +15,7 @@ import {
   type SetAccountParams,
   type SetLevelModelParams,
 } from "../../shared/model-choice.ts";
-import { callOwn, useAnswer, type Asked } from "./useAnswer.ts";
+import { callOwn, useAnswer, type Asked } from "../core/useAnswer.ts";
 
 const ASKED: Asked<ModelSettings> = { method: SETTINGS_MODEL_CHOICE_METHOD, isAnswer: isModelSettings, events: [MODELS_CHANGED_EVENT, LIMITS_CHANGED_EVENT] };
 

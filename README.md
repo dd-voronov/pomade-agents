@@ -42,8 +42,9 @@ two checkouts run their e2e at the same time.
 |---|---|
 | `public/` | `manifest.json` — the single source of the app's id, version and API list —, the strip icon and the third-party notices |
 | `src/shared/` | what the UI and the backend share: the API's method names and shapes |
-| `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's view switch, empty and unavailable states, shared UI pieces |
+| `src/ui/core/` | the app shell: handshake, routes and surfaces, the tab's areas and pages, empty and unavailable states, shared UI pieces |
 | `src/ui/sessions/` · `src/ui/roster/` | the Live now panel and the Sessions view · the Roster view |
+| `src/ui/analysis/` | the pages of the analysis: suggestions, graph, runs, numbers |
 | `src/ui/limits/` · `src/backend/limits/` | the accounts' usage limits: shown · read through the user's own `claude` and `codex`; the choice of a model by them |
 | `src/backend/core/` | the backend process: locations, run record, connection to Pomade |
 | `src/backend/stores/` | the agents' session stores: transcript parsers, the price table, the parse index, watching |

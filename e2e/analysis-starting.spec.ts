@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
-import { ANALYSIS_RUN_METHOD, type AnalysisSchedule, type RunNowAnswer } from "../src/shared/analysis-starting.ts";
+import { isAnalysisList, isAnalysisResults, isAnalysisSchedule, isForAgent, isRunNowAnswer, isSuggestion, isSuggestions } from "../src/shared/analysis-answers.ts";
+import { ANALYSIS_LIST_METHOD, ANALYSIS_RESULTS_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_RUN_METHOD, ANALYSIS_SCHEDULE_METHOD, type AnalysisSchedule, type RunNowAnswer } from "../src/shared/analysis-starting.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
-import type { Suggestions } from "../src/shared/suggestions.ts";
+import { SUGGESTIONS_FOR_AGENT_METHOD, SUGGESTIONS_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_METHOD, SUGGESTION_TAKE_BACK_METHOD, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 
@@ -127,7 +128,19 @@ test("Run now for how we work goes from the tab to a suggestion, by the set aim,
   const again = await as<RunNowAnswer>(["run", "--for", "work", "--project", "alpha", "--again", "--aim", "tokens"]);
   expect(again.sources).toMatchObject([{ asked: ["work"], why: null }]);
   await look(/ {4}pomade-agents analysis (.*)/.exec(again.launch.prompt)?.[1]?.split(" ") ?? [], "tokens", []);
-  expect((await as<Suggestions>(["suggestions"])).totals).toEqual({ new: 1, accepted: 0, applied: 0, refused: 0 });
+  const suggestions = await as<Suggestions>(["suggestions"]);
+  expect(suggestions.totals).toEqual({ new: 1, accepted: 0, applied: 0, refused: 0 });
+
+  // The guards of the pages take what they ask for.
+  const ask = (method: string, params: object = {}): Promise<unknown> => pomade.fake.callApi(method, params as never);
+  expect(isRunNowAnswer(again)).toBe(true);
+  expect(isAnalysisList(await ask(ANALYSIS_LIST_METHOD))).toBe(true);
+  expect(isAnalysisSchedule(await ask(ANALYSIS_SCHEDULE_METHOD))).toBe(true);
+  expect(isAnalysisResults(await ask(ANALYSIS_RESULTS_METHOD, { kind: "session", id: TALK }))).toBe(true);
+  expect(isSuggestions(await ask(SUGGESTIONS_METHOD))).toBe(true);
+  const id = suggestions.suggestions[0]?.id;
+  for (const method of [SUGGESTION_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_TAKE_BACK_METHOD]) expect(isSuggestion(await ask(method, { id })), method).toBe(true);
+  expect(isForAgent(await ask(SUGGESTIONS_FOR_AGENT_METHOD, { project: "alpha" }))).toBe(true);
 });
 
 test("the schedule is what Runner's job file says, whoever wrote it, and all else in the file stays", async ({ backend, pomade, sandbox, manifest }) => {

@@ -6,8 +6,9 @@ import { join } from "node:path";
 
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
-import type { Asked, HandInAnswer, NextAnswer, RunStarted, WorkAnswer } from "../src/shared/analysis-runs.ts";
-import { SETTINGS_SET_LANGUAGE_METHOD, type AddDocumentResult, type DocumentsTold, type LanguageFinds } from "../src/shared/language.ts";
+import { isAddDocumentResult, isAnalysisResults, isAsked, isDocumentTold, isDocumentsTold, isLanguageSettings } from "../src/shared/analysis-answers.ts";
+import { ANALYSIS_ASK_METHOD, ANALYSIS_RESULTS_METHOD, type Asked, type HandInAnswer, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, SETTINGS_LANGUAGE_METHOD, SETTINGS_SET_LANGUAGE_METHOD, type AddDocumentResult, type DocumentsTold, type LanguageFinds } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
@@ -101,4 +102,16 @@ test("a session and a document go to the finds through the command, only with wo
   expect((await told<LanguageFinds>("language", "--wrong")).total.finds).toBe(2);
   expect((await told<DocumentsTold>("documents")).documents).toMatchObject([{ name: "letter.md", state: "analysed" }]);
   expect(await command(["start", "--stream", "language", "--document", "letter.md"])).toMatchObject({ code: 1, stderr: expect.stringContaining("nothing is new in it") });
+
+  // The guards of the pages take what they ask for, finds of both kinds of source among it.
+  const ask = (method: string, params: object = {}): Promise<unknown> => pomade.fake.callApi(method, params as never);
+  for (const source of [{ kind: "session", id: TALK }, { kind: "document", id: "letter.md" }]) {
+    const results = await ask(ANALYSIS_RESULTS_METHOD, source);
+    expect(isAnalysisResults(results) && results.language.length, source.kind).toBe(1);
+  }
+  expect(isDocumentsTold(await ask(ANALYSIS_DOCUMENTS_METHOD))).toBe(true);
+  expect(isLanguageSettings(await ask(SETTINGS_LANGUAGE_METHOD))).toBe(true);
+  expect(isAsked(await ask(ANALYSIS_ASK_METHOD, { sources: [{ kind: "session", id: TALK }] }))).toBe(true);
+  expect(isAddDocumentResult(await ask(ANALYSIS_ADD_DOCUMENT_METHOD, { name: "poem.md", text: "A few words of mine." }))).toBe(true);
+  expect(isDocumentTold(await ask(ANALYSIS_SET_DOCUMENT_METHOD, { name: "poem.md", for: "Nora" }))).toBe(true);
 });

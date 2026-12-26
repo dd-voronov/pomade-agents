@@ -44,7 +44,7 @@ drops; tags: `×` removes, `+ tag` adds, Enter or a comma adds one). Then the fa
 ## Skills
 
 The skills the agent can use are links in its `skills/` folder to skills in your **Skill folders**
-(configured in Settings, the gear at the right of the Sessions | Roster bar). The tab groups them by folder,
+(configured in Settings, the gear at the right of the tab's bar). The tab groups them by folder,
 then folders no longer in Settings (marked `not in Skill folders`), then **Own** skills — real folders in
 the agent's own `skills/`, which the app never touches.
 

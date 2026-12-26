@@ -8,6 +8,7 @@ import { parseSchedule, type Schedule, type ScheduleError, type ScheduleParseRes
 
 import type { Stream } from "./analysis.ts";
 import type { Asked, RunLimit, SourceRef } from "./analysis-runs.ts";
+import { PASTE_CLOSES, PASTE_OPENS } from "./session-title.ts";
 
 export const ANALYSIS_AGAIN_METHOD = "analysis.again";
 export const ANALYSIS_RUN_METHOD = "analysis.run";
@@ -36,8 +37,8 @@ export const startingMessage = (task: string): string => `${SAYS_SO}\n\n${task}`
 
 /** Pomade hands the message to an agent in a tab as one paste, and Claude Code records a paste of four lines or more, or of more than 800
  *  characters, in tags. */
-const PASTE_OPENS_RE = /^<pasted_content(?: id="[^"]*")?>\s*/;
-const MORE_AFTER_PASTE_RE = /<\/pasted_content[^>]*>\s*\S/;
+const PASTE_OPENS_RE = new RegExp(`^${PASTE_OPENS}\\s*`);
+const MORE_AFTER_PASTE_RE = new RegExp(`${PASTE_CLOSES}\\s*\\S`);
 
 /** Whether a session's first message is one of those, typed, given at the start or pasted whole: the session is then the analysis' own, from its
  *  first line on. */

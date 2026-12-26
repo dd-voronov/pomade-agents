@@ -7,7 +7,7 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import type { RosterEntry } from "../../../shared/roster.ts";
 import type { AgentCountsView } from "../useAgentCounts.ts";
-import type { ShowToast } from "../../sessions/useToast.ts";
+import type { ShowToast } from "../../core/useToast.ts";
 import type { ProfileEdit } from "../profile-edit/useProfileEdit.ts";
 import type { WorkspaceRoots } from "./agent-model.ts";
 

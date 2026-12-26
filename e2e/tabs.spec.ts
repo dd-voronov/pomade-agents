@@ -6,7 +6,7 @@ test("Sessions opens the app's tab at Sessions; a second click focuses it instea
 
   const tab = tabFrame("alpha");
   await expect(tab.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();
-  await expect(tab.getByTestId("view-sessions")).toHaveAttribute("aria-current", "page");
+  await expect(tab.getByTestId("page-sessions")).toHaveAttribute("aria-current", "page");
   await expect(tab.locator("html")).toHaveAttribute("data-surface", "tab");
   await expect(page.getByRole("tab")).toHaveCount(1);
   expect(pomade.fake.openedTabs).toEqual([{ kind: "app", projectId: "alpha", route: "sessions" }]);
@@ -47,7 +47,7 @@ test("Sessions and Roster share the project's one tab: Pomade navigates it, the 
   await expect(tab.locator("body")).toHaveAttribute("data-kept", "yes");
 });
 
-test("the Sessions | Roster switch moves the tab by itself: the route is recorded, Pomade opens nothing", async ({ page, openShell, pomade }) => {
+test("the switch of areas moves the tab by itself: the route is recorded, Pomade opens nothing", async ({ page, openShell, pomade }) => {
   const { panel, tabFrame } = await openShell(page);
   await panel.getByTestId("open-sessions").click();
   const tab = tabFrame("alpha");
@@ -63,7 +63,7 @@ test("the Sessions | Roster switch moves the tab by itself: the route is recorde
 
   await tab.getByTestId("view-sessions").click();
   await expect(tab.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();
-  await expect(tab.getByTestId("view-sessions")).toHaveAttribute("aria-current", "page");
+  await expect(tab.getByTestId("page-sessions")).toHaveAttribute("aria-current", "page");
   await expect.poll(tabRoute).toBe("sessions");
   await expect(tab.locator("body")).toHaveAttribute("data-kept", "yes");
   expect(pomade.fake.openedTabs).toHaveLength(opened);
