@@ -35,6 +35,8 @@ export interface OpenHost {
   focus(tabId: string): Promise<void>;
   resume(params: AgentTabsResumeParams): Promise<{ tabId: string }>;
   openAttached(params: OpenAttachedParams): Promise<void>;
+  /** The project in front. A backend is in none, and what it opens without naming one goes to the Workspace project. */
+  activeProject(): Promise<string>;
 }
 
 export interface OpenSources {
@@ -98,7 +100,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
   const run = live.entries().find((entry) => entry.source === "run" && entry.sessionId === id);
   if (run !== undefined) {
     if (run.terminal === null) throw new HostError("not-ready", `It runs unattended in Runner job “${run.job ?? run.agent}”, and Runner did not say which terminal it runs in.`);
-    await host.openAttached({ session: { app: run.app ?? RUNNER_APP_ID, session: run.terminal }, ...(run.job === null ? {} : { title: run.job }), ...(run.app === undefined ? { projectId: run.projectId } : {}) });
+    await host.openAttached({ session: { app: run.app ?? RUNNER_APP_ID, session: run.terminal }, ...(run.job === null ? {} : { title: run.job }), projectId: run.app === undefined ? run.projectId : await host.activeProject() });
     return { opened: "run", tabId: null, session: now() };
   }
 

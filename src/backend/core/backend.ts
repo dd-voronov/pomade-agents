@@ -472,6 +472,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
               focus: (tabId) => connected.agentTabs.focus(tabId),
               resume: (params) => connected.agentTabs.resume(params),
               openAttached: (params) => connected.tabs.openAttached(params),
+              activeProject: async () => (await connected.project.getActive()).id,
             },
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),

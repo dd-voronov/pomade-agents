@@ -23,6 +23,7 @@ function setup(session: Session, options: { entries?: LiveEntry[]; agents?: Reco
       calls.push(["openAttached", params]);
       return Promise.resolve();
     },
+    activeProject: () => Promise.resolve("beta"),
     ...options.host,
   };
   const agents = options.agents ?? { claude: { orphan: false } };
@@ -128,7 +129,7 @@ describe("Open / Resume", () => {
   it("opens a run of the app's own in the project the user is in", async () => {
     const { calls, open } = setup(done({ live: "working" }), { entries: [run({ app: "pomade-agents", job: "Session analysis", terminal: "lead:1" })] });
     expect(await open()).toMatchObject({ opened: "run", tabId: null });
-    expect(calls).toEqual([["openAttached", { session: { app: "pomade-agents", session: "lead:1" }, title: "Session analysis" }]]);
+    expect(calls).toEqual([["openAttached", { session: { app: "pomade-agents", session: "lead:1" }, title: "Session analysis", projectId: "beta" }]]);
   });
 
   it("does not resume a session its provider runs now, and resumes it once that is over", async () => {

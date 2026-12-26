@@ -12,6 +12,7 @@ import type { AnalysisList, RunStarted, WorkTold } from "../../src/shared/analys
 import { ANALYSIS_LIST_METHOD } from "../../src/shared/analysis-runs.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../../src/shared/graph-settings.ts";
 import { SESSIONS_LIST_METHOD, isSessionsAnswer } from "../../src/shared/sessions.ts";
+import { SUGGESTIONS_METHOD, type Suggestions } from "../../src/shared/suggestions.ts";
 import { Desk, type Started } from "./desk.ts";
 
 const ALOUD = "I am agree with the plan, but every question of the quiz should be read aloud, because Nora learns by ear and not by eye.";
@@ -144,6 +145,7 @@ test.describe("the pages of the analysis in Pomade", () => {
   });
 
   test("a row opens the session's results in the project's tab, and those of another project in the app's second tab, in the same project", async () => {
+    const first = await desk.page.getByTestId("tabstrip").getByRole("tab", { selected: true }).getAttribute("data-testid");
     await row(aloud.id).getByTestId("run-main").click();
     expect(await frontProject()).toBe("project-alpha");
     const panel = page().getByTestId("detail-panel");
@@ -158,7 +160,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     expect(await frontProject()).toBe("project-alpha");
     await expect(page().getByTestId("session-results")).toContainText("No question of a quiz is read aloud in the reading room.");
     // The tab it came from is as it was left.
-    await desk.goTo("alpha");
+    await desk.page.getByTestId(first ?? "").click();
     await expect(page().getByTestId("runs")).toBeVisible();
   });
 
@@ -200,6 +202,9 @@ test.describe("the pages of the analysis in Pomade", () => {
     await expect(suggestions.getByTestId("contradiction")).toHaveCount(1);
     await suggestions.getByTestId("optimize-run").click();
     const id = await lead();
+    // In Live now an agent with no tab is called by what it does, while it does it.
+    const working = desk.panel.getByTestId("live-row-name").filter({ hasText: /^(Session analysis|How we work)$/ });
+    await expect(working).toHaveText(["How we work"]);
     const { run } = await desk.told<RunStarted>(id, "analysis start --stream work");
     await expect(suggestions.getByTestId("optimize-news")).toContainText("Reads");
     await desk.eachWork(id, run, (given) =>
@@ -209,8 +214,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     await desk.told(id, `analysis end --run ${run}`);
     await desk.order(id, "done");
 
-    // Both agents that led a run are still open, each called by what it did.
-    for (const name of ["Session analysis", "How we work"]) await expect(desk.panel.getByTestId("live-row-name").filter({ hasText: name })).toHaveCount(1);
+    await expect(working).toHaveCount(0);
 
     const card = suggestions.getByTestId("suggestion").filter({ hasText: "Read aloud first" });
     await card.getByTestId("card-toggle").click();
@@ -237,7 +241,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     await suggestions.getByTestId("apply").click();
     await suggestions.getByTestId("state-applied").click();
     await expect(suggestions.getByTestId("suggestion")).toContainText("Read aloud first");
-    await expect.poll(async () => ((await desk.told<{ totals: unknown }>(id, "analysis suggestions")).totals)).toMatchObject({ applied: 1, accepted: 0, new: 0 });
+    await expect.poll(async () => ((await desk.call(SUGGESTIONS_METHOD, {})) as Suggestions).totals).toMatchObject({ applied: 1, accepted: 0, new: 0 });
   });
 
   test("Numbers counts the sessions, those of the project in its tab and all in the Workspace's", async () => {

@@ -18,10 +18,9 @@ import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Ask
 import { ANALYSIS_RUN_METHOD, type RunNowAnswer } from "../../src/shared/analysis-starting.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../../src/shared/graph-settings.ts";
 import type { DocumentsTold, LanguageFinds } from "../../src/shared/language.ts";
-import { SESSIONS_SET_STATUS_METHOD, type Session } from "../../src/shared/sessions.ts";
+import { SESSIONS_OPEN_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../../src/shared/sessions.ts";
 import type { Suggestions } from "../../src/shared/suggestions.ts";
 import { AGENT, Desk, type Started } from "./desk.ts";
-import { appClient } from "./pomade.ts";
 
 const SAID = "I am agree with the plan, but every question of the quiz should be read aloud, because Nora learns by ear and not by eye.";
 const LETTER = "Dear Nora,\n\nthe quiz is ready, and it depend from you when we begin.\n";
@@ -111,10 +110,9 @@ test.describe("the analysis in Pomade", () => {
 
   test("Open shows it in a tab beside the Agents tab, a second click brings that tab to the front, and closing the tab stops nothing", async () => {
     await desk.goTo("alpha");
-    const app = await appClient(desk.sandbox, APP_ID);
-    await app.tabs.openApp({ route: "analysis/runs" });
-    app.close();
+    await desk.panel.getByTestId("open-analysis").click();
     const page = desk.page.locator(`[data-testid="app-frame-${APP_ID}"]`).filter({ visible: true }).contentFrame();
+    await page.getByTestId("page-analysis-runs").click();
     const runs = await desk.page.getByTestId("tabstrip").getByRole("tab", { selected: true }).getAttribute("data-testid");
     const before = await desk.tabs();
     await page.getByTestId("open-run").click();
@@ -132,6 +130,13 @@ test.describe("the analysis in Pomade", () => {
     await desk.closeDeadTab(tabId);
     expect(await leadOf(lead.lead)).toMatchObject({ ended: null });
     expect(await session(lead.id)).toMatchObject({ live: "working" });
+
+    // So does the button in the session's details, which the backend answers.
+    await desk.call(SESSIONS_OPEN_METHOD, { id: lead.id });
+    const again = await newTab(before);
+    await expect(desk.page.getByTestId("project-alpha")).toHaveAttribute("data-active", "true");
+    await expect(desk.tab(again)).toHaveAttribute("data-active", "true");
+    await desk.closeDeadTab(again);
   });
 
   test("that agent leads the run from its terminal, and the finds are in the graph and the database", async () => {
