@@ -255,7 +255,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `sessions.ofTab` | `SessionsOfTabParams` `{ tabId }` | `SessionsOfTabResult` `{ agentTab, session: Session \| null }` (the command) |
 | `sessions.agentCounts` | `AgentCountsParams` `{ weekFrom, projectsFrom, timeZone? }` | `AgentCountsAnswer` (the app's own frames) |
 | `sessions.usageByDay` | `UsageByDayParams` `{ ids: string[], timeZone }` | `UsageByDayAnswer` `{ sessions: SessionUsage[] }` (other apps; the Sessions tab, for Days active) |
-| `sessions.numbers` | `NumbersParams` `{ period, timeZone, project? }` | `NumbersAnswer` ("Numbers" below; no caller yet) |
+| `sessions.numbers` | `NumbersParams` `{ period, timeZone, project? }` | `NumbersAnswer` ("Numbers" below; the Numbers page) |
 | `skills.catalog` | — | `SkillsCatalog` (the app's own frames) |
 | `settings.setSkillFolders` | `SetSkillFoldersParams` `{ folders: string[] }` | `SetSkillFoldersResult` (the app's own frames) |
 | `roster.checkName` | `{ name }` | `NameVerdict` `{ name, problem, detail }` (the app's own frames) |
@@ -1724,7 +1724,8 @@ type NumbersAnswer = {
   weeks: { monday: string; inPeriod: "whole" | "part" | "none"; parts: (Numbers & { key: string })[] }[]; // key: a project's id or a SessionKind
   projects: (Numbers & { project: string })[];                  // [] when `project` was asked for
   expensive: (Numbers & { id: string; whole: Spent; standsOut: StandsOut[] })[]; // at most ten
-  models: (Cost & { model: string | null })[];                  // null: money beyond turns
+  leftOut: { sessions: number; costUsd: number | null };        // of `total`, in Done–skip/Failed sessions
+  models: (Cost & { model: string | null; sessions: number })[]; // null: money beyond turns
   agents: (Numbers & { agent: string })[];
   tools: { name: string; calls: number; failed: number; ms: number }[]; // the sub-agents' too
   uncounted: { waiting: number; failed: number; withoutCopy: number; behind: number };
@@ -1733,10 +1734,11 @@ type StandsOut =
   | { what: "sub-agents"; share: number; costUsd: number; count: number | null }
   | { what: "model"; model: string; share: number; costUsd: number }
   | { what: "tests" | "tools"; ms: number; workMs: number }
-  | { what: "compactions"; count: number };
+  | { what: "compactions"; count: number }
+  | { what: "messages"; count: number; usual: number };         // the user's; usual: in the middle one of their sessions lately
 ```
 
-- **Every session counts,** of any kind and status, so the sums are above those of the Sessions table, which leaves Done-skip/Failed out. Sessions that are not
+- **Every session counts,** of any kind and status, so the sums are above those of the Sessions table, which leaves Done-skip/Failed out: `leftOut` is that part. Sessions that are not
   watched are left out, as everywhere.
 - **Each part falls on its day:** cost and tokens as in "Usage by day", work time as it went, a message when it was written. So a session has a part in each
   period in which something happened in it.
@@ -1744,7 +1746,7 @@ type StandsOut =
   up to the same time. Between the two lies the rest of that last day or week.
 - **They add up:** `projects` and `agents` sum to `total` in all but `undated`. A session in a folder several projects share is in the first project's
   row only; asked for by `project`, each of these projects has it.
-- **Lists** begin with the most expensive; `tools` with the longest.
+- **Lists** begin with the most expensive; `tools` with the longest. A session counts in each of the `models` it ran on.
 - **`weeks`** are the last twelve calendar weeks, this one included; for `all` every week since the first in which something happened. Empty ones are there too. Each has all of its
   week, whatever the period, and `inPeriod` says how much of it the period takes; this week is `whole` when all of it so far is in. So they add up to `total` only for `all`.
 - **`standsOut`** is of the whole session (`whole`), the most telling first. The rules are in [analysis "Numbers"](modules/analysis/numbers.md#what-stands-out).

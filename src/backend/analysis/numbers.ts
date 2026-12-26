@@ -24,6 +24,12 @@ const TESTS_SHARE = 0.25;
 const TOOLS_SHARE = 0.5;
 const LONG_MS = 10 * 60_000;
 const MANY_COMPACTIONS = 3;
+/** How many times the usual number of messages stands out, and how many they are at least. */
+const MESSAGES_ABOVE = 2;
+const MANY_MESSAGES = 20;
+/** What is usual is told by the user's sessions of so many days, if there are enough of them. */
+const USUAL_DAYS = 56;
+const USUAL_FROM = 10;
 
 /** What was spent in one quarter on one model. */
 interface Cell {
@@ -90,8 +96,23 @@ const sumAt = <K>(sums: Map<K, Sum>, key: K): Sum => {
   return sum;
 };
 
-/** What stands out in a whole session. */
-export function standingOut({ summary }: Pick<Session, "summary">, cells: readonly Cell[], counted: Counted | undefined): StandsOut[] {
+const messagesOf = ({ activity }: Counted): number => activity.reduce((sum, { messages }) => sum + messages, 0);
+
+/** How many messages the user writes in a session: in the middle one of those lately worked in, of every project; `null`: too few to say. */
+function usualMessages(sessions: readonly Session[], counting: NumbersSource["counting"], now: Date): number | null {
+  const since = now.getTime() - USUAL_DAYS * 24 * 3_600_000;
+  const all: number[] = [];
+  for (const { id, kind, summary } of sessions) {
+    if (kind !== "yours" || !(Date.parse(summary.lastActiveAt ?? "") >= since)) continue;
+    const counted = counting?.of(id);
+    const messages = counted === undefined ? 0 : messagesOf(counted);
+    if (messages > 0) all.push(messages);
+  }
+  return all.length < USUAL_FROM ? null : (all.sort((a, b) => a - b)[Math.floor(all.length / 2)] ?? null);
+}
+
+/** What stands out in a whole session. `usual`: how many messages the user writes in one, if that is known. */
+function standingOut({ summary }: Session, cells: readonly Cell[], counted: Counted | undefined, usual: number | null): StandsOut[] {
   const found: { by: number; one: StandsOut }[] = [];
   const whole = cells.reduce((sum, { usd }) => sum + usd, 0);
   const theirs = summary.subAgents?.costUsd ?? 0;
@@ -109,6 +130,8 @@ export function standingOut({ summary }: Pick<Session, "summary">, cells: readon
     if (testsMs >= LONG_MS && testsMs >= workMs * TESTS_SHARE) found.push({ by: testsMs / workMs, one: { what: "tests", ms: testsMs, workMs } });
     if (toolsMs >= LONG_MS && toolsMs >= workedMs * TOOLS_SHARE) found.push({ by: toolsMs / workedMs, one: { what: "tools", ms: toolsMs, workMs: workedMs } });
     if (counted.compactions >= MANY_COMPACTIONS) found.push({ by: counted.compactions / (2 * MANY_COMPACTIONS), one: { what: "compactions", count: counted.compactions } });
+    const messages = messagesOf(counted);
+    if (usual !== null && messages >= MANY_MESSAGES && messages >= usual * MESSAGES_ABOVE) found.push({ by: 1 - usual / messages, one: { what: "messages", count: messages, usual } });
   }
   return found.sort((a, b) => b.by - a.by).map(({ one }) => one);
 }
@@ -128,12 +151,13 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
   const total = newSum();
   const totalBefore = newSum();
   const undated = newSum();
+  const leftOut = newSum();
   const lastMonday = mondayAt(quarterOf(now.getTime()));
   /** All but `all` have the weeks they show from the start; what is outside the period counts there too. */
   const weeks = new Map<string, Map<string, Sum>>((name === "all" ? [lastMonday] : mondaysTo(now.getTime(), dateOf)).map((monday) => [monday, new Map<string, Sum>()]));
   const projects = new Map<string, Sum>();
   const agents = new Map<string, Sum>();
-  const models = new Map<string | null, Cost & { costUsd: number }>();
+  const models = new Map<string | null, { cost: Cost & { costUsd: number }; sessions: Set<string> }>();
   const tools = new Map<string, ToolNumbers>();
   const each: { session: Session; sum: Sum; cells: Cell[] }[] = [];
   const uncounted = { waiting: 0, failed: 0, withoutCopy: 0, behind: 0 };
@@ -146,7 +170,7 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
     const cells = spending === null ? [] : cellsOf(spending);
     const counted = counting?.of(id);
     const own = newSum();
-    const inPeriod = [total, own, sumAt(agents, summary.agent), ...(split === "project" ? [sumAt(projects, first)] : [])];
+    const inPeriod = [total, own, ...(session.work ? [] : [leftOut]), sumAt(agents, summary.agent), ...(split === "project" ? [sumAt(projects, first)] : [])];
 
     /** The sums that what happened in `quarter` counts to. */
     const sumsAt = (quarter: number | null): Sum[] => {
@@ -173,8 +197,9 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
       count(sums, (numbers) => addCost(numbers, cell));
       if (!sums.includes(own)) continue;
       let model = models.get(cell.model);
-      if (model === undefined) models.set(cell.model, (model = { tokens: { ...NO_TOKENS }, costUsd: 0, unpricedTokens: 0 }));
-      addCost(model, cell);
+      if (model === undefined) models.set(cell.model, (model = { cost: { tokens: { ...NO_TOKENS }, costUsd: 0, unpricedTokens: 0 }, sessions: new Set() }));
+      addCost(model.cost, cell);
+      model.sessions.add(id);
     }
     for (const { at, workedMs, subAgentsMs, messages, words, tools: used } of counted?.activity ?? []) {
       const sums = sumsAt(quarterAt(keyAt(at === null ? null : Date.parse(at))));
@@ -205,6 +230,7 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
   const timeOf = (quarter: number): string => new Date(quarter * QUARTER_MS).toISOString();
   const spanOf = ({ from, to }: QuarterSpan): NumbersSpan => ({ from: from === -Infinity ? null : timeOf(from), to: to === Infinity ? now.toISOString() : timeOf(to) });
   const active = (sums: Map<string, Sum>): [string, Numbers][] => ranked(sums).filter(([, { sessions: any }]) => any > 0);
+  const usual = usualMessages(sessions.sessions, counting, now);
   /** The first week in which anything happened: tools alone do not count. */
   const first = [...weeks].flatMap(([monday, parts]) => ([...parts.values()].some(({ last }) => last !== null) ? [monday] : [])).sort()[0];
   return {
@@ -230,9 +256,10 @@ export function numbersOf({ sessions, spendingOf, counting, now }: NumbersSource
         id: session.id,
         ...sum.numbers,
         whole: { tokens: session.summary.tokens, costUsd: session.summary.costUsd },
-        standsOut: standingOut(session, cells, counting?.of(session.id)),
+        standsOut: standingOut(session, cells, counting?.of(session.id), usual),
       })),
-    models: [...models].sort(([, a], [, b]) => b.costUsd - a.costUsd || amount(b.tokens) - amount(a.tokens)).map(([model, cost]) => ({ model, ...told<Cost>(cost) })),
+    leftOut: { sessions: leftOut.numbers.sessions, costUsd: told<Cost>(leftOut.numbers).costUsd },
+    models: [...models].sort(([, { cost: a }], [, { cost: b }]) => b.costUsd - a.costUsd || amount(b.tokens) - amount(a.tokens)).map(([model, { cost, sessions: ran }]) => ({ model, ...told<Cost>(cost), sessions: ran.size })),
     agents: active(agents).map(([agent, numbers]) => ({ agent, ...numbers })),
     tools: [...tools.values()].sort((a, b) => b.ms - a.ms || b.calls - a.calls),
     uncounted,

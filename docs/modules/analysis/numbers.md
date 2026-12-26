@@ -19,6 +19,8 @@ kind: reference
 `numbers.ts` goes once through both, session by session, and adds each quarter of an hour to the sums it belongs to. What is counted once there (a fork's copied part, repeated
 records, a sub-agent that repeats its parent) is so by the stores and the facts; nothing is taken out here.
 
+`leftOut` is the part in sessions that are Done–skip/Failed (`Session.work` is false), so the page can say why its sum is above that of the Sessions table.
+
 `periods.ts` turns a period into quarters in the user's calendar. A day begins at its first quarter, so one of 23 or 25 hours is whole.
 
 ## What stands out
@@ -32,6 +34,10 @@ Rules in `standingOut` (`numbers.ts`), over the whole session:
 | `tests` | they ran at least 10 minutes and a quarter of the time the agents worked |
 | `tools` | the session's agent stood still for them at least 10 minutes and half of the time it worked; tests, sub-agents and dialogs are not among them |
 | `compactions` | three or more |
+| `messages` | the user wrote at least 20 in it, and at least twice as many as usual |
+
+**What is usual:** the messages in the middle one of the user's own sessions (kind Yours) that were active in the last eight weeks and have any, of every project, whatever project was asked for.
+With fewer than ten such sessions counted nobody can say, and nothing is said.
 
 ## Counting in the background
 
