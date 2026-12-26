@@ -1,0 +1,130 @@
+// One session or document in the list: what it is, how far it is, and, opened, what each step gave.
+
+import { memo, type ReactElement } from "react";
+import type { HostClient } from "pomade-kit/sdk";
+
+import type { ListItem } from "../../../shared/analysis-runs.ts";
+import type { DocumentTold } from "../../../shared/language.ts";
+import type { Session } from "../../../shared/sessions.ts";
+import { Button } from "../../core/Button.tsx";
+import { ChevronIcon, DocIcon } from "../../core/icons.tsx";
+import { LiveMark } from "../../core/LiveMark.tsx";
+import type { ShowToast } from "../../core/useToast.ts";
+import { kindTooltip } from "../../sessions/kind-model.ts";
+import { KindGlyph } from "../../sessions/KindIcon.tsx";
+import { formatAgo, formatStamp } from "../../sessions/table-model.ts";
+import { useResults } from "../data/useResults.ts";
+import { tokensText } from "../parts/format.ts";
+import { unansweredText } from "../parts/problem.ts";
+import { AboutDocument, DocumentFinds } from "./DocumentDetails.tsx";
+import { hasSteps, keyOf, projectText, rowStateOf, sayOf, titleOf, tokensOf } from "./runs-model.ts";
+import { Steps } from "./Steps.tsx";
+import styles from "./runs.module.css";
+
+export interface RunRowProps {
+  host: HostClient;
+  item: ListItem;
+  /** Of a session, once the sessions are read. */
+  session: Session | undefined;
+  /** Of a document: `null` when its file is gone, `undefined` while the folder is not read. */
+  told: DocumentTold | null | undefined;
+  suggestions: number;
+  names: ReadonlyMap<string, string>;
+  now: Date;
+  open: boolean;
+  busy: boolean;
+  onToggle: (key: string) => void;
+  onOpenSession: (id: string) => void;
+  onAnalyze: (item: ListItem) => void;
+  show: ShowToast;
+}
+
+export const RunRow = memo(function RunRow({ host, item, session, told, suggestions, names, now, open, busy, onToggle, onOpenSession, onAnalyze, show }: RunRowProps): ReactElement {
+  const { source, at, spent } = item;
+  const isDocument = source.kind === "document";
+  const state = rowStateOf(item);
+  const key = keyOf(source);
+  const details = hasSteps(item);
+  const title = titleOf(item, session);
+  const say = sayOf(item, session, suggestions, now);
+  const tokens = spent === null ? 0 : tokensOf(spent);
+  /** A document has no other page: its row opens, unless there is nothing to show yet. */
+  const goes = !isDocument || details;
+  const kind = isDocument ? "A document" : session === undefined ? undefined : kindTooltip(session);
+  const words = (
+    <>
+      <span className={styles.name}>{title}</span>
+      <span className={styles.say} data-tone={state === "failed" ? "bad" : undefined} title={state === "failed" || state === "skipped" ? say : undefined} data-testid="run-say">
+        {say}
+      </span>
+    </>
+  );
+  return (
+    <li className={styles.item} data-testid="run" data-row={key} data-id={source.id} data-state={state}>
+      <div className={styles.row}>
+        {details ? (
+          <button type="button" className={styles.chev} aria-expanded={open} aria-label={`Steps of ${title}`} title="Time and tokens of each step" data-testid="run-details" onClick={() => onToggle(key)}>
+            <ChevronIcon size={14} />
+          </button>
+        ) : (
+          <i />
+        )}
+        <span className={styles.icon} title={kind}>
+          {state === "running" ? <LiveMark state="working" title="Running" /> : isDocument ? <DocIcon size={14} /> : <KindGlyph kind={session?.kind ?? "yours"} />}
+        </span>
+        {goes ? (
+          <button
+            type="button"
+            className={styles.main}
+            title={isDocument ? "Show what it gave" : "Open the session’s results"}
+            aria-expanded={isDocument ? open : undefined}
+            data-row-main
+            data-testid="run-main"
+            onClick={() => (isDocument ? onToggle(key) : onOpenSession(source.id))}
+          >
+            {words}
+          </button>
+        ) : (
+          <div className={styles.main}>{words}</div>
+        )}
+        <span className={styles.project} title={isDocument ? undefined : projectText(item.project, names)}>
+          {isDocument ? "Document" : projectText(item.project, names)}
+        </span>
+        <span className={styles.tokens}>{tokens > 0 ? tokensText(tokens) : ""}</span>
+        <span className={styles.when} title={at === null ? undefined : formatStamp(at, now)}>
+          {at === null ? "" : formatAgo(at, now)}
+        </span>
+        <span className={styles.act}>
+          {state === "failed" ? (
+            <Button disabled={busy} data-testid="try-again" onClick={() => onAnalyze(item)}>
+              Try again
+            </Button>
+          ) : state === "waiting" || (state === "skipped" && !isDocument) ? (
+            <Button disabled={busy} title="Analyze it now" data-testid="run-one" onClick={() => onAnalyze(item)}>
+              Analyze
+            </Button>
+          ) : null}
+        </span>
+      </div>
+      {open && details && <Details host={host} item={item} told={told} show={show} />}
+    </li>
+  );
+});
+
+function Details({ host, item: { source }, told, show }: Pick<RunRowProps, "host" | "item" | "told" | "show">): ReactElement {
+  const { value, problem } = useResults(host, source);
+  const unanswered = unansweredText("the steps", problem);
+  return (
+    <div className={styles.details} data-testid="run-opened">
+      {source.kind === "document" && told !== undefined && <AboutDocument told={told} />}
+      {value === null ? (
+        <p className={styles.reading}>{problem === null ? `${unanswered.title}…` : `${unanswered.title}. ${unanswered.text}`}</p>
+      ) : (
+        <>
+          {source.kind === "document" && <DocumentFinds host={host} results={value} show={show} />}
+          <Steps results={value} />
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+
+import type { AnalysisResults, KnowledgeFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
+import type { SessionFacts } from "../../../shared/analysis.ts";
+import { mergeText, stepText, stepsOf } from "./steps-model.ts";
+
+const stream = (patch: Partial<StreamState> = {}): StreamState => ({ stream: "knowledge", state: "analysed", readAt: "2026-12-20T04:00:00.000Z", counts: {}, ...patch });
+const item = (streams: StreamState[], patch: Partial<ListItem> = {}): ListItem => ({ source: { kind: "session", id: "a" }, title: "A quiz", project: null, state: "analysed", asked: false, at: null, streams, spent: null, ...patch });
+const work = (patch: Partial<StepTold>): StepTold =>
+  ({ work: 1, run: 1, stream: "knowledge", step: "extract", piece: 1, state: "done", startedAt: "2026-12-20T03:00:00.000Z", endedAt: "2026-12-20T03:10:00.000Z", skill: "0.1.0", reason: null, spent: { tokens: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null }, ...patch }) as StepTold;
+const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null, reading = 1): KnowledgeFind => ({ id, piece: 1, reading, find: `s${id}`, type: "fact", text: "", quote: "", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, mark: null }) as unknown as KnowledgeFind;
+const reading = (number: number, from: number, through: number, of: "knowledge" | "language" = "knowledge"): AnalysisResults["readings"][number] => ({ stream: of, number, pieces: { from, through } }) as unknown as AnalysisResults["readings"][number];
+const results = (patch: Partial<AnalysisResults>): AnalysisResults => ({ item: item([stream()]), facts: {} as SessionFacts, readings: [reading(1, 1, 1)], knowledge: [], language: [], steps: [], ...patch }) as AnalysisResults;
+const gave = (of: AnalysisResults): [string, string][] => stepsOf(of).map((row) => [row.name, row.gave]);
+
+describe("the steps", () => {
+  it("of a session tell what each gave, who did it and what it took", () => {
+    const rows = stepsOf(
+      results({
+        item: item([stream(), stream({ stream: "language" })]),
+        readings: [reading(1, 1, 2), reading(1, 1, 1, "language")],
+        knowledge: [find(1, "keep", "new"), find(2, "keep", "repeat"), find(3, "drop"), find(4, "same")],
+        steps: [work({}), work({ piece: 2, skill: "0.2.0" }), work({ step: "review" }), work({ step: "merge" }), work({ stream: "language", step: "language" })],
+      }),
+    );
+    expect(rows.map(({ name, gave, by }) => [name, gave, by])).toEqual([
+      ["Read the session", "2 parts to read, 1 for language", "The app"],
+      ["Facts", "Times, tests, sub-agents", "The app"],
+      ["Knowledge", "4 pieces found", "Knowledge 0.1.0, 0.2.0"],
+      ["Review", "Dropped 1 · 1 said twice", "Reviewer 0.1.0"],
+      ["Merge", "1 new · 1 repeat, added as proof", "Merger 0.1.0"],
+      ["Language", "0 finds", "Language 0.1.0"],
+    ]);
+    expect(rows[2]).toMatchObject({ ms: 1_200_000, tokens: 2000 });
+  });
+
+  it("of a document are two", () => {
+    const of = results({ item: item([stream({ stream: "language" })], { source: { kind: "document", id: "a.md" } }), facts: null, readings: [reading(1, 1, 1, "language")] });
+    expect(gave(of).map(([name]) => name)).toEqual(["Read the document", "Language"]);
+  });
+
+  it("are those of the last reading only", () => {
+    const of = results({ readings: [reading(1, 1, 1), reading(2, 2, 2)], knowledge: [find(1, "keep", "new", 1), find(2, "keep", "repeat", 2)], steps: [work({ step: "merge" }), work({ step: "merge", piece: 2, skill: "0.3.0" })] });
+    expect(stepsOf(of).at(-1)).toMatchObject({ name: "Merge", gave: "1 repeat, added as proof", by: "Merger 0.3.0" });
+  });
+
+  it("end where it runs, stopped or goes on next, with the part", () => {
+    const at = (patch: Partial<StreamState>): unknown => stepsOf(results({ item: item([stream({ step: "review", piece: { part: 2, parts: 3 }, ...patch })]), readings: [reading(1, 1, 3)] })).at(-1);
+    expect(at({ state: "running" })).toMatchObject({ name: "Review", gave: "Running now, part 2 of 3", at: "running" });
+    expect(at({ state: "failed" })).toMatchObject({ gave: "Stopped here, part 2 of 3", at: "stopped" });
+    expect(at({ state: "waiting" })).toMatchObject({ gave: "Comes next, part 2 of 3" });
+  });
+
+  it("stop at the facts when those failed, and know no time that was not told", () => {
+    expect(gave(results({ item: item([stream({ stream: "facts", state: "failed" })]), facts: null }))[1]).toEqual(["Facts", "Stopped here"]);
+    const rows = stepsOf(results({ steps: [work({ state: "stopped", spent: null })] }));
+    expect(rows.find(({ name }) => name === "Knowledge")).toMatchObject({ ms: null, tokens: null });
+  });
+});
+
+describe("the merge", () => {
+  it("adds up to the pieces that were kept", () => {
+    expect(mergeText([find(1, "keep", "new"), find(2, "keep", "new"), find(3, "keep", "repeat"), find(4, "keep", "replaces"), find(5, "keep", "contradicts"), find(6, "keep"), find(7, "drop")])).toBe(
+      "2 new · 1 repeat, added as proof · 1 replaced an older one · 1 contradicts one · 1 not merged yet",
+    );
+    expect(mergeText([find(1, "drop")])).toBe("Nothing to add");
+  });
+});
+
+describe("where one is that runs", () => {
+  const both = (now: Partial<StreamState>): ListItem => item([stream({ state: "waiting", ...now }), stream({ stream: "language", state: "waiting" })]);
+  it("is a number over the steps it has", () => {
+    expect(stepText(both({ state: "running", step: "extract", piece: { part: 2, parts: 9 } }))).toBe("Step 3 of 6: Knowledge, part 2 of 9");
+    expect(stepText(item([stream({ state: "running", step: "merge" }), stream({ stream: "language", state: "skipped" })]))).toBe("Step 5 of 5: Merge");
+    expect(stepText(item([stream({ stream: "language", state: "running", step: "language" })], { source: { kind: "document", id: "a.md" } }))).toBe("Step 2 of 2: Language");
+    expect(stepText(both({}))).toBe("Running");
+  });
+});

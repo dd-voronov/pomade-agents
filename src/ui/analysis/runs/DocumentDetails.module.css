@@ -1,0 +1,165 @@
+.about {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.finds {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.find {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.find[data-wrong] > :is(.yours, .better, .why) {
+  opacity: 0.5;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  font-size: var(--fs-sm);
+}
+
+.type {
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.times {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--active-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+.flag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -5px -3px auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.flag:hover,
+.flag[aria-expanded="true"] {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.yours,
+.better {
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.yours {
+  color: var(--text-muted);
+}
+
+.better {
+  display: flex;
+  gap: 6px;
+}
+
+.arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  color: var(--text-faint);
+}
+
+.why {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.why::first-letter {
+  text-transform: uppercase;
+}
+
+.changed {
+  padding: 1px 2px;
+  border-radius: 3px;
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.changed[data-as="yours"] {
+  background: var(--danger-soft);
+}
+
+.changed[data-as="better"] {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+}
+
+.note {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.note b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.note > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--danger);
+}
+
+.undo {
+  composes: link from "./runs.module.css";
+  margin-left: 6px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.input {
+  composes: input from "./runs.module.css";
+  flex: 1 1 200px;
+}

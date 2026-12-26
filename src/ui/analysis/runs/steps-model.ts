@@ -1,0 +1,119 @@
+// The steps a session or a document goes through, as the user reads them: what each gave, who did it, how long it took and what it spent. The app
+// reads and counts; the rest is done by agents, a piece at a time, so a step here is all the goes at it since the source was last begun.
+
+import type { AnalysisResults, KnowledgeFind, ListItem, StepTold, StreamState } from "../../../shared/analysis-runs.ts";
+import type { Stream } from "../../../shared/analysis.ts";
+import { countText } from "../parts/format.ts";
+
+const BY_AGENTS: readonly { stream: Stream; step: string; name: string; skill: string }[] = [
+  { stream: "knowledge", step: "extract", name: "Knowledge", skill: "Knowledge" },
+  { stream: "knowledge", step: "review", name: "Review", skill: "Reviewer" },
+  { stream: "knowledge", step: "merge", name: "Merge", skill: "Merger" },
+  { stream: "language", step: "language", name: "Language", skill: "Language" },
+];
+
+/** Those of the streams that read it: a crewmate's session has no Language, a document only that. */
+const agentsSteps = (streams: readonly StreamState[]): typeof BY_AGENTS => BY_AGENTS.filter(({ stream }) => streams.some((one) => one.stream === stream && one.state !== "skipped"));
+const readName = ({ source }: Pick<ListItem, "source">): string => (source.kind === "document" ? "Read the document" : "Read the session");
+const ownSteps = (item: Pick<ListItem, "source">): string[] => [readName(item), ...(item.source.kind === "document" ? [] : ["Facts"])];
+
+const partText = (piece: StreamState["piece"]): string => (piece === undefined || piece.parts < 2 ? "" : `, part ${piece.part} of ${piece.parts}`);
+
+/** "Step 3 of 6: Knowledge, part 2 of 9". */
+export function stepText(item: ListItem): string {
+  const agents = agentsSteps(item.streams);
+  const own = ownSteps(item);
+  const now = item.streams.find(({ state }) => state === "running") ?? item.streams.find(({ state, step }) => state === "waiting" && step !== undefined);
+  const at = agents.findIndex(({ stream, step }) => stream === now?.stream && step === now.step);
+  if (at < 0) return "Running";
+  return `Step ${own.length + at + 1} of ${own.length + agents.length}: ${agents[at]?.name ?? ""}${partText(now?.piece)}`;
+}
+
+export interface StepRow {
+  name: string;
+  gave: string;
+  /** "The app", or the skill with its version. */
+  by: string;
+  /** `null`: not known. */
+  ms: number | null;
+  tokens: number | null;
+  /** `running`: it goes on now; `stopped`: it failed here. */
+  at?: "running" | "stopped";
+}
+
+const sum = (all: readonly number[]): number | null => (all.length === 0 ? null : all.reduce((a, b) => a + b, 0));
+
+function spentOn(works: readonly StepTold[]): Pick<StepRow, "ms" | "tokens"> {
+  // One whose agent was gone ended with its run, which says nothing of the time it took.
+  const times = works.flatMap(({ state, startedAt, endedAt }) => (endedAt === null || state === "stopped" ? [] : [Date.parse(endedAt) - Date.parse(startedAt)]));
+  const tokens = works.flatMap(({ spent }) => (spent === null ? [] : [spent.tokens.input + spent.tokens.output + spent.tokens.cacheRead + spent.tokens.cacheWrite]));
+  return { ms: sum(times), tokens: sum(tokens) };
+}
+
+/** What became of the pieces the review left; the numbers add up to them. */
+export function mergeText(finds: readonly Pick<KnowledgeFind, "decision" | "verdict">[]): string {
+  const kept = finds.filter(({ decision }) => decision === "keep");
+  const of = (verdict: KnowledgeFind["verdict"]): number => kept.filter((find) => find.verdict === verdict).length;
+  const [fresh, repeat, replaces, contradicts, left] = [of("new"), of("repeat"), of("replaces"), of("contradicts"), of(null)];
+  const parts = [
+    ...(fresh > 0 ? [`${fresh} new`] : []),
+    ...(repeat > 0 ? [`${countText(repeat, "repeat")}, added as proof`] : []),
+    ...(replaces > 0 ? [`${replaces} replaced an older one`] : []),
+    ...(contradicts > 0 ? [`${contradicts} ${contradicts === 1 ? "contradicts" : "contradict"} one`] : []),
+    ...(left > 0 ? [`${left} not merged yet`] : []),
+  ];
+  return parts.length === 0 ? "Nothing to add" : parts.join(" · ");
+}
+
+function reviewText(finds: readonly KnowledgeFind[]): string {
+  const of = (decision: KnowledgeFind["decision"]): number => finds.filter((find) => find.decision === decision).length;
+  const [dropped, same, left] = [of("drop"), of("same"), of(null)];
+  if (finds.length === 0) return "Nothing to review";
+  return [dropped === 0 ? "Dropped nothing" : `Dropped ${dropped}`, ...(same > 0 ? [`${same} said twice`] : []), ...(left > 0 ? [`${left} not reviewed yet`] : [])].join(" · ");
+}
+
+/** The rows of the table; the steps that were not begun are left out. */
+export function stepsOf({ item, facts, readings, knowledge, language, steps }: AnalysisResults): StepRow[] {
+  const byApp = { by: "The app", ms: null, tokens: null };
+  /** The last reading of a stream that has a piece. */
+  const last = (stream: Stream): AnalysisResults["readings"][number] | undefined => readings.filter((one) => one.stream === stream && one.pieces !== null).at(-1);
+  const parts = (stream: Stream): number => {
+    const pieces = last(stream)?.pieces;
+    return pieces == null ? 0 : pieces.through - pieces.from + 1;
+  };
+  const agents = agentsSteps(item.streams);
+  const reads = [...new Set(agents.map(({ stream }) => stream))].filter((stream) => parts(stream) > 0);
+  const [one, other] = reads.map(parts);
+  const unread = item.streams.find(({ state, step }) => state === "failed" && step === undefined);
+  const read: StepRow = {
+    name: readName(item),
+    gave: one === undefined ? "Nothing new to read" : other === undefined || other === one ? `${countText(one, "part")} to read` : `${countText(one, "part")} to read, ${other} for language`,
+    ...byApp,
+  };
+  const counted: StepRow[] = item.source.kind === "document" ? [] : [{ name: "Facts", gave: facts === null ? "Not counted yet" : "Times, tests, sub-agents", ...byApp }];
+  if (unread?.stream === "facts") counted.splice(0, 1, { name: "Facts", gave: "Stopped here", ...byApp, at: "stopped" });
+  else if (unread !== undefined && one === undefined) return [{ ...read, gave: "Stopped here", at: "stopped" }, ...counted];
+
+  const rows = agents.flatMap(({ stream, step, name, skill }): StepRow[] => {
+    const pieces = last(stream)?.pieces;
+    const works = steps.filter((work) => work.stream === stream && work.step === step && pieces != null && work.piece >= pieces.from && work.piece <= pieces.through);
+    const state = item.streams.find((other) => other.stream === stream);
+    const here = state?.step === step;
+    if (works.length === 0 && !here && state?.state !== "analysed") return [];
+    const number = last(stream)?.number;
+    const finds = knowledge.filter(({ reading }) => reading === number);
+    const versions = [...new Set(works.flatMap((work) => work.skill ?? []))].join(", ");
+    const row = { name, by: works.length === 0 ? "" : `${skill} ${versions}`.trim(), ...spentOn(works) };
+    if (here && state.state === "running") return [{ ...row, gave: `Running now${partText(state.piece)}`, at: "running" }];
+    if (here && state.state === "failed") return [{ ...row, gave: `Stopped here${partText(state.piece)}`, at: "stopped" }];
+    if (here && state.state === "waiting") return [{ ...row, gave: `Comes next${partText(state.piece)}` }];
+    const gave = {
+      extract: () => (finds.length === 0 ? "Nothing found" : `${countText(finds.length, "piece")} found`),
+      review: () => reviewText(finds),
+      merge: () => mergeText(finds),
+      language: () => countText(language.filter(({ reading }) => reading === number).length, "find"),
+    }[step];
+    return [{ ...row, gave: gave?.() ?? "" }];
+  });
+  return [read, ...counted, ...rows];
+}

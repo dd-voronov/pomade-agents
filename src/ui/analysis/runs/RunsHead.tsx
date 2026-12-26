@@ -1,0 +1,115 @@
+// The head of the Runs page: the last run and the next, the two buttons, the drop area, the filter and the states.
+
+import { useState, type ReactElement, type ReactNode, type Ref } from "react";
+
+import type { AnalysisList, RunLimit } from "../../../shared/analysis-runs.ts";
+import { DOCUMENT_EXTENSIONS } from "../../../shared/language.ts";
+import { Button } from "../../core/Button.tsx";
+import { CaretIcon, DropIcon } from "../../core/icons.tsx";
+import type { MenuAnchor } from "../../core/Menu.tsx";
+import { ALL_PROJECTS } from "../../core/useScopeName.ts";
+import { countText } from "../parts/format.ts";
+import { PageTitle } from "../parts/Page.tsx";
+import { lastRunText, nextRunText } from "./runs-model.ts";
+import styles from "./runs.module.css";
+
+export interface RunsHeadProps {
+  list: AnalysisList | null;
+  /** How many sources a run takes at most; `null`: not known. */
+  limit: RunLimit | null;
+  now: Date;
+  picking: boolean;
+  starting: boolean;
+  onPick: (anchor: MenuAnchor) => void;
+  onRunNow: () => void;
+  onSettings: () => void;
+  onFiles: (files: File[]) => void;
+  dropRef: Ref<HTMLButtonElement>;
+  /** The filter and the states. */
+  children: ReactNode;
+}
+
+export function RunsHead({ list, limit, now, picking, starting, onPick, onRunNow, onSettings, onFiles, dropRef, children }: RunsHeadProps): ReactElement {
+  const waiting = list?.totals.waiting ?? 0;
+  const runs = (list?.running.length ?? 0) > 0;
+  const whyNot = list === null ? "The runs are not read yet" : runs ? "A run is on already" : waiting === 0 ? "Nothing waits" : starting ? "An agent is being started" : null;
+  return (
+    <header className={styles.head}>
+      <div className={styles.title}>
+        <PageTitle title="Runs" scope={ALL_PROJECTS} />
+      </div>
+      <div className={styles.buttons}>
+        <Button disabled={list === null} aria-haspopup="menu" aria-expanded={picking} title="Choose any session, also one that still runs" data-testid="analyze-session" onClick={(event) => onPick(event.currentTarget.getBoundingClientRect())}>
+          Analyze a session
+          <CaretIcon size={12} />
+        </Button>
+        <Button kind="primary" disabled={whyNot !== null} title={whyNot ?? `Analyzes all that wait, ${waiting} now, one after another`} data-testid="run-now" onClick={onRunNow}>
+          Run now
+        </Button>
+      </div>
+      <div className={styles.last} data-testid="runs-line">
+        {list !== null && (
+          <>
+            <span data-testid="last-run">{lastRunText(list.lastRun, now)}</span>
+            <span data-testid="next-run">
+              {nextRunText(list.next.sessions, limit, now)} ·{" "}
+              <button type="button" className={styles.link} data-testid="runs-settings" onClick={onSettings}>
+                Settings
+              </button>
+            </span>
+            {list.skillNotes.length > 0 && <SkillNotes notes={list.skillNotes} />}
+          </>
+        )}
+      </div>
+      <DropArea dropRef={dropRef} onFiles={onFiles} />
+      <div className={styles.bar}>{children}</div>
+    </header>
+  );
+}
+
+function SkillNotes({ notes }: { notes: readonly string[] }): ReactElement {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <span>
+        <button type="button" className={styles.link} aria-expanded={open} data-testid="skill-notes" onClick={() => setOpen(!open)}>
+          {countText(notes.length, "note")} on the skills
+        </button>
+      </span>
+      {open && (
+        <ul className={styles.notes} data-testid="skill-notes-list">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function DropArea({ dropRef, onFiles }: { dropRef: Ref<HTMLButtonElement>; onFiles: (files: File[]) => void }): ReactElement {
+  return (
+    <>
+      <button type="button" ref={dropRef} className={styles.drop} data-testid="drop" onClick={(event) => (event.currentTarget.nextElementSibling as HTMLInputElement).click()}>
+        <DropIcon size={20} />
+        <span>
+          <b>Drop a document, or choose one</b>
+          <span>Your own texts, read for your language only</span>
+        </span>
+      </button>
+      <input
+        type="file"
+        hidden
+        multiple
+        accept={DOCUMENT_EXTENSIONS.join(",")}
+        aria-label="A document"
+        data-testid="drop-input"
+        onChange={({ currentTarget }) => {
+          onFiles([...(currentTarget.files ?? [])]);
+          // The same file chosen again is a change again.
+          currentTarget.value = "";
+        }}
+      />
+    </>
+  );
+}
