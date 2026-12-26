@@ -1,6 +1,7 @@
-// One session or document in the list: what it is, how far it is, and, opened, what each step gave.
+// One session or document in the list: what it is, how far it is, and, opened, what each step gave. A click on the row opens
+// or closes it; a session's name is the link to its results.
 
-import { memo, type ReactElement } from "react";
+import { memo, useRef, type MouseEvent, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { ListItem } from "../../../shared/analysis-runs.ts";
@@ -22,6 +23,9 @@ import { Steps } from "../parts/Steps.tsx";
 import { AboutDocument, DocumentFinds } from "./DocumentDetails.tsx";
 import { hasSteps, projectText, rowStateOf, sayOf, titleOf } from "./runs-model.ts";
 import styles from "./runs.module.css";
+
+/** How far a pointer may move between down and up and still be a click. */
+const DRAG_PX = 4;
 
 export interface RunRowProps {
   host: HostClient;
@@ -53,17 +57,20 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
   /** A document has no other page: its row opens, unless there is nothing to show yet. */
   const goes = !isDocument || details;
   const kind = isDocument ? "A document" : session === undefined ? undefined : kindTooltip(session);
-  const words = (
-    <>
-      <span className={styles.name} title={title}>{title}</span>
-      <span className={styles.say} data-tone={state === "failed" ? "bad" : undefined} title={state === "failed" || state === "skipped" ? say : undefined} data-testid="run-say">
-        {say}
-      </span>
-    </>
-  );
+  const does = isDocument ? "Show what it gave" : "Open the session’s results";
+  const pressed = useRef({ x: 0, y: 0 });
+  const press = ({ clientX, clientY }: MouseEvent): void => {
+    pressed.current = { x: clientX, y: clientY };
+  };
+  /** Its own controls keep what they do. A pointer that was dragged selected words of the row, and asked for nothing:
+   *  the selection itself does not tell, as a click on the row's empty space leaves it. */
+  const fold = ({ target, clientX, clientY }: MouseEvent): void => {
+    if ((target as Element).closest("button") !== null || Math.hypot(clientX - pressed.current.x, clientY - pressed.current.y) > DRAG_PX) return;
+    onToggle(key);
+  };
   return (
     <li className={styles.item} data-testid="run" data-row={key} data-id={source.id} data-state={state}>
-      <div className={styles.row}>
+      <div className={styles.row} data-folds={details ? "" : undefined} data-testid="run-row" onMouseDown={press} onClick={details ? fold : undefined}>
         {details ? (
           <button type="button" className={styles.chev} aria-expanded={open} aria-label={`Steps of ${title}`} title="Time and tokens of each step" data-testid="run-details" onClick={() => onToggle(key)}>
             <ChevronIcon size={14} />
@@ -74,21 +81,28 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
         <span className={styles.icon} title={kind}>
           {state === "running" ? <LiveMark state="working" title="Running" /> : isDocument ? <DocIcon size={14} /> : <KindGlyph kind={session?.kind ?? "yours"} />}
         </span>
-        {goes ? (
-          <button
-            type="button"
-            className={styles.main}
-            title={isDocument ? "Show what it gave" : "Open the session’s results"}
-            aria-expanded={isDocument ? open : undefined}
-            data-row-main
-            data-testid="run-main"
-            onClick={() => (isDocument ? onToggle(key) : onOpenSession(source.id))}
-          >
-            {words}
-          </button>
-        ) : (
-          <div className={styles.main}>{words}</div>
-        )}
+        <div className={styles.main}>
+          {goes ? (
+            <button
+              type="button"
+              className={isDocument ? styles.name : `${styles.name} ${styles.goes}`}
+              title={`${title}\n${does}`}
+              aria-expanded={isDocument ? open : undefined}
+              data-row-main
+              data-testid="run-main"
+              onClick={() => (isDocument ? onToggle(key) : onOpenSession(source.id))}
+            >
+              {title}
+            </button>
+          ) : (
+            <span className={styles.name} title={title}>
+              {title}
+            </span>
+          )}
+          <span className={styles.say} data-tone={state === "failed" ? "bad" : undefined} title={state === "failed" || state === "skipped" ? say : undefined} data-testid="run-say">
+            {say}
+          </span>
+        </div>
         <span className={styles.project} title={isDocument ? undefined : projectText(item.project, names)}>
           {isDocument ? "Document" : projectText(item.project, names)}
         </span>

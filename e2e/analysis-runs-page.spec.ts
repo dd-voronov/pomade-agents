@@ -258,6 +258,33 @@ const names = (tab: FrameLocator, state: string): Promise<string[]> => tab.getBy
 const row = (tab: FrameLocator, id: string): ReturnType<FrameLocator["locator"]> => tab.locator(`[data-testid="run"][data-id="${id}"]`);
 const toastText = (tab: FrameLocator): ReturnType<FrameLocator["getByTestId"]> => tab.getByTestId("toast-text");
 
+/** A click in the empty space right of the row's name. */
+async function beside(of: ReturnType<typeof row>): Promise<void> {
+  const [outer, inner] = await Promise.all([of.getByTestId("run-row").boundingBox(), of.getByTestId("run-main").boundingBox()]);
+  if (outer === null || inner === null) throw new Error("the row is not shown");
+  await of.getByTestId("run-row").click({ position: { x: inner.x - outer.x + inner.width + 24, y: inner.y - outer.y + inner.height / 2 } });
+}
+
+/** Drag the pointer over the words of `element`, from the first to the last of its first line. */
+async function select(page: Page, element: ReturnType<FrameLocator["locator"]>): Promise<void> {
+  await element.scrollIntoViewIfNeeded();
+  const box = await element.boundingBox();
+  // Where the words themselves are, in their element.
+  const text = await element.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const [first] = range.getClientRects();
+    const own = el.getBoundingClientRect();
+    return first === undefined ? null : { x: first.x - own.x, y: first.y - own.y + first.height / 2, width: first.width };
+  });
+  if (box === null || text === null) throw new Error("the words are not shown");
+  await page.mouse.move(box.x + text.x + 1, box.y + text.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + text.x + text.width - 1, box.y + text.y, { steps: 5 });
+  await page.mouse.up();
+  expect(await element.evaluate(() => window.getSelection()?.toString() ?? "")).not.toBe("");
+}
+
 test.describe("every state", () => {
   let backend: Backend;
   test.use({ pomadeSeed: { projects: PROJECTS }, viewport: { width: 1440, height: 900 } });
@@ -294,6 +321,68 @@ test.describe("every state", () => {
     await tab.getByTestId("menu-item-filter-project-quizlab").click();
     await expect(tab.getByTestId("runs-nothing")).toHaveText("Nothing failed from QuizLab.");
     await expect(tab.getByTestId("state-running")).toHaveText("Running1");
+  });
+
+  test("a click on a row opens and closes its steps; a session's name alone leads on", async ({ page, openShell, pomade }) => {
+    const tab = await openRuns(page, openShell, pomade, 1440);
+    const route = (): string | undefined => pomade.fake.appTabs[0]?.route;
+    const tiles = row(tab, "tiles");
+    const chevron = tiles.getByTestId("run-details");
+    const name = tiles.getByTestId("run-main");
+    const line = tiles.getByTestId("run-row");
+    const open = (is: boolean): Promise<void> => expect(chevron).toHaveAttribute("aria-expanded", String(is));
+    // The name is as wide as its text, not as its column, which the line under it fills.
+    const [wide, column] = await Promise.all([name.boundingBox(), tiles.getByTestId("run-say").boundingBox()]);
+    expect(wide?.width).toBeLessThan((column?.width ?? 0) / 2);
+    await beside(tiles);
+    await open(true);
+    await expect(tiles.getByTestId("step")).toHaveCount(6);
+    await beside(tiles);
+    await open(false);
+    await tiles.getByTestId("run-say").click();
+    await open(true);
+    await expect(line).toHaveCSS("cursor", "pointer");
+
+    // Words that are selected are not a click: in the steps, and in the row itself.
+    for (const words of [tiles.getByTestId("step").nth(2).locator("td").nth(1), tiles.getByTestId("run-say")]) {
+      await select(page, words);
+      await open(true);
+    }
+    await beside(tiles);
+    await open(false);
+
+    // The keyboard: the chevron, then the name, each with its own label.
+    await chevron.focus();
+    await expect(chevron).toHaveAccessibleName("Steps of Drag a question to its place");
+    await page.keyboard.press("Enter");
+    await open(true);
+    await page.keyboard.press("Tab");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleName("Drag a question to its place");
+
+    // A row's own button does what it did, and nothing else.
+    const labels = row(tab, "labels");
+    await labels.getByTestId("try-again").click();
+    await expect(toastText(tab)).toHaveText("An agent reads it, in a tab of the Workspace.");
+    await expect(labels.getByTestId("run-details")).toHaveAttribute("aria-expanded", "false");
+
+    // A row with no steps yet has nothing to open.
+    const seating = row(tab, "seating");
+    await seating.getByTestId("run-say").click();
+    await expect(seating.getByTestId("run-opened")).toHaveCount(0);
+    await expect(seating.getByTestId("run-row")).toHaveCSS("cursor", "auto");
+    expect(route()).toBe("analysis/runs");
+
+    // A document has no other page: its row and its name both open it.
+    const speech = row(tab, SPEECH);
+    await speech.getByTestId("run-say").click();
+    await expect(speech.getByTestId("find")).toHaveCount(3);
+    await beside(speech);
+    await expect(speech.getByTestId("run-opened")).toHaveCount(0);
+    expect(route()).toBe("analysis/runs");
+
+    await row(tab, "twonames").getByTestId("run-main").click();
+    await expect.poll(route).toBe("sessions/twonames/results");
   });
 
   test("a row goes to the session's results; its chevron opens the steps, which stay open while the list changes", async ({ page, openShell, pomade }) => {

@@ -1,15 +1,16 @@
 // The detail panel (ARCHITECTURE §2.7 "List with the detail panel"): one session's name — renamed in
-// place — its live state and since when (Closed: when it was last active; crashed: when, with Dismiss), Open tab / Resume — or the page its provider named — (with its hint), Rename and Move to project (not for a group's), what its provider
+// place, and with the close button it stays in sight while the rest scrolls — its live state and since when (Closed: when it was last active; crashed: when, with Dismiss), Open tab / Resume — or the page its provider named — (with its hint), Rename and Move to project (not for a group's), what its provider
 // reported with a link to the session that started it, its marker notes, its status as five buttons with why the app moved it and the one-line note under them, the
-// facts with its kind, a button that opens the Kind menu, what the analysis found in it (`SessionResults`), the sessions it started, and its first message, last message and last agent answer. A refused change says so
+// facts with its kind, a button that opens the Kind menu, and its ID with a copy button, what the analysis found in it (`SessionResults`), the sessions it started, and its first message, last message and last agent answer. A refused change says so
 // under the note.
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { SESSION_STATUSES, type SessionStatus } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { SessionResults } from "../analysis/results/SessionResults.tsx";
-import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
+import { CaretIcon, CloseIcon, CopyIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
+import { copyText } from "../core/clipboard.ts";
 import { shownLive } from "../core/live.ts";
 import type { ShowToast } from "../core/useToast.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
@@ -327,7 +328,22 @@ function StatusButtons({ session, onSetStatus }: Pick<DetailPanelProps, "session
   );
 }
 
-function Facts({ session, now, names, workspaceRoots, daysActive, kindOpen, onOpenKind }: Pick<DetailPanelProps, "session" | "now" | "names" | "workspaceRoots" | "daysActive" | "kindOpen" | "onOpenKind">): ReactElement {
+/** The ID, cut where the panel is narrow, and the button that copies all of it. */
+function SessionId({ id, show }: { id: string; show: ShowToast }): ReactElement {
+  const copy = async (): Promise<void> => show((await copyText(id)) ? "Copied the session ID" : "The session ID could not be copied. Click the card, then copy again", null);
+  return (
+    <>
+      <code className={`${styles.code} ${styles.id}`} title={id}>
+        {id}
+      </code>
+      <button type="button" className={styles.copy} title="Copy the session ID" aria-label="Copy the session ID" data-testid="copy-session-id" onClick={() => void copy()}>
+        <CopyIcon />
+      </button>
+    </>
+  );
+}
+
+function Facts({ session, now, names, workspaceRoots, daysActive, kindOpen, onOpenKind, onToast }: Pick<DetailPanelProps, "session" | "now" | "names" | "workspaceRoots" | "daysActive" | "kindOpen" | "onOpenKind" | "onToast">): ReactElement {
   const { summary } = session;
   const folder = startedIn(session, workspaceRoots);
   return (
@@ -357,8 +373,7 @@ function Facts({ session, now, names, workspaceRoots, daysActive, kindOpen, onOp
           <span className={styles.faint}>No folder recorded</span>
         ) : (
           <>
-            <code className={styles.code}>{folder.folder}</code>
-            {folder.root !== null && <span className={styles.faint}>{folder.root}</span>}
+            {folder.folder === null ? <span>{folder.root}</span> : <code className={styles.code}>{folder.folder}</code>}
             {folder.branch !== null && <span className={styles.faint}>on {folder.branch}</span>}
           </>
         )}
@@ -406,6 +421,10 @@ function Facts({ session, now, names, workspaceRoots, daysActive, kindOpen, onOp
         )}
         {!session.work && summary.costUsd !== null && <span className={styles.faint}>not counted in totals</span>}
       </dd>
+      <dt>Session ID</dt>
+      <dd className={styles.idRow} data-testid="fact-session-id">
+        <SessionId id={session.id} show={onToast} />
+      </dd>
     </dl>
   );
 }
@@ -439,16 +458,37 @@ function Messages({ session }: { session: Session }): ReactElement {
   );
 }
 
+/** The head lies over what scrolls under it, so what is scrolled into view or focused there keeps this far from the
+ *  top: the head, as high as its name makes it, and its edge (`--card-head`). */
+function useHeadRoom(): RefObject<HTMLDivElement> {
+  const head = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = head.current;
+    if (box === null) return;
+    const observer = new ResizeObserver(() => box.parentElement?.style.setProperty("--card-head", `calc(${box.offsetHeight}px + var(--space-3))`));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  return head;
+}
+
 export function DetailPanel(props: DetailPanelProps): ReactElement {
   const { session, now, names, byId, inTab, onSelect, onFollow, onClose, failure } = props;
   const name = detailName(session);
   const notes = markerNotes(session, byId, names, inTab);
   const hint = openHint(session);
   const moved = moveText(session, now);
+  const head = useHeadRoom();
   return (
-    <aside className={styles.panel} aria-label="Session details" data-testid="detail-panel" data-session-id={session.id}>
-      <div className={styles.inner}>
-        <div className={styles.head}>
+    <aside
+      className={styles.panel}
+      aria-label="Session details"
+      data-testid="detail-panel"
+      data-session-id={session.id}
+      onScroll={({ currentTarget }) => currentTarget.toggleAttribute("data-scrolled", currentTarget.scrollTop > 0)}
+    >
+      <div ref={head} className={styles.head} data-testid="detail-head">
+        <div className={styles.headRow}>
           {props.renaming ? (
             <NameField session={session} onSaveName={props.onSaveName} onCancelRename={props.onCancelRename} />
           ) : (
@@ -460,6 +500,8 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
             <CloseIcon />
           </button>
         </div>
+      </div>
+      <div className={styles.inner}>
         <LiveLine session={session} now={now} onDismissCrash={props.onDismissCrash} />
         <Actions session={session} moveOpen={props.moveOpen} askMove={props.askMove} onStartRename={props.onStartRename} onOpenMove={props.onOpenMove} onOpen={props.onOpen} />
         {hint !== null && (

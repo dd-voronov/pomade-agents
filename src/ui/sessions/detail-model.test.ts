@@ -102,17 +102,17 @@ describe("started in", () => {
 
   it("is the folder relative to the session's project, as the backend resolves it, with the branch", () => {
     expect(startedIn(placed("/ws/Projects/alpha/docs", "docs", "main"), ["/ws"])).toEqual({ folder: "docs/", root: null, branch: "main" });
-    expect(startedIn(placed("/ws/Projects/alpha", ""), ["/ws/"])).toEqual({ folder: "./", root: "project root", branch: null });
+    expect(startedIn(placed("/ws/Projects/alpha", ""), ["/ws/"])).toEqual({ folder: null, root: "Project root", branch: null });
   });
 
   it("is relative to the project also when the folder or the project's root is reached through a symlink", () => {
     expect(startedIn(placed("/ws/Projects/alpha-link/docs", "docs"), ["/ws"])).toEqual({ folder: "docs/", root: null, branch: null });
-    expect(startedIn(placed("/elsewhere/alpha", ""), ["/ws"])).toEqual({ folder: "./", root: "project root", branch: null });
+    expect(startedIn(placed("/elsewhere/alpha", ""), ["/ws"])).toEqual({ folder: null, root: "Project root", branch: null });
   });
 
   it("is relative to the workspace for the Workspace bucket, or when the project's folder does not hold it", () => {
     expect(startedIn(placed("/ws/notes", null), ["/ws"])).toEqual({ folder: "notes/", root: null, branch: null });
-    expect(startedIn(placed("/ws", null), ["/ws"])).toEqual({ folder: "./", root: "workspace root", branch: null });
+    expect(startedIn(placed("/ws", null), ["/ws"])).toEqual({ folder: null, root: "Workspace root", branch: null });
     expect(startedIn(inProject("/ws/Projects/beta/src", ["alpha"]), ["/ws"])).toEqual({ folder: "Projects/beta/src/", root: null, branch: null });
   });
 

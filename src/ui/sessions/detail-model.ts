@@ -66,13 +66,9 @@ export function relativeTo(base: string, path: string): string | null {
   return target.startsWith(`${root}/`) ? target.slice(root.length + 1) : null;
 }
 
-export interface StartedIn {
-  /** `docs/`, `./` for the root it is relative to, or the absolute folder when no known root holds it. */
-  folder: string;
-  /** What `./` is: "project root" or "workspace root"; `null` otherwise. */
-  root: "project root" | "workspace root" | null;
-  branch: string | null;
-}
+/** Either a folder or a root: `folder` is `docs/`, or the absolute folder when no known root holds it; `root` names
+ *  the root itself, where there is no folder under it to show. */
+export type StartedIn = { branch: string | null } & ({ folder: string; root: null } | { folder: null; root: "Project root" | "Workspace root" });
 
 /** The first of `roots` that holds `path`, as `path` relative to it; `null` when none does. */
 function relativeToAny(roots: readonly string[], path: string): string | null {
@@ -91,11 +87,11 @@ function relativeToAny(roots: readonly string[], path: string): string | null {
 export function startedIn(session: Session, workspaceRoots: readonly string[]): StartedIn | null {
   const { cwd, branch } = session.summary;
   if (cwd === null) return null;
-  const as = (relative: string, root: "project root" | "workspace root"): StartedIn =>
-    relative === "" ? { folder: "./", root, branch } : { folder: `${relative}/`, root: null, branch };
-  if (session.folderInProject !== null) return as(session.folderInProject, "project root");
+  const as = (relative: string, root: "Project root" | "Workspace root"): StartedIn =>
+    relative === "" ? { folder: null, root, branch } : { folder: `${relative}/`, root: null, branch };
+  if (session.folderInProject !== null) return as(session.folderInProject, "Project root");
   const inWorkspace = relativeToAny(workspaceRoots, cwd);
-  if (inWorkspace !== null) return as(inWorkspace, "workspace root");
+  if (inWorkspace !== null) return as(inWorkspace, "Workspace root");
   return { folder: cwd, root: null, branch };
 }
 

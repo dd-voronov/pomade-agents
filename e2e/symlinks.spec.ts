@@ -88,7 +88,7 @@ test.describe("a project whose root is a symlink inside the workspace", () => {
     await expect(alpha.getByTestId("fact-started-in")).toHaveText("docs/");
     await row(alpha, AT_ROOT).click();
     await expect(alpha.getByTestId("detail-panel")).toHaveAttribute("data-session-id", AT_ROOT);
-    await expect(alpha.getByTestId("fact-started-in")).toHaveText("./project root");
+    await expect(alpha.getByTestId("fact-started-in")).toHaveText("Project root");
     expect(backend.running()).toBe(true);
   });
 });

@@ -127,11 +127,11 @@ test.describe("the session detail", () => {
     await expect(panel.getByTestId("first-message")).toHaveText("Write the sessions doc");
     await expect(panel.getByTestId("last-message")).toHaveText("Make it shorter: five bullets per section at most");
 
-    // One message from the user: the last is the first. At the project's root: "./ project root".
+    // One message from the user: the last is the first. At the project's root: "Project root", and no folder.
     await row(alpha, ONE).click();
     await expect(panel).toHaveAttribute("data-session-id", ONE);
     await expect(panel.getByTestId("last-message")).toHaveText("Same as the first — the session has one message from you.");
-    await expect(panel.getByTestId("fact-started-in")).toHaveText("./project root");
+    await expect(panel.getByTestId("fact-started-in")).toHaveText("Project root");
     await expect(panel.getByTestId("last-answer")).toHaveText("Done.");
     await expect(panel.getByTestId("last-answer-more")).toHaveCount(0);
 
@@ -140,6 +140,71 @@ test.describe("the session detail", () => {
     await expect(alpha.getByTestId("status-tab-done")).toHaveAttribute("aria-selected", "true");
     await expect(alpha.getByTestId("list-done").getByTestId("session-row")).toHaveCount(3);
     await expect(panel).toHaveAttribute("data-session-id", ONE);
+    expect(backend.running()).toBe(true);
+  });
+
+  test("the name and the close button stay in sight while the card scrolls, and renaming in place keeps the place", async ({ page, openShell, pomade, backend }) => {
+    await ready(pomade);
+    await page.setViewportSize({ width: 1280, height: 360 });
+    const alpha = await openSessions(page, openShell, pomade, "alpha");
+    await row(alpha, DOCS).click();
+    const panel = alpha.getByTestId("detail-panel");
+    const head = alpha.getByTestId("detail-head");
+    const edge = (): Promise<string> => head.evaluate((el) => getComputedStyle(el, "::after").visibility);
+    /** The head's distance from the panel's top. */
+    const fromTop = (): Promise<number> => head.evaluate((el) => el.getBoundingClientRect().top - (el.parentElement?.getBoundingClientRect().top ?? NaN));
+    await expect(alpha.getByTestId("detail-close")).toBeInViewport();
+    expect(await edge()).toBe("hidden");
+
+    await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(panel).toHaveAttribute("data-scrolled", "");
+    expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    expect(await edge()).toBe("visible");
+    expect(await fromTop()).toBe(0);
+    await expect(alpha.getByTestId("detail-name")).toBeInViewport({ ratio: 1 });
+    await expect(alpha.getByTestId("detail-close")).toBeInViewport({ ratio: 1 });
+
+    // Renaming where the card stands: the field is in the head, and typing scrolls nothing.
+    const at = await panel.evaluate((el) => el.scrollTop);
+    await alpha.getByTestId("detail-name").click();
+    const field = alpha.getByTestId("name-input");
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Sessions doc");
+    await expect(field).toBeInViewport({ ratio: 1 });
+    expect(await panel.evaluate((el) => el.scrollTop)).toBe(at);
+    await page.keyboard.press("Enter");
+    await expect(alpha.getByTestId("detail-name")).toHaveText("Sessions doc");
+
+    await panel.evaluate((el) => (el.scrollTop = 0));
+    await expect(panel).not.toHaveAttribute("data-scrolled");
+    await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await alpha.getByTestId("detail-close").click();
+    await expect(alpha.getByTestId("sessions-table")).toBeVisible();
+    expect(backend.running()).toBe(true);
+  });
+
+  test("the card shows the session's ID, cut where it is narrow, and copies all of it", async ({ page, openShell, pomade, context, backend }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await ready(pomade);
+    const alpha = await openSessions(page, openShell, pomade, "alpha");
+    await row(alpha, DOCS).click();
+    const fact = alpha.getByTestId("fact-session-id");
+    const id = fact.locator("code");
+    const copy = alpha.getByTestId("copy-session-id");
+    await expect(id).toHaveText(DOCS);
+    await expect(id).toHaveCSS("user-select", "all");
+    await expect(copy).toHaveAccessibleName("Copy the session ID");
+    await copy.click();
+    await expect(alpha.getByTestId("toast-text")).toHaveText("Copied the session ID");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(DOCS);
+
+    await page.setViewportSize({ width: 880, height: 720 });
+    await expect.poll(() => id.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+    await expect(id).toHaveCSS("text-overflow", "ellipsis");
+    await expect(id).toHaveAttribute("title", DOCS);
+    // The button keeps its place inside the row, however long the ID.
+    const right = (of: typeof copy): Promise<number> => of.evaluate((el) => el.getBoundingClientRect().right);
+    expect(await right(copy)).toBeLessThanOrEqual((await right(fact)) + 0.5);
     expect(backend.running()).toBe(true);
   });
 
@@ -361,7 +426,7 @@ test.describe("the session detail through a symlinked workspace", () => {
     await expect(alpha.getByTestId("fact-started-in")).toHaveText("docs/on feature/docs");
     await row(alpha, ONE).click();
     await expect(alpha.getByTestId("detail-panel")).toHaveAttribute("data-session-id", ONE);
-    await expect(alpha.getByTestId("fact-started-in")).toHaveText("./project root");
+    await expect(alpha.getByTestId("fact-started-in")).toHaveText("Project root");
 
     const workspace = await openSessions(page, openShell, pomade, null);
     await row(workspace, BUCKET).click();

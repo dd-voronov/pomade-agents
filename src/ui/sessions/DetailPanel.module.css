@@ -14,10 +14,40 @@
   padding-bottom: var(--space-5);
 }
 
+.inner * {
+  scroll-margin-top: var(--card-head, 0);
+}
+
+/* The name and the close button stay. The edge under them is laid over what has gone under, and takes no room. */
 .head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel-raised);
+}
+
+.head::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-raised);
+  visibility: hidden;
+}
+
+.panel[data-scrolled] > .head::after {
+  visibility: visible;
+}
+
+.headRow {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+  max-width: 680px;
   padding: var(--space-4) var(--space-3) 0 var(--space-4);
 }
 
@@ -61,7 +91,8 @@
   font-weight: 400;
 }
 
-.close {
+.close,
+.copy {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -80,9 +111,17 @@
     color var(--dur-fast) var(--ease);
 }
 
-.close:hover {
+.close:hover,
+.copy:hover {
   background: var(--hover-bg);
   color: var(--text);
+}
+
+/* As high as the line it stands in. */
+.copy {
+  width: 22px;
+  height: 22px;
+  margin: -2px 0;
 }
 
 .sub {
@@ -407,6 +446,18 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.facts .idRow {
+  flex-wrap: nowrap;
+}
+
+.id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
 }
 
 /* An amount is never broken over two lines, however narrow the panel. */

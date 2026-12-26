@@ -238,6 +238,10 @@ test("the results of a session are one line, open to all that was found, and eac
   await page.reload();
   await expect(box.getByTestId("wrong-note")).toHaveCount(1);
   await expect(box.getByTestId("results-gave")).toBeInViewport();
+  // The card opened at the results: they stand under its head, not behind it.
+  await expect(tab.getByTestId("detail-panel")).toHaveAttribute("data-scrolled", "");
+  const below = (await tab.getByTestId("detail-head").evaluate((head) => head.getBoundingClientRect().bottom)) - 1;
+  expect(await box.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThan(below);
 
   for (const [name, width] of [["three-across", 760], ["narrow", 560], ["narrow-440", 440]] as const) {
     await page.setViewportSize({ width: width + 320, height: 1500 });
