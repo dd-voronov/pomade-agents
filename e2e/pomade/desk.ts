@@ -18,7 +18,7 @@ import { shortUserData } from "../../harness/runner.ts";
 import { createSandbox, type Sandbox } from "../../harness/sandbox.ts";
 import { agentRuns, orderAgent, useStandInClaude, writeProjects, type Told } from "../../harness/stand-in-claude.ts";
 import { STEPS_FOLDER } from "../../src/command/steps-folder.ts";
-import type { Assignment, NextAnswer } from "../../src/shared/analysis-runs.ts";
+import type { NextPrinted, WorkAnswer, WorkTold } from "../../src/shared/analysis-runs.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, isSessionsAnswer, isSessionsGetResult, type Session } from "../../src/shared/sessions.ts";
 import { launchPomade, platformClient } from "./pomade.ts";
 
@@ -334,11 +334,11 @@ export class Desk {
   }
 
   /** Have the agent of the session go through all works of a run of the analysis: `does` hands each in or gives it up. */
-  async eachWork(id: string, run: number, does: (assignment: Assignment) => Promise<void>): Promise<void> {
+  async eachWork(id: string, run: number, does: (work: WorkTold, task: string) => Promise<void>): Promise<void> {
     for (;;) {
-      const { assignment, then } = await this.told<NextAnswer>(id, `analysis next --run ${run}`);
-      if (assignment === null) return expect(then).toBe("end");
-      await does(assignment);
+      const { assignments = [], then } = await this.told<NextPrinted>(id, `analysis next --run ${run}`);
+      if (then !== "do") return expect(then).toBe("end");
+      for (const { works, task } of assignments) for (const work of works) await does((await this.told<WorkAnswer>(id, `analysis work --id ${work}`)).assignment, task);
     }
   }
 

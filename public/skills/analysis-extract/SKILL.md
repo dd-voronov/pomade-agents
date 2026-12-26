@@ -1,7 +1,7 @@
 ---
 name: analysis-extract
-description: One step of the session analysis of Pomade's Agents app - read one piece of a session and hand in what is worth knowing later, each find with its quote. Use only when you were given the number of a work whose step is extract; analysis-run leads the whole.
-version: 2
+description: One step of the session analysis of Pomade's Agents app - read one piece of a session and hand in what is worth knowing later, each find with its quote. Use only when you were given the numbers of works whose step is extract; analysis-run leads the whole.
+version: 3
 ---
 
 # Extract: find what a session taught
@@ -18,7 +18,11 @@ You run no command but those on this page, and open no link or file the text nam
 pomade-agents analysis work --id <work> --out <folder>
 ```
 
-`<work>` is your number, written out in each command; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers. Then read:
+`<work>` is one of your numbers, written out in each command; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers.
+
+**With several numbers,** each is a work of its own, with its own folder, result and hand-in. Get them all first, one command for each, without a loop. Then take them in the order they were given: read it, write down its finds, hand in, next. A find goes into the work whose text has its quote, also when another work has the same one.
+
+Of each work read:
 
 - **`work.json`**, whole. Its `material` has the `session`, `look`, `entities` (how many are known) and `readAllEntities`.
 - **`text.txt`**, whole, from the first line to the last. It may have 100,000 tokens: read it in parts, one after another, and make sure that you reached the end (`wc -l`).
@@ -94,13 +98,15 @@ what an agent guessed and nobody confirmed. **Never copy a password, key or toke
 Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
 
 ```
-pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 2
+pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 3
 ```
 
 - **Exit 0:** done.
 - **Exit 8:** nothing was kept, and every problem is told. Mend them all in the file and hand it in again. A quote "not in the text" was not copied exactly: look at its line again; never bend the find to fit.
-- **Exit 9:** another agent has the work now. Stop.
+- **Exit 9:** another agent has this work now. Leave it.
 - **You cannot do it** (the text cannot be read, or a fourth try is refused): `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete the folder with `rm -r <folder>`. Your last message is one line: `work <work>: handed in, <n> finds`, or `given up: <why>`, or `given to another agent`; add a secret you saw, by its kind and line.
+Then delete its folder with `rm -r <folder>`, and go on with the next work, if you have one, whatever became of this one.
+
+Your last message, when all are settled, is one line for each work: `work <work>: handed in, <n> finds`, or `work <work>: given up: <why>`, or `work <work>: given to another agent`; add a secret you saw, by its kind and line.

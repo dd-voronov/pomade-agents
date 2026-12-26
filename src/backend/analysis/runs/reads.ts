@@ -11,6 +11,7 @@ import {
   type AnalysisResults,
   type KnowledgeFind,
   type ListItem,
+  type RunEnded,
   type RunTold,
   type SourceKind,
   type SourceRef,
@@ -26,6 +27,7 @@ import { READING, readingShown, readingsOf } from "./again.ts";
 import type { GraphNow } from "./graph-now.ts";
 import { languageFindOf, markOf, parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
 import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
+import { sharesOf } from "./shares.ts";
 import type { Counts, PieceRow } from "./streams.ts";
 
 const LIST_MAX = 200;
@@ -46,6 +48,8 @@ export interface ReadsOptions {
 export interface AnalysisReads {
   list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes" | "next">>;
   results(source: SourceRef): Promise<AnalysisResults>;
+  /** What came of a run. */
+  ended(run: number): RunEnded;
   glance(source: SourceRef): Promise<Omit<AnalysisGlance, "next">>;
   /** The last run of a stream, and one of it that goes on. */
   runsOf(stream: Stream): { lastRun: RunTold | null; running: RunTold | null };
@@ -193,7 +197,57 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
     return last === undefined ? null : runTold(db, last);
   };
 
+  /** How long each work of a source took, once its agent is through with all it was given: its share of the agent's time. One that nobody handed in or gave
+   *  up ended with its run, which says nothing. */
+  const timesOf = (db: DatabaseSync, { kind, id }: SourceRef): Map<number, number> => {
+    const batches = new Map<number, { id: number; from: number; to: number | null; size: number }[]>();
+    for (const r of rows(
+      db,
+      `SELECT w.id, w.batch, w.given_at, w.ended_at, coalesce(w.tokens, p.tokens) AS size FROM work w JOIN pieces p ON p.id = w.piece
+       WHERE w.state <> 'stopped' AND w.batch IN (SELECT o.batch FROM work o JOIN pieces q ON q.id = o.piece WHERE q.source_kind = ? AND q.source_id = ?) ORDER BY w.id`,
+      kind,
+      id,
+    ))
+      batches.set(Number(r.batch), [...(batches.get(Number(r.batch)) ?? []), { id: Number(r.id), from: Date.parse(String(r.given_at)), to: r.ended_at === null ? null : Date.parse(String(r.ended_at)), size: Number(r.size) }]);
+    return new Map(
+      [...batches.values()].flatMap((works) => {
+        const ends = works.flatMap(({ to }) => (to === null ? [] : [to]));
+        if (ends.length < works.length) return [];
+        const shares = sharesOf(Math.max(...ends) - Math.min(...works.map(({ from }) => from)), works.map(({ size }) => size));
+        return works.map((work, i): [number, number] => [work.id, shares[i] ?? 0]);
+      }),
+    );
+  };
+
   return {
+    ended(run) {
+      return database.use((db): RunEnded => {
+        const by = (verdict: string): number => finds.filter((find) => find.verdict === verdict).length;
+        const finds = rows(db, "SELECT f.verdict, f.text, f.verdict_reason AS reason FROM finds f JOIN work w ON w.piece = f.piece AND w.step = 'merge' AND w.state = 'done' WHERE w.run = ? AND f.verdict IS NOT NULL ORDER BY f.id", run);
+        const ref = (r: Record<string, unknown>): SourceRef => ({ kind: r.source_kind as SourceKind, id: String(r.source_id) });
+        const failed = [
+          ...rows(db, "SELECT p.source_kind, p.source_id, w.step, w.failure FROM work w JOIN pieces p ON p.id = w.piece WHERE w.run = ? AND w.state IN ('failed', 'stopped') ORDER BY w.id", run),
+          ...rows(db, "SELECT source_kind, source_id, NULL AS step, failure FROM progress WHERE failed_run = ? ORDER BY source_kind, source_id", run),
+        ];
+        return {
+          run,
+          read: Number(
+            row(
+              db,
+              `SELECT count(*) AS n FROM run_sources s WHERE s.run = ?1 AND NOT EXISTS (
+                 SELECT 1 FROM pieces p WHERE p.source_kind = s.source_kind AND p.source_id = s.source_id AND p.step IS NOT NULL AND p.stream IN (SELECT value FROM runs r, json_each(r.streams) WHERE r.id = ?1))`,
+              run,
+            )?.n,
+          ),
+          knowledge: { new: by("new"), repeat: by("repeat"), replaces: by("replaces"), contradicts: by("contradicts") },
+          contradictions: finds.filter(({ verdict }) => verdict === "contradicts").map(({ text: what, reason }) => text(reason) ?? String(what)),
+          language: Number(row(db, "SELECT count(*) AS n FROM language_finds l JOIN work w ON w.piece = l.piece AND w.step = 'language' AND w.state = 'done' WHERE w.run = ?", run)?.n),
+          suggestions: rows(db, "SELECT s.title FROM suggestions s JOIN work w ON w.id = s.work WHERE w.run = ? ORDER BY s.id", run).map(({ title }) => String(title)),
+          failed: failed.map((r) => ({ source: ref(r), title: about(ref(r)).title, step: text(r.step), reason: text(r.failure) ?? "not known" })),
+        };
+      });
+    },
+
     async list({ states, kinds, limit = LIST_MAX }) {
       const due = await dueNow();
       return database.use((db): Omit<AnalysisList, "skillNotes" | "next"> => {
@@ -238,6 +292,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
         const known = look(db, due, source);
         const item = itemOf(known, source, known.progress, known.pieces);
         const facts = source.kind !== "session" ? null : parsed<SessionFacts>(row(db, "SELECT details FROM session_facts WHERE session = ?", source.id)?.details);
+        const times = timesOf(db, source);
         if (item === null && facts === null) throw new RunError("unknown", `Nothing is known of the ${source.kind} ${source.id} in the analysis`);
         return {
           item: item ?? { source, ...about(source), state: "analysed", asked: false, at: null, streams: [], spent: null },
@@ -292,6 +347,8 @@ export function createAnalysisReads({ database, runs, about, spentBetween, known
               endedAt: text(r.ended_at),
               failure: text(r.failure),
               skill: text(r.skill),
+              model: text(r.model),
+              ms: times.get(Number(r.id)) ?? null,
               spent: parsed<Spent>(r.spent),
             }),
           ),

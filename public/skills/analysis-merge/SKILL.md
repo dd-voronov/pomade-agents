@@ -1,7 +1,7 @@
 ---
 name: analysis-merge
-description: One step of the session analysis of Pomade's Agents app - compare reviewed finds with what the knowledge graph holds, say of each whether it is new, a repeat, a replacement or a contradiction, and hand the verdicts in. Use only when you were given the number of a work whose step is merge; analysis-run leads the whole.
-version: 2
+description: One step of the session analysis of Pomade's Agents app - compare reviewed finds with what the knowledge graph holds, say of each whether it is new, a repeat, a replacement or a contradiction, and hand the verdicts in. Use only when you were given the numbers of works whose step is merge; analysis-run leads the whole.
+version: 3
 ---
 
 # Merge: compare what was found with what is known
@@ -17,7 +17,11 @@ verdict stays: two copies of one thought, or an old rule that no longer counts t
 pomade-agents analysis work --id <work> --out <folder>
 ```
 
-`<work>` is your number, written out in each command; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers. Read `work.json` there whole, in parts if it is long. A **signal** is a piece of knowledge in the graph. The `material` has:
+`<work>` is one of your numbers, written out in each command; `<folder>` always `/tmp/pomade-analysis/<work>`, which the command makes. Keep to it and to the commands on this page: they can be allowed ahead of time, and any other may stop a run at night with a question nobody answers.
+
+**With several numbers,** take them strictly one after another, in the order they were given: get one, compare, hand it in, and only then get the next. What you handed in is in the graph by then, and the next one is compared with it; the app refuses to give it before.
+
+Read `work.json` there whole, in parts if it is long. A **signal** is a piece of knowledge in the graph. The `material` has:
 
 - `finds`, each with:
   - `text`, `quote`, `said` (when), `about`, `involves`, `projects`;
@@ -81,14 +85,16 @@ Where they lie close:
 Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
 
 ```
-pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 2
+pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 3
 ```
 
 - **Exit 0:** done, and the graph is written.
 - **Exit 8:** nothing was kept, and every problem is told. Mend them all in the file and hand it in again. If one asks for a verdict you left out, compare the two first; do not answer `new` to be done.
-- **Exit 9:** another agent has the work now. Stop.
+- **Exit 9:** another agent has this work now. Leave it.
 - **Exit 1** and the line says that somebody else is writing the graph: try again after a minute, three times at most.
 - **You cannot do it,** or a fourth try is refused: `pomade-agents analysis fail --work <work> --reason "<why>"`.
 - Any other exit: try once more after a minute, then give it up as above.
 
-Delete the folder with `rm -r <folder>`. Your last message is one line: `work <work>: handed in, <n> new, <n> repeated, <n> replaced, <n> contradict`, or `given up: <why>`, or `given to another agent`; name each contradiction in a few words.
+Then delete its folder with `rm -r <folder>`, and go on with the next work, if you have one, whatever became of this one.
+
+Your last message, when all are settled, is one line for each work: `work <work>: handed in, <n> new, <n> repeated, <n> replaced, <n> contradict`, or `work <work>: given up: <why>`, or `work <work>: given to another agent`; name each contradiction in a few words.

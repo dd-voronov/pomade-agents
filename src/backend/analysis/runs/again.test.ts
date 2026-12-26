@@ -102,11 +102,11 @@ it("is refused with its reason for one that was not read, is being read or faile
   const { run } = await rig.service.start({});
   const { work } = await given(rig.service, run);
   expect(await why()).toBe("knowledge: it is not read to its end yet");
-  rig.service.fail(work, "no luck");
+  rig.service.fail({ works: [work], reason: "no luck" });
   rig.service.end(run);
   for (let i = 0; i < 2; i += 1) {
     const next = await rig.service.start({});
-    rig.service.fail((await given(rig.service, next.run)).work, "no luck");
+    rig.service.fail({ works: [(await given(rig.service, next.run)).work], reason: "no luck" });
     rig.service.end(next.run);
   }
   expect(await why()).toBe("knowledge: it failed: try that again first");

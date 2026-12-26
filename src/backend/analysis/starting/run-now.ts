@@ -7,6 +7,7 @@
 import { WORKSPACE_PROJECT_ID, type AgentTabsLaunchParams } from "pomade-kit/protocol";
 
 import { RUN_LIMIT_MAX, type Asked } from "../../../shared/analysis-runs.ts";
+import type { AgentModel } from "../../../shared/analysis-models.ts";
 import type { RunNowAnswer, RunNowParams, StartKind } from "../../../shared/analysis-starting.ts";
 import type { RosterAgentFacts } from "../../roster/roster.ts";
 import { RunError } from "../runs/runs.ts";
@@ -24,6 +25,8 @@ export interface RunNowOptions {
   /** The names of the Runner jobs that run an agent now. */
   jobsRunning: () => readonly string[];
   launch: (params: AgentTabsLaunchParams) => Promise<{ tabId: string }>;
+  /** On which model the lead runs. */
+  leadModel: () => AgentModel;
   now: () => Date;
 }
 
@@ -42,7 +45,7 @@ interface Opened {
   at: number;
 }
 
-export function createRunNow({ service, schedules, agents, jobsRunning, launch, now }: RunNowOptions): RunNow {
+export function createRunNow({ service, schedules, agents, jobsRunning, launch, leadModel, now }: RunNowOptions): RunNow {
   const opened = new Map<StartKind, Opened>();
 
   const agentFor = async (what: StartKind, named: string | undefined): Promise<{ agentId: string; mode: string }> => {
@@ -80,6 +83,8 @@ export function createRunNow({ service, schedules, agents, jobsRunning, launch, 
       ...lead,
       projectId: WORKSPACE_PROJECT_ID,
       prompt: messageFor(start, schedules.skillFor(what), { ...(sources === undefined ? {} : { sources: taken }), ...(aim === undefined ? {} : { aim }), ...(limit === undefined ? {} : { limit }) }),
+      // The names are Claude's own: another agent runs on what it has.
+      ...(agents.agent(lead.agentId)?.profile.provider === "claude" ? { model: leadModel() } : {}),
       ...(background === true ? { background } : {}),
     };
     slot.at = now().getTime();

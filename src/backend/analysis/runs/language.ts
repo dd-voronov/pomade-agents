@@ -9,6 +9,7 @@ import type { SourceKind } from "../../../shared/analysis-runs.ts";
 import { DRAFT_CHANGES, LANGUAGE_TYPES, type DraftChange, type LanguageType } from "../../../shared/language.ts";
 import { isObject } from "../graph/shape.ts";
 import { IN_LAST_READING } from "./again.ts";
+import { READ_TOKENS } from "./packing.ts";
 import { ownWords, type OwnPlace } from "./own-words.ts";
 import { plain } from "./quotes.ts";
 import { rows, run as execute } from "./rows.ts";
@@ -60,6 +61,7 @@ export function languageStream({ sources, said, about }: LanguageOptions): Strea
       {
         step: "language",
         skill: "analysis-language",
+        most: READ_TOKENS,
 
         async material(context) {
           const habits = context.database.use((db) => rows(db, "SELECT habit, type, count(*) AS finds FROM language_finds WHERE habit IS NOT NULL GROUP BY habit, type ORDER BY finds DESC, habit LIMIT ?", HABITS_TOLD));

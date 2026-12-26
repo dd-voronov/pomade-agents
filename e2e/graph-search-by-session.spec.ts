@@ -7,12 +7,13 @@ import { join } from "node:path";
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import { isGraphFound } from "../src/shared/analysis-answers.ts";
-import type { AnalysisResults, HandInAnswer, NextAnswer, RunStarted } from "../src/shared/analysis-runs.ts";
+import type { AnalysisResults, HandInAnswer, NextPrinted, RunStarted } from "../src/shared/analysis-runs.ts";
 import { GRAPH_SEARCH_METHOD, type GraphFound, type GraphSearchParams } from "../src/shared/graph-page.ts";
 import { SESSIONS_GET_METHOD } from "../src/shared/sessions.ts";
 import { mergeText } from "../src/ui/analysis/parts/steps-model.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { firstIn } from "./given-works.ts";
 
 const PLAN = "0c104000-0000-4000-8000-0000000000f1";
 const LAMP = "0d104000-0000-4000-8000-0000000000f2";
@@ -79,9 +80,9 @@ test("what a session gave is found by the session, by its name and by what becam
       merge: { verdicts: verdicts(signalOf) },
     };
     for (const step of ["extract", "review", "merge"]) {
-      const { assignment } = await as<NextAnswer>(["analysis", "next", "--run", String(run)]);
-      expect(assignment).toMatchObject({ step, source: { id: session } });
-      expect(await as<HandInAnswer>(["analysis", "hand-in", "--work", String(assignment?.work)], JSON.stringify(results[step]))).toMatchObject({ ok: true });
+      const given = firstIn(await as<NextPrinted>(["analysis", "next", "--run", String(run)]));
+      expect(given.step).toBe(step);
+      expect(await as<HandInAnswer>(["analysis", "hand-in", "--work", given.work], JSON.stringify(results[step]))).toMatchObject({ ok: true });
     }
     await as(["analysis", "end", "--run", String(run)]);
   };

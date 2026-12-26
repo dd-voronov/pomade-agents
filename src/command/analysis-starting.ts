@@ -14,7 +14,8 @@ import {
   type ScheduleFields,
   type StartKind,
 } from "../shared/analysis-starting.ts";
-import { HELP, SOURCE_OPTIONS, asking, limitIn, parse, printed, sourcesIn, type Doing, type Options } from "./analysis-options.ts";
+import { MODEL_STEPS } from "../shared/analysis-models.ts";
+import { HELP, SOURCE_OPTIONS, agentsIn, asking, limitIn, parse, printed, sourcesIn, type Doing, type Options } from "./analysis-options.ts";
 import { usageFailure, type CommandDeps } from "./calls.ts";
 
 function whatIn(options: Options): { what?: StartKind } {
@@ -82,11 +83,11 @@ export const STARTING_COMMANDS: Readonly<Record<string, (args: readonly string[]
     });
   },
   schedule(args) {
-    const options = parse("schedule", args, ["--for", ...Object.keys(SHAPES), "--only", "--limit", "--aim"], [], ["--on", "--off"]);
+    const options = parse("schedule", args, ["--for", ...Object.keys(SHAPES), "--only", "--limit", "--aim", "--agents"], ["--model"], ["--on", "--off"]);
     if (options.has("--on") && options.has("--off")) throw usageFailure("give --on or --off, not both", HELP);
     const { what } = whatIn(options);
     const { limit } = limitIn(options);
-    const change = { ...(options.has("--on") ? { on: true } : options.has("--off") ? { on: false } : {}), ...scheduleIn(options), ...(limit === undefined ? {} : { sessionsPerRun: limit }), ...aimIn(options) };
+    const change = { ...(options.has("--on") ? { on: true } : options.has("--off") ? { on: false } : {}), ...scheduleIn(options), ...(limit === undefined ? {} : { sessionsPerRun: limit }), ...aimIn(options), ...agentsIn(options, MODEL_STEPS) };
     if (Object.keys(change).length === 0) return printed(ANALYSIS_SCHEDULE_METHOD, {});
     return printed(ANALYSIS_SET_SCHEDULE_METHOD, { what: what ?? "sessions", ...change });
   },

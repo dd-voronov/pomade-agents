@@ -20,7 +20,7 @@ import {
 import type { AnalysisService } from "../analysis/runs/service.ts";
 import type { RunNow } from "../analysis/starting/run-now.ts";
 import type { Schedules } from "../analysis/starting/schedules.ts";
-import { answering, askParams, isObject, limitOf, paramsOf, sourcesOf, textOf, wrong } from "./analysis-api.ts";
+import { agentsOf, answering, askParams, isObject, limitOf, paramsOf, sourcesOf, textOf, wrong } from "./analysis-api.ts";
 
 export interface AnalysisStarting {
   service: Pick<AnalysisService, "again">;
@@ -71,8 +71,9 @@ function setParams(raw: unknown): SetScheduleParams {
     ...(schedule === undefined ? {} : { schedule: schedule as ScheduleFields }),
     ...limitOf(params, "sessionsPerRun"),
     ...aimOf(params),
+    ...agentsOf(params),
   };
-  if (Object.keys(change).length === 0) throw wrong('nothing to set: give one of "on", "schedule", "sessionsPerRun", "aim"');
+  if (Object.keys(change).length === 0) throw wrong('nothing to set: give one of "on", "schedule", "sessionsPerRun", "aim", "models", "agents"');
   return { what, ...change };
 }
 

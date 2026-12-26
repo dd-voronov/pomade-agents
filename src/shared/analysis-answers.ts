@@ -3,6 +3,7 @@
 // lists, the objects in them, the words that name a state; not every text in them.
 
 import type { AnalysisGlance, AnalysisList, AnalysisResults, Asked, Contradictions, Marked, Settled } from "./analysis-runs.ts";
+import { MODEL_STEPS } from "./analysis-models.ts";
 import type { AnalysisSchedule, RunNowAnswer } from "./analysis-starting.ts";
 import type { GraphFound, GraphLately, GraphNodeAnswer } from "./graph-page.ts";
 import type { AddDocumentResult, DocumentTold, DocumentsTold, LanguageSettings } from "./language.ts";
@@ -58,7 +59,7 @@ export const isSettled = (v: unknown): v is Settled => has({ wrote: isFlag })(v)
 
 const isJob = has({ path: isText, exists: isFlag, problem: or(isText), on: isFlag, schedule: or(isObject), words: isText, next: or(isText) });
 export const isAnalysisSchedule = (v: unknown): v is AnalysisSchedule =>
-  has({ noRunner: or(isText), sessions: isJob, sessionsPerRun: (limit) => isNumber(limit) || limit === "all", work: isJob, aim: isText, off: or(isText) })(v);
+  has({ noRunner: or(isText), sessions: isJob, sessionsPerRun: (limit) => isNumber(limit) || limit === "all", work: isJob, aim: isText, models: (models) => has(Object.fromEntries(MODEL_STEPS.map((step) => [step, isText])))(models), agents: isNumber, off: or(isText) })(v);
 
 export const isRunNowAnswer = (v: unknown): v is RunNowAnswer => has({ tabId: isText, launch: isObject, left: isLeft, sources: areAsked })(v);
 

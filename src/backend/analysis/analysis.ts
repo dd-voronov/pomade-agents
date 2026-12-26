@@ -16,7 +16,9 @@ import type { AnalysisDatabase } from "./database.ts";
 import { factsOf, wordsIn } from "./facts.ts";
 import { factsStore } from "./facts-store.ts";
 import { entriesOf, prepare } from "./prepared.ts";
+import { shareSpent } from "./runs/shares.ts";
 import { spentOf, wholeUsage } from "../stores/timeline.ts";
+import { mainModel } from "../stores/usage.ts";
 
 /** Which rules make the text. Raise it when the same transcript gives another text. */
 export const TEXT_RULES = 1;
@@ -42,8 +44,15 @@ export interface Analysis {
   unread(params: UnreadParams): Promise<Unread>;
   /** What was said in a session up to its line `through`: by the user, or an app in their place, and by the agents. */
   said(id: string, through: number): Promise<Entry[]>;
-  /** What each sub-agent of a session spent that ran the command for exactly one of the works `ids`, by that id. */
-  spentOnWork(id: string, ids: readonly number[]): Promise<Map<number, Spent>>;
+  /** What the sub-agents of a session spent on works, and on which model, by the works' ids. `sizes`: of the works it gave out. What one spent on several
+   *  is shared out by them. */
+  spentOnWork(id: string, sizes: ReadonlyMap<number, number>): Promise<Map<number, WorkSpent>>;
+}
+
+export interface WorkSpent {
+  spent: Spent;
+  /** The one that did the most of it; `null`: the transcript names none. */
+  model: string | null;
 }
 
 export interface UnreadParams {
@@ -148,15 +157,18 @@ export function createAnalysis({ copies, database, startedBy, now, log }: Analys
         const session = await read(copy);
         return session === null ? null : entriesOf(session.reading, 0, through).filter(({ kind }) => SAID.has(kind));
       }),
-    spentOnWork: (id, ids) =>
+    spentOnWork: (id, sizes) =>
       reading(id, async (copy) => {
-        const calls = await searchSubAgents(copies, copy, (text) => [...new Set([...text.matchAll(WORK_CALL)].map(([, work]) => Number(work)))]);
+        const calls = await searchSubAgents(copies, copy, (text) => [...new Set([...text.matchAll(WORK_CALL)].map(([, work]) => Number(work)))].filter((work) => sizes.has(work)));
         const session = calls.size === 0 ? null : await read(copy);
-        const spent = new Map<number, Spent>();
+        const spent = new Map<number, WorkSpent>();
         if (session === null) return spent;
         for (const { path, state } of await readSubAgents(copies, copy, session)) {
-          const [work, ...more] = calls.get(path) ?? [];
-          if (work !== undefined && more.length === 0 && ids.includes(work)) spent.set(work, spentOf(wholeUsage(state.timeline)));
+          const works = calls.get(path) ?? [];
+          if (works.length === 0) continue;
+          const usage = wholeUsage(state.timeline);
+          const shares = shareSpent(spentOf(usage), works.map((work) => sizes.get(work) ?? 0));
+          for (const [i, share] of shares.entries()) spent.set(works[i] ?? 0, { spent: share, model: mainModel(usage) });
         }
         return spent;
       }),

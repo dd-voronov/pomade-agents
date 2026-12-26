@@ -14,12 +14,13 @@ import type { BackendProcess } from "../harness/backend-process.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_ASK_METHOD, ANALYSIS_LIST_METHOD, type AnalysisList, type NextAnswer, type RunStarted, type SourceState } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_ASK_METHOD, ANALYSIS_LIST_METHOD, type AnalysisList, type NextPrinted, type RunStarted, type SourceState } from "../src/shared/analysis-runs.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_KIND_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, graphFrame, tabFrameElement, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { worksIn, type GivenWork } from "./given-works.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -98,7 +99,8 @@ function world({ backend, pomade, sandbox, manifest }: World) {
   };
   const stateOf = async (id: string): Promise<SourceState | undefined> => ((await pomade.fake.callApi(ANALYSIS_LIST_METHOD, {})) as AnalysisList).items.find(({ source }) => source.id === id)?.state;
   const start = async (...ids: string[]): Promise<string> => String((await told<RunStarted>(["start", ...ids.flatMap((id) => ["--session", id])])).run);
-  const next = async (run: string): Promise<NextAnswer["assignment"]> => (await told<NextAnswer>(["next", "--run", run])).assignment;
+  /** All that a run gives now; none: it is over. */
+  const next = async (run: string): Promise<GivenWork[]> => worksIn(await told<NextPrinted>(["next", "--run", run]));
   const handIn = (work: unknown, step: string, results: Results): Promise<unknown> => told(["hand-in", "--work", String(work), "--skill", "2"], JSON.stringify(results[step as keyof Results]));
   const end = (run: string): Promise<unknown> => told(["end", "--run", run]);
   return {
@@ -121,7 +123,7 @@ function world({ backend, pomade, sandbox, manifest }: World) {
     /** All steps of the sessions, with these results. */
     async analyze(results: Results, ...ids: string[]): Promise<void> {
       const run = await start(...ids);
-      for (let given = await next(run); given !== null; given = await next(run)) await handIn(given.work, given.step, results);
+      for (let given = await next(run); given.length > 0; given = await next(run)) for (const { work, step } of given) await handIn(work, step, results);
       await end(run);
     },
     show(id: string, results = false): void {
@@ -155,7 +157,7 @@ test("the results of a session are one line, open to all that was found, and eac
   await at.analyze(ALL, TALK);
   const quote = "Sixty days, and not more than four hundred megabytes";
   const run = String((await at.told<RunStarted>(["start", "--stream", "work", "--project", "alpha"])).run);
-  await at.told(["hand-in", "--work", String((await at.next(run))?.work)], JSON.stringify({ suggestions: [{ title: "Say “fixed” only after it was tried where it failed", text: "Try it there first.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: TALK, quote }] }] }));
+  await at.told(["hand-in", "--work", String((await at.next(run))[0]?.work)], JSON.stringify({ suggestions: [{ title: "Say “fixed” only after it was tried where it failed", text: "Try it there first.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: TALK, quote }] }] }));
   await at.end(run);
 
   const { tabFrame } = await openShell(page);
@@ -322,7 +324,7 @@ test("a session with no results says why, and offers what can be done", async ({
   await at.done(fails);
   const failed = async (): Promise<void> => {
     const run = await at.start();
-    await at.told(["fail", "--work", String((await at.next(run))?.work), "--reason", "The session is very long, and the agent stopped after 2 of its 9 parts"]);
+    await at.told(["fail", "--work", String((await at.next(run))[0]?.work), "--reason", "The session is very long, and the agent stopped after 2 of its 9 parts"]);
     await at.end(run);
   };
   await failed();
@@ -351,7 +353,7 @@ test("a session with no results says why, and offers what can be done", async ({
   await pomade.fake.callApi(ANALYSIS_ASK_METHOD, { sources: [{ kind: "session", id: open }] });
   await says(open, "asked", "You asked for it. The next run reads it first.", "Analyze now");
   const run = await at.start(open);
-  const given = await at.next(run);
+  const [given] = await at.next(run);
   await says(open, "running", "Being analyzed nowStep 3 of 5: Knowledge");
   await tab.locator(`[data-session-id="${open}"]`).first().click({ button: "right" });
   await expect(tab.getByRole("menuitem", { name: "Analyze now" })).toBeDisabled();

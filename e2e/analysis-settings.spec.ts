@@ -4,7 +4,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import type { FrameLocator, Page } from "@playwright/test";
+import type { FrameLocator, Locator, Page } from "@playwright/test";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import { snapshotFolder, type Sandbox } from "../harness/sandbox.ts";
@@ -57,6 +57,37 @@ test("without Runner nothing starts by itself, and how much a run takes can stil
   await expect(limit).toHaveText("All that wait");
   await expect(limit).toBeFocused();
   await expect.poll(() => settingsText(sandbox)).toMatch(/: all$/m);
+});
+
+const STEPS = ["lead", "extract", "review", "merge", "language", "suggest"];
+
+test("each step has its model and a run its number of agents; what is picked is in the settings file, and what the file has shows", async ({ page, openShell, pomade, backend, sandbox }) => {
+  const tab = await openSettings(page, openShell, pomade, backend.output);
+  const model = (step: string): Locator => tab.getByTestId(`model-${step}`);
+  for (const [i, words] of ["Sonnet", "Sonnet", "Opus", "Opus", "Opus", "Opus"].entries()) await expect(model(STEPS[i] ?? "")).toHaveText(words);
+  await expect(tab.getByTestId("agents")).toHaveText("4");
+
+  await model("language").click();
+  await expect(tab.getByTestId("model-language-menu").getByRole("menuitemradio")).toHaveText(["Sonnet", "Opus", "Haiku"]);
+  await tab.getByTestId("menu-item-model-language-sonnet").click();
+  await expect(model("language")).toHaveText("Sonnet");
+  await expect(model("language")).toBeFocused();
+  await tab.getByTestId("agents").click();
+  await tab.getByTestId("menu-item-agents-3").click();
+  await expect(tab.getByTestId("agents")).toHaveText("3");
+  await expect.poll(() => settingsText(sandbox)).toMatch(/^analysisModels:\n {2}language: sonnet$/m);
+  await expect.poll(() => settingsText(sandbox)).toMatch(/^analysisAgents: 3$/m);
+  await expect(model("review")).toHaveText("Opus");
+
+  // By hand, with a model there is not.
+  await writeFile(SETTINGS(sandbox), "analysisModels:\n  lead: opus\n  review: gpt\n");
+  await tab.getByTestId("view-roster").click();
+  await tab.getByTestId("view-settings").click();
+  await expect(model("lead")).toHaveText("Opus");
+  await expect(model("review")).toHaveText("Opus");
+  await expect(model("language")).toHaveText("Opus");
+  await expect(tab.getByTestId("agents")).toHaveText("4");
+  await expect(tab.getByTestId("analysis-settings-off")).toContainText("its analysisModels.review is none of sonnet, opus, haiku, so the usual is taken");
 });
 
 test.describe("the graph's folder", () => {

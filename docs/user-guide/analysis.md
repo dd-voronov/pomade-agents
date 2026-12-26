@@ -69,6 +69,8 @@ When the analysis last ran, when it runs next, and every session and document by
 - **Run now** reads all that wait. **Analyze** on a row reads that one. **Analyze a session** takes any session, also one that still runs or was read before.
 - Click a session's name for its results. A click anywhere else on the row, or on its chevron, shows the steps with their time and tokens. A document opens in its place.
 - Tokens are two numbers, `1.2M (884M)`: the new ones, and in brackets those [read from the cache](numbers.md).
+- One agent can read several short sessions at one go. Its time and tokens are then shared among them by their length.
+- **Done by** has the version of each step's skill and the model that did it, once it is known.
 - In the steps of a session, click a number beside **Merge** to see those pieces in the Graph; **Back to Runs** brings you back. A number counts finds, and the Graph has a piece once: `2 repeats of 1 piece` is one row there.
 - Click the finds beside **Language** to read them in a window: copy the better words, select text, mark a find as wrong.
 - **Drop a document** anywhere on the page: Word, RTF, ODT, PDF, Markdown or text, up to 10 MB. It is read for your language only. Whom it was for and in what

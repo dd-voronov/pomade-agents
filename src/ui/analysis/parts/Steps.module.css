@@ -42,6 +42,15 @@
   white-space: normal;
 }
 
+.steps .by {
+  padding-block: 4px;
+  line-height: 16px;
+}
+
+.on i {
+  font-style: normal;
+}
+
 .steps small {
   display: none;
   padding-bottom: 5px;
@@ -76,6 +85,17 @@
 /* One line for all the numbers of a merge. */
 @container steps (max-width: 700px) {
   .rest {
+    display: none;
+  }
+}
+
+/* The model stands under the skill. */
+@container steps (max-width: 560px) {
+  .on {
+    display: block;
+  }
+
+  .on i {
     display: none;
   }
 }

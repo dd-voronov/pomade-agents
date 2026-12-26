@@ -70,16 +70,17 @@ td code{white-space:nowrap}
 
 <h2>How a run goes</h2>
 <p>There are four streams: <b>facts</b>, <b>knowledge</b>, <b>language</b> and <b>how we work</b>. The app counts the facts by itself; the other three are done by agents, in a run.
-A <b>work</b> is one step of one piece of one session (or document), and has a number.</p>
+A <b>work</b> is one step of one piece of one session (or document), and has a number. A <b>batch</b> is the works of one step that one sub-agent gets together.</p>
 <ol>
-<li><b>The lead</b>, an agent with the skill <code>analysis-run</code>, begins a run and asks the app for the next work. It reads no session, no result and no other skill.</li>
-<li><b>The app</b> takes the next source that waits, cuts it into pieces and answers with a work: its number and the path of the skill for its step.</li>
-<li><b>The lead starts a fresh sub-agent</b> for it, with an empty context, and hands it only these two. It asks again at once, until 4 are at work, or as many as you said; then it waits for one to end.
-The sub-agents have the lead's model, unless you named one.</li>
-<li><b>The sub-agent</b> reads the skill, gets its material from the app and hands in one result. The app checks it, says every problem at once, and keeps nothing until all are mended.</li>
+<li><b>The lead</b>, an agent with the skill <code>analysis-run</code>, begins a run and asks the app for work. It reads no session, no result and no other skill.</li>
+<li><b>The app</b> takes sources that wait, cuts them into pieces, puts small works together into batches and answers with all it can give now, up to the number of agents at a time (4, unless Settings say otherwise).
+For each batch it says the model and the words to tell the sub-agent: the numbers of the works and the path of the skill.</li>
+<li><b>The lead starts a fresh sub-agent</b> for each batch, with an empty context, on that model, and hands it only these words. Then it asks again. With nothing to give, the command waits until something is handed in, so the lead
+does not ask in vain. Every few minutes it answers all the same, and the lead looks for a sub-agent that broke off.</li>
+<li><b>The sub-agent</b> reads the skill, gets the material of each work from the app and hands in one result for each. The app checks it, says every problem at once, and keeps nothing until all are mended.</li>
 <li>With a result kept, the next step of that piece can be given out. What is nearest to its end goes first. When nothing is left, the lead ends the run and tells you what came of it.</li>
 </ol>
-<p>A work that failed is not repeated in the same run; the next runs try it again, three times in all. Then it waits for you.</p>
+<p>A work that failed takes nothing from the others of its batch. It is not repeated in the same run; the next runs try it again, three times in all. Then it waits for you.</p>
 
 <h2>How a run starts</h2>
 <div class="tw"><table>
@@ -95,14 +96,16 @@ The sub-agents have the lead's model, unless you named one.</li>
 
 <h2>The steps</h2>
 <div class="tw"><table>
-<thead><tr><th>Step and skill</th><th>Its sub-agent gets</th><th>It hands in</th><th>The app checks</th><th>At a time</th></tr></thead>
+<thead><tr><th>Step and skill</th><th>Its sub-agent gets</th><th>It hands in</th><th>The app checks</th><th>Model at first</th><th>One batch, at most about</th><th>At a time</th></tr></thead>
 <tbody>
-<tr><td><b>Extract</b><br><code>analysis-extract</code></td><td>one piece whole; the list of known entities</td><td>finds, each with its quote; none is a good answer</td><td>each quote stands word for word in one entry of the piece (the app takes the line and the time from there); types, entities and keys are right</td><td>side by side</td></tr>
-<tr><td><b>Review</b><br><code>analysis-review</code></td><td>the finds; the piece, to read around each; the 5 known pieces of knowledge most like each find</td><td>for each find: keep, perhaps in better words; drop, with a reason; or the same as another</td><td>one decision for each find; a drop has its reason; every entity is known or handed in</td><td>side by side</td></tr>
-<tr><td><b>Compare</b><br><code>analysis-merge</code></td><td>the kept finds; up to 12 similar pieces of knowledge for each. Not the text</td><td>verdicts: new, a repeat, replaces or contradicts a known one; links between entities</td><td>a verdict on every find that is much like something known; targets exist and are not replaced already; the whole change is tried before it is written</td><td>one, over all runs; the pieces of a session in their order</td></tr>
-<tr><td><b>Language</b><br><code>analysis-language</code></td><td>one piece of the conversation or document; agents' drafts you changed; habits named before</td><td>up to 40 finds: mistakes, more natural or richer words, structure, your style</td><td>each quote is your own words, not an agent's, an app's or a paste; a better wording differs from the quote; a style names its situation</td><td>side by side</td></tr>
-<tr><td><b>Suggest</b> (how we work)<br><code>analysis-work</code></td><td>up to 20 sessions of one project: their numbers and what stands out, what you said about working, earlier suggestions with your refusals</td><td>up to 5 suggestions, each with its proof</td><td>quotes stand in the session; numbers are those the app counted; "strong" has your own words or two sessions; none repeats an earlier one</td><td>one, over all projects</td></tr>
+<tr><td><b>Extract</b><br><code>analysis-extract</code></td><td>one piece whole; the list of known entities</td><td>finds, each with its quote; none is a good answer</td><td>each quote stands word for word in one entry of the piece (the app takes the line and the time from there); types, entities and keys are right</td><td>Sonnet</td><td>90,000 tokens of text</td><td>side by side</td></tr>
+<tr><td><b>Review</b><br><code>analysis-review</code></td><td>the finds; the piece, to read around each; the 5 known pieces of knowledge most like each find</td><td>for each find: keep, perhaps in better words; drop, with a reason; or the same as another</td><td>one decision for each find; a drop has its reason; every entity is known or handed in</td><td>Opus</td><td>100,000 tokens of text, finds and known pieces; given when all its finder got is handed in</td><td>side by side</td></tr>
+<tr><td><b>Compare</b><br><code>analysis-merge</code></td><td>the kept finds; up to 12 similar pieces of knowledge for each. Not the text</td><td>verdicts: new, a repeat, replaces or contradicts a known one; links between entities</td><td>a verdict on every find that is much like something known; targets exist and are not replaced already; the whole change is tried before it is written</td><td>Opus</td><td>70,000 tokens of finds and known pieces; given when full, or when no more can come in this run</td><td>one batch, over all runs, one work after another; the pieces of a session in their order</td></tr>
+<tr><td><b>Language</b><br><code>analysis-language</code></td><td>one piece of the conversation or document; agents' drafts you changed; habits named before</td><td>up to 40 finds: mistakes, more natural or richer words, structure, your style</td><td>each quote is your own words, not an agent's, an app's or a paste; a better wording differs from the quote; a style names its situation</td><td>Opus</td><td>90,000 tokens of text</td><td>side by side</td></tr>
+<tr><td><b>Suggest</b> (how we work)<br><code>analysis-work</code></td><td>up to 20 sessions of one project: their numbers and what stands out, what you said about working, earlier suggestions with your refusals</td><td>up to 5 suggestions, each with its proof</td><td>quotes stand in the session; numbers are those the app counted; "strong" has your own words or two sessions; none repeats an earlier one</td><td>Opus</td><td>one work</td><td>one, over all projects</td></tr>
 </tbody></table></div>
+<p>A batch has 8 works at most: those of one session first, then of the same project, then others. A work over the limit goes alone. The lead is on Sonnet at first. You choose the models in Settings, or for one run by telling the lead; an agent that is no Claude
+uses its own.</p>
 <p>Extract, review and compare are done by three different sub-agents, so nobody judges their own finds. Within a piece they follow one another. Different pieces, and the two streams, go on side by side.</p>
 
 <h2>How a session is cut into pieces</h2>
@@ -232,14 +235,14 @@ down(3, 3, 4, "which sessions");
 down(4, 3, 4, "their text");
 
 // 3 Run
-box(2, 5, "script", "Give out a work", ["one step of one piece of one session:", "a number, and the path of a skill"]);
+box(2, 5, "script", "Give out works in batches", ["small ones together, by their size;", "numbers, a model, a skill's path"]);
 box(3, 5, "ai", "Lead agent", ["skill analysis-run; asks for work until", "none is left, and reads no session"]);
 box(4, 5, "you", "Start it by hand", ["Run now: what waits;", "Analyze a session: that one"]);
-box(2, 6, "ai", "A fresh sub-agent for each work, up to 4 at a time", ["Gets only the number and the path. Reads the skill, fetches its material from the app,", "hands in one result. The app checks it, and refuses it until every problem is mended."], 2);
+box(2, 6, "ai", "A fresh sub-agent for each batch, up to 4 at a time", ["On the model of its step. Reads the skill, fetches the material of each work from the app,", "hands in a result for each. The app refuses one until every problem is mended."], 2);
 box(4, 6, "script", "Schedule in Runner", ["off at first; daily at 3:00, or", "when you say in Settings"]);
 down(2, 4, 5, "pieces");
 arrow([[x(3), mid(5) - 12], [right(2), mid(5) - 12]], "next?", [right(2) + 15, mid(5) - 18]);
-arrow([[right(2), mid(5) + 12], [x(3), mid(5) + 12]], "a work", [right(2) + 9, mid(5) + 27]);
+arrow([[right(2), mid(5) + 12], [x(3), mid(5) + 12]], "batches", [right(2) + 7, mid(5) + 27]);
 arrow([[x(4), mid(5) - 12], [right(3), mid(5) - 12]]);
 arrow([[x(4), mid(6)], [x(4) - GAP / 2, mid(6)], [x(4) - GAP / 2, mid(5) + 12], [right(3), mid(5) + 12]]);
 down(3, 5, 6, "starts one for each");
@@ -251,7 +254,7 @@ box(3, 7, "store", "Every find", ["analysis.sqlite: with its quote and", "what b
 box(4, 7, "ai", "Language", ["mistakes, natural and richer words,", "structure, your style"]);
 box(2, 8, "ai", "Knowledge: review", ["another agent keeps, mends or", "drops each find"]);
 box(4, 8, "screen", "Runs, session's panel", ["what each session gave: knowledge,", "language, facts, suggestions"]);
-box(2, 9, "ai", "Knowledge: compare", ["a third agent: new, a repeat, replaces", "or contradicts? One at a time"]);
+box(2, 9, "ai", "Knowledge: compare", ["a third agent: new, a repeat, replaces", "or contradicts? One after another"]);
 box(3, 9, "script", "Write to the graph", ["only the app writes it, and checks", "the whole change first"]);
 box(4, 9, "you", "You correct it", ["mark a piece as wrong; settle", "a contradiction"]);
 box(2, 10, "script", "Find similar pieces", ["by words and shared entities, up to", "12 for each find; no AI"]);
@@ -290,7 +293,7 @@ across(1, 12);
 across(2, 12, "if yes");
 across(3, 12);
 
-document.getElementById("diagram").innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="The workflow: sessions are found, copied and prepared; a lead agent gets works from the app and starts a sub-agent for each; what they hand in goes to the database and the knowledge graph; a run of its own makes suggestions. The tables below say it in words.">
+document.getElementById("diagram").innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="The workflow: sessions are found, copied and prepared; a lead agent gets works from the app and starts a sub-agent for each batch; what they hand in goes to the database and the knowledge graph; a run of its own makes suggestions. The tables below say it in words.">
 <defs><marker id="head" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0.5 L8,4 L0,7.5 z" class="head"/></marker></defs>
 ${drawn.join("\n")}
 ${labels.join("\n")}

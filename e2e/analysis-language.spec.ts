@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import { isAddDocumentResult, isAnalysisResults, isAsked, isDocumentTold, isDocumentsTold, isLanguageSettings } from "../src/shared/analysis-answers.ts";
-import { ANALYSIS_ASK_METHOD, ANALYSIS_RESULTS_METHOD, type Asked, type HandInAnswer, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_ASK_METHOD, ANALYSIS_RESULTS_METHOD, type Asked, type HandInAnswer, type NextPrinted, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, SETTINGS_LANGUAGE_METHOD, SETTINGS_SET_LANGUAGE_METHOD, type AddDocumentResult, type DocumentsTold, type LanguageFinds } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { worksIn, type GivenWork } from "./given-works.ts";
 
 const TALK = "0c080000-0000-4000-8000-0000000000e1";
 const AGENT = "0c080000-0000-4000-8000-0000000000e2";
@@ -61,23 +62,22 @@ test("a session and a document go to the finds through the command, only with wo
 
   const { run, waiting } = await told<RunStarted>("start", "--stream", "language");
   expect(waiting).toBe(2);
-  /** The next work, with what it gives. The session was Done before the document came, so it is first. */
-  const given = async (kind: string): Promise<{ work: string } & WorkAnswer> => {
-    const { assignment } = await told<NextAnswer>("next", "--run", String(run));
-    expect(assignment).toMatchObject({ source: { kind }, step: "language", skill: "analysis-language" });
-    // The skill is in the workspace, as the build has it.
-    expect(assignment?.skillPath).toBe(join(sandbox.workspace, "Knowledge/_skills/apps/pomade-agents/analysis-language/SKILL.md"));
-    expect(await readFile(assignment?.skillPath ?? "", "utf8")).toBe(await readFile(new URL("../public/skills/analysis-language/SKILL.md", import.meta.url), "utf8"));
-    const work = String(assignment?.work);
-    return { work, ...(await told<WorkAnswer>("work", "--id", work)) };
-  };
+  // One agent reads both, each a work of its own. The session was Done before the document came, so it is first.
+  const printed = await told<NextPrinted>("next", "--run", String(run));
+  const skillPath = join(sandbox.workspace, "Knowledge/_skills/apps/pomade-agents/analysis-language/SKILL.md");
+  expect(printed).toMatchObject({ then: "do", assignments: [{ step: "language", model: "opus", task: expect.stringContaining(` Read the file ${skillPath} and follow it `) as unknown }] });
+  // The skill is in the workspace, as the build has it.
+  expect(await readFile(skillPath, "utf8")).toBe(await readFile(new URL("../public/skills/analysis-language/SKILL.md", import.meta.url), "utf8"));
+  const read = async ({ work }: GivenWork): Promise<{ work: string } & WorkAnswer> => ({ work, ...(await told<WorkAnswer>("work", "--id", work)) });
+  const works = worksIn(printed);
+  expect(works).toHaveLength(2);
+  const [talk, letter] = (await Promise.all(works.map(read))) as [Awaited<ReturnType<typeof read>>, Awaited<ReturnType<typeof read>>];
   const handIn = async (work: string, find: unknown): Promise<void> => {
     const result = join(steps, `result-${work}.json`);
     await writeFile(result, JSON.stringify({ finds: [find] }));
     expect(await told<HandInAnswer>("hand-in", "--work", work, "--file", result, "--skill", "1")).toEqual({ ok: true, told: { finds: 1 } });
   };
 
-  const talk = await given("session");
   expect(talk.material).toMatchObject({ session: { project: "alpha" } });
   expect(talk.files["text.txt"]).toContain(`L1 10:00 USER: ${SAID}`);
   const wrong = await command(["hand-in", "--work", talk.work], JSON.stringify({ finds: [AGREE, { ...AGREE, quote: "The app reads each question aloud now" }] }));
@@ -85,11 +85,10 @@ test("a session and a document go to the finds through the command, only with wo
   expect(wrong.stderr).toContain("finds[1] quotes an agent");
   await handIn(talk.work, AGREE);
 
-  const letter = await given("document");
   expect(letter.material).toMatchObject({ document: "letter.md", for: "Nora, a friend", situation: "an invitation to a quiz" });
   expect(letter.files["text.txt"]).toContain("L3 I write you because");
   await handIn(letter.work, DEPEND);
-  expect((await told<NextAnswer>("next", "--run", String(run))).then).toBe("end");
+  expect((await told<NextPrinted>("next", "--run", String(run))).then).toBe("end");
   await told("end", "--run", String(run));
 
   const all = await told<LanguageFinds>("language");

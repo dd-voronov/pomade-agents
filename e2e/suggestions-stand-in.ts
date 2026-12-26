@@ -6,6 +6,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
+import { FIRST_MODELS } from "../src/shared/analysis-models.ts";
 import { ANALYSIS_CHANGED_EVENT, ANALYSIS_CONTRADICTIONS_METHOD, ANALYSIS_RETRY_METHOD, ANALYSIS_SETTLE_METHOD, type RunTold, type SettleParams, type SignalTold } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, ANALYSIS_SCHEDULE_METHOD, ANALYSIS_SET_SCHEDULE_METHOD, type AnalysisSchedule, type JobSchedule, type SetScheduleParams } from "../src/shared/analysis-starting.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, type SessionsAnswer } from "../src/shared/sessions.ts";
@@ -128,7 +129,7 @@ export async function standIn(pomade: FakePomade): Promise<StandIn> {
   const it: StandIn = {
     host, suggestions: firstOnes(), pairs: [...PAIRS],
     runs: { waiting: [{ project: "atlas", sessions: 1 }], lastRun: runTold(), running: null },
-    schedule: { noRunner: null, sessions: job(), sessionsPerRun: 10, work: job(), aim: "effort", off: null },
+    schedule: { noRunner: null, sessions: job(), sessionsPerRun: 10, work: job(), aim: "effort", models: FIRST_MODELS, agents: 4, off: null },
     failing: new Map(), held: new Map(), calls: [],
     changed: () => host.events.publish(ANALYSIS_CHANGED_EVENT, { epoch: "stand-in", revision: ++revision }).then(() => undefined),
   };

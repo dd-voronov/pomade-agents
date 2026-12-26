@@ -7,7 +7,7 @@ import { basename, relative } from "node:path";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import { ALL_THAT_WAIT } from "../../../shared/analysis-runs.ts";
-import type { AnalysisChanged, AnalysisGlance, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AnalysisChanged, AnalysisGlance, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunEnded, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
 import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
 import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
@@ -70,8 +70,9 @@ export interface AnalysisServiceOptions {
   log: (line: string) => void;
 }
 
-export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, Omit<AnalysisReads, "runsOf" | "glance"> {
+export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "ask" | "outlook">, Omit<AnalysisReads, "runsOf" | "glance" | "ended"> {
   start(params: StartRunParams): Promise<RunStarted>;
+  end(run: number): RunEnded;
   list(params: AnalysisListParams): Promise<AnalysisList>;
   /** What there is to say of one source in a line. */
   glance(source: SourceRef): Promise<AnalysisGlance>;
@@ -199,11 +200,13 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
   const runs = createAnalysisRuns({
     database,
     streams,
-    spentOnWork: async (session, works) => {
+    spentOnWork: async (session, sizes) => {
       await copyNow(session);
-      return analysis.spentOnWork(session, works);
+      return analysis.spentOnWork(session, sizes);
     },
     skillPath: skills.pathOf,
+    projectOf: (source) => about(source).project,
+    settings: () => settings.read(),
     now,
     log,
   });
@@ -239,7 +242,10 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     work: runs.work,
     handIn: runs.handIn,
     fail: runs.fail,
-    end: runs.end,
+    end(run) {
+      runs.end(run);
+      return reads.ended(run);
+    },
     ask: runs.ask,
     outlook: runs.outlook,
     results: reads.results,

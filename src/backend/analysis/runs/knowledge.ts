@@ -17,6 +17,8 @@ import { readPieces, type Checked, type Find, type NewEntity } from "../graph/ha
 import type { KnowledgeGraph } from "../graph/graph.ts";
 import { isObject } from "../graph/shape.ts";
 import { IN_LAST_READING } from "./again.ts";
+import { textTokens } from "../pieces.ts";
+import { COMPARE_TOKENS, READ_TOKENS, REVIEW_TOKENS } from "./packing.ts";
 import { quoteFinder } from "./quotes.ts";
 import { row, rows, run as execute, text } from "./rows.ts";
 import type { Accepted, Counts, Material, SourceDef, StepContext, StepDef, StreamDef } from "./streams.ts";
@@ -95,6 +97,7 @@ export function knowledgeStream({ graph, graphFolder, sources, sessionFor }: Kno
   const extract: StepDef = {
     step: "extract",
     skill: "analysis-extract",
+    most: READ_TOKENS,
     async material(context) {
       const entities = await graph.entities();
       // One a line: an agent looks for names in it and need not read it.
@@ -144,25 +147,29 @@ export function knowledgeStream({ graph, graphFolder, sources, sessionFor }: Kno
     },
   };
 
+  /** As an agent reads it, in `work.json`. */
+  const tokensOf = (told: Material): number => textTokens(JSON.stringify(told, null, 2));
+
+  const toReview = async (context: StepContext): Promise<Material> => {
+    const { finds, entities } = context.database.use((db) => ({ finds: findsOf(db, context.piece.id), entities: entitiesOf(db, context.piece.id) }));
+    const like = await graph.similar([pieceFor(context, 1, finds.map(({ find }) => find), entities)]);
+    const similar = finds.map((_, i) => (like.ok ? (like.value.finds[i]?.similar ?? []) : []).slice(0, REMINDERS));
+    const told = new Set(similar.flat().map(({ id }) => id));
+    return material(context, {
+      look: sessionFor(context.piece.source.id).look,
+      finds: json(finds.map(({ find, line }, i) => ({ ...find, line, similar: similar[i] }))),
+      signals: json(like.ok ? Object.fromEntries(Object.entries(like.value.signals).filter(([id]) => told.has(id))) : {}),
+      entities: json(entities),
+      unknownEntities: json(like.ok ? like.value.unknownEntities : []),
+    });
+  };
+
   const review: StepDef = {
     step: "review",
     skill: "analysis-review",
-    async material(context) {
-      const { finds, entities } = context.database.use((db) => ({ finds: findsOf(db, context.piece.id), entities: entitiesOf(db, context.piece.id) }));
-      const like = await graph.similar([pieceFor(context, 1, finds.map(({ find }) => find), entities)]);
-      const similar = finds.map((_, i) => (like.ok ? (like.value.finds[i]?.similar ?? []) : []).slice(0, REMINDERS));
-      const told = new Set(similar.flat().map(({ id }) => id));
-      return {
-        material: material(context, {
-          look: sessionFor(context.piece.source.id).look,
-          finds: json(finds.map(({ find, line }, i) => ({ ...find, line, similar: similar[i] }))),
-          signals: json(like.ok ? Object.fromEntries(Object.entries(like.value.signals).filter(([id]) => told.has(id))) : {}),
-          entities: json(entities),
-          unknownEntities: json(like.ok ? like.value.unknownEntities : []),
-        }),
-        files: { "text.txt": await context.text() },
-      };
-    },
+    most: REVIEW_TOKENS,
+    size: async (context) => context.piece.tokens + tokensOf(await toReview(context)),
+    material: async (context) => ({ material: await toReview(context), files: { "text.txt": await context.text() } }),
     async accept(context, result) {
       const problems: string[] = [];
       if (!isObject(result) || !Array.isArray(result.decisions)) return { ok: false, problems: ['The result is {"decisions": [{"find": "s1", "decision": "keep"}, ...], "entities": [...]}, with one decision for each find'] };
@@ -240,18 +247,22 @@ export function knowledgeStream({ graph, graphFolder, sources, sessionFor }: Kno
 
   const kept = (context: StepContext): { finds: Kept[]; entities: NewEntity[] } => context.database.use((db) => ({ finds: findsOf(db, context.piece.id).filter(({ decision }) => decision === "keep"), entities: entitiesOf(db, context.piece.id) }));
 
+  const toMerge = async (context: StepContext, run: number): Promise<Material> => {
+    const { finds, entities } = kept(context);
+    const like = await graph.similar([pieceFor(context, run, finds.map(({ find }) => find), entities)]);
+    if (!like.ok) throw new Error(like.problems.join("; "));
+    const { finds: answers, signals, unknownEntities } = like.value;
+    return material(context, { finds: json(answers.map((answer, i) => ({ ...finds[i]?.find, ...answer, id: finds[i]?.find.id }))), signals: json(signals), entities: json(entities), unknownEntities: json(unknownEntities) });
+  };
+
   const merge: StepDef = {
     step: "merge",
     skill: "analysis-merge",
     // Each compares with what the one before wrote.
     oneAtATime: true,
-    async material(context) {
-      const { finds, entities } = kept(context);
-      const like = await graph.similar([pieceFor(context, await graphRun(context), finds.map(({ find }) => find), entities)]);
-      if (!like.ok) throw new Error(like.problems.join("; "));
-      const { finds: answers, signals, unknownEntities } = like.value;
-      return { material: material(context, { finds: json(answers.map((answer, i) => ({ ...finds[i]?.find, ...answer, id: finds[i]?.find.id }))), signals: json(signals), entities: json(entities), unknownEntities: json(unknownEntities) }), files: {} };
-    },
+    most: COMPARE_TOKENS,
+    size: async (context) => tokensOf(await toMerge(context, context.piece.graphRun ?? 1)),
+    material: async (context) => ({ material: await toMerge(context, await graphRun(context)), files: {} }),
     async accept(context, result) {
       const problems: string[] = [];
       if (!isObject(result) || !Array.isArray(result.verdicts)) return { ok: false, problems: ['The result is {"verdicts": [{"find": "s1", "verdict": "repeat", "target": "sig-000123"}, ...], "entities": [...], "links": [...]}; a find without a verdict is new'] };

@@ -29,6 +29,7 @@ beforeEach(async () => {
     agents: { list: () => Object.keys(roster).map((id) => ({ id })), agent: (id) => (roster[id] === undefined ? undefined : ({ orphan: false, profile: { provider: roster[id] } } as never)) },
     jobsRunning: () => jobs,
     launch,
+    leadModel: () => rig.settings.read().models.lead,
     now: () => rig.clock.now,
   });
 });
@@ -46,7 +47,7 @@ it("opens one tab in the workspace for all that waits, and no second one until i
   expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
   expect(launch).toHaveBeenCalledTimes(1);
   const [params] = launch.mock.calls[0] ?? [];
-  expect(params).toEqual({ agentId: "claude", mode: "normal", projectId: "__workspace__", prompt: expect.any(String) });
+  expect(params).toEqual({ agentId: "claude", mode: "normal", model: "sonnet", projectId: "__workspace__", prompt: expect.any(String) });
   expect(startsAnalysis(params?.prompt)).toBe(true);
   expect(params?.prompt).toContain("read `Knowledge/skills/analysis-run/SKILL.md`");
   expect(params?.prompt).toContain("\n    pomade-agents analysis start\n");
@@ -150,4 +151,12 @@ it("a run takes as many as the settings say, or all that are named", async () =>
   expect([(await rig.service.start({})).limit, (await rig.service.start({ sources: [session(ID), session(OTHER)] })).limit, (await rig.service.start({ limit: 7 })).limit]).toEqual([1, 2, 7]);
   await rig.settings.set({ sessionsPerRun: "all" });
   expect([(await rig.service.start({})).limit, (await rig.service.start({ limit: 1 })).limit]).toEqual(["all", 1]);
+});
+
+it("starts the lead on the model that is set, and an agent that is no Claude on its own", async () => {
+  await rig.put(ID, TALK);
+  await rig.settings.set({ models: { lead: "opus" } });
+  expect((await now.run({})).launch.model).toBe("opus");
+  now.drop();
+  expect((await now.run({ agent: "codex" })).launch).not.toHaveProperty("model");
 });

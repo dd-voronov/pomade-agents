@@ -39,6 +39,8 @@ export type LanguageFindsParams = {
   /** Of these only: `session` or `document`, or one source. */
   kind?: SourceKind;
   source?: SourceRef;
+  /** Of this reading of each source, by its number (`ReadingTold.number`); absent: the last one. */
+  reading?: number;
   /** A project's stable id; what belongs to none is the Workspace's (`__workspace__`). */
   project?: string;
   /** Days, `YYYY-MM-DD` in UTC, both counted in. */
@@ -63,6 +65,22 @@ export type LanguageFinds = {
   habits: ({ habit: string; type: LanguageType; lastAt: string | null } & LanguageCount)[];
   /** The user's own words that the stream has read in the same sources and days: type, language, habit and situation do not narrow them. */
   words: { all: number; latin: number; cyrillic: number; other: number };
+  /** With `source` or `reading`: every reading of the sources that fit, so that two of them can be asked for and put side by side. */
+  readings?: LanguageReading[];
+};
+export type LanguageReading = {
+  source: SourceRef;
+  title: string | null;
+  /** From 1. */
+  reading: number;
+  begunAt: string | null;
+  /** `null`: it is not at its end. */
+  endedAt: string | null;
+  /** As the agents' transcripts name them; empty: not known. */
+  models: string[];
+  /** The versions of the skill. */
+  skills: string[];
+  finds: number;
 };
 
 export type DocumentTold = {

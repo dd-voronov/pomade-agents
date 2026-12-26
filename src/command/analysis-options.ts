@@ -4,6 +4,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 
 import { STREAMS, isStream, type Stream } from "../shared/analysis.ts";
 import { ALL_THAT_WAIT, RUN_LIMIT_SAID, isRunLimit, type RunLimit, type SourceRef } from "../shared/analysis-runs.ts";
+import { AGENTS_MAX, AGENT_MODELS, isAgentModel, type ModelStep, type StepModels } from "../shared/analysis-models.ts";
 import { EXIT, usageFailure, type CommandDeps } from "./calls.ts";
 
 export const HELP = "analysis start ";
@@ -76,6 +77,19 @@ export function settingsIn(options: Options): { options?: Record<string, string>
     return [text.slice(0, at), text.slice(at + 1)] as const;
   });
   return set.length === 0 ? {} : { options: Object.fromEntries(set) };
+}
+
+/** `--model <model>` for all of `steps`, or `--model <step>=<model>` for one, more than once; and `--agents <n>`. */
+export function agentsIn(options: Options, steps: readonly ModelStep[]): { models?: Partial<StepModels>; agents?: number } {
+  const models: Partial<StepModels> = {};
+  for (const text of options.all("--model")) {
+    const [step, model] = text.includes("=") ? [text.slice(0, text.indexOf("=")), text.slice(text.indexOf("=") + 1)] : [null, text];
+    const named = steps.filter((one) => step === null || one === step);
+    if (!isAgentModel(model) || named.length === 0) throw usageFailure(`--model needs <model> or <step>=<model>; models: ${AGENT_MODELS.join(", ")}; steps: ${steps.join(", ")}`, HELP);
+    for (const one of named) models[one] = model;
+  }
+  const agents = options.number("--agents", AGENTS_MAX);
+  return { ...(Object.keys(models).length === 0 ? {} : { models }), ...(agents === undefined ? {} : { agents }) };
 }
 
 export type Ask = <T>(method: string, params: JsonValue) => Promise<T>;

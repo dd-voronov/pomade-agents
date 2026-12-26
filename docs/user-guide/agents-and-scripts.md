@@ -66,7 +66,7 @@ The command prints one line on stderr when it cannot answer, and exits with:
 Agents read what was said in a session and hand in what is worth keeping: decisions, preferences, facts. The app checks it, keeps it, and writes it into the
 [knowledge graph](../KNOWLEDGE-GRAPH.md). No agent starts by itself until you switch the schedule on.
 
-To start one, run `pomade-agents analysis run`: it opens an agent tab in the Workspace project that does the work. It opens none while a run is on or when nothing waits. Or tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with a helper for each step, and tells you what
+To start one, run `pomade-agents analysis run`: it opens an agent tab in the Workspace project that does the work. It opens none while a run is on or when nothing waits. Or tell an agent in Pomade: **"Read `Knowledge/_skills/apps/pomade-agents/analysis-run/SKILL.md` and follow it."** It reads what waits, with helpers for the steps, and tells you what
 came of it. Name a session, or a number of them, if you do not want all.
 
 The graph is in `Knowledge/02-Graphs/Test` until `graphFolder` in `<workspace>/Apps/pomade-agents/settings.yaml` names another folder: a graph you have elsewhere is not written into before that.
@@ -107,8 +107,10 @@ pomade-agents analysis start --help                         # and the commands f
   one run takes, each counted as one (10 at first); `--limit all` takes all that wait when it begins. Other schedules: `--daily 9:00,21:00`, `--every 2h@9:00-19:00 --only weekdays`, `--weekly mon,thu@9:00`,
   `--monthly 1,last,first-mon@9:00`. Runner must be installed and opened once. You can change the job in Runner too: another agent, other words, any schedule. The app shows what stands there, and leaves a schedule of yours as it is until you
   set one here. `pomade-agents analysis job --write` puts the job there switched off, to look through first.
-- **Once more:** what a session gave before stays, and `analysis results` tells the readings apart by when they were and which version of the skills did them. That is for comparing after a skill has changed. The language finds and their
-  rates go by the last reading. A document of yours can be read once more too: `--document <name>`.
+- **Once more:** what a session gave before stays, and `analysis results` tells the readings apart by when they were and which version of the skills did them. That is for comparing after a skill has changed, or with another model. The language finds and their
+  rates go by the last reading; `analysis language --session <id> --reading 1` lists those of the first, and says when and by which model each reading was.
+- **Models:** `pomade-agents analysis schedule --model language=sonnet` sets the model of a step for all runs, `--agents 3` how many helpers work at a time; both are in Settings too. For one run, give them to `analysis start`, or tell the agent that leads it.
+- **A document** of yours can be read once more too: `--document <name>`.
 - **The agent's own session** is of kind Job. It is never studied itself.
 
 ### Suggestions for how you work

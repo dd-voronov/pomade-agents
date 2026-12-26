@@ -49,6 +49,15 @@ export function totalsOf(usage: Usage): TokenTotals {
   return t;
 }
 
+/** The model that did the most; `null`: none did anything. */
+export function mainModel(usage: Usage): string | null {
+  const sizes = Object.entries(usage).map(([model, byTier]) => {
+    const { input, output, cacheRead, cacheWrite } = totalsOf({ [model]: byTier });
+    return { model, size: input + output + cacheRead + cacheWrite };
+  });
+  return sizes.filter(({ size }) => size > 0).sort((a, b) => b.size - a.size)[0]?.model ?? null;
+}
+
 /** Estimated dollars; `null` when any tokens ran on a model, tier or kind the price table has no rate for. */
 export function costOf(usage: Usage): number | null {
   let dollars = 0;

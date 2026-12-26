@@ -8,13 +8,14 @@ import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
 import { isAnalysisList, isAnalysisResults, isAnalysisSchedule, isForAgent, isRunNowAnswer, isSuggestion, isSuggestions } from "../src/shared/analysis-answers.ts";
-import { ANALYSIS_LIST_METHOD, ANALYSIS_RESULTS_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_LIST_METHOD, ANALYSIS_RESULTS_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextPrinted, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, ANALYSIS_SCHEDULE_METHOD, type AnalysisSchedule, type RunNowAnswer } from "../src/shared/analysis-starting.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
 import { SUGGESTIONS_FOR_AGENT_METHOD, SUGGESTIONS_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_METHOD, SUGGESTION_TAKE_BACK_METHOD, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { firstIn } from "./given-works.ts";
 
 const TALK = "0c090000-0000-4000-8000-0000000000f1";
 const LEAD = "0c090000-0000-4000-8000-0000000000f2";
@@ -74,9 +75,9 @@ test("Run now opens one agent tab whose session is a Job and never analysed; a s
     await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, {})).rejects.toThrow(`A run is on already: run ${run}`);
     const results: Record<string, unknown> = { extract: { finds: [FIND], entities: [{ id: "quizlab", name: "QuizLab", type: "app" }] }, review: { decisions: [{ find: "s1", decision: "keep" }] }, merge: { verdicts } };
     for (const [step, result] of Object.entries(results)) {
-      const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
-      expect(assignment).toMatchObject({ step });
-      await as(["hand-in", "--work", String(assignment?.work), "--skill", `v${run}`], JSON.stringify(result));
+      const given = firstIn(await as<NextPrinted>(["next", "--run", String(run)]));
+      expect(given.step).toBe(step);
+      await as(["hand-in", "--work", given.work, "--skill", `v${run}`], JSON.stringify(result));
     }
     await as(["end", "--run", String(run)]);
   };
@@ -114,10 +115,9 @@ test("Run now for how we work goes from the tab to a suggestion, by the set aim,
     const { run, options, limit } = await as<RunStarted>(args);
     expect({ options, limit }).toEqual({ options: { optimiseFor: aim }, limit: 100 });
     await expect(pomade.fake.callApi(ANALYSIS_RUN_METHOD, { what: "work" })).rejects.toThrow(`A run is on already: run ${run}`);
-    const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
-    expect(assignment).toMatchObject({ step: "suggest", source: { kind: "project", id: "alpha" } });
-    expect((await as<WorkAnswer>(["work", "--id", String(assignment?.work)])).material).toMatchObject({ optimiseFor: aim, sessions: [{ id: TALK }] });
-    await as(["hand-in", "--work", String(assignment?.work)], JSON.stringify({ suggestions }));
+    const { work } = firstIn(await as<NextPrinted>(["next", "--run", String(run)]));
+    expect(await as<WorkAnswer>(["work", "--id", work])).toMatchObject({ assignment: { step: "suggest", source: { kind: "project", id: "alpha" } }, material: { optimiseFor: aim, sessions: [{ id: TALK }] } });
+    await as(["hand-in", "--work", work], JSON.stringify({ suggestions }));
     await as(["end", "--run", String(run)]);
   };
   await look(begun, "effort", [{ title: "Read aloud first", text: "Have each question read aloud before the answers show.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: TALK, quote: FIND.quote }] }]);
@@ -187,11 +187,11 @@ test("a session that is not Done and still being written is read as far as its w
   /** What a run over the named session reads, found empty. */
   const read = async (): Promise<{ from: number; through: number; text: string }> => {
     const { run } = await as<RunStarted>(["start", "--session", TALK]);
-    const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
-    const { files } = await as<WorkAnswer>(["work", "--id", String(assignment?.work)]);
-    await as(["hand-in", "--work", String(assignment?.work)], JSON.stringify({ finds: [] }));
+    const { work } = firstIn(await as<NextPrinted>(["next", "--run", String(run)]));
+    const { assignment, files } = await as<WorkAnswer>(["work", "--id", work]);
+    await as(["hand-in", "--work", work], JSON.stringify({ finds: [] }));
     await as(["end", "--run", String(run)]);
-    return { from: assignment?.piece.from ?? 0, through: assignment?.piece.through ?? 0, text: files["text.txt"] ?? "" };
+    return { from: assignment.piece.from, through: assignment.piece.through, text: files["text.txt"] ?? "" };
   };
   const first = await read();
   expect(first).toMatchObject({ from: 1, text: expect.stringContaining(SAID) });

@@ -52,7 +52,7 @@ test.describe("with a Knowledge folder", () => {
     expect(skillNotes).toEqual([expect.stringContaining(`${PLACED}/analysis-review was changed by hand and stays as it is; agents follow it.`)]);
     const run = (await pomade.fake.callApi(ANALYSIS_START_METHOD, { sources: [{ kind: "session", id: TALK }] })) as RunStarted;
     expect(run.skillNotes).toEqual(skillNotes);
-    expect((await pomade.fake.callApi(ANALYSIS_NEXT_METHOD, { run: run.run })) as NextAnswer).toMatchObject({ assignment: { skill: "analysis-extract", skillPath: join(sandbox.workspace, PLACED, "analysis-extract/SKILL.md") } });
+    expect((await pomade.fake.callApi(ANALYSIS_NEXT_METHOD, { run: run.run })) as NextAnswer).toMatchObject({ assignments: expect.arrayContaining([expect.objectContaining({ skill: "analysis-extract", skillPath: join(sandbox.workspace, PLACED, "analysis-extract/SKILL.md") })]) as unknown });
     expect(((await pomade.fake.callApi(ANALYSIS_JOB_METHOD, {})) as JobAnswer).text).toContain(`read \`${PLACED}/analysis-run/SKILL.md\``);
   });
 });
@@ -65,6 +65,6 @@ test.describe("without one", () => {
     expect(await readdir(sandbox.workspace)).not.toContain("Knowledge");
     const run = (await pomade.fake.callApi(ANALYSIS_START_METHOD, { sources: [{ kind: "session", id: TALK }] })) as RunStarted;
     expect(run.skillNotes).toEqual([expect.stringContaining("The workspace has no folder Knowledge")]);
-    expect((await pomade.fake.callApi(ANALYSIS_NEXT_METHOD, { run: run.run })) as NextAnswer).toMatchObject({ assignment: { skillPath: join(BUILD_DIR, "skills/analysis-extract/SKILL.md") } });
+    expect((await pomade.fake.callApi(ANALYSIS_NEXT_METHOD, { run: run.run })) as NextAnswer).toMatchObject({ assignments: expect.arrayContaining([expect.objectContaining({ skillPath: join(BUILD_DIR, "skills/analysis-extract/SKILL.md") })]) as unknown });
   });
 });

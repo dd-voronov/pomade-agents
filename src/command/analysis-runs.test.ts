@@ -45,7 +45,9 @@ describe("pomade-agents analysis, the runs", () => {
   it.each<[string[], string, JsonValue]>([
     [["start"], "analysis.start", { tabId: "tab-1" }],
     [["start", "--limit", "3", "--session", "s1", "--session=s2", "--stream", "knowledge", "--set", "optimiseFor=tokens"], "analysis.start", { limit: 3, sources: [{ kind: "session", id: "s1" }, { kind: "session", id: "s2" }], streams: ["knowledge"], options: { optimiseFor: "tokens" }, tabId: "tab-1" }],
-    [["fail", "--work", "4", "--reason", "too long"], "analysis.fail", { work: 4, reason: "too long" }],
+    [["fail", "--work", "4", "--reason", "too long"], "analysis.fail", { works: [4], reason: "too long" }],
+    [["fail", "--work", "4", "--work=5", "--reason", "broke off"], "analysis.fail", { works: [4, 5], reason: "broke off" }],
+    [["start", "--model", "opus", "--model", "review=haiku", "--agents", "2"], "analysis.start", { models: { extract: "opus", review: "haiku", merge: "opus", language: "opus", suggest: "opus" }, agents: 2, tabId: "tab-1" }],
     [["end", "--run", "2"], "analysis.end", { run: 2 }],
     [["ask", "--session", "s1", "--document", "a.md"], "analysis.ask", { sources: [{ kind: "session", id: "s1" }, { kind: "document", id: "a.md" }] }],
     [["retry", "--project", "quizlab", "--stream", "work"], "analysis.retry", { sources: [{ kind: "project", id: "quizlab" }], streams: ["work"] }],
@@ -66,7 +68,9 @@ describe("pomade-agents analysis, the runs", () => {
     [["run", "--limit", "all"], "analysis.run", { limit: "all" }],
     [["start", "--limit", "all"], "analysis.start", { limit: "all" }],
     [["schedule", "--for", "work", "--off", "--weekly", "sun@04:00", "--aim", "effort"], "analysis.setSchedule", { what: "work", on: false, schedule: { weekly: { days: ["sun"], at: ["04:00"] } }, aim: "effort" }],
+    [["schedule", "--model", "lead=opus", "--model", "extract=haiku", "--agents", "3"], "analysis.setSchedule", { what: "sessions", models: { lead: "opus", extract: "haiku" }, agents: 3 }],
     [["contradictions"], "analysis.contradictions", {}],
+    [["language", "--session", "s1", "--reading", "1"], "analysis.language", { source: { kind: "session", id: "s1" }, reading: 1 }],
     [["language"], "analysis.language", {}],
     [["language", "--type", "mistake", "--type=style", "--from", "2026-11-01", "--project", "quizlab", "--document", "a.md", "--wrong", "--limit", "5"], "analysis.language", { from: "2026-11-01", project: "quizlab", types: ["mistake", "style"], source: { kind: "document", id: "a.md" }, wrong: true, limit: 5 }],
     [["documents"], "analysis.documents", {}],
@@ -90,9 +94,19 @@ describe("pomade-agents analysis, the runs", () => {
     expect((await run(["start"], [{}], { sessionId: "s9" })).calls).toEqual([["analysis.start", { session: "s9" }]]);
   });
 
-  it("asks again by itself while there is more to look through", async () => {
-    const r = await run(["next", "--run", "1"], [{ then: "again" }, { then: "again" }, { then: "end" }]);
-    expect([r.calls.length, JSON.parse(r.out)]).toEqual([3, { then: "end" }]);
+  const nothing = { assignments: [], out: [{ works: [4, 5], step: "extract", since: new Date(Date.now() - 180_000).toISOString() }] };
+  it("asks for work again by itself until there is some, and tells the lead only what it needs", async () => {
+    const works = [4, 5].map((work) => ({ work, step: "extract", source: { kind: "session", id: "s1" } }));
+    const assignment = { works, step: "extract", stream: "knowledge", skill: "analysis-extract", skillPath: "/s/SKILL.md", model: "sonnet", task: "Do it." };
+    const r = await run(["next", "--run", "1"], [{ ...nothing, then: "wait" }, { ...nothing, then: "again" }, { ...nothing, assignments: [assignment], then: "do" }]);
+    expect(r.calls).toEqual(Array.from({ length: 3 }, () => ["analysis.next", { run: 1, waitMs: 20_000 }]));
+    expect(r.out).toBe('{"then":"do","assignments":[{"works":[4,5],"step":"extract","model":"sonnet","task":"Do it."}]}\n');
+    expect((await run(["next", "--run", "1"], [{ assignments: [], out: [], then: "end" }])).out).toBe('{"then":"end"}\n');
+  });
+  it("waits no longer than it is told, and then says which works are still out", async () => {
+    const r = await run(["next", "--run", "1", "--wait", "0"], [{ ...nothing, then: "again" }, { ...nothing, then: "wait" }]);
+    expect(r.calls).toEqual(Array.from({ length: 2 }, () => ["analysis.next", { run: 1, waitMs: 0 }]));
+    expect(JSON.parse(r.out)).toEqual({ then: "wait", out: [{ works: [4, 5], step: "extract", minutes: 3 }] });
   });
 
   it("writes what a step needs into files, and none the app should not name", async () => {
@@ -151,6 +165,11 @@ describe("pomade-agents analysis, the runs", () => {
   it.each([
     [["next"], "analysis next needs --run <n>"],
     [["next", "--run", "0"], "--run needs a number from 1"],
+    [["next", "--run", "1", "--wait", "600"], "--wait needs a number from 1 to 570"],
+    [["fail", "--reason", "x"], "analysis fail needs --work <n>, once for each work"],
+    [["start", "--model", "lead=opus"], "--model needs <model> or <step>=<model>; models: sonnet, opus, haiku; steps: extract, review, merge, language, suggest"],
+    [["schedule", "--model", "extract=gpt"], "--model needs <model> or <step>=<model>; models: sonnet, opus, haiku; steps: lead, extract, review, merge, language, suggest"],
+    [["schedule", "--agents", "11"], "--agents needs a number from 1 to 10"],
     [["start", "--limit", "101"], "--limit needs a whole number from 1 to 100, or all"],
     [["start", "--stream", "facts"], "--stream is one of knowledge, language, work"],
     [["start", "--set", "x"], "--set needs <key>=<value>"],

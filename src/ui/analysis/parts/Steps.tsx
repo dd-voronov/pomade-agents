@@ -90,7 +90,7 @@ export function Steps({ results, title, mark, apart = false }: StepsProps): Reac
         </thead>
         <tbody>
           {rows.map((row) => {
-            const { name, by, ms, tokens, at } = row;
+            const { name, by, on, ms, tokens, at } = row;
             return (
               <tr key={name} data-at={at} data-testid="step">
                 <td>
@@ -98,7 +98,15 @@ export function Steps({ results, title, mark, apart = false }: StepsProps): Reac
                   <small>{gaveOf(row)}</small>
                 </td>
                 <td className={styles.gave}>{gaveOf(row)}</td>
-                <td>{by}</td>
+                <td className={styles.by}>
+                  {by}
+                  {on !== "" && (
+                    <span className={styles.on}>
+                      <i> · </i>
+                      {on}
+                    </span>
+                  )}
+                </td>
                 <td data-name="Time" title={ms === null ? "Not known" : undefined}>{ms === null ? "—" : durationText(ms)}</td>
                 <td data-name="Tokens" title={tokens === null && by !== "The app" ? "Not known" : undefined}>{tokens === null ? "—" : <Tokens of={tokens} />}</td>
               </tr>

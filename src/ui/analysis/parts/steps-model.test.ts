@@ -7,7 +7,7 @@ import { mergeText, stepText, stepsOf } from "./steps-model.ts";
 const stream = (patch: Partial<StreamState> = {}): StreamState => ({ stream: "knowledge", state: "analysed", readAt: "2026-12-20T04:00:00.000Z", counts: {}, ...patch });
 const item = (streams: StreamState[], patch: Partial<ListItem> = {}): ListItem => ({ source: { kind: "session", id: "a" }, title: "A quiz", project: null, state: "analysed", asked: false, at: null, streams, spent: null, ...patch });
 const work = (patch: Partial<StepTold>): StepTold =>
-  ({ work: 1, run: 1, stream: "knowledge", step: "extract", piece: 1, state: "done", startedAt: "2026-12-20T03:00:00.000Z", endedAt: "2026-12-20T03:10:00.000Z", skill: "0.1.0", reason: null, spent: { tokens: { input: 1000, output: 200, cacheRead: 9000, cacheWrite: 30 }, costUsd: null }, ...patch }) as StepTold;
+  ({ work: 1, run: 1, stream: "knowledge", step: "extract", piece: 1, state: "done", startedAt: "2026-12-20T03:00:00.000Z", endedAt: "2026-12-20T03:10:00.000Z", skill: "0.1.0", model: null, ms: 600_000, reason: null, spent: { tokens: { input: 1000, output: 200, cacheRead: 9000, cacheWrite: 30 }, costUsd: null }, ...patch }) as StepTold;
 const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null, reading = 1): KnowledgeFind => ({ id, piece: 1, reading, find: `s${id}`, type: "fact", text: "", quote: "", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, mark: null }) as unknown as KnowledgeFind;
 const reading = (number: number, from: number, through: number, of: "knowledge" | "language" = "knowledge"): AnalysisResults["readings"][number] => ({ stream: of, number, pieces: { from, through } }) as unknown as AnalysisResults["readings"][number];
 const results = (patch: Partial<AnalysisResults>): AnalysisResults => ({ item: item([stream()]), facts: {} as SessionFacts, readings: [reading(1, 1, 1)], shown: {}, knowledge: [], language: [], steps: [], ...patch }) as AnalysisResults;
@@ -20,16 +20,16 @@ describe("the steps", () => {
         item: item([stream(), stream({ stream: "language" })]),
         readings: [reading(1, 1, 2), reading(1, 1, 1, "language")],
         knowledge: [find(1, "keep", "new"), find(2, "keep", "repeat"), find(3, "drop"), find(4, "same")],
-        steps: [work({}), work({ piece: 2, skill: "0.2.0" }), work({ step: "review" }), work({ step: "merge" }), work({ stream: "language", step: "language" })],
+        steps: [work({}), work({ piece: 2, skill: "0.2.0", model: "claude-sonnet-5" }), work({ step: "review", model: "claude-opus-4-8" }), work({ step: "merge" }), work({ stream: "language", step: "language" })],
       }),
     );
-    expect(rows.map(({ name, gave, by }) => [name, gave, by])).toEqual([
-      ["Read the session", "2 parts to read, 1 for language", "The app"],
-      ["Facts", "Times, tests, sub-agents", "The app"],
-      ["Knowledge", "4 pieces found", "Knowledge 0.1.0, 0.2.0"],
-      ["Review", "Dropped 1 · 1 said twice", "Reviewer 0.1.0"],
-      ["Merge", "1 new · 1 repeat", "Merger 0.1.0"],
-      ["Language", "0 finds", "Language 0.1.0"],
+    expect(rows.map(({ name, gave, by, on }) => [name, gave, by, on])).toEqual([
+      ["Read the session", "2 parts to read, 1 for language", "The app", ""],
+      ["Facts", "Times, tests, sub-agents", "The app", ""],
+      ["Knowledge", "4 pieces found", "Knowledge 0.1.0, 0.2.0", "sonnet-5"],
+      ["Review", "Dropped 1 · 1 said twice", "Reviewer 0.1.0", "opus-4.8"],
+      ["Merge", "1 new · 1 repeat", "Merger 0.1.0", ""],
+      ["Language", "0 finds", "Language 0.1.0", ""],
     ]);
     expect(rows[2]).toMatchObject({ ms: 1_200_000, tokens: { input: 2000, output: 400, cacheRead: 18_000, cacheWrite: 60 } });
   });
@@ -61,7 +61,7 @@ describe("the steps", () => {
 
   it("stop at the facts when those failed, and know no time that was not told", () => {
     expect(gave(results({ item: item([stream({ stream: "facts", state: "failed" })]), facts: null }))[1]).toEqual(["Facts", "Stopped here"]);
-    const rows = stepsOf(results({ steps: [work({ state: "stopped", spent: null })] }));
+    const rows = stepsOf(results({ steps: [work({ state: "stopped", ms: null, spent: null })] }));
     expect(rows.find(({ name }) => name === "Knowledge")).toMatchObject({ ms: null, tokens: null });
   });
 });

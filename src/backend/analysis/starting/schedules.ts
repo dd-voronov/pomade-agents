@@ -110,15 +110,15 @@ export function createSchedules({ workspace, settings, skillPath, now, log }: Sc
     watchJobs();
     const runner = await hasRunner();
     const [sessions, work] = await Promise.all([told("sessions", runner), told("work", runner)]);
-    const { sessionsPerRun, aim, off } = settings.read();
-    return { noRunner: runner ? null : NO_RUNNER, sessions, sessionsPerRun, work, aim, off };
+    const { sessionsPerRun, aim, agents, models, off } = settings.read();
+    return { noRunner: runner ? null : NO_RUNNER, sessions, sessionsPerRun, work, aim, agents, models, off };
   };
 
   return {
     read,
     skillFor,
 
-    async set({ what, on, schedule: fields, sessionsPerRun, aim }) {
+    async set({ what, on, schedule: fields, ...keys }) {
       const start = STARTS[what];
       const schedule = fields === undefined ? undefined : scheduleOf(fields);
       const ofFile = on !== undefined || schedule !== undefined;
@@ -127,7 +127,7 @@ export function createSchedules({ workspace, settings, skillPath, now, log }: Sc
         const { problem } = await look(what);
         if (problem !== null) throw new RunError("not-now", problem);
       }
-      if (sessionsPerRun !== undefined || aim !== undefined) await settings.set({ ...(sessionsPerRun === undefined ? {} : { sessionsPerRun }), ...(aim === undefined ? {} : { aim }) });
+      if (Object.keys(keys).length > 0) await settings.set(keys);
       if (ofFile) {
         try {
           await changeJobFile(pathOf(what), { ...(on === undefined ? {} : { on }), ...(schedule === undefined ? {} : { schedule }) }, () => firstText(what));

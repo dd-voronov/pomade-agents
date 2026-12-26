@@ -4,6 +4,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 
 import type { Stream } from "../../../shared/analysis.ts";
+import type { StepModels } from "../../../shared/analysis-models.ts";
 import type { LanguageFind, Mark, SourceKind, SourceRef, StreamName } from "../../../shared/analysis-runs.ts";
 import type { DraftChange, LanguageType } from "../../../shared/language.ts";
 import type { PieceRow } from "./streams.ts";
@@ -28,6 +29,8 @@ export interface WorkRow {
   state: WorkState;
   givenAt: string;
   result: string | null;
+  /** The first of the works its agent was given together. */
+  batch: number;
 }
 
 export interface RunRow {
@@ -38,6 +41,9 @@ export interface RunRow {
   only: SourceRef[] | null;
   /** `null`: all of `only`. */
   most: number | null;
+  /** What it was started with in place of the settings. */
+  agents: number | null;
+  models: Partial<StepModels>;
   startedAt: string;
   heardAt: string;
   endedAt: string | null;
@@ -84,7 +90,7 @@ export const pieceOf = (r: Row): PieceRow => ({
   failed: r.failed === 1,
 });
 
-export const workOf = (r: Row): WorkRow => ({ id: Number(r.id), piece: Number(r.piece), step: String(r.step), run: Number(r.run), state: r.state as WorkState, givenAt: String(r.given_at), result: text(r.result) });
+export const workOf = (r: Row): WorkRow => ({ id: Number(r.id), piece: Number(r.piece), step: String(r.step), run: Number(r.run), state: r.state as WorkState, givenAt: String(r.given_at), result: text(r.result), batch: Number(r.batch) });
 
 export const runOf = (r: Row): RunRow => ({
   id: Number(r.id),
@@ -93,6 +99,8 @@ export const runOf = (r: Row): RunRow => ({
   options: parsed<Record<string, string>>(r.options) ?? {},
   only: parsed<SourceRef[]>(r.only_sources),
   most: r.most === null ? null : Number(r.most),
+  agents: r.agents === null ? null : Number(r.agents),
+  models: parsed<Partial<StepModels>>(r.models) ?? {},
   startedAt: String(r.started_at),
   heardAt: String(r.heard_at),
   endedAt: text(r.ended_at),

@@ -377,6 +377,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             if (host === null) throw new HostError("not-ready", "Pomade is not connected");
             return host.agentTabs.launch(params);
           },
+          leadModel: () => runSettings.read().models.lead,
           now: options.now,
         });
   const analysisStarting = analysisRuns === null || schedules === null || runNow === null ? null : { service: analysisRuns, runNow, schedules };

@@ -143,11 +143,12 @@ it("language", async () => {
 });
 
 it("run", async () => {
-  const [started, given] = [await rig.service.start({}), await rig.service.next(run)];
-  for (const word of ["run", "waiting", "skillNotes", "left", "then", "assignment", "work", "skillPath", "step", "stream"]) {
+  const [started, given] = [await rig.service.start({}), await rig.service.next({ run })];
+  const ended = rig.service.end(run);
+  for (const word of ["run", "waiting", "skillNotes", "left", "options", "then", "assignments", "works", "step", "model", "task", "out", "read", "knowledge", "new", "repeat", "replaces", "contradictions", "language", "suggestions", "failed", "reason"]) {
     expect(skill("run")).toMatch(new RegExp(`\`<?${word}>?\``));
-    expect([...keysOf([started, given])]).toContain(word);
+    expect([...keysOf([started, given, { ...ended, failed: [{ reason: "" }] }])]).toContain(word);
   }
-  expect(column("run", "`then`")).toEqual(["do", "wait", "again", "end"]);
-  expect(given.assignment?.skillPath).toBe("/skills/analysis-extract/SKILL.md");
+  expect(column("run", "`then`")).toEqual(["do", "wait", "end"]);
+  expect(given.assignments).toMatchObject([{ skillPath: "/skills/analysis-extract/SKILL.md", model: "sonnet" }]);
 });

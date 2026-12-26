@@ -22,21 +22,28 @@ import {
   ANALYSIS_SETTLE_METHOD,
   ANALYSIS_START_METHOD,
   ANALYSIS_WORK_METHOD,
+  NEXT_WAIT_MAX_MS,
   RUN_LIMIT_MAX,
   SOURCE_STATES,
   type HandInAnswer,
   type JobAnswer,
   type NextAnswer,
+  type NextPrinted,
   type WorkAnswer,
 } from "../shared/analysis-runs.ts";
+import { AGENT_MODELS, MODEL_STEPS } from "../shared/analysis-models.ts";
 import { AIMS, AIM_OPTION } from "../shared/analysis-starting.ts";
 import { SUGGESTION_STATES } from "../shared/suggestions.ts";
-import { HELP, SOURCE_OPTIONS, asking, limitIn, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
+import { HELP, SOURCE_OPTIONS, agentsIn, asking, limitIn, needed, parse, print, printed, settingsIn, sourcesIn, streamsIn, type Doing, type Options } from "./analysis-options.ts";
 import { STEPS_FOLDER, pathInside } from "./steps-folder.ts";
 import { STARTING_COMMANDS } from "./analysis-starting.ts";
 import { SUGGESTION_COMMANDS } from "./analysis-suggestions.ts";
 import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, ANALYSIS_LANGUAGE_METHOD, ANALYSIS_SET_DOCUMENT_METHOD, LANGUAGE_TYPES, type AddDocumentResult } from "../shared/language.ts";
 import { ANALYSIS_TIMEOUT_MS, COMMAND, EXIT, Failure, call, connected, usageFailure, type CommandDeps, type Connected } from "./calls.ts";
+
+/** How long `next` waits unless it is told: Claude Code stops a command after two minutes unless told otherwise. */
+const NEXT_WAIT_S = 100;
+const NEXT_WAIT_MAX_S = 570;
 
 export const RUNS_USAGE = `Usage: ${COMMAND} analysis <command> [options]
 
@@ -44,17 +51,23 @@ Analyze sessions with agents: the app gives the work and keeps what comes of it.
 
 A run, by the agent that leads it:
   start [--limit <n>|all] [--stream <stream>]… [--session <id>]… [--document <name>]…
-        [--project <id>]… [--set <key>=<value>]…
+        [--project <id>]… [--set <key>=<value>]… [--model [<step>=]<model>]…
+        [--agents <n>]
                       begin a run over what is due, at most as many sources as "analysis
                       schedule" says or --limit (up to ${RUN_LIMIT_MAX}, or all that wait now), or
                       over the sources that are named, due or not; --set tells its steps
-                      something, as the skill of a stream says.
+                      something, as the skill of a stream says; --model and --agents hold
+                      for this run in place of the settings.
                       "How we work" runs apart, over up to ${RUN_LIMIT_MAX} projects with sessions that
                       became Done since its last run: start --stream work [--project <id>]…
                       [--set ${AIM_OPTION}=${AIMS.join("|")}], else as "analysis schedule" says
-  next --run <n>      the next piece of work, for a fresh agent; "then" says what to do:
-                      do it, wait until a work is handed in, or end the run
-  end --run <n>       end the run
+  next --run <n> [--wait <seconds>]
+                      all that can be given out now: each assignment is for one fresh agent,
+                      with the works it does, its model and what to tell it. When there is
+                      none, wait until there is, ${NEXT_WAIT_S} seconds unless --wait says otherwise.
+                      "then" says what to do: do the assignments and ask again; wait: look
+                      whether an agent broke off, and ask again; end the run
+  end --run <n>       end the run; it tells what came of it
 
 A piece of work, by the agent that does it:
   work --id <n> [--out <folder>]
@@ -66,8 +79,9 @@ A piece of work, by the agent that does it:
                       checked: with exit status 8 nothing was kept, and every problem is
                       told; mend it and hand it in again. The file is one inside
                       ${STEPS_FOLDER}
-  fail --work <n> --reason <text>
-                      give it up; it is tried again in the next two runs
+  fail --work <n>… --reason <text>
+                      give works up; each is tried again in the next two runs. One that was
+                      handed in stays so
 
 Starting a run:
   run [--for sessions|work] [--limit <n>|all] [--session <id>]… [--again] [--aim <aim>]
@@ -77,11 +91,15 @@ Starting a run:
   schedule [--for sessions|work] [--on | --off] [--limit <n>|all] [--aim ${AIMS.join("|")}]
            [--every 30m|2h[@9:00-19:00] | --daily <times> | --weekly <days>@<times> |
             --monthly <days>@<times>] [--only weekdays|weekends]
+           [--model <step>=<model>]… [--agents <n>]
                       when Runner starts a run by itself; with options, set it: --limit is
                       how many sessions and documents a run takes, --aim what "how we
                       work" (--for work) optimizes for. Times and days are lists:
                       --daily 9:00,21:00, --weekly mon,thu@9:00, --monthly 1,last@9:00 or
-                      first-mon@9:00; --only goes with --every and --daily
+                      first-mon@9:00; --only goes with --every and --daily.
+                      --model: what an agent runs on, for every run. Steps: ${MODEL_STEPS.slice(0, 3).join(", ")},
+                      ${MODEL_STEPS.slice(3).join(", ")}; models: ${AGENT_MODELS.join(", ")}. --agents: how many
+                      sub-agents a run has at a time
   job [--write]       the Runner job that analyzes what is due; --write puts it into Runner's
                       folder of jobs, switched off
 
@@ -107,11 +125,13 @@ What came of it:
 The user's language:
   language [--type <type>]… [--from <day>] [--to <day>] [--project <id>] [--situation <words>]
         [--habit <habit>] [--language <en>] [--kind session|document]
-        [--session <id> | --document <name>] [--wrong] [--limit <n>]
+        [--session <id> | --document <name>] [--reading <n>] [--wrong] [--limit <n>]
                       what was found in how the user writes, and how many of their own words were
                       read in those days (YYYY-MM-DD, UTC); --wrong: also what they marked as
                       wrong. Types: ${LANGUAGE_TYPES.slice(0, 4).join(", ")},
-                      ${LANGUAGE_TYPES.slice(4).join(", ")}
+                      ${LANGUAGE_TYPES.slice(4).join(", ")}.
+                      With one session or document, or --reading, also its readings with their
+                      dates and models; --reading: the finds of that one, not of the last
   documents           the texts of the user's own that are read for it, and their folder
   add-document --file <path> [--for <text>] [--situation <text>]
                       copy a text there; for whom it was written and in what situation
@@ -168,24 +188,37 @@ async function resultOf(deps: CommandDeps, file: string | undefined): Promise<Js
   }
 }
 
+const toldLead = (then: NextPrinted["then"], { assignments, out }: NextAnswer): NextPrinted => ({
+  then,
+  ...(assignments.length === 0 ? {} : { assignments: assignments.map(({ works, step, model, task }) => ({ works: works.map(({ work }) => work), step, model, task })) }),
+  ...(then !== "wait" ? {} : { out: out.map(({ works, step, since }) => ({ works, step, minutes: Math.max(0, Math.round((Date.now() - Date.parse(since)) / 60_000)) })) }),
+});
+
 const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Doing>> = {
   start(args, deps) {
-    const options = parse("start", args, ["--limit"], ["--stream", "--set", ...SOURCE_OPTIONS]);
+    const options = parse("start", args, ["--limit", "--agents"], ["--stream", "--set", "--model", ...SOURCE_OPTIONS]);
     const sources = sourcesIn(options);
     return printed(ANALYSIS_START_METHOD, {
       ...limitIn(options),
       ...(sources.length === 0 ? {} : { sources }),
       ...streamsIn(options),
       ...settingsIn(options),
+      ...agentsIn(options, MODEL_STEPS.filter((step) => step !== "lead")),
       ...(deps.sessionId !== null ? { session: deps.sessionId } : deps.tabId !== null ? { tabId: deps.tabId } : {}),
     });
   },
   next(args) {
-    const run = needed(parse("next", args, ["--run"]).number("--run"), "next", "--run <n>");
+    const options = parse("next", args, ["--run", "--wait"]);
+    const run = needed(options.number("--run"), "next", "--run <n>");
+    const wait = options.one("--wait") === "0" ? 0 : (options.number("--wait", NEXT_WAIT_MAX_S) ?? NEXT_WAIT_S);
     return async (ask, deps) => {
+      const until = Date.now() + wait * 1000;
       for (;;) {
-        const answer = await ask<NextAnswer>(ANALYSIS_NEXT_METHOD, { run });
-        if (answer.then !== "again") return print(deps, answer);
+        const waitMs = Math.max(0, Math.min(NEXT_WAIT_MAX_MS, until - Date.now()));
+        const answer = await ask<NextAnswer>(ANALYSIS_NEXT_METHOD, { run, waitMs });
+        if (answer.then === "again" || (answer.then === "wait" && Date.now() < until)) continue;
+        deps.out(`${JSON.stringify(toldLead(answer.then, answer))}\n`);
+        return EXIT.ok;
       }
     };
   },
@@ -218,8 +251,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     };
   },
   fail(args) {
-    const options = parse("fail", args, ["--work", "--reason"]);
-    return printed(ANALYSIS_FAIL_METHOD, { work: needed(options.number("--work"), "fail", "--work <n>"), reason: needed(options.one("--reason"), "fail", "--reason <text>") });
+    const options = parse("fail", args, ["--reason"], ["--work"]);
+    const works = options.all("--work").map(Number);
+    if (works.length === 0 || !works.every((work) => Number.isSafeInteger(work) && work > 0)) throw usageFailure("analysis fail needs --work <n>, once for each work", HELP);
+    return printed(ANALYSIS_FAIL_METHOD, { works, reason: needed(options.one("--reason"), "fail", "--reason <text>") });
   },
   end: (args) => printed(ANALYSIS_END_METHOD, { run: needed(parse("end", args, ["--run"]).number("--run"), "end", "--run <n>") }),
   ask: (args) => asking("ask", ANALYSIS_ASK_METHOD, args),
@@ -261,7 +296,7 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     return printed(ANALYSIS_SETTLE_METHOD, { holds: needed(options.one("--holds"), "settle", "--holds <signal>"), gives: needed(options.one("--gives"), "settle", "--gives <signal>") });
   },
   language(args) {
-    const options = parse("language", args, ["--from", "--to", "--project", "--situation", "--habit", "--language", "--kind", "--session", "--document", "--limit"], ["--type"], ["--wrong"]);
+    const options = parse("language", args, ["--from", "--to", "--project", "--situation", "--habit", "--language", "--kind", "--session", "--document", "--reading", "--limit"], ["--type"], ["--wrong"]);
     const types = options.all("--type");
     if (!types.every((type) => (LANGUAGE_TYPES as readonly string[]).includes(type))) throw usageFailure(`--type is one of ${LANGUAGE_TYPES.join(", ")}`, HELP);
     for (const day of ["--from", "--to"]) if (options.one(day) !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(options.one(day) ?? "")) throw usageFailure(`${day} needs a day, YYYY-MM-DD`, HELP);
@@ -269,8 +304,9 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandD
     const [source, ...more] = (["--session", "--document"] as const).flatMap((option) => options.all(option).map((id) => ({ kind: option.slice(2), id })));
     if (more.length > 0) throw usageFailure("analysis language takes one of --session and --document", HELP);
     const limit = options.number("--limit", 5000);
+    const reading = options.number("--reading");
     const texts = Object.fromEntries(["from", "to", "project", "situation", "habit", "language", "kind"].flatMap((name) => (options.one(`--${name}`) === undefined ? [] : [[name, options.one(`--${name}`) ?? ""]])));
-    return printed(ANALYSIS_LANGUAGE_METHOD, { ...texts, ...(types.length === 0 ? {} : { types }), ...(source === undefined ? {} : { source }), ...(options.has("--wrong") ? { wrong: true } : {}), ...(limit === undefined ? {} : { limit }) });
+    return printed(ANALYSIS_LANGUAGE_METHOD, { ...texts, ...(types.length === 0 ? {} : { types }), ...(source === undefined ? {} : { source }), ...(reading === undefined ? {} : { reading }), ...(options.has("--wrong") ? { wrong: true } : {}), ...(limit === undefined ? {} : { limit }) });
   },
   documents(args) {
     parse("documents", args, []);

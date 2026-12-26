@@ -14,7 +14,7 @@ import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_CONTRADICTIONS_METHOD, ANALYSIS_RETRY_METHOD, ANALYSIS_SETTLE_METHOD, type NextAnswer, type RunStarted } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_CONTRADICTIONS_METHOD, ANALYSIS_RETRY_METHOD, ANALYSIS_SETTLE_METHOD, type NextPrinted, type RunStarted } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, ANALYSIS_SET_SCHEDULE_METHOD } from "../src/shared/analysis-starting.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
@@ -22,6 +22,7 @@ import { SUGGESTIONS_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_APPLY_METHOD, 
 import { apiServed, expect, tabFrameElement, test, type Shell } from "./fixtures.ts";
 import { NOW, PROJECTS, day, runTold, sessionId, standIn, suggestion, type StandIn } from "./suggestions-stand-in.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { firstIn } from "./given-works.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -448,10 +449,10 @@ test.describe("through the built backend", () => {
     expect(pomade.fake.openedAgentTabs).toEqual([expect.objectContaining({ projectId: "__workspace__" })]);
     const { run } = await as<RunStarted>(["start", "--stream", "work", "--project", "alpha"]);
     await expect(tab.getByTestId("optimize-news")).toContainText("Reads 1 session");
-    const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
+    const { work } = firstIn(await as<NextPrinted>(["next", "--run", String(run)]));
     const proof = [{ session: TALK, quote: "Every question of the quiz should be read aloud" }];
     const told = ["Read aloud first", "Say what was tried", "Short questions"].map((title) => ({ title, text: `${title}, every time.`, why: "The user said it.", for: "project", strength: "strong", proof }));
-    await as(["hand-in", "--work", String(assignment?.work)], JSON.stringify({ suggestions: told }));
+    await as(["hand-in", "--work", work], JSON.stringify({ suggestions: told }));
     await as(["end", "--run", String(run)]);
 
     await expect(tab.getByTestId("suggestion")).toHaveCount(3);

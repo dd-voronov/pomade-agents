@@ -11,7 +11,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import type { HandInAnswer } from "../../../shared/analysis-runs.ts";
 import type { LanguageFindsParams } from "../../../shared/language.ts";
 import { claude } from "../test-transcripts.ts";
-import { ID, OTHER, openRig, session, type Rig } from "./test-rig.ts";
+import { ID, OTHER, given, openRig, session, type Rig } from "./test-rig.ts";
 
 const { typed, says } = claude;
 const TALK = [typed("I am agree with you: every question should be read aloud, because Nora she learn by ear, and she learn fast."), says("Then the app reads each question aloud now."), typed("Good. Please to make the release on Friday after the tests.")];
@@ -35,7 +35,7 @@ afterEach(async () => {
 /** Take the next work of the stream. */
 const work = async (): Promise<number> => {
   const { run } = await rig.service.start({ streams: ["language"] });
-  return (await rig.service.next(run)).assignment?.work ?? 0;
+  return (await rig.service.next({ run })).assignments[0]?.works[0]?.work ?? 0;
 };
 const handIn = async (finds: unknown, more = {}): Promise<HandInAnswer> => rig.service.handIn({ work: await work(), result: { finds, ...more } as JsonValue, skill: "1" });
 const problems = (answer: HandInAnswer): string => ("problems" in answer ? answer.problems.join("\n") : "");
@@ -46,7 +46,7 @@ describe("the language step", () => {
     await rig.put(ID, TALK);
     const id = await work();
     const told = await rig.service.work(id);
-    expect(told).toMatchObject({ assignment: { stream: "language", step: "language", skill: "analysis-language" }, material: { session: { id: ID, project: "quizlab" }, atMost: 40, habits: [] } });
+    expect(told).toMatchObject({ assignment: { stream: "language", step: "language" }, material: { session: { id: ID, project: "quizlab" }, atMost: 40, habits: [] } });
     expect(told.files["text.txt"]).toContain("AGENT: Then the app reads each question aloud now.");
     expect(await rig.service.handIn({ work: id, result: { finds: [AGREE, LEARN, STYLE] }, skill: "1" })).toEqual({ ok: true, told: { finds: 3 } });
     const results = await rig.service.results(session(ID));
@@ -67,7 +67,7 @@ describe("the language step", () => {
     const before = [...TALK, says(draft)];
     await rig.put(ID, before);
     const { run } = await rig.service.start({ streams: ["language"] });
-    await rig.service.handIn({ work: (await rig.service.next(run)).assignment?.work ?? 0, result: { finds: [] } });
+    await rig.service.handIn({ work: (await rig.service.next({ run })).assignments[0]?.works[0]?.work ?? 0, result: { finds: [] } });
     rig.service.end(run);
     await rig.put(ID, [...before, typed(draft.replace("I would be delighted", "I'm glad")), typed("Send it to her today, and tell me what she answers to you about the quiz, please, I am curious about it.")]);
     const { files } = await rig.service.work(await work());
@@ -140,7 +140,7 @@ describe("a graph that cannot be used", () => {
     await writeFile(join(rig.graphFolder, "nodes.jsonl"), "");
     const { run, streams, waiting, left } = await rig.service.start({});
     expect([streams, waiting, left]).toEqual([["language"], 1, [{ stream: "knowledge", why: expect.stringContaining("edges.jsonl") as string }]]);
-    expect((await rig.service.next(run)).assignment?.step).toBe("language");
+    expect((await rig.service.next({ run })).assignments[0]?.step).toBe("language");
     rig.service.end(run);
     expect((await rig.service.start({ sources: [session(ID)] })).streams).toEqual(["language"]);
     await expect(rig.service.start({ streams: ["knowledge", "language"] })).rejects.toThrow("edges.jsonl");
@@ -181,4 +181,29 @@ describe("the finds for others", () => {
     expect(await rig.service.languageFinds({})).toMatchObject({ total: { finds: 1 }, finds: [{ quote: LEARN.quote }] });
     expect((await rig.service.languageFinds({ wrong: true })).finds.find(({ mark }) => mark !== null)).toMatchObject({ quote: AGREE.quote, mark: { note: "On purpose" } });
   });
+});
+
+it("gives the finds of a reading that is named, beside every reading with its model and dates", async () => {
+  const read = async (quote: string, model: string): Promise<void> => {
+    const { run } = await rig.service.start({ streams: ["language"] });
+    const { work } = await given(rig.service, run);
+    expect(await rig.service.handIn({ work, result: { finds: [{ type: "style", language: "en", quote, finding: "Says it outright", situation: "to an agent" }] }, skill: "3" })).toMatchObject({ ok: true });
+    rig.service.end(run);
+    rig.database.use((db) => db.prepare("UPDATE work SET model = ? WHERE id = ?").run(model, work));
+  };
+  const source = session(ID);
+  await rig.put(ID, TALK);
+  await read("every question should be read aloud", "claude-opus-4-8");
+  await rig.service.again({ sources: [source], streams: ["language"] });
+  await read("Please to make the release on Friday", "claude-sonnet-5");
+  const ask = async (params: LanguageFindsParams): Promise<unknown> => {
+    const { finds, readings, total, words } = await rig.service.languageFinds(params);
+    return [finds.map(({ quote }) => quote), total.finds, words.all > 0, readings?.map(({ reading, models, finds: n, skills, endedAt }) => [reading, models, n, skills, endedAt !== null])];
+  };
+  const both = [[1, ["claude-opus-4-8"], 1, ["3"], true], [2, ["claude-sonnet-5"], 1, ["3"], true]];
+  expect(await ask({ source })).toEqual([["Please to make the release on Friday"], 1, true, both]);
+  expect(await ask({ source, reading: 1 })).toEqual([["every question should be read aloud"], 1, true, both]);
+  expect(await ask({ reading: 2 })).toEqual([["Please to make the release on Friday"], 1, true, both]);
+  expect(await ask({ source, reading: 3 })).toEqual([[], 0, false, both]);
+  expect(await ask({})).toEqual([["Please to make the release on Friday"], 1, true, undefined]);
 });

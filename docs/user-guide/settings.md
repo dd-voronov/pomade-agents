@@ -95,6 +95,9 @@ Under the switch:
 
 - **Analyze Done sessions automatically** — off at first. **When** needs Runner: click *daily* for another cadence, or type the time.
 - **Sessions per run** — at most so many, or all that wait. Dropped documents count too. It also holds for **Run now**.
+- **Agents at a time** — how many agents a run has at work beside the one that leads it.
+- **Models** — on which Claude model each step is done: **Lead** hands out the work; **Knowledge** finds, **Review** checks and **Merge** compares with the graph;
+  **Language** and **How we work** are steps of their own. A run that Runner starts is led on the model of its job. Agents other than Claude use their own.
 - **Graph folder** — where knowledge is written. **Change…** takes an empty folder or one with a graph; anything else is refused with the reason.
   Nothing is moved. **Use the usual folder** goes back.
 - **Map look** — how the map of the graph is drawn: Night sky or Ink on paper.

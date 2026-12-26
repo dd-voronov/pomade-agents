@@ -87,7 +87,7 @@ describe("a run", () => {
     const first = await begin();
     expect(first.material.sessions).toMatchObject([{ id: OTHER }]);
     await handIn(first.work);
-    expect(await rig.service.next(first.run)).toMatchObject({ then: "end" });
+    expect(await rig.service.next({ run: first.run })).toMatchObject({ then: "end" });
     rig.service.end(first.run);
     expect(await waiting()).toEqual([]);
     expect(await start()).toMatchObject({ waiting: 0 });
@@ -113,7 +113,7 @@ describe("a run", () => {
     if (other !== undefined) other.record = { id: OTHER, provider: "claude-code", agent: "claude", status: "done", moved: { to: "done", at: rig.clock.now.toISOString() } };
     expect((await waiting()).map(({ project }) => project).sort()).toEqual(["__workspace__", "quizlab"]);
     const { run, work } = await begin();
-    expect(await rig.service.next(run)).toMatchObject({ assignment: null, then: "wait" });
+    expect(await rig.service.next({ run })).toMatchObject({ assignments: [], then: "wait" });
     await handIn(work, { ...SUGGESTION, for: "everywhere" });
     const second = await given(rig.service, run);
     expect((await rig.service.work(second.work)).material.earlier).toMatchObject([{ id: 1, title: SUGGESTION.title, state: "new", project: null }]);
@@ -131,7 +131,7 @@ describe("a run", () => {
   it("leaves sessions in which nothing stands out for a later one, and reads them when the project is named", async () => {
     await rig.put(ID, TALK);
     const { run } = await start();
-    expect(await rig.service.next(run)).toMatchObject({ assignment: null, then: "end" });
+    expect(await rig.service.next({ run })).toMatchObject({ assignments: [], then: "end" });
     rig.service.end(run);
     expect(await waiting()).toEqual([{ project: "quizlab", sessions: 1 }]);
     later();
@@ -196,7 +196,7 @@ describe("a run", () => {
       if (had > 0) throw new Error("killed");
       return realUse(work);
     });
-    await expect(rig.service.next(run)).rejects.toThrow("killed");
+    await expect(rig.service.next({ run })).rejects.toThrow("killed");
     use.mockRestore();
     expect(await waiting()).toEqual([{ project: "quizlab", sessions: 1 }]);
     expect((await begin()).material.sessions).toMatchObject([{ id: ID }]);
@@ -206,7 +206,7 @@ describe("a run", () => {
     await rig.put(ID, SLOW);
     for (const reason of ["one", "two", "three"]) {
       const { run, work } = await begin();
-      rig.service.fail(work, reason);
+      rig.service.fail({ works: [work], reason: reason });
       rig.service.end(run);
     }
     expect(await waiting()).toEqual([{ project: "quizlab", sessions: 1, failed: "three" }]);

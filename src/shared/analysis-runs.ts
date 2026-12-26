@@ -6,6 +6,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import type { SessionFacts, Stream } from "./analysis.ts";
+import type { AgentModel, StepModels } from "./analysis-models.ts";
 import type { NextRuns, ReadingTold } from "./analysis-starting.ts";
 import type { DraftChange, LanguageType } from "./language.ts";
 import type { SessionsChanged } from "./sessions.ts";
@@ -58,6 +59,9 @@ export type StartRunParams = {
   streams?: Stream[];
   /** For the steps: what each stream takes is its own (`optimiseFor` of the stream `work`). */
   options?: Record<string, string>;
+  /** For this run, in place of what the settings say: the model of steps, and how many agents work at a time. */
+  models?: Partial<StepModels>;
+  agents?: number;
   /** The session of the agent that leads the run, or the Pomade tab it is in. */
   session?: string;
   tabId?: string;
@@ -79,31 +83,61 @@ export type PieceTold = {
   tokens: number;
 };
 
-/** A step of a piece, given to one agent. */
-export type Assignment = {
+/** A step of a piece. */
+export type WorkTold = {
   work: number;
   stream: Stream;
   step: string;
-  /** The skill that says how to do it. */
-  skill: string;
-  /** Its `SKILL.md`, absolute, for an agent that does not load skills by their names; `null`: the app has none of that name. */
-  skillPath: string | null;
   source: SourceRef;
   piece: PieceTold;
 };
 
+/** What one agent is given: works of one step, each handed in by itself. */
+export type Assignment = {
+  /** In the order in which they are to be done. */
+  works: WorkTold[];
+  stream: Stream;
+  step: string;
+  /** The skill that says how to do it. */
+  skill: string;
+  /** Its `SKILL.md`, absolute, for an agent that does not load skills by their names. */
+  skillPath: string;
+  /** What its agent runs on; `null`: nothing is set for the step. */
+  model: AgentModel | null;
+  /** What to tell its agent, all of it. */
+  task: string;
+};
+
+export type NextParams = {
+  run: number;
+  /** When nothing can be given now, answer only once something changed, or after so many milliseconds. What changed is not given with that answer
+   *  (`again`): one who has stopped waiting then holds nothing. */
+  waitMs?: number;
+};
+/** The longest `NextParams.waitMs`, well under what the broker waits. */
+export const NEXT_WAIT_MAX_MS = 20_000;
+
 export type NextAnswer = {
-  /** `null`: there is nothing to give now. */
-  assignment: Assignment | null;
-  /** Works of the run that are given and not handed in yet. */
-  running: number;
-  /** `do` the assignment; `wait` until a work is handed in, then ask again; ask `again` at once: not all that waits was looked through; `end` the run. */
+  /** One for each agent to be started now. */
+  assignments: Assignment[];
+  /** The works that agents have now, those of one agent together, and since when. */
+  out: { works: number[]; step: string; since: string }[];
+  /** `do` the assignments and ask again; `wait`: nothing can be given until a work is handed in; ask `again` at once; `end` the run. */
   then: "do" | "wait" | "again" | "end";
+};
+
+/** What the command prints of it, for the agent that leads the run, which reads it again and again. */
+export type NextPrinted = {
+  then: "do" | "wait" | "end";
+  /** With `do`. */
+  assignments?: { works: number[]; step: string; model: AgentModel | null; task: string }[];
+  /** With `wait`. */
+  out?: { works: number[]; step: string; /** Since they were given. */ minutes: number }[];
 };
 
 export type WorkParams = { work: number };
 export type WorkAnswer = {
-  assignment: Assignment;
+  assignment: WorkTold;
   options: Record<string, string>;
   /** What the step is told; each step has its own (docs/modules/analysis/runs.md). */
   material: Record<string, JsonValue>;
@@ -124,8 +158,25 @@ export type HandInAnswer =
   /** Nothing was kept, and the work is not the agent's any more: why. */
   | { ok: false; gone: string };
 
-export type FailParams = { work: number; reason: string };
-export type Failed = { /** It is not tried again by itself. */ final: boolean };
+/** Of several works those that were handed in, or given up before, stay as they are. */
+export type FailParams = { works: number[]; reason: string };
+export type Failed = { works: { work: number; /** False: it was no agent's any more, and stays as it is. */ gaveUp: boolean; /** It is not tried again by itself. */ final: boolean }[] };
+
+/** What came of a run, for its agent to tell the user. */
+export type RunEnded = {
+  run: number;
+  /** Sources read to their end. */
+  read: number;
+  /** Pieces of knowledge, by what became of them. */
+  knowledge: { new: number; repeat: number; replaces: number; contradicts: number };
+  /** Why each contradicts a known one. */
+  contradictions: string[];
+  language: number;
+  /** The titles of what was suggested. */
+  suggestions: string[];
+  /** What was given up or could not be read. */
+  failed: { source: SourceRef; title: string | null; step: string | null; reason: string }[];
+};
 
 export type AskParams = { sources: SourceRef[]; streams?: Stream[] };
 /** `why`: nothing is to be done for it, and the reason. `left`: streams that do not read it, when others do. */
@@ -281,6 +332,10 @@ export type StepTold = {
   endedAt: string | null;
   failure: string | null;
   skill: string | null;
+  /** The model that did it, as its agent's transcript names it; `null`: not known, as while its run goes on. */
+  model: string | null;
+  /** How long it took: of works one agent did together, each one's share. `null`: not known. */
+  ms: number | null;
   spent: Spent | null;
 };
 

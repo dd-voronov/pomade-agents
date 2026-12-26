@@ -89,7 +89,7 @@ export function pathFor(workspace: string, file: string): string {
 export function messageFor(start: Start, skill: string | null, options: RunOptions = {}): string {
   const task = options.sources === undefined ? start.task : "Analyze the sources that the command below names";
   return startingMessage(
-    `${task}, with the skill \`${start.skill}\`: read \`${skill ?? `${start.skill}/SKILL.md`}\` and follow it.\nBegin the run with this command, as it stands:\n\n    ${startCommand(start, options)}\n\nGive each piece of work it hands out to a fresh sub-agent, and end the run when nothing is left.`,
+    `${task}, with the skill \`${start.skill}\`: read \`${skill ?? `${start.skill}/SKILL.md`}\` and follow it.\nBegin the run with this command, as it stands:\n\n    ${startCommand(start, options)}\n\nStart one fresh sub-agent for each assignment it hands out, and end the run when nothing is left.`,
   );
 }
 

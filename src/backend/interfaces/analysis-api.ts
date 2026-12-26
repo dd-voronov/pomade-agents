@@ -6,6 +6,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { HostError, type ApiHandler } from "pomade-kit/sdk";
 
 import { STREAMS, isStream, type Stream } from "../../shared/analysis.ts";
+import { AGENTS_SAID, STEP_MODELS_SAID, areStepModels, isAgentCount, type StepModels } from "../../shared/analysis-models.ts";
 import {
   ANALYSIS_ASK_METHOD,
   ANALYSIS_CONTRADICTIONS_METHOD,
@@ -22,13 +23,16 @@ import {
   ANALYSIS_SETTLE_METHOD,
   ANALYSIS_START_METHOD,
   ANALYSIS_WORK_METHOD,
+  NEXT_WAIT_MAX_MS,
   RUN_LIMIT_SAID,
   SOURCE_KINDS,
   SOURCE_STATES,
   isRecordOfStrings,
   isRunLimit,
   type AskParams,
+  type FailParams,
   type MarkParams,
+  type NextParams,
   type RunLimit,
   type SettleParams,
   type SourceRef,
@@ -84,6 +88,12 @@ export function limitOf<K extends string>(params: Params, key: K): Partial<Recor
   if (!isRunLimit(value)) throw wrong(`"${key}" must be ${RUN_LIMIT_SAID}`);
   return { [key]: value } as Record<K, RunLimit>;
 }
+/** The models of steps and the sub-agents at a time; absent: nothing. */
+export function agentsOf({ models, agents }: Params): { models?: Partial<StepModels>; agents?: number } {
+  if (models !== undefined && !areStepModels(models)) throw wrong(`"models" must be ${STEP_MODELS_SAID}`);
+  if (agents !== undefined && !isAgentCount(agents)) throw wrong(`"agents" must be ${AGENTS_SAID}`);
+  return { ...(models === undefined ? {} : { models }), ...(agents === undefined ? {} : { agents }) };
+}
 function sourceOf(value: unknown): SourceRef {
   if (!isObject(value) || !(SOURCE_KINDS as readonly unknown[]).includes(value.kind) || typeof value.id !== "string" || value.id === "") throw wrong(`a source is { "kind": one of ${SOURCE_KINDS.join(", ")}, "id" }`);
   return { kind: value.kind as SourceRef["kind"], id: value.id };
@@ -105,10 +115,23 @@ function startParams(raw: unknown): StartRunParams {
     ...limitOf(params, "limit"),
     ...(params.sources === undefined ? {} : { sources: sourcesOf(params) }),
     ...streamsOf(params),
+    ...agentsOf(params),
     ...(params.options === undefined ? {} : { options: params.options }),
     ...(params.session === undefined ? {} : { session: textOf(params, "session") }),
     ...(params.tabId === undefined ? {} : { tabId: textOf(params, "tabId") }),
   };
+}
+function nextParams(raw: unknown): NextParams {
+  const params = paramsOf(raw);
+  const { waitMs } = params;
+  if (waitMs !== undefined && (typeof waitMs !== "number" || !(waitMs >= 0 && waitMs <= NEXT_WAIT_MAX_MS))) throw wrong(`"waitMs" must be a number from 0 to ${NEXT_WAIT_MAX_MS}`);
+  return { run: wholeOf(params, "run"), ...(waitMs === undefined ? {} : { waitMs }) };
+}
+function failParams(raw: unknown): FailParams {
+  const params = paramsOf(raw);
+  const { works } = params;
+  if (!Array.isArray(works) || works.length === 0) throw wrong('"works" must be a list of at least one work');
+  return { works: [...new Set(works.map((work: unknown) => wholeOf({ works: work }, "works")))], reason: textOf(params, "reason", NOTE_MAX) };
 }
 export const askParams = (raw: unknown): AskParams => {
   const params = paramsOf(raw);
@@ -140,6 +163,7 @@ function languageParams(raw: unknown): LanguageFindsParams {
     ...Object.fromEntries(["language", "habit", "situation", "project"].flatMap((key) => (params[key] === undefined ? [] : [[key, textOf(params, key)]]))),
     ...Object.fromEntries(["from", "to"].flatMap((key) => (params[key] === undefined ? [] : [[key, dayOf(params, key)]]))),
     ...(params.source === undefined ? {} : { source: sourceOf(params.source) }),
+    ...(params.reading === undefined ? {} : { reading: wholeOf(params, "reading") }),
     ...(params.wrong === undefined ? {} : { wrong: params.wrong }),
     ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }),
   };
@@ -208,18 +232,15 @@ export function analysisHandlers(service: AnalysisService | null): Record<string
   const answer = answering(service);
   return {
     [ANALYSIS_START_METHOD]: answer((from, raw) => from.start(startParams(raw))),
-    [ANALYSIS_NEXT_METHOD]: answer((from, raw) => from.next(wholeOf(paramsOf(raw), "run"))),
+    [ANALYSIS_NEXT_METHOD]: answer((from, raw) => from.next(nextParams(raw))),
     [ANALYSIS_WORK_METHOD]: answer((from, raw) => from.work(wholeOf(paramsOf(raw), "work"))),
     [ANALYSIS_HAND_IN_METHOD]: answer((from, raw) => {
       const params = paramsOf(raw);
       if (params.result === undefined) throw wrong('"result" is missing');
       return from.handIn({ work: wholeOf(params, "work"), result: params.result as JsonValue, ...(params.skill === undefined ? {} : { skill: textOf(params, "skill") }) });
     }),
-    [ANALYSIS_FAIL_METHOD]: answer((from, raw) => from.fail(wholeOf(paramsOf(raw), "work"), textOf(paramsOf(raw), "reason", NOTE_MAX))),
-    [ANALYSIS_END_METHOD]: answer((from, raw) => {
-      from.end(wholeOf(paramsOf(raw), "run"));
-      return {};
-    }),
+    [ANALYSIS_FAIL_METHOD]: answer((from, raw) => from.fail(failParams(raw))),
+    [ANALYSIS_END_METHOD]: answer((from, raw) => from.end(wholeOf(paramsOf(raw), "run"))),
     [ANALYSIS_ASK_METHOD]: answer((from, raw) => from.ask(askParams(raw))),
     [ANALYSIS_RETRY_METHOD]: answer((from, raw) => from.retry(askParams(raw))),
     [ANALYSIS_LIST_METHOD]: answer((from, raw) => {

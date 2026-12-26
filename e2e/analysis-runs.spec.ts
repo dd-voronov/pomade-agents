@@ -8,12 +8,13 @@ import { BUILT_BACKEND, BUILT_COMMAND } from "../harness/app.ts";
 import { spawnBackend } from "../harness/backend-process.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type HandInAnswer, type NextAnswer, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type HandInAnswer, type NextPrinted, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { firstIn } from "./given-works.ts";
 
 const TALK = "0c080000-0000-4000-8000-0000000000f1";
 const FIRST_AGENT = "0c080000-0000-4000-8000-0000000000f2";
@@ -69,23 +70,22 @@ test("a session goes from Done to the graph and the database through the command
   // The first agent gets the extraction, and is gone in the middle of it.
   const first = await as<RunStarted>(FIRST_AGENT, ["start"]);
   expect(first).toMatchObject({ streams: ["knowledge", "language"], waiting: 1 });
-  const lost = (await as<NextAnswer>(FIRST_AGENT, ["next", "--run", String(first.run)])).assignment;
-  expect(lost).toMatchObject({ step: "extract", source: { kind: "session", id: TALK } });
+  const lost = firstIn(await as<NextPrinted>(FIRST_AGENT, ["next", "--run", String(first.run)]));
+  expect(lost.step).toBe("extract");
   await expect.poll(async () => (await list()).items[0]).toMatchObject({ state: "running", streams: [{ step: "extract", piece: { part: 1, parts: 1 } }] });
   pomade.fake.emitEvent("agentTab.exited", { tabId: "tab-gone", projectId: "alpha", agentId: "claude", sessionId: FIRST_AGENT, reason: "crash" });
   await expect.poll(async () => (await list()).lastRun, { message: backend.output() }).toMatchObject({ endedHow: "closed", steps: { stopped: 1 } });
 
   // The second one gets the same piece, and does all the steps from files, the app ending between two of them.
   const second = await as<RunStarted>(SECOND_AGENT, ["start"]);
-  const next = (): Promise<NextAnswer> => as(SECOND_AGENT, ["next", "--run", String(second.run)]);
+  const next = (): Promise<NextPrinted> => as(SECOND_AGENT, ["next", "--run", String(second.run)]);
   /** Get the next step, which is `name`, with its files in a folder. */
   const get = async (name: string): Promise<{ id: string; folder: string }> => {
-    const { assignment } = await next();
-    expect(assignment).toMatchObject({ step: name, skill: `analysis-${name}`, piece: { number: 1 } });
-    const id = String(assignment?.work);
+    const { work: id, step } = firstIn(await next());
+    expect(step).toBe(name);
     const folder = join(steps, `work-${id}`);
     await as(SECOND_AGENT, ["work", "--id", id, "--out", folder]);
-    expect((JSON.parse(await readFile(join(folder, "work.json"), "utf8")) as WorkAnswer).assignment).toEqual(assignment);
+    expect((JSON.parse(await readFile(join(folder, "work.json"), "utf8")) as WorkAnswer).assignment).toMatchObject({ work: Number(id), step: name, source: { kind: "session", id: TALK }, piece: { number: 1 } });
     return { id, folder };
   };
   /** Hand in what is right, and once more. */
@@ -102,7 +102,7 @@ test("a session goes from Done to the graph and the database through the command
   expect(wrong).toMatchObject({ code: 8, stdout: "" });
   expect(wrong.stderr).toContain("a quote that is not in the text");
   expect(wrong.stderr.split("\n- ")).toHaveLength(3);
-  expect((await command(sandbox, manifest.id, FIRST_AGENT, ["hand-in", "--work", String(lost?.work)], JSON.stringify(RESULTS.extract))).code).toBe(9);
+  expect((await command(sandbox, manifest.id, FIRST_AGENT, ["hand-in", "--work", lost.work], JSON.stringify(RESULTS.extract))).code).toBe(9);
   await handIn("extract", extract);
 
   const review = await get("review");
@@ -111,7 +111,7 @@ test("a session goes from Done to the graph and the database through the command
   await expect.poll(() => pomade.fake.callApi(SESSIONS_GET_METHOD, { id: TALK }).then(() => true, () => false), { message: again.output(), timeout: 15_000 }).toBe(true);
   await handIn("review", review);
   await handIn("merge", await get("merge"));
-  expect(await next()).toEqual({ assignment: null, running: 0, then: "end" });
+  expect(await next()).toEqual({ then: "end" });
   await as(SECOND_AGENT, ["end", "--run", String(second.run)]);
 
   const nodes = (await readFile(join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);

@@ -7,6 +7,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { parseSchedule, type Schedule, type ScheduleError, type ScheduleParseResult } from "pomade-kit/schedule";
 
 import type { Stream } from "./analysis.ts";
+import type { AgentModel, StepModels } from "./analysis-models.ts";
 import type { Asked, RunLimit, SourceRef } from "./analysis-runs.ts";
 import { PASTE_CLOSES, PASTE_OPENS } from "./paste-tags.ts";
 
@@ -78,7 +79,7 @@ export type RunNowParams = {
 export type RunNowAnswer = {
   tabId: string;
   /** As Pomade was asked to open it (`agentTabs.launch`). */
-  launch: { agentId: string; projectId: string; mode: string; prompt: string; background?: boolean };
+  launch: { agentId: string; projectId: string; mode: string; prompt: string; model?: AgentModel; background?: boolean };
   /** The streams that cannot run now, as in `RunStarted`; the others do. */
   left: { stream: Stream; why: string }[];
   /** With `sources`: what became of each. */
@@ -140,7 +141,10 @@ export type AnalysisSchedule = {
   sessionsPerRun: RunLimit;
   work: JobSchedule;
   aim: Aim;
-  /** Why `sessionsPerRun` and `aim` cannot be changed now; `null`: they can. */
+  /** The model of the lead and of each step, and how many sub-agents a run has at a time, unless it is started with others. */
+  models: StepModels;
+  agents: number;
+  /** Why `sessionsPerRun`, `aim`, `models` and `agents` cannot be changed now; `null`: they can. */
   off: string | null;
 };
 export type SetScheduleParams = {
@@ -152,6 +156,9 @@ export type SetScheduleParams = {
   sessionsPerRun?: RunLimit;
   /** With `work`. */
   aim?: Aim;
+  /** With either: only the steps that are to change. */
+  models?: Partial<StepModels>;
+  agents?: number;
 };
 
 /** When each is started next by its schedule, ISO 8601; `null`: it is off, or has no schedule. */
@@ -173,6 +180,8 @@ export type ReadingTold = {
   endedAt: string | null;
   /** The versions of the skills that did it, by step. */
   skills: Record<string, string[]>;
+  /** The models that did it, by step, as the agents' transcripts name them; a step of which none is known is left out. */
+  models: Record<string, string[]>;
   /** The folders of the graphs its finds went into. */
   graphs: string[];
 };

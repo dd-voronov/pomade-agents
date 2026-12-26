@@ -94,8 +94,13 @@ export interface StepDef {
   step: string;
   /** The name of the skill an agent does it by. */
   skill: string;
-  /** Given to one agent at a time, over all sources, and for one source piece after piece. */
+  /** Given to one agent at a time, over all sources, and for one source piece after piece. Where steps stand before it, it is given once its agent has
+   *  enough to do, or when no more can come in the run. */
   oneAtATime?: boolean;
+  /** How many tokens one agent gets of it together, in several works (`packing.ts`); absent: one work. */
+  most?: number;
+  /** How much there is to read for a piece, estimated; absent: its text. */
+  size?(context: StepContext): Promise<number>;
   /** What the agent gets: `files` are texts to read. */
   material(context: StepContext): Promise<{ material: Material; files: Record<string, string> }>;
   /** Check what it hands in, all problems at once. Changes nothing. */

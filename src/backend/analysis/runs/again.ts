@@ -105,7 +105,7 @@ export async function readAgain({ database, streams, now }: AgainOptions, { sour
 export function readingsOf(db: DatabaseSync, { kind, id }: SourceRef): ReadingTold[] {
   const pieces = rows(db, "SELECT id, stream, number, step, made_at, done_at FROM pieces WHERE source_kind = ? AND source_id = ? ORDER BY number", kind, id);
   const rereads = rows(db, "SELECT stream, after_piece, asked_at FROM rereads WHERE source_kind = ? AND source_id = ? ORDER BY after_piece", kind, id);
-  const skills = rows(db, "SELECT w.piece, w.step, w.skill FROM work w JOIN pieces p ON p.id = w.piece WHERE p.source_kind = ? AND p.source_id = ? AND w.state = 'done' AND w.skill IS NOT NULL ORDER BY w.id", kind, id);
+  const works = rows(db, "SELECT w.piece, w.step, w.skill, w.model FROM work w JOIN pieces p ON p.id = w.piece WHERE p.source_kind = ? AND p.source_id = ? AND w.state = 'done' ORDER BY w.id", kind, id);
   const graphs = rows(db, "SELECT DISTINCT f.piece, f.graph FROM finds f JOIN pieces p ON p.id = f.piece WHERE p.source_kind = ? AND p.source_id = ? AND f.graph IS NOT NULL", kind, id);
   const streams = [...new Set([...pieces, ...rereads].map(({ stream }) => stream as Stream))];
   return streams.flatMap((stream) => {
@@ -115,8 +115,11 @@ export function readingsOf(db: DatabaseSync, { kind, id }: SourceRef): ReadingTo
       const before = starts[i + 1]?.after ?? Infinity;
       const its = pieces.filter((piece) => piece.stream === stream && Number(piece.number) > after && Number(piece.number) <= before);
       const ids = new Set(its.map((piece) => piece.id));
-      const byStep: Record<string, string[]> = {};
-      for (const { piece, step, skill } of skills) if (ids.has(piece) && byStep[String(step)]?.includes(String(skill)) !== true) (byStep[String(step)] ??= []).push(String(skill));
+      const byStep = (what: "skill" | "model"): Record<string, string[]> => {
+        const found: Record<string, string[]> = {};
+        for (const { piece, step, [what]: one } of works) if (one != null && ids.has(piece) && found[String(step)]?.includes(String(one)) !== true) (found[String(step)] ??= []).push(String(one));
+        return found;
+      };
       const [first, last] = [its[0], its.at(-1)];
       return {
         stream,
@@ -125,7 +128,8 @@ export function readingsOf(db: DatabaseSync, { kind, id }: SourceRef): ReadingTo
         pieces: first === undefined || last === undefined ? null : { from: Number(first.number), through: Number(last.number) },
         begunAt: text(first?.made_at),
         endedAt: its.length === 0 || its.some(({ step }) => step !== null) ? null : (its.map((piece) => text(piece.done_at) ?? "").sort().at(-1) ?? null),
-        skills: byStep,
+        skills: byStep("skill"),
+        models: byStep("model"),
         graphs: [...new Set(graphs.filter(({ piece }) => ids.has(piece)).map(({ graph }) => String(graph)))],
       };
     });

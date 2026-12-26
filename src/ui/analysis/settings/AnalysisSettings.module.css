@@ -24,6 +24,10 @@
   font-size: var(--fs-sm);
 }
 
+.row:first-child {
+  border-top: 0;
+}
+
 .row[data-off] {
   opacity: 0.5;
 }

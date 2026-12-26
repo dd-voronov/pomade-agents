@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "@playwright/test";
 
 import { readRunRecord } from "../../src/backend/core/run-record.ts";
-import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextAnswer, type RunStarted } from "../../src/shared/analysis-runs.ts";
+import { ANALYSIS_LIST_METHOD, type AnalysisList, type AnalysisResults, type Asked, type NextPrinted, type RunStarted } from "../../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, type RunNowAnswer } from "../../src/shared/analysis-starting.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../../src/shared/graph-settings.ts";
 import type { DocumentsTold, LanguageFinds } from "../../src/shared/language.ts";
@@ -106,15 +106,15 @@ test.describe("the analysis in Pomade", () => {
 
     const done: string[] = [];
     const texts: string[] = [];
-    await desk.eachWork(lead.id, run, async (assignment) => {
-      const step = `${assignment.step} ${assignment.source.kind}`;
+    await desk.eachWork(lead.id, run, async (given, task) => {
+      const step = `${given.step} ${given.source.kind}`;
       done.push(step);
-      expect(assignment.skillPath).toBe(join(desk.sandbox.workspace, SKILLS, assignment.skill, "SKILL.md"));
-      const folder = join(await desk.steps(), `${assignment.work}`);
-      await told(lead.id, `analysis work --id ${assignment.work} --out ${folder}`);
+      expect(task).toContain(join(desk.sandbox.workspace, SKILLS, `analysis-${given.step}`, "SKILL.md"));
+      const folder = join(await desk.steps(), `${given.work}`);
+      await told(lead.id, `analysis work --id ${given.work} --out ${folder}`);
       texts.push(`${step}: ${await readFile(join(folder, "text.txt"), "utf8").catch(() => "")}`);
       await writeFile(join(folder, "result.json"), JSON.stringify(RESULTS[step]));
-      await told(lead.id, `analysis hand-in --work ${assignment.work} --file ${folder}/result.json --skill 1`);
+      await told(lead.id, `analysis hand-in --work ${given.work} --file ${folder}/result.json --skill 1`);
     });
     expect(done.sort()).toEqual(Object.keys(RESULTS).sort());
     expect(texts.find((text) => text.startsWith("language session"))).toContain(SAID);
@@ -173,12 +173,12 @@ test.describe("the analysis in Pomade", () => {
     expect(command).toBe("analysis start --stream work --project alpha");
     const { run, options } = await told<RunStarted>(id, command);
     expect(options).toEqual({ optimiseFor: "speed" });
-    const { assignment } = await told<NextAnswer>(id, `analysis next --run ${run}`);
-    expect(assignment).toMatchObject({ step: "suggest", skill: "analysis-work" });
+    const { assignments: [given] = [] } = await told<NextPrinted>(id, `analysis next --run ${run}`);
+    expect(given).toMatchObject({ step: "suggest", model: "opus" });
     const file = join(await desk.steps(), "suggestions.json");
     await writeFile(file, JSON.stringify({ suggestions: [{ title: "Read aloud first", text: "Have each question read aloud before the answers show.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: talk.id, quote: "every question of the quiz should be read aloud" }] }] }));
-    await told(id, `analysis hand-in --work ${assignment?.work ?? 0} --file ${file} --skill 1`);
-    expect((await told<NextAnswer>(id, `analysis next --run ${run}`)).then).toBe("end");
+    await told(id, `analysis hand-in --work ${given?.works[0] ?? 0} --file ${file} --skill 1`);
+    expect((await told<NextPrinted>(id, `analysis next --run ${run}`)).then).toBe("end");
     await told(id, `analysis end --run ${run}`);
     expect(await told<Suggestions>(id, "analysis suggestions")).toMatchObject({ suggestions: [{ title: "Read aloud first", project: "alpha", state: "new" }], waiting: [] });
   });

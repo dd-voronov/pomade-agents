@@ -5,6 +5,7 @@ import type { AnalysisResults, KnowledgeFind, LanguageFind, ListItem, StepTold, 
 import type { Stream } from "../../../shared/analysis.ts";
 import type { Outcome } from "../../../shared/graph-page.ts";
 import type { TokenTotals } from "../../../shared/sessions.ts";
+import { modelLabel } from "../../roster/list/roster-model.ts";
 import { countText } from "./format.ts";
 
 const BY_AGENTS: readonly { stream: Stream; step: string; name: string; skill: string }[] = [
@@ -50,6 +51,8 @@ export interface StepRow {
   finds?: LanguageFind[];
   /** "The app", or the skill with its version. */
   by: string;
+  /** The model it was done on; empty: not known, or the app did it. */
+  on: string;
   /** `null`: not known. */
   ms: number | null;
   tokens: TokenTotals | null;
@@ -60,8 +63,7 @@ export interface StepRow {
 const sum = (all: readonly number[]): number => all.reduce((a, b) => a + b, 0);
 
 function spentOn(works: readonly StepTold[]): Pick<StepRow, "ms" | "tokens"> {
-  // One whose agent was gone ended with its run, which says nothing of the time it took.
-  const times = works.flatMap(({ state, startedAt, endedAt }) => (endedAt === null || state === "stopped" ? [] : [Date.parse(endedAt) - Date.parse(startedAt)]));
+  const times = works.flatMap(({ ms }) => ms ?? []);
   const spent = works.flatMap((work) => (work.spent === null ? [] : [work.spent.tokens]));
   const of = (kind: keyof TokenTotals): number => sum(spent.map((tokens) => tokens[kind]));
   return {
@@ -99,7 +101,7 @@ function reviewText(finds: readonly KnowledgeFind[]): string {
 
 /** The rows of the table; the steps that were not begun are left out. */
 export function stepsOf({ item, facts, readings, shown, knowledge, language, steps }: AnalysisResults): StepRow[] {
-  const byApp = { by: "The app", ms: null, tokens: null };
+  const byApp = { by: "The app", on: "", ms: null, tokens: null };
   /** The reading a stream is at a step of, else the one whose finds hold. */
   const readingOf = (stream: Stream): AnalysisResults["readings"][number] | undefined => {
     const all = readings.filter((one) => one.stream === stream && one.pieces !== null);
@@ -132,7 +134,8 @@ export function stepsOf({ item, facts, readings, shown, knowledge, language, ste
     const number = readingOf(stream)?.number;
     const finds = knowledge.filter(({ reading }) => reading === number);
     const versions = [...new Set(works.flatMap((work) => work.skill ?? []))].join(", ");
-    const row = { name, by: works.length === 0 ? "" : `${skill} ${versions}`.trim(), ...spentOn(works) };
+    const models = [...new Set(works.flatMap((work) => (work.model === null ? [] : [modelLabel(work.model)])))].join(", ");
+    const row = { name, by: works.length === 0 ? "" : `${skill} ${versions}`.trim(), on: models, ...spentOn(works) };
     if (here && state.state === "running") return [{ ...row, gave: `Running now${partText(state.piece)}`, at: "running" }];
     if (here && state.state === "failed") return [{ ...row, gave: `Stopped here${partText(state.piece)}`, at: "stopped" }];
     if (here && state.state === "waiting") return [{ ...row, gave: `Comes next${partText(state.piece)}` }];

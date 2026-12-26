@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import type { ListItem } from "../../../shared/analysis-runs.ts";
+import type { ListItem, StepTold, WorkTold } from "../../../shared/analysis-runs.ts";
 import { claude } from "../test-transcripts.ts";
 import { textsIn } from "../graph/test-rig.ts";
 import { rows } from "./rows.ts";
@@ -39,7 +39,7 @@ const signals = async (): Promise<Record<string, unknown>[]> => (await textsIn(r
 const giveUp = async (times: number): Promise<void> => {
   for (let i = 0; i < times; i += 1) {
     const { run } = await rig.service.start({});
-    rig.service.fail((await given(rig.service, run)).work, `no luck ${i + 1}`);
+    rig.service.fail({ works: [(await given(rig.service, run)).work], reason: `no luck ${i + 1}` });
     rig.service.end(run);
   }
 };
@@ -88,15 +88,15 @@ describe("what is due", () => {
   ])("of the kind %s %j reads %j", async (kind, patch, looks) => {
     await rig.put(ID, TALK, { kind, ...patch } as never);
     const { run } = await rig.service.start({});
-    const { assignment } = await rig.service.next(run);
-    expect(assignment === null ? [] : [(await rig.service.work(assignment.work)).material.look]).toEqual(looks);
+    const works = (await rig.service.next({ run })).assignments.flatMap((one) => one.works);
+    expect(await Promise.all(works.map(async ({ work }) => (await rig.service.work(work)).material.look))).toEqual(looks);
     if (looks.length === 0) expect((await rig.service.ask({ sources: [session(ID)] })).sources[0]?.why).toContain("this is not read of a session");
   });
 
   it("leaves out a session with hardly a word of the user's, and says why; one asked for is read", async () => {
     await rig.put(ID, [typed("Go on, please"), says("Done.")]);
     const { run } = await rig.service.start({});
-    expect(await rig.service.next(run)).toEqual({ assignment: null, running: 0, then: "end" });
+    expect(await rig.service.next({ run })).toEqual({ assignments: [], out: [], then: "end" });
     expect(await item()).toMatchObject({ state: "skipped", streams: [{ stream: "knowledge", reason: "the user said only 3 words in it" }] });
     const named = await rig.service.start({ sources: [session(ID)] });
     expect((await given(rig.service, named.run)).step).toBe("extract");
@@ -115,8 +115,8 @@ describe("what is due", () => {
 
   it("reads one that still runs as far as it is written, and what came since when it is asked again or becomes Done", async () => {
     const lines = async (run: number): Promise<number[]> => {
-      const { assignment } = await rig.service.next(run);
-      return [assignment?.piece.from ?? 0, assignment?.piece.through ?? 0];
+      const piece = (await rig.service.next({ run })).assignments[0]?.works[0]?.piece;
+      return [piece?.from ?? 0, piece?.through ?? 0];
     };
     const none = { extract: { finds: [] } };
     await rig.put(ID, TALK, { status: "active" });
@@ -130,7 +130,7 @@ describe("what is due", () => {
     const { work } = await given(rig.service, run);
     expect((await rig.service.work(work)).files["text.txt"]).not.toContain("the answers too");
     expect(await rig.service.handIn({ work, result: none.extract })).toMatchObject({ ok: true });
-    expect(await rig.service.next(run)).toMatchObject({ assignment: null, then: "end" });
+    expect(await rig.service.next({ run })).toMatchObject({ assignments: [], then: "end" });
     rig.service.end(run);
     expect(await item()).toMatchObject({ state: "analysed" });
     expect((await rig.service.start({})).waiting).toBe(0);
@@ -142,7 +142,7 @@ describe("what is due", () => {
     expect((await rig.service.ask({ sources: [session(ID)] })).sources[0]?.why).toContain("nothing is new since");
     await rig.put(ID, [...more, typed("Good, that is all for today.")]);
     const third = await rig.service.start({});
-    expect([third.waiting, await rig.service.next(third.run)]).toMatchObject([1, { then: "end" }]);
+    expect([third.waiting, await rig.service.next({ run: third.run })]).toMatchObject([1, { then: "end" }]);
     // Few words are new, so by itself nothing is read of them.
     expect(await item()).toMatchObject({ state: "skipped" });
   });
@@ -163,9 +163,9 @@ describe("the steps of the knowledge stream", () => {
     const { run } = await rig.service.start({ tabId: "tab-1" });
     const extract = await given(rig.service, run);
     const told = await rig.service.work(extract.work);
-    expect(told).toMatchObject({ assignment: { skill: "analysis-extract", source: session(ID), piece: { number: 1, part: 1, parts: 1, from: 1, through: 4 } }, material: { session: { id: ID, agent: "claude", date: "2026-11-20", project: "quizlab" }, look: "all" } });
+    expect(told).toMatchObject({ assignment: { step: "extract", source: session(ID), piece: { number: 1, part: 1, parts: 1, from: 1, through: 4 } }, material: { session: { id: ID, agent: "claude", date: "2026-11-20", project: "quizlab" }, look: "all" } });
     expect(told.files["text.txt"]).toContain(`L1 09:01 USER: ${ALOUD}`);
-    expect(await rig.service.next(run)).toMatchObject({ assignment: null, running: 1, then: "wait" });
+    expect(await rig.service.next({ run })).toMatchObject({ assignments: [], out: [{ works: [extract.work], step: "extract" }], then: "wait" });
     expect(await rig.service.handIn({ work: extract.work, result: EXTRACTED, skill: "abc123" })).toEqual({ ok: true, told: { finds: 2 } });
 
     const review = await given(rig.service, run);
@@ -175,7 +175,7 @@ describe("the steps of the knowledge stream", () => {
     const merge = await given(rig.service, run);
     expect((await rig.service.work(merge.work)).material).toMatchObject({ finds: [{ id: "s1", find: "0c080000-s01:s1", mustAnswer: null, similar: [] }] });
     expect(await rig.service.handIn({ work: merge.work, result: { verdicts: [] } })).toMatchObject({ ok: true, told: { added: 1, repeated: 0 } });
-    expect(await rig.service.next(run)).toEqual({ assignment: null, running: 0, then: "end" });
+    expect(await rig.service.next({ run })).toEqual({ assignments: [], out: [], then: "end" });
     rig.service.end(run);
 
     expect(await signals()).toMatchObject([{ id: "sig-000001", value: "The questions of a quiz are read aloud before its answers show.", quote: FIND.quote, said: "2026-11-20T09:01Z", sources: ["0c080000-s01:s1"] }]);
@@ -243,17 +243,22 @@ describe("the steps of the knowledge stream", () => {
 describe("work", () => {
   it("is given to one agent only, however many ask at once, and merges one at a time", async () => {
     for (const id of [ID, OTHER, THIRD]) await rig.put(id, TALK);
-    const [a, b] = [await rig.service.start({}), await rig.service.start({})];
-    const got = await Promise.all([a, b, a, b, a].map(({ run }) => rig.service.next(run)));
-    const works = got.flatMap(({ assignment }) => (assignment === null ? [] : [assignment]));
+    // One of them takes one source, so there is something left for the other.
+    const [a, b] = [await rig.service.start({ limit: 1 }), await rig.service.start({})];
+    const ask = async (): Promise<{ then: string[]; works: WorkTold[] }> => {
+      const got = await Promise.all([a, b, a, b, a].map(({ run }) => rig.service.next({ run })));
+      return { then: got.map(({ then }) => then), works: got.flatMap(({ assignments }) => assignments.flatMap(({ works }) => works)) };
+    };
+    const { works } = await ask();
     expect(works.map(({ source }) => source.id).sort()).toEqual([ID, OTHER, THIRD]);
     for (const { work } of works) await rig.service.handIn({ work, result: EXTRACTED });
-    const reviews = (await Promise.all([a, b, a, b].map(({ run }) => rig.service.next(run)))).flatMap(({ assignment }) => assignment ?? []);
+    const { works: reviews } = await ask();
     expect(reviews.map(({ step }) => step)).toEqual(["review", "review", "review"]);
     for (const { work } of reviews) await rig.service.handIn({ work, result: REVIEWED });
-    const merges = await Promise.all([a, b, a, b].map(({ run }) => rig.service.next(run)));
-    expect(merges.filter(({ assignment }) => assignment !== null)).toHaveLength(1);
-    expect(merges.filter(({ then }) => then === "wait")).toHaveLength(3);
+    const merges = await ask();
+    expect(merges.works.map(({ step }) => step)).toEqual(["merge"]);
+    // The other run waits for the one that merges, though none of its own agents works.
+    expect(merges.then.sort()).toEqual(["do", "wait", "wait", "wait", "wait"]);
   });
 
   it("shows in the list as going on between two steps, and a failed one in its run, of the kinds that are asked for", async () => {
@@ -265,7 +270,7 @@ describe("work", () => {
     expect(await item()).toMatchObject({ state: "waiting", goesOn: true, streams: [{ step: "review" }] });
     const review = await given(rig.service, run);
     expect((await rig.service.list({})).lastRun?.failedSources).toBeUndefined();
-    rig.service.fail(review.work, "No tokens were left");
+    rig.service.fail({ works: [review.work], reason: "No tokens were left" });
     // This run does not try it again.
     expect((await item())?.goesOn).toBeUndefined();
     const sessions = await rig.service.list({ kinds: ["session"] });
@@ -281,7 +286,7 @@ describe("work", () => {
     expect((await rig.service.list({})).lastRun).toMatchObject({ endedHow: "closed", steps: { stopped: 1 } });
     // The list does not say of a stopped one that a run goes on with it.
     expect((await item())?.goesOn).toBeUndefined();
-    await expect(rig.service.next(first.run)).rejects.toThrow("is over");
+    await expect(rig.service.next({ run: first.run })).rejects.toThrow("is over");
     const second = await rig.service.start({});
     const again = await given(rig.service, second.run);
     expect(again).toMatchObject({ step: "extract", source: ID });
@@ -300,13 +305,14 @@ describe("work", () => {
   it("that is given up is tried in the next two runs, then failed until the user says so", async () => {
     await rig.put(ID, TALK);
     const { run } = await rig.service.start({});
-    expect(rig.service.fail((await given(rig.service, run)).work, "no luck")).toEqual({ final: false });
-    expect(await rig.service.next(run)).toMatchObject({ assignment: null, then: "end" });
+    const { work } = await given(rig.service, run);
+    expect(rig.service.fail({ works: [work], reason: "no luck" })).toEqual({ works: [{ work, gaveUp: true, final: false }] });
+    expect(await rig.service.next({ run })).toMatchObject({ assignments: [], then: "end" });
     rig.service.end(run);
     expect(await item()).toMatchObject({ state: "waiting", streams: [{ step: "extract", reason: "no luck", attempts: 1 }] });
     await giveUp(2);
     expect(await item()).toMatchObject({ state: "failed", streams: [{ step: "extract", piece: { part: 1, parts: 1 }, reason: "no luck 2", attempts: 3 }] });
-    expect(await rig.service.next((await rig.service.start({})).run)).toMatchObject({ then: "end" });
+    expect(await rig.service.next({ run: (await rig.service.start({})).run })).toMatchObject({ then: "end" });
     expect(await rig.service.retry({ sources: [session(ID)] })).toEqual({ sources: [{ source: session(ID), asked: ["knowledge"], why: null }] });
     expect(await wholeRun(rig.service)).toHaveLength(3);
     expect(await rig.service.retry({ sources: [session(ID)] })).toMatchObject({ sources: [{ asked: [], why: "nothing of it failed" }] });
@@ -317,7 +323,7 @@ describe("work", () => {
     const { run } = await rig.service.start({});
     await rig.service.handIn({ work: (await given(rig.service, run)).work, result: EXTRACTED });
     await rig.put(ID, TALK, { status: "active" });
-    expect(await rig.service.next(run)).toMatchObject({ assignment: null, then: "end" });
+    expect(await rig.service.next({ run })).toMatchObject({ assignments: [], then: "end" });
     expect(await item()).toMatchObject({ state: "waiting", streams: [{ step: "review", reason: expect.stringContaining("not Done any more") as string }] });
     await rig.put(ID, [...TALK, typed("And one more")]);
     expect(await given(rig.service, run)).toMatchObject({ step: "review" });
@@ -327,7 +333,7 @@ describe("work", () => {
     await rig.put(ID, TALK);
     const text = vi.spyOn(rig.copies, "get").mockRejectedValue(new Error("the disk is gone"));
     const { run } = await rig.service.start({});
-    expect(await rig.service.next(run)).toMatchObject({ then: "end" });
+    expect(await rig.service.next({ run })).toMatchObject({ then: "end" });
     expect(await item()).toMatchObject({ state: "waiting", streams: [{ reason: "the disk is gone", attempts: 1 }] });
     text.mockRestore();
   });
@@ -346,6 +352,53 @@ describe("work", () => {
     rig.service.end(run);
     await vi.waitFor(async () => expect((await rig.service.results(session(ID))).steps[0]?.spent?.tokens).toMatchObject({ input: 200, output: 20 }));
     expect((await item())?.spent?.tokens.input).toBe(200);
+  });
+
+  it("tells of works that one agent did together each one's share of its time and tokens, by their sizes, and its model", async () => {
+    await rig.put(ID, TALK);
+    await rig.put(OTHER, [...TALK, ...TALK, ...TALK]);
+    const { run } = await rig.service.start({ session: LEADER });
+    const { assignments } = await rig.service.next({ run });
+    expect(assignments).toHaveLength(1);
+    const works = assignments[0]?.works ?? [];
+    expect(works).toHaveLength(2);
+    const step = async (id: string): Promise<StepTold | undefined> => (await rig.service.results(session(id))).steps[0];
+    later(60_000);
+    await rig.service.handIn({ work: works[0]?.work ?? 0, result: { finds: [] } });
+    // Its agent is not through yet, so nobody knows how long this one took.
+    expect(await step(ID)).toMatchObject({ state: "done", ms: null });
+    later(60_000);
+    await rig.service.handIn({ work: works[1]?.work ?? 0, result: { finds: [] } });
+    const its = works.map(({ work }) => uses(`t${work}`, "Bash", { command: `pomade-agents analysis hand-in --work ${work} --file r.json` }));
+    await rig.put(LEADER, TALK, { status: "active", subAgents: { a1: [...its, uses("t9", "Bash", { command: "pomade-agents analysis work --id 999" })].map((record) => ({ ...record, isSidechain: true })) } });
+    rig.service.end(run);
+    await vi.waitFor(async () => expect((await step(ID))?.spent).not.toBeNull());
+    const [one, other] = [await step(ID), await step(OTHER)];
+    expect((one?.ms ?? 0) + (other?.ms ?? 0)).toBe(120_000);
+    expect((one?.spent?.tokens.input ?? 0) + (other?.spent?.tokens.input ?? 0)).toBe(300);
+    const [a, b] = works.map(({ piece }) => piece.tokens);
+    expect(one?.spent?.tokens.input).toBe(Math.round((300 * (a ?? 0)) / ((a ?? 0) + (b ?? 0))));
+    expect(one?.model).toMatch(/^claude-/);
+    expect((await rig.service.results(session(ID))).readings[0]?.models).toEqual({ extract: [one?.model] });
+  });
+
+  it("is told at the end of its run: what came of it and what failed", async () => {
+    await rig.put(ID, TALK);
+    await rig.put(OTHER, TALK);
+    const { run } = await rig.service.start({});
+    const [first, second] = (await rig.service.next({ run })).assignments.flatMap(({ works }) => works);
+    await rig.service.handIn({ work: first?.work ?? 0, result: EXTRACTED });
+    rig.service.fail({ works: [second?.work ?? 0], reason: "no luck" });
+    await doAll(rig.service, run);
+    expect(rig.service.end(run)).toEqual({
+      run,
+      read: 1,
+      knowledge: { new: 1, repeat: 0, replaces: 0, contradicts: 0 },
+      contradictions: [],
+      language: 0,
+      suggestions: [],
+      failed: [{ source: second?.source, title: `Session ${second?.source.id.slice(-2)}`, step: "extract", reason: "no luck" }],
+    });
   });
 });
 

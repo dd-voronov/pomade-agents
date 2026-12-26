@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { expect, test, type FrameLocator, type Locator } from "@playwright/test";
 
 import { readManifest } from "../../harness/app.ts";
-import type { AnalysisList, Assignment, RunStarted } from "../../src/shared/analysis-runs.ts";
+import type { AnalysisList, RunStarted, WorkTold } from "../../src/shared/analysis-runs.ts";
 import { ANALYSIS_LIST_METHOD } from "../../src/shared/analysis-runs.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../../src/shared/graph-settings.ts";
 import { SESSIONS_LIST_METHOD, isSessionsAnswer } from "../../src/shared/sessions.ts";
@@ -56,7 +56,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     leads.push(id ?? "");
     return id ?? "";
   };
-  const handIn = async (id: string, { work }: Assignment, result: unknown): Promise<void> => {
+  const handIn = async (id: string, { work }: WorkTold, result: unknown): Promise<void> => {
     const file = join(await desk.steps(), `result-${work}.json`);
     await writeFile(file, JSON.stringify(result));
     await desk.told(id, `analysis hand-in --work ${work} --file ${file} --skill 2`);
@@ -116,8 +116,8 @@ test.describe("the pages of the analysis in Pomade", () => {
     await expect(runs.getByTestId("last-run")).toContainText("Running since");
     let merged = 0;
     let shot = false;
-    await desk.eachWork(id, run, async (assignment) => {
-      const { step, source } = assignment;
+    await desk.eachWork(id, run, async (given) => {
+      const { step, source } = given;
       await expect(row(source.id)).toHaveAttribute("data-state", "running");
       if (!shot) await desk.shoot("analysis-2-runs-running");
       shot = true;
@@ -130,7 +130,7 @@ test.describe("the pages of the analysis in Pomade", () => {
         language: { finds: source.kind === "document" ? [{ type: "mistake", language: "en", quote: "it depend from you", finding: "it depends on you" }] : isAloud ? [{ type: "mistake", language: "en", quote: "I am agree with the plan", finding: "I agree with the plan" }] : [] },
       };
       if (step === "merge") merged += 1;
-      await handIn(id, assignment, results[step]);
+      await handIn(id, given, results[step]);
     });
     await desk.told(id, `analysis end --run ${run}`);
     await desk.order(id, "done");
@@ -202,8 +202,8 @@ test.describe("the pages of the analysis in Pomade", () => {
     const id = await lead();
     const { run } = await desk.told<RunStarted>(id, "analysis start --stream work");
     await expect(suggestions.getByTestId("optimize-news")).toContainText("Reads");
-    await desk.eachWork(id, run, (assignment) =>
-      handIn(id, assignment, assignment.source.id === "alpha"
+    await desk.eachWork(id, run, (given) =>
+      handIn(id, given, given.source.id === "alpha"
         ? { suggestions: [{ title: "Read aloud first", text: "Have each question read aloud before the answers show.", why: "The user said it.", for: "project", strength: "strong", proof: [{ session: aloud.id, quote: "every question of the quiz should be read aloud" }] }] }
         : { suggestions: [] }));
     await desk.told(id, `analysis end --run ${run}`);

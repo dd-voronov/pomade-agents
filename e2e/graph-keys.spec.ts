@@ -11,11 +11,12 @@ import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
-import type { NextAnswer, RunStarted } from "../src/shared/analysis-runs.ts";
+import type { NextPrinted, RunStarted } from "../src/shared/analysis-runs.ts";
 import { GRAPH_SEARCH_METHOD, type GraphFound } from "../src/shared/graph-page.ts";
 import { SESSIONS_GET_METHOD } from "../src/shared/sessions.ts";
 import { apiServed, expect, tabFrameElement, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { worksIn } from "./given-works.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -96,8 +97,8 @@ test.beforeEach(async ({ page, openShell, pomade, backend, sandbox, manifest }) 
       merge: { verdicts: verdicts((text) => known.items.find((one) => one.text === text)?.id ?? "") },
       language: { finds: language },
     };
-    for (let next = await as<NextAnswer>(["next", "--run", String(run)]); next.assignment !== null; next = await as<NextAnswer>(["next", "--run", String(run)])) {
-      expect(await as(["hand-in", "--work", String(next.assignment.work)], JSON.stringify(results[next.assignment.step]))).toMatchObject({ ok: true });
+    for (let next = await as<NextPrinted>(["next", "--run", String(run)]); next.then === "do"; next = await as<NextPrinted>(["next", "--run", String(run)])) {
+      for (const { work, step } of worksIn(next)) expect(await as(["hand-in", "--work", work], JSON.stringify(results[step]))).toMatchObject({ ok: true });
     }
     await as(["end", "--run", String(run)]);
   }

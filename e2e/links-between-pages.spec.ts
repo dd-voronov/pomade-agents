@@ -13,10 +13,11 @@ import type { BackendProcess } from "../harness/backend-process.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ANALYSIS_LIST_METHOD, type AnalysisList, type NextAnswer, type RunStarted } from "../src/shared/analysis-runs.ts";
+import { ANALYSIS_LIST_METHOD, type AnalysisList, type NextPrinted, type RunStarted, type WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { allProjectsFrame, apiServed, expect, graphFrame, tabButton, tabFrameElement, test, type Shell } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { worksIn, type GivenWork } from "./given-works.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -67,16 +68,19 @@ async function analyzed({ backend, pomade, sandbox, manifest }: World): Promise<
   await expect.poll(() => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids, status: "done" }).then(() => true, () => false), { message: backend.output(), timeout: 15_000 }).toBe(true);
   await expect.poll(async () => (await states()).get(SILENT), { message: backend.output(), timeout: 15_000 }).toBe("waiting");
   const { run } = await told<RunStarted>(["start", "--session", ALOUD, "--session", SILENT]);
-  for (let work = (await told<NextAnswer>(["next", "--run", String(run)])).assignment; work !== null; work = (await told<NextAnswer>(["next", "--run", String(run)])).assignment) {
-    const isAloud = work.source.id === ALOUD;
+  const next = async (): Promise<GivenWork[]> => worksIn(await told<NextPrinted>(["next", "--run", String(run)]));
+  /** Do one work as it should be. */
+  const does = async ({ work, step }: GivenWork): Promise<void> => {
+    const isAloud = (await told<WorkAnswer>(["work", "--id", work])).assignment.source.id === ALOUD;
     const results: Record<string, object> = {
       extract: { finds: [{ id: "s1", type: "preference", text: isAloud ? "The questions of a quiz are read aloud." : "No question is read aloud in the reading room.", confidence: "high", about: ["quizlab"], quote: isAloud ? QUOTE : "every question of the quiz is not to be read aloud" }], entities: [{ id: "quizlab", name: "QuizLab", type: "app" }] },
       review: { decisions: [{ find: "s1", decision: "keep" }] },
       merge: { verdicts: isAloud ? [] : [{ find: "s1", verdict: "new", reason: "It is about one room" }] },
       language: { finds: [] },
     };
-    await told(["hand-in", "--work", String(work.work), "--skill", "2"], JSON.stringify(results[work.step]));
-  }
+    await told(["hand-in", "--work", work, "--skill", "2"], JSON.stringify(results[step]));
+  };
+  for (let given = await next(); given.length > 0; given = await next()) for (const one of given) await does(one);
   await told(["end", "--run", String(run)]);
 }
 

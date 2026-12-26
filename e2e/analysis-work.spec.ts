@@ -6,11 +6,12 @@ import { join } from "node:path";
 
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome, type CommandRun } from "../harness/command-process.ts";
-import type { AnalysisResults, HandInAnswer, NextAnswer, RunStarted, WorkAnswer } from "../src/shared/analysis-runs.ts";
+import type { AnalysisResults, HandInAnswer, NextPrinted, RunStarted, WorkAnswer } from "../src/shared/analysis-runs.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD } from "../src/shared/sessions.ts";
 import { SUGGESTIONS_METHOD, type Suggestion, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, test } from "./fixtures.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { firstIn } from "./given-works.ts";
 
 const TALK = "0c085000-0000-4000-8000-0000000000f1";
 const LATER_TALK = "0c085000-0000-4000-8000-0000000000f2";
@@ -53,9 +54,9 @@ test("a finished session becomes a suggestion with checked proof, which the user
   };
   const START = ["start", "--stream", "work", "--set", "optimiseFor=speed"];
   const next = async (run: number, agent?: string): Promise<string> => {
-    const { assignment } = await told<NextAnswer>(["next", "--run", String(run)], undefined, agent);
-    expect(assignment).toMatchObject({ step: "suggest", skill: "analysis-work", source: { kind: "project", id: "alpha" } });
-    return String(assignment?.work);
+    const printed = await told<NextPrinted>(["next", "--run", String(run)], undefined, agent);
+    expect(printed.assignments).toMatchObject([{ step: "suggest", model: "opus", task: expect.stringContaining("/analysis-work/SKILL.md") as unknown }]);
+    return firstIn(printed).work;
   };
   const handIn = (work: string, ...suggestions: unknown[]): Promise<CommandRun> => command(["hand-in", "--work", work, "--skill", "1"], JSON.stringify({ suggestions }));
   const finish = async (id: string): Promise<void> => {

@@ -299,6 +299,19 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (kind, id, graph)
   ) STRICT, WITHOUT ROWID;
   `,
+  `
+  -- The first of the works an agent was given together; its own id: it was given alone.
+  ALTER TABLE work ADD COLUMN batch INTEGER;
+  UPDATE work SET batch = id;
+  CREATE INDEX work_by_batch ON work (batch);
+  -- How much there was to read for it, estimated: by this what its agent took is shared out over a batch. NULL: the size of its piece.
+  ALTER TABLE work ADD COLUMN tokens INTEGER;
+  -- The model that did it, as its agent's transcript names it; NULL: not known.
+  ALTER TABLE work ADD COLUMN model TEXT;
+  -- What the run was started with in place of the settings: how many agents work at a time, and the models by step.
+  ALTER TABLE runs ADD COLUMN agents INTEGER;
+  ALTER TABLE runs ADD COLUMN models TEXT CHECK (json_valid(models));
+  `,
 ];
 
 /** The version this app reads and writes. */

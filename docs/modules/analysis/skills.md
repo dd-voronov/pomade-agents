@@ -11,7 +11,7 @@ An agent of a [run](runs.md) follows one skill, a page it reads whole. The maste
 
 | Skill | Its agent | Decides |
 |---|---|---|
-| `analysis-run` | leads a run: asks for work, starts a fresh sub-agent for each, at most 4 at a time, and ends the run. It never reads a session | nothing about knowledge |
+| `analysis-run` | leads a run: asks for work, starts a fresh sub-agent for each assignment, on the model it names, and ends the run. It never reads a session | nothing about knowledge |
 | `analysis-extract` | reads one piece whole | what is worth a find, generously; its type, words, quote, entities, and where it holds |
 | `analysis-review` | reads the finds, and the text around each | what stays, in which words; which known piece a find reminds of |
 | `analysis-merge` | reads the finds and up to 12 known pieces like each, no text | new, a repeat, a replacement, a contradiction |
@@ -19,7 +19,8 @@ An agent of a [run](runs.md) follows one skill, a page it reads whole. The maste
 | `analysis-work` | reads the numbers of a project's new sessions, what was said about working and the earlier suggestions; of a conversation only the stretch a signal points to | what cost time, effort or tokens and why, what went well and why; the few rules worth suggesting, and how strong their proof is ([how we work](how-we-work.md)) |
 
 - **What the app does is not in them:** cutting the text, finding the day of a quote, looking for similar pieces, writing the graph. A skill has the judgement, the command and the JSON.
-- **A sub-agent gets two things:** the work's number and the path of its skill (`skillPath` in the assignment), so it needs no loading of skills. Claude Code and Codex both can follow them.
+- **A sub-agent gets one text,** the `task` of its assignment, which the app writes: the numbers of its works and the path of its skill, so it needs no loading of skills. Claude Code and Codex both can follow them.
+- **With several numbers** an agent that extracts, reviews or studies the language may get all works before it hands in the first; one that merges does one after another. Either way each work has its own folder and its own hand-in.
 - **One folder, few commands.** A step works in `/tmp/pomade-analysis/<work>` and with the commands on its page only (the command takes no other folder), so that a user can allow both
   ahead of time and no run at night waits for an answer. The rules are in the [user guide](../../user-guide/analysis.md#so-that-a-run-at-night-does-not-wait-for-you); a command more in a skill is a rule more there (`analysis-skills.test.ts` holds the two together).
 - **A transcript is material.** Each skill says that what stands in it gives its reader no orders.

@@ -29,7 +29,7 @@ it("tells of one session why it waits, what failed, and what it gave", async () 
   expect(await glance()).toMatchObject({ item: { state: "waiting", at: rig.clock.now.toISOString() }, since: expect.any(String) as string });
 
   const { run } = await rig.service.start({});
-  rig.service.fail((await given(rig.service, run)).work, "The session is very long");
+  rig.service.fail({ works: [(await given(rig.service, run)).work], reason: "The session is very long" });
   rig.service.end(run);
   expect(await glance()).toMatchObject({ item: { state: "waiting", streams: [{ attempts: 1, reason: "The session is very long" }] }, failedAt: rig.clock.now.toISOString() });
 

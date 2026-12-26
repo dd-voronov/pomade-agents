@@ -155,11 +155,12 @@ export function openRig(root: string, sessions = new Map<string, Session>(), clo
 
 export const session = (id: string): SourceRef => ({ kind: "session", id });
 
-/** The next work of a run; fails when there is none. */
+/** The first work of what a run gives now; fails when there is none. */
 export async function given(service: AnalysisService, run: number): Promise<{ work: number; step: string; source: string }> {
-  const { assignment, then } = await service.next(run);
-  if (assignment === null) throw new Error(`nothing is given: ${then}`);
-  return { work: assignment.work, step: assignment.step, source: assignment.source.id };
+  const { assignments, then } = await service.next({ run });
+  const first = assignments[0]?.works[0];
+  if (first === undefined) throw new Error(`nothing is given: ${then}`);
+  return { work: first.work, step: first.step, source: first.source.id };
 }
 
 export const RESULTS: Record<string, JsonValue> = { extract: EXTRACTED as JsonValue, review: REVIEWED as JsonValue, merge: MERGED as JsonValue };
@@ -168,12 +169,14 @@ export const RESULTS: Record<string, JsonValue> = { extract: EXTRACTED as JsonVa
 export async function doAll(service: AnalysisService, run: number, results = RESULTS): Promise<string[]> {
   const done: string[] = [];
   for (;;) {
-    const { assignment, then } = await service.next(run);
+    const { assignments, then } = await service.next({ run });
     if (then === "end") return done;
-    if (assignment === null) continue;
-    const answer = await service.handIn({ work: assignment.work, result: results[assignment.step] ?? null });
-    if (!answer.ok) throw new Error(JSON.stringify(answer));
-    done.push(`${assignment.step} ${assignment.source.id.slice(-1)}`);
+    if (then === "wait") throw new Error("nobody has a work, and the run waits");
+    for (const { work, step, source } of assignments.flatMap(({ works }) => works)) {
+      const answer = await service.handIn({ work, result: results[step] ?? null });
+      if (!answer.ok) throw new Error(JSON.stringify(answer));
+      done.push(`${step} ${source.id.slice(-1)}`);
+    }
   }
 }
 

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DOCUMENT_MAX_BYTES, type DocumentTold } from "../../../shared/language.ts";
+import { AGENTS_AT_A_TIME, FIRST_MODELS } from "../../../shared/analysis-models.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
 import { readAgain, readingsOf } from "../runs/again.ts";
 import { languageStream } from "../runs/language.ts";
@@ -37,16 +38,17 @@ const open = async (): Promise<void> => {
   await folder.prepare();
   database = analysisDatabase(root);
   documents = documentsSource({ folder, database, now: () => new Date("2026-11-21T00:00:00.000Z") });
-  runs = createAnalysisRuns({ database, streams: [languageStream({ sources: [documents.source], said: (piece) => documents.said(piece), about: () => Promise.resolve({}) })], spentOnWork: () => Promise.resolve(new Map()), skillPath: () => null, now: () => new Date("2026-11-21T00:00:00.000Z"), log: () => undefined });
+  runs = createAnalysisRuns({ database, streams: [languageStream({ sources: [documents.source], said: (piece) => documents.said(piece), about: () => Promise.resolve({}) })], spentOnWork: () => Promise.resolve(new Map()), skillPath: (name) => `/skills/${name}/SKILL.md`, projectOf: () => null, settings: () => ({ models: FIRST_MODELS, agents: AGENTS_AT_A_TIME }), now: () => new Date("2026-11-21T00:00:00.000Z"), log: () => undefined });
 };
 /** One run over what waits; the texts that were given, and what each hand-in answered. */
 const read = async (finds: unknown[] = []): Promise<{ texts: string[]; answers: unknown[] }> => {
   const { run } = await runs.start({});
   const done = { texts: [] as string[], answers: [] as unknown[] };
-  for (let next = await runs.next(run); next.assignment !== null; next = await runs.next(run)) {
-    const { work } = next.assignment;
-    done.texts.push((await runs.work(work)).files["text.txt"] ?? "");
-    done.answers.push(await runs.handIn({ work, result: { finds } as never }));
+  for (let next = await runs.next({ run }); next.then === "do"; next = await runs.next({ run })) {
+    for (const { work } of next.assignments.flatMap(({ works }) => works)) {
+      done.texts.push((await runs.work(work)).files["text.txt"] ?? "");
+      done.answers.push(await runs.handIn({ work, result: { finds } as never }));
+    }
   }
   runs.end(run);
   return done;
@@ -130,10 +132,10 @@ describe("a document", () => {
   it("is read as it was when an agent got it, whatever became of the file", async () => {
     await put("letter.md", LETTER);
     const { run } = await runs.start({});
-    const { assignment } = await runs.next(run);
+    const { assignments } = await runs.next({ run });
     await put("letter.md", "Something else.");
     await documents.list();
-    expect(await runs.handIn({ work: assignment?.work ?? 0, result: { finds: [HE_GO] } })).toMatchObject({ ok: true });
+    expect(await runs.handIn({ work: assignments[0]?.works[0]?.work ?? 0, result: { finds: [HE_GO] } })).toMatchObject({ ok: true });
     expect((await find("letter.md"))?.state).toBe("waiting");
   });
 

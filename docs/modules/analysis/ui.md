@@ -35,7 +35,7 @@ pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
 | `ProjectFilter` | One project or all (`null`) |
 | `ScheduleField` | When something repeats: its words open the editor, a single time is typed in place. `onChange` gets only a schedule that holds, 600 ms after the last change or at once when the editor closes. `schedule: null` is one the editor has no controls for: only its `words` show |
 | `Unanswered` | What stands where an answer should be: loading, no backend, or the backend's reason. `refusalOf(err, unchanged)` is the text of a toast when a change failed |
-| `Steps` | "How it was analyzed" of a session or a document. `steps-model.ts`: the reading a stream is at a step of, else the one whose finds hold (`shown`); the merge's numbers are finds and add up to those the review kept. Of a session's reading that holds, the merge's numbers open the Graph (`apart`: in its own tab) and the language finds open in `LanguagePopup` |
+| `Steps` | "How it was analyzed" of a session or a document. `steps-model.ts`: the reading a stream is at a step of, else the one whose finds hold (`shown`); the merge's numbers are finds and add up to those the review kept; who did a step is its skill's version and, if known, the model. Of a session's reading that holds, the merge's numbers open the Graph (`apart`: in its own tab) and the language finds open in `LanguagePopup` |
 | `MarkedItem`, `useWrong` (`Wrong.tsx`) | The mark "wrong": the flag, the field, the note with Undo, and the focus that stays among them. `useWrong` gives the parts to a place with a layout of its own |
 | `LanguageItem` | A find in the user's language; `copies` adds the icon (`CopyFind`) that copies the better words, or what is said of a style or a structure; `words.ts` compares their words with the better ones |
 | `LanguagePopup` | The language finds of one session over the page: to read, mark and copy |
@@ -147,7 +147,7 @@ pieces show as the first 4 and **Open full list in a new tab**, the Graph by thi
 
 ## Settings › Analysis: `settings/`
 
-`AnalysisSettings` has the switch, the schedule and the sessions per run; `GraphFolder`, `MapLook` and `LanguageField` the other parts; `settings-model.ts` the words.
+`AnalysisSettings` has the switch, the schedule, the sessions per run, the agents at a time and the model of each step (`MODEL_ROWS`); `GraphFolder`, `MapLook` and `LanguageField` the other parts; `settings-model.ts` the words.
 `setFolder` resolves `{ ok, settings | reason }`; `setProject({ project: id | ids, on })` changes all of them or none.
 
 ## Numbers: `numbers/`

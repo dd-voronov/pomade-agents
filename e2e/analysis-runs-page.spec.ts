@@ -30,13 +30,14 @@ import {
   type LanguageFind,
   type ListItem,
   type MarkParams,
-  type NextAnswer,
+  type NextPrinted,
   type RunStarted,
   type RunTold,
   type SourceRef,
   type StepTold,
   type StreamState,
 } from "../src/shared/analysis-runs.ts";
+import { FIRST_MODELS } from "../src/shared/analysis-models.ts";
 import { ANALYSIS_AGAIN_METHOD, ANALYSIS_RUN_METHOD, ANALYSIS_SCHEDULE_METHOD, type AnalysisSchedule, type ReadingTold } from "../src/shared/analysis-starting.ts";
 import { DEFAULT_GRAPH_FOLDER, SETTINGS_GRAPH_METHOD, type GraphSettings } from "../src/shared/graph-settings.ts";
 import { ANALYSIS_ADD_DOCUMENT_METHOD, ANALYSIS_DOCUMENTS_METHOD, type AddDocumentParams, type DocumentTold } from "../src/shared/language.ts";
@@ -47,6 +48,7 @@ import type { Spent } from "../src/shared/usage-by-day.ts";
 import { apiServed, expect, tabFrameElement, test, type Shell } from "./fixtures.ts";
 import { brokenTokens } from "./tokens-shown.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
+import { firstIn } from "./given-works.ts";
 
 const ARTIFACTS = fileURLToPath(new URL("./artifacts", import.meta.url));
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -133,8 +135,8 @@ const RUNNING = runTold({ run: 8, startedAt: at(18, 15, 36), endedAt: null, ende
 
 const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null): KnowledgeFind => ({ id, piece: 1, reading: 1, find: `s${id}`, type: "fact", text: "A piece", quote: "A quote", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, target: null, verdictReason: null, signal: null, graph: null, mark: null });
 const said = (id: number, type: LanguageFind["type"], quote: string, finding: string, situation: string): LanguageFind => ({ id, reading: 1, type, language: "en", line: 1, saidAt: null, quote, context: null, finding, situation, habit: null, times: 1, draft: null, mark: null });
-const step = (work: number, of: Stream, name: string, minutes: number, spent: number, patch: Partial<StepTold> = {}): StepTold => ({ work, run: 7, stream: of, step: name, piece: 1, state: "done", startedAt: at(18, 3), endedAt: at(18, 3, minutes), failure: null, skill: "1.4", spent: tokens(spent), ...patch });
-const reading = (of: Stream, through = 1): ReadingTold => ({ stream: of, number: 1, askedAt: null, pieces: { from: 1, through }, begunAt: at(18, 3), endedAt: at(18, 4), skills: {}, graphs: [] });
+const step = (work: number, of: Stream, name: string, minutes: number, spent: number, patch: Partial<StepTold> = {}): StepTold => ({ work, run: 7, stream: of, step: name, piece: 1, state: "done", startedAt: at(18, 3), endedAt: at(18, 3, minutes), failure: null, skill: "1.4", model: null, ms: minutes * 60_000, spent: tokens(spent), ...patch });
+const reading = (of: Stream, through = 1): ReadingTold => ({ stream: of, number: 1, askedAt: null, pieces: { from: 1, through }, begunAt: at(18, 3), endedAt: at(18, 4), skills: {}, models: {}, graphs: [] });
 
 /** What the page can ask about, and what it asked for. */
 class Backend {
@@ -186,11 +188,11 @@ class Backend {
       ...base,
       knowledge: [find(1, "keep", "new"), find(2, "keep", "repeat"), find(3, "keep", "contradicts"), find(4, "drop")],
       readings: [reading("knowledge"), reading("language")],
-      steps: [step(1, "knowledge", "extract", 12, 150_000), step(2, "knowledge", "review", 4, 50_000), step(3, "knowledge", "merge", 3, 25_000, { spent: null }), step(4, "language", "language", 2, 8_000)],
+      steps: [step(1, "knowledge", "extract", 12, 150_000, { model: "claude-sonnet-5" }), step(2, "knowledge", "review", 4, 50_000), step(3, "knowledge", "merge", 3, 25_000, { spent: null }), step(4, "language", "language", 2, 8_000)],
     };
   }
   async serve(): Promise<this> {
-    const schedule = { noRunner: null, sessions: job(true), work: job(false), sessionsPerRun: 10, aim: "speed", off: null } satisfies AnalysisSchedule;
+    const schedule = { noRunner: null, sessions: job(true), work: job(false), sessionsPerRun: 10, aim: "speed", models: FIRST_MODELS, agents: 4, off: null } satisfies AnalysisSchedule;
     const suggestion = { id: 1, title: "Read aloud", text: "Read aloud", ownText: null, project: null, strength: "strong", optimisedFor: "speed", state: "new", madeAt: SINCE, since: SINCE, refused: null, sessions: ["tiles", "tiles"] } satisfies SuggestionTold;
     const accepted = ({ sources }: { sources: SourceRef[] }): object => ({ sources: sources.map((source) => ({ source, asked: ["knowledge"], why: null })) });
     const answers: Record<string, (params: never) => unknown> = {
@@ -398,7 +400,7 @@ test.describe("every state", () => {
     const steps = row(tab, "tiles").getByTestId("step");
     await expect(steps).toHaveCount(6);
     await expect(steps.locator("td:nth-child(2)")).toHaveText(["1 part to read", "Times, tests, sub-agents", "4 pieces found", "Dropped 1", "1 new · 1 repeat · 1 contradicts one", "0 finds"]);
-    await expect(steps.nth(2).locator("td")).toHaveText([/Knowledge/, /4 pieces found/, "Knowledge 1.4", "12m", "150K (52.5M)"]);
+    await expect(steps.nth(2).locator("td")).toHaveText([/Knowledge/, /4 pieces found/, "Knowledge 1.4 · sonnet-5", "12m", "150K (52.5M)"]);
     await expect(steps.nth(4).locator("td").last()).toHaveText("—");
     const words = "150K new: what you and the agent added to the conversation\n52.5M cached: the same text read again on each turn, at a small part of the price";
     await expect(steps.nth(2).getByTestId("tokens")).toHaveAttribute("title", words);
@@ -800,11 +802,11 @@ test.describe("over the built backend", () => {
       merge: { verdicts: [] },
     };
     for (const [name, result] of Object.entries(results)) {
-      const { assignment } = await as<NextAnswer>(["next", "--run", String(run)]);
-      expect(assignment).toMatchObject({ step: name });
+      const { work, step } = firstIn(await as<NextPrinted>(["next", "--run", String(run)]));
+      expect(step).toBe(name);
       await expect(talk).toHaveAttribute("data-state", "running");
       await expect(talk.getByTestId("run-say")).toContainText({ extract: "Knowledge", review: "Review", merge: "Merge" }[name] ?? "");
-      await as(["hand-in", "--work", String(assignment?.work), "--skill", "1.0"], JSON.stringify(result));
+      await as(["hand-in", "--work", work, "--skill", "1.0"], JSON.stringify(result));
     }
     await as(["end", "--run", String(run)]);
     await expect(tab.getByTestId("last-run")).toHaveText(/^Last run today, \d\d:\d\d: 1 session/);
