@@ -351,6 +351,7 @@ test.describe("every state", () => {
     // Undo of the toast puts the mark back, with its note.
     await tab.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
     await expect(finds.first().getByTestId("wrong-note")).toContainText("Marked as wrong: I meant it");
+    await expect(toastText(tab)).toHaveText("Marked as wrong");
     const marked = { kind: "language", id: 1, wrong: true, note: "I meant it" };
     const back = { kind: "language", id: 1, wrong: false };
     expect(backend.asked(ANALYSIS_MARK_METHOD)).toEqual([marked, back, back, marked].map((params) => ["mark", params]));
