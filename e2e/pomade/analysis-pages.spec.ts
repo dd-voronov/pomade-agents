@@ -166,7 +166,10 @@ test.describe("the pages of the analysis in Pomade", () => {
     await page().getByTestId("view-analysis").click();
     const graph = await goTo("graph");
     await expect(graph.getByTestId("piece-row")).toHaveCount(2);
+    // The graph has no entity for either project: they are called as in Pomade.
+    await expect(graph.getByTestId("piece-row").filter({ hasText: "No question of a quiz" })).toContainText("Beta");
     const piece = graph.getByTestId("piece-row").filter({ hasText: "The questions of a quiz are read aloud." });
+    await expect(piece).toContainText("Alpha");
     await piece.click();
     const node = graph.getByTestId("node");
     await expect(node.getByTestId("node-text")).toContainText("The questions of a quiz are read aloud.");
@@ -205,6 +208,9 @@ test.describe("the pages of the analysis in Pomade", () => {
         : { suggestions: [] }));
     await desk.told(id, `analysis end --run ${run}`);
     await desk.order(id, "done");
+
+    // Both agents that led a run are still open, each called by what it did.
+    for (const name of ["Session analysis", "How we work"]) await expect(desk.panel.getByTestId("live-row-name").filter({ hasText: name })).toHaveCount(1);
 
     const card = suggestions.getByTestId("suggestion").filter({ hasText: "Read aloud first" });
     await card.getByTestId("card-toggle").click();
