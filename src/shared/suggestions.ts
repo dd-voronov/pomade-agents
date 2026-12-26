@@ -87,7 +87,7 @@ export type Suggestions = {
 
 export type SuggestionParams = { id: number };
 export type AcceptParams = { id: number; /** The user's own wording. */ text?: string };
-/** One of the two at least. */
+/** Neither: refused without a reason. */
 export type RefuseParams = { id: number; reason?: string; inDocs?: boolean };
 
 export type ForAgentParams = { /** `null`: those for everywhere. */ project: string | null };

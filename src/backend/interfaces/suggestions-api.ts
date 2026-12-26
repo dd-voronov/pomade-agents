@@ -39,7 +39,6 @@ function listParams(raw: unknown): SuggestionsParams {
 function refuseParams(raw: unknown): RefuseParams {
   const params = paramsOf(raw);
   if (params.inDocs !== undefined && typeof params.inDocs !== "boolean") throw wrong('"inDocs" must be true or false');
-  if (params.reason === undefined && params.inDocs !== true) throw wrong('a refusal needs "reason", or "inDocs": true');
   return { id: wholeOf(params, "id"), ...(params.reason === undefined ? {} : { reason: textOf(params, "reason", NOTE_MAX) }), ...(params.inDocs === undefined ? {} : { inDocs: params.inDocs }) };
 }
 

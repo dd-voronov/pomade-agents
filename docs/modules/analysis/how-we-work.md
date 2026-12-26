@@ -90,7 +90,7 @@ new ──accept──▶ accepted ──apply──▶ applied
 ```
 
 - **Accepting** may carry the user's own wording. It stands beside the agent's, and is what is applied and compared later. Accepting once more changes the wording.
-- **Refusing** needs a reason: free words, `inDocs` ("the documents say it already"), or both. The next agents get it.
+- **Refusing** takes a reason: free words, `inDocs` ("the documents say it already"), or both. The next agents get it. The user may leave it out on the page; the command needs one.
 - **Applying** says that a document has the rule now. The app does not look.
 - **Each step stays** in `suggestion_steps` with its time, also one taken back, so what was accepted when can be counted later.
 

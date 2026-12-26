@@ -70,7 +70,7 @@ test("each area holds its pages and comes back where it was left; the route of e
 
   await tab.getByTestId("view-analysis").click();
   await expect(pages).toHaveText(["Suggestions", "Graph", "Runs"]);
-  await expect(tab.getByRole("heading", { name: "Suggestions" })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Suggestions", exact: true })).toBeVisible();
   await expect.poll(() => routeOf(pomade)).toBe("analysis/suggestions");
   for (const name of ["Graph", "Runs"]) {
     await tab.getByTestId(`page-analysis-${name.toLowerCase()}`).click();
@@ -111,7 +111,7 @@ test("a route opens its page, with a target too; one nobody knows falls back", a
 test("Live now's third button opens the Analysis, and a second click focuses it", async ({ page, openShell, pomade }) => {
   const { panel, tabFrame } = await openShell(page);
   await panel.getByTestId("open-analysis").click();
-  await expect(tabFrame("alpha").getByRole("heading", { name: "Suggestions" })).toBeVisible();
+  await expect(tabFrame("alpha").getByRole("heading", { name: "Suggestions", exact: true })).toBeVisible();
   expect(pomade.fake.openedTabs).toEqual([{ kind: "app", projectId: "alpha", route: "analysis/suggestions" }]);
   await panel.getByTestId("open-analysis").click();
   await expect.poll(() => pomade.fake.openedTabs.length).toBe(2);

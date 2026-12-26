@@ -35,6 +35,7 @@ it.each<[string, unknown, unknown[]]>([
   ["analysis.accept", { id: 3, text: " Ask first. " }, ["accept", { id: 3, text: "Ask first." }]],
   ["analysis.refuse", { id: 3, inDocs: true }, ["refuse", { id: 3, inDocs: true }]],
   ["analysis.refuse", { id: 3, reason: "no" }, ["refuse", { id: 3, reason: "no" }]],
+  ["analysis.refuse", { id: 3 }, ["refuse", { id: 3 }]],
   ["analysis.apply", { id: 3 }, ["apply", 3]],
   ["analysis.takeBack", { id: 3 }, ["takeBack", 3]],
   ["analysis.forAgent", { project: null }, ["forAgent", null]],
@@ -71,8 +72,8 @@ it.each<[string, unknown]>([
   ["analysis.suggestions", { project: 1 }],
   ["analysis.suggestion", {}],
   ["analysis.accept", { id: 3, text: " " }],
-  ["analysis.refuse", { id: 3 }],
-  ["analysis.refuse", { id: 3, inDocs: false }],
+  ["analysis.refuse", { id: 3, reason: " " }],
+  ["analysis.refuse", { id: 3, inDocs: "yes" }],
   ["analysis.forAgent", {}],
 ])("%s refuses %j", async (method, params) => {
   await expect(call(method, params)).rejects.toMatchObject({ code: "invalid-params" });

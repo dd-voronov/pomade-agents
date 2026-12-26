@@ -2125,7 +2125,7 @@ What the stream `work` suggests for the user's agreement docs, and what the user
 | `analysis.suggestions` | `{ states?, project?, session?, limit? }` → `{ suggestions, totals, waiting, lastRun, running }`, the newest first. `project: null`: those for everywhere. `session`: those with a proof from it. `limit` 200, at most 5000. `totals`: per state, of that project and session. `waiting`: `{ project, sessions, failed? }[]`, what the next run would cover. `lastRun`, `running`: runs of this stream |
 | `analysis.suggestion` | `{ id }` → `Suggestion`: `why`, `proof`, `unlike`, `steps`, `run` and `skill` beside what the list has |
 | `analysis.accept` | `{ id, text? }` → `Suggestion`. `text`: the user's own wording, kept as `ownText` beside `text` |
-| `analysis.refuse` | `{ id, reason?, inDocs? }`, one of the two at least → `Suggestion` |
+| `analysis.refuse` | `{ id, reason?, inDocs? }` → `Suggestion`; with neither, the user gave no reason. The command asks for one |
 | `analysis.apply` · `analysis.takeBack` | `{ id }` → `Suggestion`: a document has it now · the last step undone |
 | `analysis.forAgent` | `{ project }`, `null` for everywhere → `{ project, ids, text }`: the accepted ones not applied yet, as Markdown for the agent that puts them into the documents; none: `text` is empty |
 

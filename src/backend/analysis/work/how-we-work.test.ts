@@ -366,6 +366,9 @@ describe("what the user makes of a suggestion", () => {
     expect(rig.service.refuse({ id: 1, inDocs: true })).toMatchObject({ state: "refused", refused: { reason: null, inDocs: true } });
     expect(rig.service.refuse({ id: 1, inDocs: true, reason: "In the test rules" })).toMatchObject({ refused: { reason: "In the test rules", inDocs: true }, steps: [{}, {}] });
     expect(() => rig.service.accept({ id: 1 })).toThrow("take that back first");
+    rig.service.takeBack(1);
+    rig.service.takeBack(1);
+    expect(rig.service.refuse({ id: 1 })).toMatchObject({ state: "refused", refused: { reason: null, inDocs: false } });
   });
 
   it("is told as a change, and only when something changed", async () => {
