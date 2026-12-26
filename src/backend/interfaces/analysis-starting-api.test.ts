@@ -5,14 +5,16 @@ import { expect, it } from "vitest";
 import { analysisStartingHandlers, type AnalysisStarting } from "./analysis-starting-api.ts";
 
 const echo = new Proxy({}, { get: (_, name) => (...given: unknown[]) => [name, ...given] });
-const starting = { service: echo, runNow: echo, schedules: echo } as unknown as AnalysisStarting;
+const starting = { service: echo, runNow: echo, leads: echo, schedules: echo } as unknown as AnalysisStarting;
 const call = async (method: string, params?: unknown, from: AnalysisStarting | null = starting): Promise<unknown> => analysisStartingHandlers(from)[method]?.(params as never, { from: "pomade-agents" });
 const source = { kind: "session", id: "a" };
 
 it.each<[string, unknown, unknown[]]>([
   ["analysis.again", { sources: [source], streams: ["knowledge"] }, ["again", { sources: [source], streams: ["knowledge"] }]],
   ["analysis.run", undefined, ["run", {}]],
-  ["analysis.run", { what: "work", sources: [{ kind: "project", id: "p" }], again: true, aim: "tokens", agent: "claude", background: true, more: 1 }, ["run", { what: "work", sources: [{ kind: "project", id: "p" }], again: true, aim: "tokens", agent: "claude", background: true }]],
+  ["analysis.run", { what: "work", sources: [{ kind: "project", id: "p" }], again: true, aim: "tokens", agent: "claude", more: 1 }, ["run", { what: "work", sources: [{ kind: "project", id: "p" }], again: true, aim: "tokens", agent: "claude" }]],
+  ["analysis.leads", undefined, ["read"]],
+  ["analysis.stop", { lead: "lead:1" }, ["stop", "lead:1"]],
   ["analysis.schedule", undefined, ["read"]],
   ["analysis.setSchedule", { what: "sessions", on: false, schedule: { daily: { at: "3:00" } }, sessionsPerRun: 100, more: 1 }, ["set", { what: "sessions", on: false, schedule: { daily: { at: "3:00" } }, sessionsPerRun: 100 }]],
   ["analysis.setSchedule", { what: "sessions", models: { lead: "opus" }, agents: 10 }, ["set", { what: "sessions", models: { lead: "opus" }, agents: 10 }]],
@@ -26,7 +28,8 @@ it.each<[string, unknown, unknown[]]>([
 it.each<[string, unknown]>([
   ["analysis.again", {}],
   ["analysis.run", { what: "facts" }],
-  ["analysis.run", { background: "yes" }],
+  ["analysis.stop", {}],
+  ["analysis.stop", { lead: 1 }],
   ["analysis.run", { sources: [] }],
   ["analysis.setSchedule", { on: true }],
   ["analysis.setSchedule", { what: "sessions" }],

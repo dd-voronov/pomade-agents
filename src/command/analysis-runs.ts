@@ -86,8 +86,12 @@ A piece of work, by the agent that does it:
 Starting a run:
   run [--for sessions|work] [--limit <n>|all] [--session <id>]… [--again] [--aim <aim>]
       [--agent <id>]
-                      open an agent tab that leads a run now: over what waits, or over
-                      the ones that are named (--document and --project as with start)
+                      start an agent that leads a run now, with no tab: over what waits,
+                      or over the ones that are named (--document and --project as with
+                      start). "Open" in the app shows it
+  leads               the agents that lead runs now, and how the last ones ended
+  stop --lead <id>    end such an agent, as "leads" names it. What it handed in stays, and
+                      the next run takes the rest
   schedule [--for sessions|work] [--on | --off] [--limit <n>|all] [--aim ${AIMS.join("|")}]
            [--every 30m|2h[@9:00-19:00] | --daily <times> | --weekly <days>@<times> |
             --monthly <days>@<times>] [--only weekdays|weekends]

@@ -14,7 +14,9 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
+import { useClaudeInShell } from "../harness/stand-in-claude.ts";
 import type { SessionFacts, Stream } from "../src/shared/analysis.ts";
+import { ANALYSIS_LEADS_METHOD, ANALYSIS_STOP_METHOD, type LeadTold, type StopLeadParams } from "../src/shared/analysis-leads.ts";
 import {
   ANALYSIS_ASK_METHOD,
   ANALYSIS_CHANGED_EVENT,
@@ -144,6 +146,7 @@ class Backend {
   documents = DOCUMENTS;
   lastRun: RunTold | null = runTold();
   running: RunTold[] = [];
+  leads: LeadTold[] = [];
   next: string | null = at(19, 3);
   skillNotes: string[] = [];
   /** Of a session's results. */
@@ -200,6 +203,11 @@ class Backend {
       [ANALYSIS_RESULTS_METHOD]: (source: SourceRef) => this.results(source),
       [ANALYSIS_GLANCE_METHOD]: ({ id }: SourceRef) => ({ item: this.items.find(({ source }) => source.id === id) ?? null, gave: { pieces: 3, language: 0, suggestions: 1, notes: 0 }, failedAt: null, left: [], since: SINCE, next: this.next }) satisfies AnalysisGlance,
       [ANALYSIS_DOCUMENTS_METHOD]: () => ({ folder: "/Users/me/Workspace/documents", shown: "documents", documents: this.documents }),
+      [ANALYSIS_LEADS_METHOD]: () => ({ leads: this.leads }),
+      [ANALYSIS_STOP_METHOD]: ({ lead }: StopLeadParams) => {
+        this.leads = this.leads.map((one) => (one.lead === lead ? { ...one, ended: { at: NOW.toISOString(), state: "stopped-by-you", reason: null } } : one));
+        return { leads: this.leads };
+      },
       [ANALYSIS_SCHEDULE_METHOD]: () => schedule,
       [SUGGESTIONS_METHOD]: () => ({ suggestions: [suggestion], totals: { new: 1, accepted: 0, applied: 0, refused: 0 }, waiting: [], unread: { sessions: 0, failed: 0, why: null }, lastRun: null, running: null }),
       [SETTINGS_GRAPH_METHOD]: () => ({ off: null, folder: { path: "/Users/me/Workspace/Projects/atlas/data", shown: "Projects/atlas/data/" }, usual: false, state: this.graph, problem: this.graph === "refused" ? "It holds other files." : null, signals: 0, entities: 0, links: 0 }) satisfies GraphSettings,
@@ -208,7 +216,7 @@ class Backend {
       [ANALYSIS_ASK_METHOD]: accepted,
       [ANALYSIS_AGAIN_METHOD]: accepted,
       [ANALYSIS_RETRY_METHOD]: accepted,
-      [ANALYSIS_RUN_METHOD]: () => ({ tabId: "tab-1", launch: { agentId: "claude", projectId: "__workspace__", mode: "normal", prompt: "" }, left: [], sources: [] }),
+      [ANALYSIS_RUN_METHOD]: () => ({ lead: "lead:1", launch: { agentId: "claude", mode: "normal", prompt: "" }, left: [], sources: [] }),
       [ANALYSIS_MARK_METHOD]: async ({ id, wrong, note }: MarkParams) => {
         // The graph is written first and told of, and only then the mark is kept.
         await this.beforeMark();
@@ -372,7 +380,7 @@ test.describe("every state", () => {
     // A row's own button does what it did, and nothing else.
     const labels = row(tab, "labels");
     await labels.getByTestId("try-again").click();
-    await expect(toastText(tab)).toHaveText("An agent reads it, in a tab of the Workspace.");
+    await expect(toastText(tab)).toHaveText("An agent works on it. “Open” shows it.");
     await expect(labels.getByTestId("run-details")).toHaveAttribute("aria-expanded", "false");
 
     // A row with no steps yet has nothing to open.
@@ -493,15 +501,15 @@ test.describe("every state", () => {
   test("Run now, Analyze and Try again start an agent, or say why not and keep the session first in line", async ({ page, openShell, pomade }) => {
     const tab = await openRuns(page, openShell, pomade, 1440);
     await tab.getByTestId("run-now").click();
-    await expect(toastText(tab)).toHaveText("An agent reads what waits, in a tab of the Workspace.");
-    expect(backend.asked(ANALYSIS_RUN_METHOD)).toEqual([["run", { background: true }]]);
+    await expect(toastText(tab)).toHaveText("An agent works on what waits. “Open” shows it.");
+    expect(backend.asked(ANALYSIS_RUN_METHOD)).toEqual([["run", {}]]);
     backend.calls.length = 0;
     const asked = (): unknown[] => backend.asked(ANALYSIS_ASK_METHOD, ANALYSIS_RUN_METHOD, ANALYSIS_AGAIN_METHOD, ANALYSIS_RETRY_METHOD);
     const of = (id: string): object => ({ kind: "session", id });
 
     await row(tab, "seating").getByTestId("run-one").click();
-    await expect(toastText(tab)).toHaveText("An agent reads it, in a tab of the Workspace.");
-    expect(asked()).toEqual([["ask", { sources: [of("seating")] }], ["run", { sources: [of("seating")], background: true }]]);
+    await expect(toastText(tab)).toHaveText("An agent works on it. “Open” shows it.");
+    expect(asked()).toEqual([["ask", { sources: [of("seating")] }], ["run", { sources: [of("seating")]}]]);
 
     backend.refuses.set(ANALYSIS_RUN_METHOD, "Runner is running this analysis already");
     await row(tab, "voices").getByTestId("try-again").click();
@@ -521,7 +529,53 @@ test.describe("every state", () => {
     backend.calls.length = 0;
     await row(tab, "invoice").getByTestId("run-one").click();
     await expect(toastText(tab)).toHaveText("It is first in line. A run is on already: run 8");
-    expect(asked()).toEqual([["ask", { sources: [of("invoice")] }], ["run", { sources: [of("invoice")], background: true }]]);
+    expect(asked()).toEqual([["ask", { sources: [of("invoice")] }], ["run", { sources: [of("invoice")]}]]);
+  });
+
+  test("a run that works, one that waits for the user and one that ended badly say so on their rows, with Open and Stop", async ({ page, openShell, pomade }) => {
+    const sources = [{ kind: "session" as const, id: "avatars" }, { kind: "session" as const, id: "seating" }];
+    const works: LeadTold = { lead: "lead:1", app: "pomade-agents", what: "sessions", run: 8, session: "its-session", sources, startedAt: at(18, 15, 36), waitsSince: null, ended: null };
+    backend.running = [RUNNING];
+    backend.lastRun = RUNNING;
+    backend.leads = [works];
+    const tab = await openRuns(page, openShell, pomade, 1440);
+    const shoot = async (name: string): Promise<void> => {
+      for (const theme of ["light", "dark"] as const) {
+        pomade.fake.setTheme(theme);
+        await page.screenshot({ path: join(ARTIFACTS, `analysis-runs-lead-${name}-${theme}.png`), animations: "disabled" });
+      }
+    };
+    await expect(row(tab, "seating").getByTestId("run-say")).toHaveText("An agent has it");
+    await expect(row(tab, "invoice").getByTestId("open-lead")).toHaveCount(0);
+    const open = row(tab, "avatars").getByTestId("open-lead");
+    await expect(open).toHaveText("Open");
+    await expect(open).toHaveAttribute("title", "Open session in a new tab");
+    await shoot("works");
+    await open.click();
+    await expect.poll(() => pomade.fake.openedTabs.at(-1)).toMatchObject({ kind: "attached", session: { app: "pomade-agents", session: "lead:1" }, title: "Session analysis" });
+    await expect(tab.getByTestId("run-opened")).toHaveCount(0);
+    // The same session again: Pomade brings its tab to the front.
+    await tab.getByTestId("open-run").click();
+    await expect.poll(() => pomade.fake.openedTabs.map((one) => (one.kind === "attached" ? one.session.session : one.kind))).toEqual(["lead:1", "lead:1"]);
+
+    backend.leads = [{ ...works, waitsSince: at(18, 15, 40) }];
+    await backend.changed();
+    await expect(row(tab, "avatars").getByTestId("run-say")).toContainText("Needs you");
+    await expect(tab.getByTestId("last-run")).toContainText("Needs you · Open");
+    await shoot("waits");
+
+    await tab.getByTestId("stop-run").click();
+    await expect(toastText(tab)).toHaveText("The run is stopped. What was handed in stays, and the next run takes the rest.");
+    await expect(tab.getByTestId("open-lead")).toHaveCount(0);
+    await expect(tab.getByTestId("run-now")).toBeVisible();
+
+    backend.running = [];
+    backend.lastRun = { ...RUNNING, endedAt: at(18, 15, 50), endedHow: "closed" };
+    backend.leads = [{ ...works, ended: { at: at(18, 15, 50), state: "failed", reason: "the agent waited an hour for you" } }];
+    await backend.changed();
+    await expect(row(tab, "seating").getByTestId("run-say")).toHaveText("Not finished: the agent waited an hour for you.");
+    await expect(tab.getByText("The last run did not finish: the agent waited an hour for you.")).toBeVisible();
+    await shoot("ended-badly");
   });
 
   test("any session is found among hundreds and chosen by the keyboard, one that runs too", async ({ page, openShell, pomade }) => {
@@ -544,7 +598,7 @@ test.describe("every state", () => {
     await menu.getByTestId("analyze-menu-search").fill("one place under");
     await expect(menu.getByRole("menuitem")).toContainText("analyzed, reads it again");
     await page.keyboard.press("Enter");
-    await expect(toastText(tab)).toHaveText("An agent reads it, in a tab of the Workspace.");
+    await expect(toastText(tab)).toHaveText("An agent works on it. “Open” shows it.");
     expect(backend.asked(ANALYSIS_AGAIN_METHOD, ANALYSIS_ASK_METHOD)).toEqual([["again", { sources: [{ kind: "session", id: "twonames" }] }]]);
   });
 
@@ -616,7 +670,7 @@ test.describe("every state", () => {
     await tab.getByTestId("skill-notes").click();
     await expect(tab.getByTestId("skill-notes-list")).toHaveText("You changed the skill analysis-merge, so its newer version 1.5 is not in use.");
     await tab.getByTestId("try-now").click();
-    await expect(toastText(tab)).toContainText("An agent reads what waits");
+    await expect(toastText(tab)).toContainText("An agent works on what waits.");
     await tab.getByTestId("graph-refused").getByRole("button").click();
     await expect.poll(() => pomade.fake.appTabs[0]?.route).toBe("settings");
   });
@@ -768,6 +822,7 @@ test.describe("over the built backend", () => {
         const cwd = projectFolder(sandbox, "alpha");
         await claudeSession(sandbox, TALK, prompt(SAID, THEN, cwd) + answer({ model: "claude-opus-5-6", input: 10, at: THEN, cwd, text: "The app reads each question aloud now." }));
         await mkdir(join(sandbox.workspace, "Knowledge"), { recursive: true });
+        await useClaudeInShell(sandbox);
       },
     },
   });
@@ -792,8 +847,12 @@ test.describe("over the built backend", () => {
     await expect(talk.getByTestId("run-say")).toHaveText(/^Done today, \d\d:\d\d$/);
 
     await tab.getByTestId("run-now").click();
-    await expect(toastText(tab)).toContainText("An agent reads what waits");
-    expect(pomade.fake.openedAgentTabs).toEqual([expect.objectContaining({ projectId: "__workspace__", agentId: "claude" })]);
+    await expect(toastText(tab)).toContainText("An agent works on what waits.");
+    expect(pomade.fake.openedAgentTabs).toEqual([]);
+    await expect(tab.getByTestId("last-run")).toContainText("An agent starts · Open");
+    await tab.getByTestId("stop-run").click();
+    await expect(toastText(tab)).toContainText("The run is stopped.");
+    await expect(tab.getByTestId("last-run")).toHaveText("No run yet");
 
     const { run } = await as<RunStarted>(["start", "--stream", "knowledge"]);
     const results: Record<string, unknown> = {

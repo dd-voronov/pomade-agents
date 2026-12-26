@@ -59,6 +59,8 @@ export interface LeadStore {
   remove(id: string): Promise<void>;
   /** Write what was changed in them; resolves once it is on disk. */
   save(): Promise<void>;
+  /** Resolves once all that was saved is on disk. */
+  written(): Promise<void>;
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -123,5 +125,6 @@ export async function openLeadStore(stateDir: string, log: (line: string) => voi
       return save();
     },
     save,
+    written: () => writing,
   };
 }

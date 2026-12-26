@@ -14,6 +14,8 @@ import type { BackendProcess } from "../harness/backend-process.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
+import { useClaudeInShell } from "../harness/stand-in-claude.ts";
+import { ANALYSIS_LEADS_METHOD, type LeadTold, type Leads } from "../src/shared/analysis-leads.ts";
 import { ANALYSIS_ASK_METHOD, ANALYSIS_LIST_METHOD, type AnalysisList, type NextPrinted, type RunStarted, type SourceState } from "../src/shared/analysis-runs.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SETTINGS_SET_LANGUAGE_METHOD } from "../src/shared/language.ts";
@@ -73,6 +75,7 @@ test.use({
   seed: {
     async into(sandbox) {
       const cwd = projectFolder(sandbox, "alpha");
+      await useClaudeInShell(sandbox);
       const said = (texts: readonly string[]): string => texts.map((text, i) => prompt(text, AT(i * 10), cwd) + answer({ model: "claude-opus-5-6", input: 40_000, at: AT(i * 10 + 5), cwd, text: "It is done now." })).join("");
       await claudeSession(sandbox, TALK, said(SAID));
       await claudeSession(sandbox, SECOND, said(["Go on, please"]));
@@ -384,6 +387,7 @@ test("Analyze now starts an agent from the panel and from the menu of a row; whi
   const tab = tabFrame("alpha");
   const row = (id: string) => tab.locator(`[data-session-id="${id}"]`).first();
   const item = (name: string | RegExp) => tab.getByRole("menuitem", { name });
+  const leads = async (): Promise<LeadTold[]> => ((await pomade.fake.callApi(ANALYSIS_LEADS_METHOD, {})) as Leads).leads;
 
   await expect(row(open)).toBeVisible();
   expect(glances()).toBe(0);
@@ -391,16 +395,15 @@ test("Analyze now starts an agent from the panel and from the menu of a row; whi
   await expect(item("Analyze now")).toBeVisible();
   await tabFrameElement(page, "alpha").screenshot({ path: join(ARTIFACTS, "results-row-menu.png") });
   await item("Analyze now").click();
-  await expect(tab.getByRole("status")).toContainText("An agent reads it, in a tab of the Workspace.");
-  expect(pomade.fake.openedAgentTabs).toHaveLength(1);
-  expect(pomade.fake.openedAgentTabs[0]?.prompt).toContain(`pomade-agents analysis start --session ${open}`);
+  await expect(tab.getByRole("status")).toContainText("An agent works on it. “Open” in Analysis › Runs shows it.");
+  expect(await leads()).toMatchObject([{ what: "sessions", sources: [{ kind: "session", id: open }], ended: null }]);
 
   // The agent was asked for already, so the next session takes its turn.
   at.show(TALK);
   await part(tab).getByTestId("analyze-now").click();
   await expect(tab.getByRole("status")).toContainText("It is first in line. An agent was started for this already, and begins its run in a moment");
   await expect(part(tab).getByTestId("results-none")).toContainText("You asked for it.");
-  expect(pomade.fake.openedAgentTabs).toHaveLength(1);
+  expect(await leads()).toHaveLength(1);
 
   // Closed, the part asks for its line and nothing else; the finds are asked for when it opens.
   expect(glances()).toBeGreaterThan(0);

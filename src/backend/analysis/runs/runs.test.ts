@@ -278,6 +278,23 @@ describe("work", () => {
     expect(await rig.service.list({ kinds: ["project"] })).toMatchObject({ totals: { waiting: 0 }, items: [], lastRun: null, running: [] });
   });
 
+  it("of an agent that was ended for no fault of its own is given out as often as if it had not been tried", async () => {
+    await rig.put(ID, TALK);
+    for (let i = 0; i < 5; i += 1) {
+      const { run } = await rig.service.start({ session: LEADER });
+      await given(rig.service, run);
+      rig.service.sessionEnded(LEADER, true);
+      expect((await rig.service.list({})).lastRun).toMatchObject({ run, endedHow: "closed", steps: { stopped: 1 } });
+    }
+    expect((await item())?.state).toBe("waiting");
+    for (let i = 0; i < 5; i += 1) {
+      const { run } = await rig.service.start({ session: LEADER });
+      if ((await rig.service.next({ run })).then !== "do") break;
+      rig.service.sessionEnded(LEADER);
+    }
+    expect((await item())?.state).toBe("failed");
+  });
+
   it("of an agent that is gone is given out again, and one that comes back late counts only when nobody has it", async () => {
     await rig.put(ID, TALK);
     const first = await rig.service.start({ session: LEADER });

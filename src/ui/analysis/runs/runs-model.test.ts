@@ -4,7 +4,8 @@ import type { AnalysisList, ListItem, RunTold, SourceRef, StreamState } from "..
 import type { DocumentTold } from "../../../shared/language.ts";
 import { testSession, testSummary } from "../../../shared/test-sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
-import { hasSteps, lastRunOf, nextRunText, offeredSessions, olderDone, rowsByState, sayOf, stoppedShort, suggestionsBySession, titleOf } from "./runs-model.ts";
+import type { LeadTold } from "../../../shared/analysis-leads.ts";
+import { badEndOf, hasSteps, lastRunOf, leadOfRow, nextRunText, offeredSessions, olderDone, rowsByState, sayOf, stoppedShort, suggestionsBySession, titleOf } from "./runs-model.ts";
 
 const NOW = new Date(2026, 11, 26, 12, 0);
 const at = (day: number, hour = 9): string => new Date(2026, 11, day, hour).toISOString();
@@ -15,6 +16,36 @@ const document = (patch: Partial<DocumentTold> = {}): DocumentTold => ({ name: "
 const spent = (tokens: number, costUsd: number | null): Spent => ({ tokens: { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }) as Spent;
 const run = (patch: Partial<RunTold> = {}): RunTold => ({ run: 1, session: null, streams: ["knowledge"], options: {}, startedAt: at(26, 3), endedAt: at(26, 4), endedHow: "ended", sources: { session: 8 }, steps: { done: 20, failed: 0, stopped: 0, running: 0 }, spent: null, ...patch });
 const say = (one: ListItem, of = testSession({ id: "a" }), suggestions = 0): string => sayOf(one, of, suggestions, NOW);
+
+const lead = (patch: Partial<LeadTold> = {}): LeadTold => ({ lead: "lead:1", app: "pomade-agents", what: "sessions", run: 2, session: "s", sources: [session("a")], startedAt: at(26, 10), waitsSince: null, ended: null, ...patch });
+const badly = lead({ ended: { at: at(26, 11), state: "failed", reason: "the agent waited an hour for you" } });
+
+describe("the agent that works on a row", () => {
+  it("is there while it goes on, on what it has and what still waits", () => {
+    const works = [lead()];
+    expect(leadOfRow(item(), works)?.lead).toBe("lead:1");
+    expect(leadOfRow(item({ source: session("b") }), works)).toBeNull();
+    expect(leadOfRow(item({ state: "analysed", streams: [stream({ state: "analysed" })] }), works)).toBeNull();
+    expect(leadOfRow(item(), [badly])).toBeNull();
+  });
+
+  it("is told of in the row's line: that it starts, has it, needs you, or did not finish", () => {
+    const line = (one: LeadTold | null, bad: string | null = null): string => sayOf(item(), testSession({ id: "a" }), 0, NOW, one, bad);
+    expect(line(lead({ run: null }))).toBe("The agent starts");
+    expect(line(lead())).toBe("An agent has it");
+    expect(line(lead({ waitsSince: at(26, 11) }))).toMatch(/^Needs you .*11:00 · An agent has it$/);
+    expect(line(null, badly.ended?.reason ?? null)).toBe("Not finished: the agent waited an hour for you.");
+  });
+
+  it("is told of as one that ended badly until another run came or it was the user who stopped it", () => {
+    expect(badEndOf([badly], run({ run: 2 }))?.reason).toBe("the agent waited an hour for you");
+    expect(badEndOf([badly], run({ run: 3 }))).toBeNull();
+    expect(badEndOf([{ ...badly, run: null }], run({ startedAt: at(26, 3) }))?.reason).toBe("the agent waited an hour for you");
+    expect(badEndOf([{ ...badly, run: null }], run({ startedAt: at(26, 11) }))).toBeNull();
+    expect(badEndOf([badly, lead({ lead: "lead:2" })], null)).toBeNull();
+    expect(badEndOf([lead({ ended: { at: at(26, 11), state: "stopped-by-you", reason: null } })], null)).toBeNull();
+  });
+});
 
 describe("the rows by state", () => {
   it("follow the project, a document and what belongs to none being the Workspace's", () => {

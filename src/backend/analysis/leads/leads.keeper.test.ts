@@ -10,8 +10,8 @@ import { connectKeeper } from "pomade-kit/node";
 import { POMADE_ENV } from "pomade-kit/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createSandbox, type Sandbox } from "../../../../harness/sandbox.ts";
-import { agentRuns, orderAgent, useStandInClaude } from "../../../../harness/stand-in-claude.ts";
+import { POMADE_HOME, createSandbox, type Sandbox } from "../../../../harness/sandbox.ts";
+import { agentRuns, orderAgent, useClaudeInShell } from "../../../../harness/stand-in-claude.ts";
 import { launchSpec } from "../../roster/launch-spec.ts";
 import { createLiveState } from "../../sessions/live-state.ts";
 import { openKeeper } from "./keeper.ts";
@@ -29,7 +29,7 @@ const lines: string[] = [];
 const open: Leads[] = [];
 
 async function backend(version = "one"): Promise<Leads> {
-  const env: Record<string, string> = { ...sandbox.backendEnv(), POMADE_HOME: join(sandbox.root, "pomade") };
+  const env = sandbox.backendEnv();
   // The keeper gets the environment of the process that starts it, which Pomade makes: here it is the test's own, so the sandbox's is put into it.
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const socketPath = env[POMADE_ENV.keeperSocket] ?? "";
@@ -62,7 +62,7 @@ const start = (leads: Leads): Promise<string> =>
     agent: "claude",
     provider: "claude",
     spec(sessionId) {
-      const built = launchSpec({ command: join(sandbox.root, "stand-ins/claude.sh"), provider: "claude", modes: ["normal"] }, { agent: "claude", mode: "normal", sessionId, prompt: "Lead a run" });
+      const built = launchSpec({ command: "claude", provider: "claude", modes: ["normal"] }, { agent: "claude", mode: "normal", sessionId, prompt: "Lead a run" });
       if (!built.ok) throw new Error(built.problem);
       return built.spec;
     },
@@ -81,9 +81,10 @@ beforeEach(async () => {
   run = null;
   lines.length = 0;
   sandbox = await createSandbox(APP);
-  await mkdir(join(sandbox.root, "pomade/bin"), { recursive: true });
-  await writeFile(join(sandbox.root, "pomade/bin/pomade-agents"), "#!/bin/sh\necho the app\n", { mode: 0o755 });
-  await useStandInClaude(sandbox, [{ id: "claude", store: join(sandbox.home, ".claude") }], []);
+  const bin = join(sandbox.root, POMADE_HOME, "bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, "pomade-agents"), "#!/bin/sh\necho the app\n", { mode: 0o755 });
+  await useClaudeInShell(sandbox);
 });
 afterEach(async () => {
   for (const leads of open.splice(0)) await leads.leave();

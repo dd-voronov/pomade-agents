@@ -14,13 +14,14 @@ import { BUILT_COMMAND } from "../harness/app.ts";
 import { runCommand, shimEnv, shimHome } from "../harness/command-process.ts";
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
+import { useClaudeInShell } from "../harness/stand-in-claude.ts";
 import { ANALYSIS_CONTRADICTIONS_METHOD, ANALYSIS_RETRY_METHOD, ANALYSIS_SETTLE_METHOD, type NextPrinted, type RunStarted } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, ANALYSIS_SET_SCHEDULE_METHOD } from "../src/shared/analysis-starting.ts";
 import { DEFAULT_GRAPH_FOLDER } from "../src/shared/graph-settings.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_SET_STATUS_METHOD, type Session } from "../src/shared/sessions.ts";
 import { SUGGESTIONS_METHOD, SUGGESTION_ACCEPT_METHOD, SUGGESTION_APPLY_METHOD, SUGGESTION_METHOD, SUGGESTION_REFUSE_METHOD, type Suggestions } from "../src/shared/suggestions.ts";
 import { apiServed, expect, tabFrameElement, test, type Shell } from "./fixtures.ts";
-import { NONE_UNREAD, NOW, PROJECTS, day, runTold, sessionId, standIn, suggestion, type StandIn } from "./suggestions-stand-in.ts";
+import { NONE_UNREAD, NOW, PROJECTS, day, runTold, sessionId, standIn, suggestion, workLead, type StandIn } from "./suggestions-stand-in.ts";
 import { answer, claudeSession, projectFolder, prompt } from "./transcripts.ts";
 import { firstIn, readFirst } from "./given-works.ts";
 
@@ -282,14 +283,28 @@ test.describe("over a stand-in for the backend", () => {
     from.failing.clear();
     await run.click();
     await expect(tab.getByTestId("optimize-news")).toHaveText("The agent starts");
-    await expect(run).toBeDisabled();
+    await expect(toast).toContainText("An agent works on it. “Open” shows it.");
+    await expect(run).toHaveCount(0);
     expect(from.calls.filter(({ method }) => method === ANALYSIS_RETRY_METHOD)[0]?.params).toEqual({ sources: [{ kind: "project", id: "atlas" }], streams: ["work"] });
-    expect(from.calls.filter(({ method }) => method === ANALYSIS_RUN_METHOD).at(-1)?.params).toEqual({ what: "work", aim: "tokens", background: true });
+    expect(from.calls.filter(({ method }) => method === ANALYSIS_RUN_METHOD).at(-1)?.params).toEqual({ what: "work", aim: "tokens" });
 
     const now = runTold({ run: 2, endedAt: null, endedHow: null });
     from.runs = { ...from.runs, lastRun: now, running: now };
     await from.changed();
+    from.leads = [workLead({ run: 2 })];
+    await from.changed();
     await expect(tab.getByTestId("optimize-news")).toHaveText("Reads 3 sessions");
+    await tab.getByTestId("open-lead").click();
+    await expect.poll(() => pomade.fake.openedTabs.at(-1)).toMatchObject({ kind: "attached", session: { app: "pomade-agents", session: "lead:1" }, title: "How we work" });
+    await shoot(page, "optimize-running");
+    from.leads = [workLead({ run: 2, waitsSince: NOW.toISOString() })];
+    await from.changed();
+    await expect(tab.getByTestId("optimize-news")).toHaveText("Needs you · Reads 3 sessions");
+    await shoot(page, "optimize-waits");
+    await tab.getByTestId("optimize-stop").click();
+    await expect(toast).toContainText("The run is stopped. What was handed in stays, and the next run takes the rest.");
+    await expect(tab.getByTestId("open-lead")).toHaveCount(0);
+    from.leads = [];
     from.runs = { waiting: [], unread: NONE_UNREAD, lastRun: runTold({ run: 2 }), running: null };
     await from.changed();
     await expect(tab.getByTestId("optimize-news")).toHaveText("No new sessions since the last time");
@@ -444,6 +459,7 @@ const signal = (id: string, value: string): object => ({ id, class: "signal", si
 const link = (one: string, rel: string, to: string): object => ({ from: one, to, rel, evidence: null });
 
 async function seed(sandbox: Sandbox): Promise<void> {
+  await useClaudeInShell(sandbox);
   const cwd = projectFolder(sandbox, "alpha");
   await claudeSession(sandbox, TALK, prompt(SAID, AT, cwd) + answer({ model: "claude-opus-5-6", input: 10, at: AT, cwd, text: "The app reads each question aloud now." }));
   const folder = join(sandbox.workspace, DEFAULT_GRAPH_FOLDER);
@@ -476,8 +492,10 @@ test.describe("through the built backend", () => {
     await expect(tab.getByTestId("contradiction")).toContainText("Choir");
 
     await tab.getByTestId("optimize-run").click();
-    await expect(tab.getByTestId("toast-text")).toHaveText("An agent looks at the sessions now, in a tab of the Workspace");
-    expect(pomade.fake.openedAgentTabs).toEqual([expect.objectContaining({ projectId: "__workspace__" })]);
+    await expect(tab.getByTestId("toast-text")).toHaveText("An agent works on it. “Open” shows it.");
+    expect(pomade.fake.openedAgentTabs).toEqual([]);
+    await tab.getByTestId("optimize-stop").click();
+    await expect(tab.getByTestId("optimize-run")).toBeVisible();
     const { run } = await as<RunStarted>(["start", "--stream", "work", "--project", "alpha"]);
     await expect(tab.getByTestId("optimize-news")).toContainText("Reads 1 session");
     const { work } = firstIn(await as<NextPrinted>(["next", "--run", String(run)]));

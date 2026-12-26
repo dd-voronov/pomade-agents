@@ -22,7 +22,7 @@ const pomade = await startFakePomade({
   manifest,
   socketPath: sandbox.socketPath,
   appKey: sandbox.appKey,
-  host: { projects: FIXTURE_PROJECTS, activeProject: "alpha", workspaceRoot: sandbox.workspace, pomadeVersion: "0.6.0-fake" },
+  host: { projects: FIXTURE_PROJECTS, activeProject: "alpha", workspaceRoot: sandbox.workspace, pomadeVersion: "0.6.0" },
 });
 const backend = spawnBackend(sandbox, { entry: SOURCE_BACKEND, nodeArgs: ["--watch"], echo: true, pomade });
 const app = await createServer({ root: ROOT, server: { port: APP_PORT, strictPort: true } });

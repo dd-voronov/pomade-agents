@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { HOME_FILES, POMADE_ENV } from "pomade-kit/protocol";
 
-import type { Sandbox } from "./sandbox.ts";
+import { POMADE_HOME, type Sandbox } from "./sandbox.ts";
 
 export interface CommandRun {
   /** The exit status; `null` when a signal ended it. */
@@ -22,7 +22,7 @@ export interface CommandRun {
 /** The Pomade home a shim names: `<root>/pomade-home` holding `host.json` (the sandbox's socket)
  *  and the workspace pointer. */
 export async function shimHome(sandbox: Sandbox): Promise<string> {
-  const home = join(sandbox.root, "pomade-home");
+  const home = join(sandbox.root, POMADE_HOME);
   await mkdir(join(home, HOME_FILES.bin), { recursive: true });
   await writeFile(join(home, HOME_FILES.host), JSON.stringify({ socket: sandbox.socketPath, launch: { argv: ["/usr/bin/false"], env: {} } }));
   await writeFile(join(home, HOME_FILES.workspace), `${sandbox.workspace}\n`);
@@ -43,6 +43,13 @@ export function shimEnv(sandbox: Sandbox, appId: string, pomadeHome: string, ter
     [POMADE_ENV.appState]: join(sandbox.userData, "app-state", appId),
     ...(terminal === null ? {} : { [POMADE_ENV.workspace]: sandbox.workspace, POMADE_TAB_ID: terminal.tabId, POMADE_PROJECT_ID: terminal.projectId }),
   };
+}
+
+/** Put the built command `entry` into the home's `bin`, as Pomade's shim: `name`, with the app's identity over the environment of its caller. */
+export async function placeShim(sandbox: Sandbox, appId: string, name: string, entry: string): Promise<void> {
+  const home = await shimHome(sandbox);
+  const identity = [POMADE_ENV.appId, POMADE_ENV.keyFile, POMADE_ENV.role, POMADE_ENV.appState].map((key) => `${key}="${shimEnv(sandbox, appId, home, null)[key] ?? ""}"`);
+  await writeFile(join(home, HOME_FILES.bin, name), `#!/bin/sh\nexec env ${identity.join(" ")} "${process.execPath}" "${entry}" "$@"\n`, { mode: 0o755 });
 }
 
 /** Run the built command `entry` with `args` in `env`, `stdin` on its standard input; resolves when it exits (killed after 20 s). */

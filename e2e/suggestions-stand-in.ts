@@ -7,6 +7,7 @@ import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import type { FakePomade } from "../harness/fake-pomade.ts";
 import { FIRST_MODELS } from "../src/shared/analysis-models.ts";
+import { ANALYSIS_LEADS_METHOD, ANALYSIS_STOP_METHOD, type LeadTold } from "../src/shared/analysis-leads.ts";
 import { ANALYSIS_CHANGED_EVENT, ANALYSIS_CONTRADICTIONS_METHOD, ANALYSIS_RETRY_METHOD, ANALYSIS_SETTLE_METHOD, type RunTold, type SettleParams, type SignalTold } from "../src/shared/analysis-runs.ts";
 import { ANALYSIS_RUN_METHOD, ANALYSIS_SCHEDULE_METHOD, ANALYSIS_SET_SCHEDULE_METHOD, type AnalysisSchedule, type JobSchedule, type SetScheduleParams } from "../src/shared/analysis-starting.ts";
 import { SESSIONS_GET_METHOD, SESSIONS_LIST_METHOD, type SessionsAnswer } from "../src/shared/sessions.ts";
@@ -104,12 +105,15 @@ export const runTold = (more: Partial<RunTold> = {}): RunTold => ({
 });
 const job = (more: Partial<JobSchedule> = {}): JobSchedule => ({ path: "Apps/pomade-runner/jobs/how-we-work.md", exists: true, problem: null, on: false, schedule: { weekly: { days: ["fri"], at: "18:00" } }, words: "every Fri at 18:00", next: null, agent: "claude", mode: "normal", ...more });
 
+export const workLead = (more: Partial<LeadTold> = {}): LeadTold => ({ lead: "lead:1", app: "pomade-agents", what: "work", run: null, session: null, sources: [], startedAt: NOW.toISOString(), waitsSince: null, ended: null, ...more });
+
 export interface StandIn {
   host: HostClient;
   suggestions: Suggestion[];
   pairs: [SignalTold, SignalTold][];
   runs: Pick<Suggestions, "waiting" | "unread" | "lastRun" | "running">;
   schedule: AnalysisSchedule;
+  leads: LeadTold[];
   /** By method, or by method and suggestion (`analysis.apply 3`): what it fails with. */
   failing: Map<string, HostError>;
   /** By method: what its answer waits for. */
@@ -131,10 +135,12 @@ export async function standIn(pomade: FakePomade): Promise<StandIn> {
     host, suggestions: firstOnes(), pairs: [...PAIRS],
     runs: { waiting: [{ project: "atlas", sessions: 1 }], unread: NONE_UNREAD, lastRun: runTold(), running: null },
     schedule: { noRunner: null, sessions: job(), sessionsPerRun: 10, work: job(), aim: "effort", models: FIRST_MODELS, agents: 4, off: null },
-    failing: new Map(), held: new Map(), calls: [],
+    leads: [], failing: new Map(), held: new Map(), calls: [],
     changed: () => host.events.publish(ANALYSIS_CHANGED_EVENT, { epoch: "stand-in", revision: ++revision }).then(() => undefined),
   };
 
+  /** After a step. The test may be over, and the connection closed, before it is heard. */
+  const changed = (): void => void it.changed().catch(() => undefined);
   const get = (id: number): Suggestion => {
     const found = it.suggestions.find((one) => one.id === id);
     if (found === undefined) throw new HostError("not-found", `There is no suggestion ${id}`);
@@ -142,7 +148,7 @@ export async function standIn(pomade: FakePomade): Promise<StandIn> {
   };
   const put = (next: Suggestion): Suggestion => {
     it.suggestions = it.suggestions.map((one) => (one.id === next.id ? next : one));
-    void it.changed();
+    changed();
     return next;
   };
   const step = (id: number, from: readonly SuggestionState[], next: Partial<Suggestion>): Suggestion => {
@@ -183,7 +189,7 @@ export async function standIn(pomade: FakePomade): Promise<StandIn> {
         if (pair !== undefined) open.set(key, pair);
         it.pairs = it.pairs.filter((one) => one !== pair);
       }
-      void it.changed();
+      changed();
       return { wrote: true };
     },
     [ANALYSIS_SCHEDULE_METHOD]: () => it.schedule,
@@ -195,7 +201,16 @@ export async function standIn(pomade: FakePomade): Promise<StandIn> {
       it.runs.waiting = it.runs.waiting.map(({ project, sessions }) => ({ project, sessions }));
       return { sources: [] };
     },
-    [ANALYSIS_RUN_METHOD]: () => ({ tabId: "lead", launch: { agentId: "claude", projectId: "__workspace__", mode: "normal", prompt: "Lead a run" }, sources: [], left: [] }),
+    [ANALYSIS_RUN_METHOD]: () => {
+      it.leads = [workLead()];
+      changed();
+      return { lead: "lead:1", launch: { agentId: "claude", mode: "normal", prompt: "Lead a run" }, sources: [], left: [] };
+    },
+    [ANALYSIS_LEADS_METHOD]: () => ({ leads: it.leads }),
+    [ANALYSIS_STOP_METHOD]: () => {
+      it.leads = [workLead({ ended: { at: NOW.toISOString(), state: "stopped-by-you", reason: null } })];
+      return { leads: it.leads };
+    },
   };
   await host.api.serve(
     Object.fromEntries(

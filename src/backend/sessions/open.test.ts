@@ -125,6 +125,12 @@ describe("Open / Resume", () => {
     expect(calls).toEqual([["openAttached", { session: { app: "pomade-runner", session: "run:job:r1" }, title: "Nightly", projectId: "alpha" }]]);
   });
 
+  it("opens a run of the app's own in the project the user is in", async () => {
+    const { calls, open } = setup(done({ live: "working" }), { entries: [run({ app: "pomade-agents", job: "Session analysis", terminal: "lead:1" })] });
+    expect(await open()).toMatchObject({ opened: "run", tabId: null });
+    expect(calls).toEqual([["openAttached", { session: { app: "pomade-agents", session: "lead:1" }, title: "Session analysis" }]]);
+  });
+
   it("does not resume a session its provider runs now, and resumes it once that is over", async () => {
     const running = run({ source: "provider", key: "s1", agent: "harbor-crew", job: null, terminal: null });
     const { calls, open } = setup(done({ live: "working" }), { entries: [running] });

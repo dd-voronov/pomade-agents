@@ -113,7 +113,7 @@ export const test = base.extend<Fixtures>({
       manifest,
       socketPath: sandbox.socketPath,
       appKey: sandbox.appKey,
-      host: { projects: FIXTURE_PROJECTS, activeProject: "alpha", workspaceRoot: sandbox.workspace, pomadeVersion: "0.6.0-e2e", ...pomadeSeed },
+      host: { projects: FIXTURE_PROJECTS, activeProject: "alpha", workspaceRoot: sandbox.workspace, pomadeVersion: "0.6.0", ...pomadeSeed },
     });
     await use(pomade);
     await pomade.close();

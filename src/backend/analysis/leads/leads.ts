@@ -15,6 +15,7 @@ import type { SourceRef } from "../../../shared/analysis-runs.ts";
 import { START_KINDS, START_NAMES, type StartKind } from "../../../shared/analysis-starting.ts";
 import type { LaunchSpec } from "../../../shared/roster.ts";
 import type { LiveState } from "../../sessions/live-state.ts";
+import { runKey } from "../../sessions/runner-runs.ts";
 import { RunError } from "../runs/runs.ts";
 import type { Keeper, KeeperListeners } from "./keeper.ts";
 import type { Lead, LeadStore } from "./store.ts";
@@ -141,7 +142,7 @@ export function createLeads(options: LeadsOptions): Leads {
   const show = (lead: Lead): void => {
     live.put(
       "run",
-      lead.id,
+      runKey(appId, lead.id),
       lead.ended !== null
         ? null
         : { sessionId: lead.session, agent: lead.agent, cwd: lead.workspace, projectId: WORKSPACE_PROJECT_ID, state: lead.waitsSince === null ? "working" : "needs-you", job: START_NAMES[lead.what], terminal: lead.id, app: appId, ...(lead.waitsSince === null ? {} : { since: lead.waitsSince }) },
@@ -379,7 +380,7 @@ export function createLeads(options: LeadsOptions): Leads {
     await Promise.all(ending);
     if (going().length === 0) await keeper.end().catch((err: unknown) => log(`keeper: it was not ended: ${message(err)}`));
     keeper.close();
-    await store.save();
+    await store.written();
   };
 
   return {

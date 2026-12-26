@@ -1,8 +1,8 @@
 // The full-screen stand-in for Claude Code (`claude-screen.mjs`) as an agent of a real Pomade on a sandbox: what
 // Pomade starts for an agent, and the orders that make it do by itself what cannot be typed.
 
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Sandbox } from "./sandbox.ts";
@@ -21,6 +21,17 @@ export interface StandInOptions {
   paceMs?: number;
 }
 
+/** The stand-in is `claude` in the shell of the sandbox's user, for an agent the app starts itself. Before the backend starts. */
+export async function useClaudeInShell(sandbox: Sandbox): Promise<void> {
+  const script = join(sandbox.root, "stand-ins", "claude.sh");
+  const orders = ordersOf(sandbox);
+  for (const folder of [dirname(script), orders]) await mkdir(folder, { recursive: true });
+  await writeFile(script, scriptFor(join(sandbox.home, ".claude"), orders), { mode: 0o755 });
+  await appendFile(join(sandbox.home, ".zshrc"), `\nclaude() { "${script}" "$@"; }\n`);
+}
+
+const scriptFor = (store: string, orders: string, pace = ""): string => `#!/bin/zsh\nexport STAND_IN_STORE="${store}" STAND_IN_ORDERS="${orders}"${pace}\nexec "${process.execPath}" "${SCREEN}" "$@"\n`;
+
 /** Start the stand-in for each of `agents`; Pomade offers no other agent of `hidden`. Before Pomade starts. */
 export async function useStandInClaude(sandbox: Sandbox, agents: readonly StandInAgent[], hidden: readonly string[], { paceMs }: StandInOptions = {}): Promise<void> {
   const scripts = join(sandbox.root, "stand-ins");
@@ -31,7 +42,7 @@ export async function useStandInClaude(sandbox: Sandbox, agents: readonly StandI
   for (const { id, store } of agents) {
     const script = join(scripts, `${id}.sh`);
     const pace = paceMs === undefined ? "" : ` STAND_IN_PACE_MS=${paceMs}`;
-    await writeFile(script, `#!/bin/zsh\nexport STAND_IN_STORE="${store}" STAND_IN_ORDERS="${orders}"${pace}\nexec "${process.execPath}" "${SCREEN}" "$@"\n`, { mode: 0o755 });
+    await writeFile(script, scriptFor(store, orders, pace), { mode: 0o755 });
     commands[id] = script;
   }
   await writeFile(join(sandbox.workspace, ".pomade", "agents.json"), JSON.stringify({ commands, hidden }));

@@ -17,6 +17,9 @@ import { fileURLToPath } from "node:url";
 import { connectKeeper, endKeeper } from "pomade-kit/node";
 import { POMADE_ENV, keeperSocketPath, socketPathProblem } from "pomade-kit/protocol";
 
+/** Pomade's home in the sandbox: `host.json` and the commands of its apps (`command-process.ts`). */
+export const POMADE_HOME = "pomade-home";
+
 const FIXTURES = fileURLToPath(new URL("./fixtures", import.meta.url));
 
 /** The synthetic transcripts the unit tests and the sandbox's stores use. */
@@ -114,7 +117,13 @@ async function endKeeperOf(socketPath: string, app: string, key: string): Promis
   const reached = await connectKeeper({ socketPath, app, role: "owner", key });
   if (reached.status === "connected") {
     const { keeper } = reached;
-    for (const { id, state } of await keeper.list()) if (state === "running") await keeper.stop(id, { reason: "stopped", graceMs: 500 });
+    const running = async (): Promise<string[]> => (await keeper.list()).flatMap(({ id, state }) => (state === "running" ? [id] : []));
+    for (const id of await running()) await keeper.stop(id, { reason: "stopped", graceMs: 500 });
+    // A stop answers before the session is over, and a keeper that ends meanwhile kills nothing more.
+    for (const until = Date.now() + 5000; (await running()).length > 0; ) {
+      if (Date.now() > until) throw new Error("sandbox: a session of the keeper did not end");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     keeper.close();
   }
   const ended = await endKeeper({ socketPath, app, key });
@@ -158,6 +167,7 @@ export async function createSandbox(appId: string, options: SandboxOptions = {})
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
       LANG: "en_US.UTF-8",
       TMPDIR: join(root, "tmp"),
+      [POMADE_ENV.home]: join(root, POMADE_HOME),
       [POMADE_ENV.appId]: appId,
       [POMADE_ENV.keyFile]: keyFile,
       [POMADE_ENV.role]: "backend",

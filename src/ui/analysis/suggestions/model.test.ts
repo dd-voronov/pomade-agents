@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { LeadTold } from "../../../shared/analysis-leads.ts";
 import type { RunTold, SignalTold } from "../../../shared/analysis-runs.ts";
 import type { AnalysisSchedule } from "../../../shared/analysis-starting.ts";
 import type { Session } from "../../../shared/sessions.ts";
@@ -101,6 +102,16 @@ describe("the runs", () => {
     // Closed when all was done, and new sessions came since.
     expect(text({ lastRun: run({ endedHow: "closed" }), waiting })).toBeNull();
     expect(text({ lastRun: failed, waiting: held, running: run({ endedAt: null }) })).toBeNull();
+  });
+
+  it("tell why the agent did not come to its end, until another run came", () => {
+    const text = (ended: LeadTold["ended"], more: Partial<LeadTold> = {}, lastRun = run({ endedHow: "closed" })): string | null =>
+      failureText(answer({ lastRun }), NAMES, NOW, { lead: "lead:1", app: "pomade-agents", what: "work", run: 1, session: null, sources: [], startedAt: at(17), waitsSince: null, ended, ...more });
+    const failed = { at: at(17, 10), state: "failed", reason: "it was not done after 12 hours" } as const;
+    expect(text(failed)).toBe("The last optimization failed (yesterday, 09:05): it was not done after 12 hours.");
+    expect(text(failed, { run: null, startedAt: at(17, 11) })).toContain("(yesterday, 11:05): it was not done after 12 hours.");
+    expect(text(failed, {}, run({ run: 2 }))).toBeNull();
+    expect(text({ at: at(17, 10), state: "stopped-by-you", reason: null })).toBeNull();
   });
 
   it("say why there is no schedule", () => {

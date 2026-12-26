@@ -180,19 +180,6 @@ export class Desk {
     return found as Session;
   }
 
-  /** The session in tab `tabId`, once it has its first message and a record. */
-  async startedWithin(tabId: string): Promise<Session> {
-    let found: Session | undefined;
-    await expect
-      .poll(async () => {
-        const answer = await this.call(SESSIONS_LIST_METHOD, {});
-        found = isSessionsAnswer(answer) ? answer.sessions.find((s) => s.tab?.tabId === tabId && s.summary.firstMessage !== null && s.record !== null) : undefined;
-        return found !== undefined;
-      }, { message: `a session in the tab ${tabId}`, timeout: 15_000 })
-      .toBe(true);
-    return found as Session;
-  }
-
   // ── What the person does ───────────────────────────────────────────────
 
   async goTo(project: Project | "__workspace__"): Promise<void> {

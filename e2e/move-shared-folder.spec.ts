@@ -33,7 +33,7 @@ const test = base.extend({
         projects: [...FIXTURE_PROJECTS, { id: "twin", name: "Alpha twin", root: "Projects/alpha" }],
         activeProject: "alpha",
         workspaceRoot: sandbox.workspace,
-        pomadeVersion: "0.6.0-e2e",
+        pomadeVersion: "0.6.0",
         agentTabs: [{ tabId: "tab-a", projectId: "alpha", agentId: "claude", sessionId: LIVE, cwd: projectFolder(sandbox, "alpha"), state: "idle" }],
       },
     });
