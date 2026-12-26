@@ -61,6 +61,9 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
   const list = useDeferredValue(answered);
   const rows = useMemo(() => listed(list.pages ?? [], list.look), [list]);
 
+  // The end of rows that do not show yet is no place to read on from.
+  const next = list.pages === found.pages ? found : { more: null, problem: null };
+
   const selected = analysisPageOf(route)?.target ?? null;
   const field = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -136,7 +139,7 @@ export function GraphPage({ host, route, navigate }: PageProps): ReactElement {
       <>
         <GraphToolbar look={look} onLook={change} choices={first.choices} field={field} />
         <div className={styles.split} data-open={selected === null ? undefined : ""}>
-          <GraphList scroll={scroll} list={rows} look={list.look} now={now} selected={selected} onOpen={show1} next={found} />
+          <GraphList scroll={scroll} list={rows} look={list.look} now={now} selected={selected} onOpen={show1} next={next} />
           {selected !== null && (
             <NodePanel
               host={host}

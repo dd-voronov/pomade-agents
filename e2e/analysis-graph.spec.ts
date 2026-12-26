@@ -190,12 +190,12 @@ test.describe("a graph", () => {
 
   test("stands in groups by session and by project", async () => {
     await tab.getByTestId("graph-search").fill("map");
-    await expect(rows(tab).first()).toBeVisible();
+    await expect(rows(tab)).toHaveCount(4);
     await pick(tab, "group", "Session");
     await expect(tab.getByTestId("filter-group")).toHaveText("By session");
     const groups = tab.getByTestId("group");
     await expect(groups).toHaveCount(2);
-    await expect(groups.first().getByRole("button", { name: "Load the map before the walk", exact: true })).toBeVisible();
+    await expect(groups.nth(1).getByRole("button", { name: "Load the map before the walk", exact: true })).toBeVisible();
     // The app does not know this one, so there is nothing to open.
     await expect(groups.filter({ hasText: "loaded piece by piece" }).getByTestId("list-head")).toContainText("An old talk about maps");
     await expect(groups.filter({ hasText: "loaded piece by piece" }).getByTestId("list-head").getByRole("button")).toHaveCount(0);
