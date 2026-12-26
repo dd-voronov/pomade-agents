@@ -85,7 +85,7 @@ A piece of work, by the agent that does it:
 
 Starting a run:
   run [--for sessions|work] [--limit <n>|all] [--session <id>]… [--again] [--aim <aim>]
-      [--agent <id>] [--background]
+      [--agent <id>]
                       open an agent tab that leads a run now: over what waits, or over
                       the ones that are named (--document and --project as with start)
   schedule [--for sessions|work] [--on | --off] [--limit <n>|all] [--aim ${AIMS.join("|")}]

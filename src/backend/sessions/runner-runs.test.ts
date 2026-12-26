@@ -74,7 +74,7 @@ describe("Runner's runs", () => {
         },
         markStartedByRunner: (id, job) => marks.push([id, job]),
       },
-      events: { runFinished: (id, job) => ends.push([id, job]) },
+      events: { runFinished: (id, job) => ends.push([id, job ?? ""]) },
       moves: { runEnded: (id, result) => results.push([id, result]) },
       realPath,
       log: (line) => lines.push(line),

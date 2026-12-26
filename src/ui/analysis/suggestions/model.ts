@@ -2,6 +2,7 @@
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import type { LeadTold } from "../../../shared/analysis-leads.ts";
 import type { RunTold, SignalTold } from "../../../shared/analysis-runs.ts";
 import type { AnalysisSchedule } from "../../../shared/analysis-starting.ts";
 import type { Session } from "../../../shared/sessions.ts";
@@ -88,10 +89,14 @@ function gaveOnlyNotes({ endedAt, gave }: RunTold): { text: string; why: string 
   return parts.length === 0 ? null : { text: `0 suggestions, ${parts.join(", ")}`, why: more > 0 ? `${kept} ${proven}` : kept };
 }
 
-/** What went wrong with the runs and was not made good yet; `null`: nothing, or a run is on. */
-export function failureText(now: Suggestions, names: ProjectNames, at: Date): string | null {
+/** What went wrong with the runs and was not made good yet; `null`: nothing, or a run is on. `lead`: the last agent of the app's own, when it ended. */
+export function failureText(now: Suggestions, names: ProjectNames, at: Date, lead: LeadTold | null = null): string | null {
   const { lastRun, running, waiting } = now;
   if (running !== null) return null;
+  if (lead !== null && lead.ended !== null && (lastRun === null || (lead.run === null ? lead.startedAt > lastRun.startedAt : lead.run >= lastRun.run))) {
+    if (lead.ended.state === "stopped-by-you") return null;
+    if (lead.ended.reason !== null) return `The last optimization failed (${inlineStamp(lead.startedAt, at)}): ${ended(lead.ended.reason)}`;
+  }
   const held = waiting.flatMap(({ project, failed }) => (failed === undefined ? [] : [{ project, failed }]));
   const last = `The last optimization failed (${inlineStamp(lastRun?.startedAt ?? null, at)})`;
   if (held.length > 0) {

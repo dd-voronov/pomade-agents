@@ -39,13 +39,13 @@ export function useRuns(host: HostClient, params: AnalysisListParams): Answer<An
 const DOCUMENTS: Asked<DocumentsTold> = { method: ANALYSIS_DOCUMENTS_METHOD, isAnswer: isDocumentsTold, events: [ANALYSIS_CHANGED_EVENT] };
 export const useDocuments = (host: HostClient): Answer<DocumentsTold> => useAnswer(host, DOCUMENTS);
 
-/** Pomade opens the agent's tab first. */
+/** The background part that runs the agent may have to be started first. */
 const RUN_TIMEOUT_MS = 30_000;
 /** A document may be large. */
 const ADD_TIMEOUT_MS = 30_000;
 
 export interface RunSteps {
-  /** Opens an agent tab that leads a run. */
+  /** Starts an agent that leads a run, with no tab. */
   runNow: (params: RunNowParams) => Promise<RunNowAnswer>;
   /** Read these in the next run, whether they are due or not. */
   ask: (params: AskParams) => Promise<Outcome>;

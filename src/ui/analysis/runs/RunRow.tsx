@@ -5,6 +5,7 @@ import { memo, useRef, type MouseEvent, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { ListItem } from "../../../shared/analysis-runs.ts";
+import type { LeadTold } from "../../../shared/analysis-leads.ts";
 import type { DocumentTold } from "../../../shared/language.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import { Button } from "../../core/Button.tsx";
@@ -18,6 +19,7 @@ import { markedResults, useMarking } from "../data/useMarking.ts";
 import { useResults } from "../data/useResults.ts";
 import { anyTokens } from "../parts/format.ts";
 import { keyOf } from "../parts/item.ts";
+import { OpenLead } from "../parts/OpenLead.tsx";
 import { unansweredText } from "../parts/problem.ts";
 import { Steps } from "../parts/Steps.tsx";
 import { Tokens } from "../parts/Tokens.tsx";
@@ -36,6 +38,10 @@ export interface RunRowProps {
   /** Of a document: `null` when its file is gone, `undefined` while the folder is not read. */
   told: DocumentTold | null | undefined;
   suggestions: number;
+  /** The agent that works on it, or is about to. */
+  lead: LeadTold | null;
+  /** Why the run that took it last did not finish. */
+  badEnd: string | null;
   names: ReadonlyMap<string, string>;
   now: Date;
   open: boolean;
@@ -43,17 +49,19 @@ export interface RunRowProps {
   onToggle: (key: string) => void;
   onOpenSession: (id: string) => void;
   onAnalyze: (item: ListItem) => void;
+  onOpenLead: (lead: LeadTold) => void;
   show: ShowToast;
 }
 
-export const RunRow = memo(function RunRow({ host, item, session, told, suggestions, names, now, open, busy, onToggle, onOpenSession, onAnalyze, show }: RunRowProps): ReactElement {
+export const RunRow = memo(function RunRow({ host, item, session, told, suggestions, lead, badEnd, names, now, open, busy, onToggle, onOpenSession, onAnalyze, onOpenLead, show }: RunRowProps): ReactElement {
   const { source, at, spent } = item;
   const isDocument = source.kind === "document";
   const state = rowStateOf(item);
   const key = keyOf(source);
   const details = hasSteps(item);
   const title = titleOf(item, session);
-  const say = sayOf(item, session, suggestions, now);
+  const say = sayOf(item, session, suggestions, now, lead, badEnd);
+  const waits = lead !== null && lead.waitsSince !== null;
   /** A document has no other page: its row opens, unless there is nothing to show yet. */
   const goes = !isDocument || details;
   const kind = isDocument ? "A document" : session === undefined ? undefined : kindTooltip(session);
@@ -79,7 +87,7 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
           <i />
         )}
         <span className={styles.icon} title={kind}>
-          {state === "running" ? <LiveMark state="working" title="Running" /> : isDocument ? <DocIcon size={14} /> : <KindGlyph kind={session?.kind ?? "yours"} />}
+          {waits ? <LiveMark state="needs-you" /> : state === "running" || lead !== null ? <LiveMark state="working" title="Running" /> : isDocument ? <DocIcon size={14} /> : <KindGlyph kind={session?.kind ?? "yours"} />}
         </span>
         <div className={styles.main}>
           {goes ? (
@@ -99,7 +107,7 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
               {title}
             </span>
           )}
-          <span className={styles.say} data-tone={state === "failed" ? "bad" : undefined} title={state === "failed" || state === "skipped" ? say : undefined} data-testid="run-say">
+          <span className={styles.say} data-tone={state === "failed" ? "bad" : undefined} title={state === "failed" || state === "skipped" || (badEnd !== null && lead === null) ? say : undefined} data-testid="run-say">
             {say}
           </span>
         </div>
@@ -111,7 +119,9 @@ export const RunRow = memo(function RunRow({ host, item, session, told, suggesti
           {at === null ? "" : formatAgo(at, now)}
         </span>
         <span className={styles.act}>
-          {state === "failed" ? (
+          {lead !== null ? (
+            <OpenLead lead={lead} onOpen={onOpenLead} />
+          ) : state === "failed" ? (
             <Button disabled={busy} data-testid="try-again" onClick={() => onAnalyze(item)}>
               Try again
             </Button>

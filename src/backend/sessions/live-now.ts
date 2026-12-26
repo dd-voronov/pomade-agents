@@ -122,6 +122,7 @@ export function startLiveNow({ live, crashes, sessions, roster, reports }: LiveN
         state: entry.state === "needs-you" ? "needs-you" : "working",
         since: entry.since,
         terminal: entry.terminal,
+        ...(entry.app === undefined ? {} : { app: entry.app }),
       };
     }
     if (report !== null && entry.sessionId !== null) {

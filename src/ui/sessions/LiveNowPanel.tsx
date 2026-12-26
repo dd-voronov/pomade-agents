@@ -163,7 +163,7 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
     host.agentTabs.focus(row.tabId).catch(() => undefined);
   };
   const attach = (row: LiveRunRow, terminal: string): void => {
-    host.tabs.openAttached({ session: { app: RUNNER_APP_ID, session: terminal }, title: row.name, projectId: row.project }).catch(() => undefined);
+    host.tabs.openAttached({ session: { app: row.app ?? RUNNER_APP_ID, session: terminal }, title: row.name, ...(row.app === undefined ? { projectId: row.project } : {}) }).catch(() => undefined);
   };
   /** The crashed sessions being resumed: a second click meanwhile asks for nothing. */
   const resuming = useRef(new Set<string>());

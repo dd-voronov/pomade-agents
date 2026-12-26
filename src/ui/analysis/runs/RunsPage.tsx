@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import { leadOn } from "../../../shared/analysis-leads.ts";
 import type { AnalysisListParams, ListItem } from "../../../shared/analysis-runs.ts";
 import { AnalysisIcon, DropIcon, WarningIcon } from "../../core/icons.tsx";
 import type { MenuAnchor } from "../../core/Menu.tsx";
@@ -18,19 +19,20 @@ import { useToast } from "../../core/useToast.ts";
 import { useSessions } from "../../sessions/useSessions.ts";
 import { useGraphFolder } from "../data/useAnalysisSettings.ts";
 import { useAnalyze } from "../data/useAnalyze.ts";
+import { useLeads } from "../data/useLeads.ts";
 import { useDocuments, useRuns, useRunSteps } from "../data/useRuns.ts";
 import { useSchedule } from "../data/useSchedule.ts";
 import { useSuggestions } from "../data/useSuggestions.ts";
 import { countText, dayText, numberText } from "../parts/format.ts";
 import { keyOf, onlyFactsFailed } from "../parts/item.ts";
 import { Page, PageBody } from "../parts/Page.tsx";
-import { refusalOf } from "../parts/problem.ts";
+import { ended, refusalOf } from "../parts/problem.ts";
 import { ProjectFilter } from "../parts/ProjectFilter.tsx";
 import { States, type StateOption } from "../parts/States.tsx";
 import { Unanswered } from "../parts/Unanswered.tsx";
 import { DocumentForm } from "./DocumentForm.tsx";
 import { fileProblem, short } from "./documents-model.ts";
-import { ROW_STATES, olderDone, rowStateOf, rowsByState, stoppedShort, suggestionsBySession, type RowState, type Shown } from "./runs-model.ts";
+import { ROW_STATES, badEndOf, leadOfRow, olderDone, rowStateOf, rowsByState, stoppedShort, suggestionsBySession, type RowState, type Shown } from "./runs-model.ts";
 import { RunRow, type RunRowProps } from "./RunRow.tsx";
 import { RunsHead } from "./RunsHead.tsx";
 import { SessionPicker } from "./SessionPicker.tsx";
@@ -86,7 +88,9 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
   const openTarget = useOpenTarget();
   const { toast, show } = useToast();
   const { addDocument } = useRunSteps(host);
-  const analysis = useAnalyze(host, show);
+  const analysis = useAnalyze(host, show, "“Open”");
+  const { leads, open: openLead, stop: stopLead, stopping } = useLeads(host, show);
+  const lead = leadOn(leads, "sessions");
 
   const [project, setProject] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown>("all");
@@ -106,12 +110,14 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
   const older = useMemo(() => (list === null || sessions === null ? 0 : olderDone(sessions.values(), list, project)), [sessions, list, project]);
   const suggested = useMemo(() => suggestionsBySession(suggestions?.suggestions ?? []), [suggestions]);
   const told = useMemo(() => (documents.value === null ? null : new Map(documents.value.documents.map((one) => [one.name, one]))), [documents.value]);
-  const stopped = useMemo(() => (list === null ? null : stoppedShort(list)), [list]);
+  const badEnd = useMemo(() => (list === null ? null : badEndOf(leads, list.lastRun)), [leads, list]);
+  const notFinished = useMemo(() => new Set(badEnd?.lead.sources.map(keyOf)), [badEnd]);
+  const stopped = useMemo(() => (badEnd !== null ? `The last run did not finish: ${ended(badEnd.reason)}` : list === null ? null : stoppedShort(list)), [badEnd, list]);
 
   const countOf = (state: Shown): number => (state === "all" ? ROW_STATES.filter((one) => one !== "skipped").reduce((n, one) => n + rows[one].length, 0) : rows[state].length + (state === "skipped" ? older : 0));
   const options = SHOWN.map((id): StateOption<Shown> => ({ id, label: LABELS[id], count: countOf(id), title: HINTS[id], ...(id === "failed" ? { bad: true } : {}) }));
   const groups = shown === "all" ? ROW_STATES.filter((state) => state !== "skipped" && rows[state].length > 0) : [shown];
-  const runs = (list?.running.length ?? 0) > 0;
+  const runs = lead !== null || (list?.running.length ?? 0) > 0;
   const isFirstDay = list !== null && list.lastRun === null && shown === "all" && project === null && list.items.every((item) => ["waiting", "skipped"].includes(rowStateOf(item)));
 
   const choose = (next: Shown): void => {
@@ -184,6 +190,8 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
       session: isDocument ? undefined : sessions?.get(source.id),
       told: !isDocument || told === null ? undefined : (told.get(source.id) ?? null),
       suggestions: isDocument ? 0 : (suggested.get(source.id) ?? 0),
+      lead: leadOfRow(item, leads),
+      badEnd: notFinished.has(keyOf(source)) ? (badEnd?.reason ?? null) : null,
       names,
       now,
       open: open.has(keyOf(source)),
@@ -191,6 +199,7 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
       onToggle,
       onOpenSession,
       onAnalyze,
+      onOpenLead: openLead,
       show,
     };
     return <RunRow key={keyOf(source)} {...props} />;
@@ -204,6 +213,10 @@ export function RunsPage({ host, navigate }: PageProps): ReactElement {
         list={list}
         limit={schedule?.sessionsPerRun ?? null}
         now={now}
+        lead={lead}
+        onStop={lead?.app === host.welcome.appId ? stopLead : null}
+        stopping={stopping}
+        onOpenLead={openLead}
         picking={picking !== null}
         starting={analysis.isBusy()}
         onPick={setPicking}

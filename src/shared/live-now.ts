@@ -46,7 +46,7 @@ export type LiveTabRow = {
   firstMessage: string | null;
 };
 
-/** A Runner agent run while it runs — an unattended run: Needs you while Runner says it waits for the user, else Working. */
+/** An agent run while it runs, of Runner's or of the app's own (`analysis.leads`) — an unattended run: Needs you while it waits for the user, else Working. */
 export type LiveRunRow = {
   kind: "run";
   /** The job's id. */
@@ -66,9 +66,11 @@ export type LiveRunRow = {
   state: "working" | "needs-you";
   /** When it entered `state` (ISO 8601): a wait since Runner says it began, else when the backend heard of it. */
   since: string;
-  /** Its session in Runner's keeper: what a click opens as an attached terminal; `null` when
+  /** Its session in the keeper of `app`: what a click opens as an attached terminal; `null` when
    *  Runner's run started did not name it. */
   terminal: string | null;
+  /** The app whose run it is, by its id; absent: Runner. */
+  app?: string;
 };
 
 /** A session whose agent crashed in its tab: nothing runs, and it Needs you until it is resumed or its
@@ -180,7 +182,7 @@ function isLiveRow(value: unknown): value is LiveRow {
   if (!isObject(value)) return false;
   const v = value;
   const common = isText(v.project) && isStringOrNull(v.sessionId) && isText(v.agent) && isText(v.agentName) && isText(v.since);
-  if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && (v.state === "working" || v.state === "needs-you") && isStringOrNull(v.terminal);
+  if (v.kind === "run") return common && isText(v.job) && isText(v.run) && isText(v.name) && (v.state === "working" || v.state === "needs-you") && isStringOrNull(v.terminal) && (v.app === undefined || isText(v.app));
   if (!common || !isLiveState(v.state)) return false;
   if (v.kind === "crashed") return v.state === "needs-you" && isText(v.sessionId) && isStringOrNull(v.name) && isStringOrNull(v.firstMessage);
   if (v.kind === "group") {

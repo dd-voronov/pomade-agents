@@ -3,7 +3,8 @@
 // run's job and run, a provider's session); each source replaces or changes only its own entries. Agent tabs are a source (`agentTabs.list`, then every `agentTab.changed`;
 // pomade:E-033): a tab is live while its state is `working`, `needs-you` or `idle`, and `exited`
 // or gone means nothing runs there. Runner's agent runs are another (`runner-runs.ts`): a run is
-// live from its run started to its run finished, Needs you while Runner says it waits, else Working. The third are the sessions agent providers run in
+// live from its run started to its run finished, Needs you while Runner says it waits, else Working. An agent the app runs itself
+// for the analysis (`analysis/leads/`) is a run too, with the app's id. The third are the sessions agent providers run in
 // processes of their own (`provider-live.ts`): live from the report that says so to the one that doesn't.
 //
 // A tab whose turn ended unseen (`AgentTabInfo.seen: false`) is `idle` and marked `waiting`: what the app
@@ -44,9 +45,11 @@ export interface LiveEntry {
   groupId?: string;
   /** A run's job name; `null` for the others. */
   job: string | null;
-  /** A run's session in Runner's keeper — what its attached terminal shows; `null` for the others, or a
+  /** A run's session in the keeper of `app` — what its attached terminal shows; `null` for the others, or a
    *  run whose run started did not name it. */
   terminal: string | null;
+  /** Whose run it is, by the app's id; absent: Runner's. */
+  app?: string;
   /** Root processes of a provider's session, when it named them. */
   pids?: readonly number[];
   /** When it entered `state` (ISO 8601): as its source says, else when the backend saw it, with this session. */

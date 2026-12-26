@@ -2,9 +2,11 @@
 
 import { useState, type ReactElement, type ReactNode, type Ref } from "react";
 
+import type { LeadTold } from "../../../shared/analysis-leads.ts";
 import type { AnalysisList, RunLimit } from "../../../shared/analysis-runs.ts";
 import { DOCUMENT_EXTENSIONS } from "../../../shared/language.ts";
 import { Button } from "../../core/Button.tsx";
+import { LIVE_LABELS } from "../../core/live.ts";
 import { CaretIcon, DropIcon } from "../../core/icons.tsx";
 import type { MenuAnchor } from "../../core/Menu.tsx";
 import { ALL_PROJECTS } from "../../core/useScopeName.ts";
@@ -19,6 +21,12 @@ export interface RunsHeadProps {
   /** How many sources a run takes at most; `null`: not known. */
   limit: RunLimit | null;
   now: Date;
+  /** The agent that leads a run, or is about to begin one. */
+  lead: LeadTold | null;
+  /** It is one of the app's own, so it can be stopped here; `null`: it is not. */
+  onStop: ((lead: LeadTold) => void) | null;
+  stopping: boolean;
+  onOpenLead: (lead: LeadTold) => void;
   picking: boolean;
   starting: boolean;
   onPick: (anchor: MenuAnchor) => void;
@@ -30,7 +38,7 @@ export interface RunsHeadProps {
   children: ReactNode;
 }
 
-export function RunsHead({ list, limit, now, picking, starting, onPick, onRunNow, onSettings, onFiles, dropRef, children }: RunsHeadProps): ReactElement {
+export function RunsHead({ list, limit, now, lead, onStop, stopping, onOpenLead, picking, starting, onPick, onRunNow, onSettings, onFiles, dropRef, children }: RunsHeadProps): ReactElement {
   const waiting = list?.totals.waiting ?? 0;
   const runs = (list?.running.length ?? 0) > 0;
   const whyNot = list === null ? "The runs are not read yet" : runs ? "A run is on already" : waiting === 0 ? "Nothing waits" : starting ? "An agent is being started" : null;
@@ -44,14 +52,20 @@ export function RunsHead({ list, limit, now, picking, starting, onPick, onRunNow
           Analyze a session
           <CaretIcon size={12} />
         </Button>
-        <Button kind="primary" disabled={whyNot !== null} title={whyNot ?? `Analyzes all that wait, ${waiting} now, one after another`} data-testid="run-now" onClick={onRunNow}>
-          Run now
-        </Button>
+        {lead !== null && onStop !== null ? (
+          <Button disabled={stopping} title="Ends the agent. What it handed in stays, and the next run takes the rest" data-testid="stop-run" onClick={() => onStop(lead)}>
+            Stop
+          </Button>
+        ) : (
+          <Button kind="primary" disabled={whyNot !== null} title={whyNot ?? `Analyzes all that wait, ${waiting} now, one after another`} data-testid="run-now" onClick={onRunNow}>
+            Run now
+          </Button>
+        )}
       </div>
       <div className={styles.last} data-testid="runs-line">
         {list !== null && (
           <>
-            <LastRun run={list.lastRun} now={now} />
+            <LastRun run={list.lastRun} now={now} lead={lead} onOpen={onOpenLead} />
             <span data-testid="next-run">
               {nextRunText(list.next.sessions, limit, now)} ·{" "}
               <button type="button" className={styles.link} data-testid="runs-settings" onClick={onSettings}>
@@ -68,7 +82,7 @@ export function RunsHead({ list, limit, now, picking, starting, onPick, onRunNow
   );
 }
 
-function LastRun({ run, now }: { run: AnalysisList["lastRun"]; now: Date }): ReactElement {
+function LastRun({ run, now, lead, onOpen }: { run: AnalysisList["lastRun"]; now: Date; lead: LeadTold | null; onOpen: (lead: LeadTold) => void }): ReactElement {
   const { what, tokens, cost } = lastRunOf(run, now);
   return (
     <span data-testid="last-run">
@@ -80,6 +94,15 @@ function LastRun({ run, now }: { run: AnalysisList["lastRun"]; now: Date }): Rea
         </>
       )}
       {cost !== null && ` · ${cost}`}
+      {lead !== null && (
+        <>
+          {" · "}
+          {lead.waitsSince !== null ? `${LIVE_LABELS["needs-you"]} · ` : lead.run === null && "An agent starts · "}
+          <button type="button" className={styles.link} title="Open session in a new tab" data-testid="open-run" onClick={() => onOpen(lead)}>
+            Open
+          </button>
+        </>
+      )}
     </span>
   );
 }

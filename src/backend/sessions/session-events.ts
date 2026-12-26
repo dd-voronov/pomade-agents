@@ -57,8 +57,8 @@ export interface SessionEventsOptions {
 export interface SessionEvents {
   /** Pomade's `agentTab.exited`. */
   tabExited(exited: AgentTabExitedPayload): void;
-  /** A Runner agent run of job `job` (its name) that ran session `sessionId` finished. */
-  runFinished(sessionId: string, job: string): void;
+  /** A Runner agent run of job `job` (its name) that ran session `sessionId` finished; `null`: one of the app's own. */
+  runFinished(sessionId: string, job: string | null): void;
   /** A Runner run runs the session now, or its run ended it moments ago: a tab's end is no end of its own. */
   endedByRun(sessionId: string): boolean;
   /** Publish the pending status changes, stop listening; resolves once they are sent. */

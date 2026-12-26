@@ -1,4 +1,4 @@
-// `pomade-agents analysis run | schedule | again`: how a run is started now, by Runner's schedule, and once more over what was read.
+// `pomade-agents analysis run | leads | stop | schedule | again`: how a run is started now and stopped, started by Runner's schedule, and once more over what was read.
 
 import {
   AIMS,
@@ -14,6 +14,7 @@ import {
   type ScheduleFields,
   type StartKind,
 } from "../shared/analysis-starting.ts";
+import { ANALYSIS_LEADS_METHOD, ANALYSIS_STOP_METHOD } from "../shared/analysis-leads.ts";
 import { MODEL_STEPS } from "../shared/analysis-models.ts";
 import { HELP, SOURCE_OPTIONS, agentsIn, asking, limitIn, parse, printed, sourcesIn, type Doing, type Options } from "./analysis-options.ts";
 import { usageFailure, type CommandDeps } from "./calls.ts";
@@ -68,7 +69,7 @@ function scheduleIn(options: Options): { schedule?: ScheduleFields } {
 export const STARTING_COMMANDS: Readonly<Record<string, (args: readonly string[], deps: CommandDeps) => Doing>> = {
   again: (args) => asking("again", ANALYSIS_AGAIN_METHOD, args),
   run(args) {
-    const options = parse("run", args, ["--for", "--limit", "--aim", "--agent"], SOURCE_OPTIONS, ["--again", "--background"]);
+    const options = parse("run", args, ["--for", "--limit", "--aim", "--agent"], SOURCE_OPTIONS, ["--again"]);
     const sources = sourcesIn(options);
     if (options.has("--again") && sources.length === 0) throw usageFailure("--again needs the ones to read once more: --session <id>, --document <name> or --project <id>", HELP);
     const agent = options.one("--agent");
@@ -79,8 +80,16 @@ export const STARTING_COMMANDS: Readonly<Record<string, (args: readonly string[]
       ...(options.has("--again") ? { again: true } : {}),
       ...aimIn(options),
       ...(agent === undefined ? {} : { agent }),
-      ...(options.has("--background") ? { background: true } : {}),
     });
+  },
+  leads(args) {
+    parse("leads", args, []);
+    return printed(ANALYSIS_LEADS_METHOD, {});
+  },
+  stop(args) {
+    const lead = parse("stop", args, ["--lead"]).one("--lead");
+    if (lead === undefined) throw usageFailure("stop needs --lead <id>, as leads tells it", HELP);
+    return printed(ANALYSIS_STOP_METHOD, { lead });
   },
   schedule(args) {
     const options = parse("schedule", args, ["--for", ...Object.keys(SHAPES), "--only", "--limit", "--aim", "--agents"], ["--model"], ["--on", "--off"]);

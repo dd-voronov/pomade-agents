@@ -3,6 +3,7 @@
 // lists, the objects in them, the words that name a state; not every text in them.
 
 import type { AnalysisGlance, AnalysisList, AnalysisResults, Asked, Contradictions, Marked, Settled } from "./analysis-runs.ts";
+import type { Leads } from "./analysis-leads.ts";
 import { MODEL_STEPS } from "./analysis-models.ts";
 import type { AnalysisSchedule, RunNowAnswer } from "./analysis-starting.ts";
 import type { GraphFound, GraphLately, GraphNodeAnswer } from "./graph-page.ts";
@@ -61,7 +62,10 @@ const isJob = has({ path: isText, exists: isFlag, problem: or(isText), on: isFla
 export const isAnalysisSchedule = (v: unknown): v is AnalysisSchedule =>
   has({ noRunner: or(isText), sessions: isJob, sessionsPerRun: (limit) => isNumber(limit) || limit === "all", work: isJob, aim: isText, models: (models) => has(Object.fromEntries(MODEL_STEPS.map((step) => [step, isText])))(models), agents: isNumber, off: or(isText) })(v);
 
-export const isRunNowAnswer = (v: unknown): v is RunNowAnswer => has({ tabId: isText, launch: isObject, left: isLeft, sources: areAsked })(v);
+export const isRunNowAnswer = (v: unknown): v is RunNowAnswer => has({ lead: isText, launch: isObject, left: isLeft, sources: areAsked })(v);
+
+export const isLeads = (v: unknown): v is Leads =>
+  has({ leads: all(has({ lead: isText, app: isText, what: isText, run: or(isNumber), session: or(isText), sources: all(isSource), startedAt: isText, waitsSince: or(isText), ended: or(has({ at: isText, state: isText, reason: or(isText) })) })) })(v);
 
 export const isSuggestions = (v: unknown): v is Suggestions =>
   has({ suggestions: all(isTold), totals: each(isNumber), waiting: all(has({ project: isText, sessions: isNumber })), unread: has({ sessions: isNumber, failed: isNumber, why: or(isText) }), lastRun: or(isRun), running: or(isRun) })(v);

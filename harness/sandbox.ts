@@ -9,10 +9,12 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { connectKeeper, endKeeper } from "pomade-kit/node";
 import { POMADE_ENV, keeperSocketPath, socketPathProblem } from "pomade-kit/protocol";
 
 const FIXTURES = fileURLToPath(new URL("./fixtures", import.meta.url));
@@ -46,6 +48,7 @@ export interface Sandbox {
   backendEnv(): Record<string, string>;
   /** Every file under `folder` (a path inside the sandbox): relative path → content hash. */
   snapshot(folder: string): Promise<Record<string, string>>;
+  /** End the app's keeper with what runs in it, when one was started, and remove the folder. */
   cleanup(): Promise<void>;
 }
 
@@ -105,6 +108,19 @@ export interface SandboxOptions {
   workspaceLink?: boolean;
 }
 
+/** End the keeper on `socketPath`, its sessions first: one that lost its keeper would run on. */
+async function endKeeperOf(socketPath: string, app: string, key: string): Promise<void> {
+  if (!existsSync(socketPath)) return;
+  const reached = await connectKeeper({ socketPath, app, role: "owner", key });
+  if (reached.status === "connected") {
+    const { keeper } = reached;
+    for (const { id, state } of await keeper.list()) if (state === "running") await keeper.stop(id, { reason: "stopped", graceMs: 500 });
+    keeper.close();
+  }
+  const ended = await endKeeper({ socketPath, app, key });
+  if (ended.status === "failed") throw new Error(`sandbox: the keeper was not ended: ${ended.reason}`);
+}
+
 export async function createSandbox(appId: string, options: SandboxOptions = {}): Promise<Sandbox> {
   const root = await mkdtemp(join(await realpath(tmpdir()), "pa-"));
   const home = join(root, "home");
@@ -154,6 +170,9 @@ export async function createSandbox(appId: string, options: SandboxOptions = {})
       if (folder !== root && !folder.startsWith(root + sep)) throw new Error(`sandbox: ${folder} is outside ${root}`);
       return snapshotFolder(folder);
     },
-    cleanup: () => rm(root, { recursive: true, force: true }),
+    async cleanup() {
+      await endKeeperOf(keeperSocketPath(userData, appId), appId, appKey);
+      await rm(root, { recursive: true, force: true });
+    },
   };
 }

@@ -5,11 +5,13 @@
 // stop publishes the status changes still inside their window first.
 
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { HostError, type HostClient } from "pomade-kit/sdk";
 import { stayConnected } from "pomade-kit/node";
+import { createAgentTurns, loginShell } from "pomade-kit/agent-run";
+import { POMADE_ENV, WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { AppInfo } from "../../shared/api.ts";
 import { SESSION_CLOSED_EVENT, STATUS_WINDOW_MS } from "../../shared/session-events.ts";
@@ -22,13 +24,21 @@ import { LIVE_NOW_CHANGED_EVENT, LIVE_NOW_ICON } from "../../shared/live-now.ts"
 import { ANALYSIS_CHANGED_EVENT } from "../../shared/analysis-runs.ts";
 import { GRAPH_MAP_CHANGED_EVENT } from "../../shared/graph-map.ts";
 import { GRAPH_CHANGED_EVENT } from "../../shared/graph-page.ts";
-import { createAnalysisService, projectOf, titleOf } from "../analysis/runs/service.ts";
+import { createAnalysisService, projectOf, titleOf, type AnalysisService } from "../analysis/runs/service.ts";
+import { openKeeper } from "../analysis/leads/keeper.ts";
+import { createLeads, type Leads } from "../analysis/leads/leads.ts";
+import { createLeadsRead, ledRun } from "../analysis/leads/read.ts";
+import { openLeadStore } from "../analysis/leads/store.ts";
+import { launchSpec } from "../roster/launch-spec.ts";
+import { startsAnalysis } from "../../shared/analysis-starting.ts";
+import type { ModeId } from "../../shared/roster.ts";
+import { LEAST_POMADE, olderThan } from "../../shared/least-pomade.ts";
 import { createRunNow } from "../analysis/starting/run-now.ts";
 import { createSchedules } from "../analysis/starting/schedules.ts";
 import { createAnalysis } from "../analysis/analysis.ts";
 import type { StartedBy } from "../analysis/authorship.ts";
 import { endingWith, startCounting } from "../analysis/counting.ts";
-import { analysisDatabase } from "../analysis/database.ts";
+import { analysisDatabase, type AnalysisDatabase } from "../analysis/database.ts";
 import { createApi, type AgentCreationSource } from "../interfaces/api.ts";
 import { followPomade, knowsProviderSessions } from "../interfaces/platform.ts";
 import { createClaudeCli } from "../limits/claude-cli.ts";
@@ -42,7 +52,7 @@ import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
 import { folderClaims } from "../roster/claims.ts";
 import { rcFileOf, zshOf } from "../roster/shell.ts";
-import { resolveConfigDir, startRoster } from "../roster/roster.ts";
+import { enabledModes, resolveConfigDir, startRoster } from "../roster/roster.ts";
 import { keepBadge, startLiveNow } from "../sessions/live-now.ts";
 import { createBoundTabs } from "../sessions/bound-tabs.ts";
 import { createLiveState, followTabs } from "../sessions/live-state.ts";
@@ -86,9 +96,15 @@ import { startSkillsCatalog } from "../roster/skills-catalog.ts";
 import { SKILLS_CHANGED_EVENT } from "../../shared/skills.ts";
 import { placeSkills } from "../skills/placed-skills.ts";
 
+const NOBODY = "[]";
+
 export interface BackendOptions {
   appId: string;
+  /** The app's name, for people. */
+  appName: string;
   version: string;
+  /** The entry of the app's keeper and its version. */
+  keeper: { entry: string; version: string };
   /** The environment Pomade started the process with. */
   env: Env;
   pid: number;
@@ -105,6 +121,10 @@ export interface Backend {
 
 /** The empty folder under the state folder in which the app runs Claude Code and Codex to read the limits. */
 const NEUTRAL_FOLDER = "neutral";
+/** What the keeper prints, in the state folder. */
+const KEEPER_LOG = "keeper.log";
+/** How long Pomade has to answer whether it quits. */
+const QUIT_ANSWER_MS = 2000;
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -237,6 +257,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   let host: HostClient | null = null;
   /** Whether the connected Pomade takes a session whose source is a provider (`knowsProviderSessions`). */
   let gitKnowsProviders = false;
+  /** Who works, as Pomade was told last on this connection. */
+  let reported = NOBODY;
   sessions.onChange((changed) => {
     host?.events.publish(SESSIONS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${SESSIONS_CHANGED_EVENT}: ${message(err)}`));
   });
@@ -365,22 +387,46 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   analysisRuns?.onChange((changed) => {
     host?.events.publish(ANALYSIS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${ANALYSIS_CHANGED_EVENT}: ${message(err)}`));
   });
+  const leads = analysisRuns === null || database === null || locations.workspace === null ? null : await openLeads(locations.workspace, database, analysisRuns);
+  analysisRuns?.onChange(() => leads?.look());
   const runNow =
-    analysisRuns === null || schedules === null
+    analysisRuns === null || schedules === null || leads === null
       ? null
       : createRunNow({
           service: analysisRuns,
           schedules,
           agents: roster,
-          jobsRunning: () => live.entries().flatMap(({ job }) => (job === null ? [] : [job])),
-          launch: async (params) => {
+          jobsRunning: () => live.entries().flatMap(({ job, app }) => (job === null || app !== undefined ? [] : [job])),
+          launch: async ({ agentId, mode, prompt, model }, start) => {
+            // Its commands ask the app through Pomade, and its tab is one that Pomade opens.
             if (host === null) throw new HostError("not-ready", "Pomade is not connected");
-            return host.agentTabs.launch(params);
+            const have = host.welcome.pomadeVersion;
+            if (olderThan(have)) throw new HostError("not-ready", `Pomade ${have} is too old to run an agent without a tab: Pomade ${LEAST_POMADE} or later is needed`);
+            const profile = roster.agent(agentId)?.profile;
+            if (profile === undefined) throw new HostError("not-found", `There is no agent ${agentId} in the roster`);
+            return leads.start({
+              ...start,
+              agent: agentId,
+              spec(sessionId) {
+                const built = launchSpec({ command: profile.command, provider: profile.provider, modes: enabledModes(profile) }, { agent: agentId, mode: mode as ModeId, prompt, ...(model === undefined ? {} : { model }), ...(profile.provider === "claude" ? { sessionId } : {}) });
+                if (!built.ok) throw new HostError("invalid-params", built.problem);
+                return built.spec;
+              },
+            });
           },
+          beginning: leads.beginning,
           leadModel: () => runSettings.read().models.lead,
-          now: options.now,
         });
-  const analysisStarting = analysisRuns === null || schedules === null || runNow === null ? null : { service: analysisRuns, runNow, schedules };
+  const analysisStarting = analysisRuns === null || schedules === null || runNow === null || leads === null || database === null ? null : { service: analysisRuns, runNow, schedules, leads: createLeadsRead({ leads, database, live }) };
+  // What `analysis.leads` says of Runner's jobs is in the live state only.
+  let runners = NOBODY;
+  live.onEntries(() => {
+    const now = JSON.stringify(live.entries().filter(({ source, app }) => source === "run" && app === undefined).map(({ sessionId, terminal, state }) => [sessionId, terminal, state]));
+    if (now === runners) return;
+    runners = now;
+    analysisRuns?.recordsChanged();
+  });
+  leads?.takeUp();
   if (analysisRuns !== null) void store.indexed.then(() => analysisRuns.resume()).catch((err: unknown) => log(`analysis: what the last run of the app left is not gone on with: ${message(err)}`));
   const modelSettings = startModelSettings({ store: records, off: noModels, settingsPath, log });
   const limitCalls = new AbortController();
@@ -433,6 +479,8 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         archive?.connected(true);
+        reported = NOBODY;
+        reportWork();
         badge.connected((shown) => connected.strip.setBadge({ icon: LIVE_NOW_ICON, ...shown }));
         followPomade(
           connected,
@@ -447,7 +495,6 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             },
             tabChanged: (tab, changes, session) => {
               tabs.changed(tab, changes.includes("closed"));
-              if (changes.includes("closed")) runNow?.tabClosed(tab.tabId);
               bound.changed(tab, changes.includes("closed"));
               titles.changed(tab, changes, session);
               moves.tabChanged(tab, changes, session);
@@ -482,7 +529,6 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         bound.list([]);
         titles.connect(null);
         runs.drop();
-        runNow?.drop();
         running.drop();
         log("Pomade went away; reconnecting");
       },
@@ -491,6 +537,73 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       },
     },
   );
+
+  /** The agents the app runs itself for the analysis; `null` when Pomade gave the app no place for a keeper. */
+  async function openLeads(workspace: string, database: AnalysisDatabase, service: AnalysisService): Promise<Leads | null> {
+    const socketPath = env[POMADE_ENV.keeperSocket];
+    const keyFile = env[POMADE_ENV.keyFile];
+    const key = keyFile === undefined ? null : (await readFile(keyFile, "utf8").catch(() => null))?.trim();
+    if (socketPath === undefined || key === undefined || key === null) {
+      log("analysis: no agent can be started: Pomade named no socket or no key for the app's keeper");
+      return null;
+    }
+    return createLeads({
+      store: await openLeadStore(locations.stateDir, log),
+      workspace,
+      env,
+      app: options.appName,
+      appId,
+      keeper: (listeners) => openKeeper({ ...options.keeper, socketPath, app: appId, key, logFile: join(locations.stateDir, KEEPER_LOG), log }, listeners),
+      turns: createAgentTurns({ socketPath, app: appId, log }),
+      shell: loginShell(env),
+      live,
+      runOf: (id, after) => {
+        try {
+          return ledRun(database, id, after);
+        } catch (err) {
+          log(`analysis: the run of session ${id} is not known: ${message(err)}`);
+          return null;
+        }
+      },
+      findSession: (lead, taken) =>
+        sessions.allKnown().find(({ id, summary }) => !taken.has(id) && summary.agent === lead.agent && summary.startedAt !== null && summary.startedAt >= lead.startedAt && startsAnalysis(summary.firstMessage?.text) && !live.entries().some((entry) => entry.sessionId === id))?.id ?? null,
+      answerOf: async (id) => {
+        await sessions.reread(id);
+        const session = sessions.known(id);
+        return session === undefined ? "unknown" : session.summary.lastAnswer === null ? "none" : "answered";
+      },
+      bind: (id) => sessions.bind(id, WORKSPACE_PROJECT_ID),
+      closed(id, { state }, blameless) {
+        service.sessionEnded(id, blameless);
+        events.runFinished(id, null);
+        moves.runEnded(id, state);
+      },
+      changed() {
+        service.recordsChanged();
+        reportWork();
+      },
+      now: options.now,
+      log,
+    });
+  }
+
+  /** Pomade asks before a quit cuts them off. */
+  function reportWork(): void {
+    const agents = Array.from({ length: leads?.going() ?? 0 }, () => ({ place: { project: WORKSPACE_PROJECT_ID }, label: "analysis agent", labelMany: "analysis agents" }));
+    if (JSON.stringify(agents) === reported) return;
+    reported = JSON.stringify(agents);
+    host?.work.report({ agents }).catch((err: unknown) => log(`could not tell Pomade who works: ${message(err)}`));
+  }
+
+  /** Whether Pomade quits, and does not only stop this backend: then its windows are gone, and what they answer with them. */
+  async function pomadeQuits(): Promise<boolean> {
+    if (host === null) return false;
+    const answer = host.project.list().then(
+      () => false,
+      () => true,
+    );
+    return Promise.race([answer, new Promise<boolean>((resolve) => setTimeout(() => resolve(true), QUIT_ANSWER_MS))]);
+  }
 
   /** Serve the API on a new connection, then tell the agent providers to report. Which launch of
    *  Pomade it is comes first: `provider.agents` says who reported in it. */
@@ -560,6 +673,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
 
   return {
     async stop() {
+      if (leads !== null) await (leads.going() > 0 && (await pomadeQuits()) ? leads.quit() : leads.leave());
       analysisRuns?.stop();
       schedules?.stop();
       settingsView.stop();

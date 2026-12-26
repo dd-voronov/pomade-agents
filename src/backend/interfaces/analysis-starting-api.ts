@@ -17,7 +17,9 @@ import {
   type SetScheduleParams,
   type StartKind,
 } from "../../shared/analysis-starting.ts";
+import { ANALYSIS_LEADS_METHOD, ANALYSIS_STOP_METHOD } from "../../shared/analysis-leads.ts";
 import type { AnalysisService } from "../analysis/runs/service.ts";
+import type { LeadsRead } from "../analysis/leads/read.ts";
 import type { RunNow } from "../analysis/starting/run-now.ts";
 import type { Schedules } from "../analysis/starting/schedules.ts";
 import { agentsOf, answering, askParams, isObject, limitOf, paramsOf, sourcesOf, textOf, wrong } from "./analysis-api.ts";
@@ -25,6 +27,7 @@ import { agentsOf, answering, askParams, isObject, limitOf, paramsOf, sourcesOf,
 export interface AnalysisStarting {
   service: Pick<AnalysisService, "again">;
   runNow: Pick<RunNow, "run">;
+  leads: Pick<LeadsRead, "read" | "stop">;
   schedules: Pick<Schedules, "read" | "set">;
 }
 
@@ -55,7 +58,6 @@ function runParams(raw: unknown): RunNowParams {
     ...flag(params, "again"),
     ...aimOf(params),
     ...(params.agent === undefined ? {} : { agent: textOf(params, "agent") }),
-    ...flag(params, "background"),
   };
 }
 
@@ -83,6 +85,8 @@ export function analysisStartingHandlers(starting: AnalysisStarting | null): Rec
   return {
     [ANALYSIS_AGAIN_METHOD]: answer(({ service }, raw) => service.again(askParams(raw))),
     [ANALYSIS_RUN_METHOD]: answer(({ runNow }, raw) => runNow.run(runParams(raw ?? {}))),
+    [ANALYSIS_LEADS_METHOD]: answer(({ leads }) => leads.read()),
+    [ANALYSIS_STOP_METHOD]: answer(({ leads }, raw) => leads.stop(textOf(paramsOf(raw), "lead"))),
     [ANALYSIS_SCHEDULE_METHOD]: answer(({ schedules }) => schedules.read()),
     [ANALYSIS_SET_SCHEDULE_METHOD]: answer(({ schedules }, raw) => schedules.set(setParams(raw))),
   };

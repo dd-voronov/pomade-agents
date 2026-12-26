@@ -101,8 +101,8 @@ export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "h
   onChange(listener: (changed: AnalysisChanged) => void): () => void;
   /** Go on with what the last backend left. */
   resume(): Promise<void>;
-  /** The agent of a session ended. */
-  sessionEnded(id: string): void;
+  /** The agent of a session ended; `blameless` as in `AnalysisRuns.sessionEnded`. */
+  sessionEnded(id: string, blameless?: boolean): void;
   stop(): void;
 }
 
@@ -332,9 +332,9 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       await prepared;
       await runs.resume();
     },
-    sessionEnded(id) {
+    sessionEnded(id, blameless) {
       try {
-        runs.sessionEnded(id);
+        runs.sessionEnded(id, blameless);
       } catch (err) {
         log(`analysis: the run of session ${id} was not ended: ${err instanceof Error ? err.message : String(err)}`);
       }

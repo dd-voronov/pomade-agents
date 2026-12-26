@@ -1,4 +1,4 @@
-// Run now: the tab that is opened, by which agent, and when none is.
+// Run now: which agent is started, with what, and when none is.
 
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,22 +15,28 @@ let rig: Rig;
 let now: RunNow;
 let roster: Record<string, string>;
 let jobs: string[];
+/** The agents that were started and began no run yet. */
+let beginning: Map<string, { waits: boolean }>;
 const launch = vi.fn<RunNowOptions["launch"]>();
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "pa-run-now-")));
   rig = openRig(root);
   roster = { codex: "codex", claude: "claude", "claude-pm": "claude" };
   jobs = [];
-  let tabs = 0;
-  launch.mockReset().mockImplementation(() => Promise.resolve({ tabId: `t${(tabs += 1)}` }));
+  beginning = new Map();
+  let leads = 0;
+  launch.mockReset().mockImplementation((_params, { what }) => {
+    beginning.set(what, { waits: false });
+    return Promise.resolve(`lead:${(leads += 1)}`);
+  });
   now = createRunNow({
     service: rig.service,
     schedules: rig.schedules,
     agents: { list: () => Object.keys(roster).map((id) => ({ id })), agent: (id) => (roster[id] === undefined ? undefined : ({ orphan: false, profile: { provider: roster[id] } } as never)) },
     jobsRunning: () => jobs,
     launch,
+    beginning: (what) => beginning.get(what) ?? null,
     leadModel: () => rig.settings.read().models.lead,
-    now: () => rig.clock.now,
   });
 });
 afterEach(async () => {
@@ -40,39 +46,38 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-it("opens one tab in the workspace for all that waits, and no second one until its run is over", async () => {
+it("starts one agent for all that waits, and no second one until its run is over", async () => {
   await expect(now.run({})).rejects.toThrow("Nothing waits");
   await rig.put(ID, TALK);
   const both = await Promise.allSettled([now.run({}), now.run({})]);
   expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
   expect(launch).toHaveBeenCalledTimes(1);
-  const [params] = launch.mock.calls[0] ?? [];
-  expect(params).toEqual({ agentId: "claude", mode: "normal", model: "sonnet", projectId: "__workspace__", prompt: expect.any(String) });
+  const [params, start] = launch.mock.calls[0] ?? [];
+  expect(start).toEqual({ what: "sessions", provider: "claude", sources: [], after: 0 });
+  expect(params).toEqual({ agentId: "claude", mode: "normal", model: "sonnet", prompt: expect.any(String) });
   expect(startsAnalysis(params?.prompt)).toBe(true);
   expect(params?.prompt).toContain("read `Knowledge/skills/analysis-run/SKILL.md`");
   expect(params?.prompt).toContain("\n    pomade-agents analysis start\n");
 
   await expect(now.run({})).rejects.toThrow("begins its run in a moment");
+  beginning.set("sessions", { waits: true });
+  await expect(now.run({})).rejects.toThrow("waits for you");
+  beginning.clear();
   const { run } = await rig.service.start({});
   await expect(now.run({})).rejects.toThrow(`A run is on already: run ${run}`);
   rig.service.end(run);
-  expect(await now.run({ background: true, agent: "claude-pm", limit: "all" })).toMatchObject({ tabId: "t2", launch: { agentId: "claude-pm", background: true, prompt: expect.stringContaining("pomade-agents analysis start --limit all\n") } });
+  expect(await now.run({ agent: "claude-pm", limit: "all" })).toMatchObject({ lead: "lead:2", launch: { agentId: "claude-pm", prompt: expect.stringContaining("pomade-agents analysis start --limit all\n") } });
 });
 
-it("may be tried again when the tab closed, could not be opened, or began nothing for long", async () => {
+it("may be tried again when the agent could not be started, or ended without a run", async () => {
   await rig.put(ID, TALK);
   launch.mockRejectedValueOnce(new Error("Pomade is not connected"));
   await expect(now.run({})).rejects.toThrow("not connected");
   await now.run({});
-  now.tabClosed("t9");
   await expect(now.run({})).rejects.toThrow("in a moment");
-  now.tabClosed("t1");
+  beginning.clear();
   await now.run({});
-  rig.clock.now = new Date(rig.clock.now.getTime() + 11 * 60_000);
-  await now.run({});
-  now.drop();
-  await now.run({});
-  expect(launch).toHaveBeenCalledTimes(5);
+  expect(launch).toHaveBeenCalledTimes(3);
 });
 
 it("names the ones it is started for, once more when that is asked, and says why for those it leaves", async () => {
@@ -100,10 +105,11 @@ it("goes on with the streams that can run while the graph is refused, and tells 
   // Only knowledge could read it once more.
   await expect(now.run({ sources: [session(ID)], again: true })).rejects.toThrow("language: it was not read yet");
   expect((await rig.service.list({})).items.find(({ source }) => source.id === ID)).toMatchObject({ asked: false });
-  const { left, sources, tabId } = await now.run({ sources: [session(OTHER)] });
+  const { left, sources } = await now.run({ sources: [session(OTHER)] });
   expect([left, sources]).toEqual([[{ stream: "knowledge", why: expect.any(String) }], [{ source: session(OTHER), asked: ["language"], why: null }]]);
-  now.tabClosed(tabId);
+  beginning.clear();
   expect((await now.run({})).left).toHaveLength(1);
+  beginning.clear();
   const { run, streams } = await rig.service.start({});
   expect(streams).toEqual(["language"]);
   await expect(now.run({})).rejects.toThrow(`run ${run}`);
@@ -113,7 +119,7 @@ it("goes by the job's agent when that is there, and never without a Claude agent
   await rig.put(ID, TALK);
   const job = vi.spyOn(rig.schedules, "job").mockResolvedValue({ name: "Session analysis", agent: "claude-pm", mode: "yolo" } as never);
   const started = async (): Promise<unknown[]> => {
-    now.drop();
+    beginning.clear();
     const { launch: given } = await now.run({});
     return [given.agentId, given.mode];
   };
@@ -122,7 +128,7 @@ it("goes by the job's agent when that is there, and never without a Claude agent
   expect(await started()).toEqual(["claude", "normal"]);
   roster = { codex: "codex", "claude-pm": "claude" };
   expect(await started()).toEqual(["claude-pm", "normal"]);
-  now.drop();
+  beginning.clear();
   await expect(now.run({ agent: "nobody" })).rejects.toThrow("no agent nobody");
   jobs = ["Session analysis"];
   await expect(now.run({})).rejects.toThrow("Runner is running this");
@@ -131,7 +137,7 @@ it("goes by the job's agent when that is there, and never without a Claude agent
   await expect(now.run({})).rejects.toThrow("no Claude agent");
 });
 
-it("opens a tab for how we work beside the other, with what it optimises for, and once more for a project that is named", async () => {
+it("starts an agent for how we work beside the other, with what it optimises for, and once more for a project that is named", async () => {
   await expect(now.run({ aim: "tokens" })).rejects.toMatchObject({ code: "invalid" });
   await expect(now.run({ what: "work" })).rejects.toThrow("Nothing waits");
   await rig.put(ID, TALK);
@@ -143,7 +149,7 @@ it("opens a tab for how we work beside the other, with what it optimises for, an
   rig.service.end(run);
   const { launch: params } = await now.run({ what: "work", aim: "tokens" });
   expect(params.prompt).toContain("pomade-agents analysis start --stream work --set optimiseFor=tokens\n");
-  now.drop();
+  beginning.clear();
   await expect(now.run({ what: "work", sources: [{ kind: "project", id: "quizlab" }], again: true })).rejects.toThrow("work: it was not read yet");
 });
 
@@ -162,6 +168,6 @@ it("starts the lead on the model that is set, and an agent that is no Claude on 
   await rig.put(ID, TALK);
   await rig.settings.set({ models: { lead: "opus" } });
   expect((await now.run({})).launch.model).toBe("opus");
-  now.drop();
+  beginning.clear();
   expect((await now.run({ agent: "codex" })).launch).not.toHaveProperty("model");
 });

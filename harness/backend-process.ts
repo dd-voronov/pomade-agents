@@ -1,5 +1,5 @@
 // Runs the app's backend the way Pomade does: a Node program started in its build folder with a
-// backend's environment, stopped with SIGTERM and killed after Pomade's 3 s grace
+// backend's environment, stopped with SIGTERM and killed after the grace of its manifest
 // (HOST-API §2 "Backends").
 
 import { spawn } from "node:child_process";
@@ -7,10 +7,11 @@ import { dirname, resolve, sep } from "node:path";
 
 import { POMADE_ENV } from "pomade-kit/protocol";
 
+import { readManifest } from "./app.ts";
 import type { Sandbox } from "./sandbox.ts";
 
-/** How long Pomade waits after SIGTERM before SIGKILL. */
-const STOP_GRACE_MS = 3000;
+/** How long Pomade waits after SIGTERM before SIGKILL: as the manifest asks. */
+const STOP_GRACE_MS = readManifest().backend.stopGraceMs;
 
 export interface BackendExit {
   code: number | null;

@@ -66,7 +66,8 @@
   },
   "backend": {
     "entry": "backend/main.mjs",
-    "mode": "with-pomade"
+    "mode": "with-pomade",
+    "stopGraceMs": 10000
   },
   "api": [
     "app.info",
@@ -151,6 +152,8 @@
     "analysis.setDocument",
     "analysis.again",
     "analysis.run",
+    "analysis.leads",
+    "analysis.stop",
     "analysis.schedule",
     "analysis.setSchedule",
     "graph.lately",

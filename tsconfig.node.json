@@ -7,12 +7,14 @@
   "include": [
     "src/backend",
     "src/command",
+    "src/keeper",
     "src/shared",
     "src/**/*.test.ts",
     "harness",
     "scripts",
     "vite.config.ts",
     "vite.backend.config.ts",
+    "vite.keeper.config.ts",
     "vite.command.config.ts",
     "vitest.config.ts"
   ]

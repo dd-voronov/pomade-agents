@@ -31,7 +31,8 @@ const lines = (whys: readonly string[]): string | undefined => (whys.length === 
 const leftText = ({ left }: RunNowAnswer): string => left.map(({ stream }) => ` ${LEFT[stream] ?? stream} for now.`).join("");
 const reasonsOf = (sources: Asked["sources"]): string[] => sources.flatMap(({ why }) => (why === null ? [] : [whyText(why)]));
 
-export function useAnalyze(host: HostClient, show: ShowToast): Analyze {
+/** `openIs`: where the button is that opens the agent's session, for the toasts. */
+export function useAnalyze(host: HostClient, show: ShowToast, openIs = "“Open” in Analysis › Runs"): Analyze {
   const { runNow, ask, again, retry } = useRunSteps(host);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const going = useRef(new Set<string>());
@@ -57,10 +58,10 @@ export function useAnalyze(host: HostClient, show: ShowToast): Analyze {
 
   const runAll = useCallback(() => {
     step([ALL], "No run was started.", async () => {
-      const answer = await runNow({ background: true });
-      show(`An agent reads what waits, in a tab of the Workspace.${leftText(answer)}`, null, lines(answer.left.map(({ why }) => why)));
+      const answer = await runNow({});
+      show(`An agent works on what waits. ${openIs} shows it.${leftText(answer)}`, null, lines(answer.left.map(({ why }) => why)));
     });
-  }, [step, runNow, show]);
+  }, [step, runNow, show, openIs]);
 
   const analyze = useCallback<Analyze["analyze"]>(
     (sources, how) => {
@@ -74,15 +75,15 @@ export function useAnalyze(host: HostClient, show: ShowToast): Analyze {
         if (how === "facts") return show("Its facts are counted again.", null);
         const without = refused.length === 0 ? "" : ` ${refused.length} of them ${refused.length === 1 ? "is" : "are"} left out.`;
         try {
-          const answer = await runNow({ sources: taken, background: true });
-          show(`An agent reads ${one ? "it" : "them"}, in a tab of the Workspace.${without}${leftText(answer)}`, null, lines([...refused, ...answer.left.map(({ why }) => why)]));
+          const answer = await runNow({ sources: taken });
+          show(`An agent works on ${one ? "it" : "them"}. ${openIs} shows it.${without}${leftText(answer)}`, null, lines([...refused, ...answer.left.map(({ why }) => why)]));
         } catch (err) {
           const { text, title } = refusalOf(err, `${one ? "It is" : "They are"} first in line.${without}`);
           show(text, null, lines([...refused, title]));
         }
       });
     },
-    [step, ask, again, retry, runNow, show],
+    [step, ask, again, retry, runNow, show, openIs],
   );
 
   return { isBusy: useCallback((source) => busy.has(source === undefined ? ALL : keyOf(source)), [busy]), runAll, analyze };

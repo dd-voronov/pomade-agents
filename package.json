@@ -6,14 +6,15 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.18",
+    "pomade": ">=0.6.0"
   },
   "scripts": {
-    "build": "rm -rf dist && vite build && vite build --config vite.backend.config.ts && vite build --config vite.command.config.ts && node scripts/check-build.ts",
+    "build": "rm -rf dist && vite build && vite build --config vite.keeper.config.ts && vite build --config vite.backend.config.ts && vite build --config vite.command.config.ts && node scripts/check-build.ts",
     "dev": "node scripts/dev.ts",
     "dev:fake": "node scripts/dev-fake.ts",
     "try:pomade": "npm run build && node scripts/try-pomade.ts",
-    "install-app": "npm run build && node scripts/pomade.ts apps install dist",
+    "install-app": "node scripts/check-pomade.ts && npm run build && node scripts/pomade.ts apps install dist",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.ui.json && tsc -p tsconfig.node.json && tsc -p tsconfig.e2e.json",
     "test:unit": "vitest run",
@@ -21,7 +22,8 @@
     "e2e:pomade": "npm run build && playwright test --config playwright.pomade.config.ts"
   },
   "dependencies": {
-    "pomade-kit": "github:dd-voronov/pomade-kit#v0.33.0",
+    "node-pty": "^1.1.0",
+    "pomade-kit": "github:dd-voronov/pomade-kit#v0.34.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "yaml": "^2.9.1"

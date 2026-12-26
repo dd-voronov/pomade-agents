@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
+import { leadEnded } from "../../../shared/analysis-leads.ts";
 import type { SettleParams } from "../../../shared/analysis-runs.ts";
 import type { SuggestionState, SuggestionTold } from "../../../shared/suggestions.ts";
 import { copyText } from "../../core/clipboard.ts";
@@ -17,6 +18,7 @@ import { ALL_PROJECTS } from "../../core/useScopeName.ts";
 import { useToast } from "../../core/useToast.ts";
 import { useSessions } from "../../sessions/useSessions.ts";
 import { useContradictions } from "../data/useContradictions.ts";
+import { useLeads } from "../data/useLeads.ts";
 import { useSuggestionSteps } from "../data/useSuggestions.ts";
 import { countText, numberText } from "../parts/format.ts";
 import { Page, PageBody, PageTitle } from "../parts/Page.tsx";
@@ -46,6 +48,7 @@ export function SuggestionsPage({ host, route, navigate }: PageProps): ReactElem
   const sessions = useSessions(host).copy?.byId ?? NO_SESSIONS;
   const now = useNow(CLOCK_MS);
   const { toast, show } = useToast();
+  const leads = useLeads(host, show);
   const scroll = useRef<HTMLDivElement>(null);
 
   const [filter, setFilter] = useState<string | null>(null);
@@ -180,7 +183,7 @@ export function SuggestionsPage({ host, route, navigate }: PageProps): ReactElem
     />
   );
   const unreadPairs = contradictions.value === null && contradictions.problem !== null ? unansweredText("the contradictions", contradictions.problem) : null;
-  const failure = value === null ? null : failureText(value, names, now);
+  const failure = value === null ? null : failureText(value, names, now, leadEnded(leads.leads, "work"));
   const isEmpty = value?.suggestions.length === 0;
 
   return (
@@ -189,7 +192,7 @@ export function SuggestionsPage({ host, route, navigate }: PageProps): ReactElem
         <div className={styles.headTitle}>
           <PageTitle title="Suggestions" scope={ALL_PROJECTS} large />
         </div>
-        <Optimize host={host} value={value} now={now} show={show} />
+        <Optimize host={host} value={value} leads={leads} show={show} />
         <div className={styles.filters}>
           <ProjectFilter
             host={host}

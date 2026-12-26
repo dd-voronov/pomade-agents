@@ -89,8 +89,8 @@ export interface AnalysisRuns {
   ask(params: AskParams): Promise<Asked>;
   /** Try again what failed. */
   retry(params: AskParams): Asked;
-  /** The session `id` has ended: a run it led has too. */
-  sessionEnded(id: string): void;
+  /** The session `id` has ended: a run it led has too. `blameless`: what it had been given and did not hand in counts as no try. */
+  sessionEnded(id: string, blameless?: boolean): void;
   /** What waits for a stream: due by itself, asked for, or left in the middle. */
   due(def: StreamDef): Promise<Due[]>;
   /** Go on with what the last backend left. */
@@ -196,13 +196,13 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
     return { final };
   };
 
-  const endRun = (db: DatabaseSync, id: number, how: "ended" | "closed" | "silent"): void => {
+  const endRun = (db: DatabaseSync, id: number, how: "ended" | "closed" | "silent", blameless = false): void => {
     const at = now().toISOString();
     if (execute(db, "UPDATE runs SET ended_at = ?, ended_how = ? WHERE id = ? AND ended_at IS NULL", at, how, id).changes === 0) return;
     // One that is being written is gone on with here: its agent has done its part.
     for (const work of rows(db, "SELECT * FROM work WHERE run = ? AND state = 'given'", id).map(workOf)) {
       execute(db, "UPDATE work SET state = 'stopped', ended_at = ?, failure = ? WHERE id = ?", at, GONE, work.id);
-      count(db, workIn(db, work.id).piece, id, GONE, false);
+      if (!blameless) count(db, workIn(db, work.id).piece, id, GONE, false);
     }
   };
   const ended = (ids: readonly number[]): void => {
@@ -799,10 +799,10 @@ export function createAnalysisRuns({ database, streams, spentOnWork, skillPath, 
       };
     },
 
-    sessionEnded(id) {
+    sessionEnded(id, blameless) {
       const led = database.use((db) => rows(db, "SELECT id FROM runs WHERE session = ? AND ended_at IS NULL", id).map((r) => Number(r.id)));
       if (led.length === 0) return;
-      change((db) => led.forEach((one) => endRun(db, one, "closed")));
+      change((db) => led.forEach((one) => endRun(db, one, "closed", blameless)));
       ended(led);
     },
 

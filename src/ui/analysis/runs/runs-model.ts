@@ -3,10 +3,12 @@
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
+import { leadEnded, type LeadTold } from "../../../shared/analysis-leads.ts";
 import type { AnalysisList, ListItem, RunLimit, RunTold, StreamState } from "../../../shared/analysis-runs.ts";
 import type { DocumentTold } from "../../../shared/language.ts";
 import type { Session, TokenTotals } from "../../../shared/sessions.ts";
 import type { SuggestionTold } from "../../../shared/suggestions.ts";
+import { LIVE_LABELS } from "../../core/live.ts";
 import { STATUS_LABELS, byActivity, formatAgo, inlineStamp, rowName, statusOf } from "../../sessions/table-model.ts";
 import { capital, comingText, costText, countText, timesText } from "../parts/format.ts";
 import { gaveText, isRunning, keyOf } from "../parts/item.ts";
@@ -98,15 +100,35 @@ function waitingText(item: ListItem, session: Session | undefined, now: Date): s
   return tried === undefined ? since : `${since}, tried ${timesText(tried.attempts ?? 0)}${tried.reason === undefined ? "" : `: ${tried.reason}`}`;
 }
 
-/** The line under a row's name. */
-export function sayOf(item: ListItem, session: Session | undefined, suggestions: number, now: Date): string {
+/** The agent that works on a row, or is about to; `null`: none. */
+export function leadOfRow(item: ListItem, leads: readonly LeadTold[]): LeadTold | null {
+  if (!["running", "waiting"].includes(rowStateOf(item))) return null;
+  const key = keyOf(item.source);
+  return leads.find(({ ended, sources }) => ended === null && sources.some((source) => keyOf(source) === key)) ?? null;
+}
+
+/** Why the last agent did not finish the run it led, or began none; `null`: it did, or another run came after it. */
+export function badEndOf(leads: readonly LeadTold[], lastRun: RunTold | null): { lead: LeadTold; reason: string } | null {
+  const lead = leadEnded(leads, "sessions");
+  const reason = lead?.ended?.reason ?? null;
+  if (lead === null || reason === null) return null;
+  const isLast = lastRun === null || (lead.run === null ? lead.startedAt > lastRun.startedAt : lead.run >= lastRun.run);
+  return isLast ? { lead, reason } : null;
+}
+
+/** The line under a row's name. `lead`: the agent that works on it; `bad`: how the run ended that took it last, when it ended badly. */
+export function sayOf(item: ListItem, session: Session | undefined, suggestions: number, now: Date, lead: LeadTold | null = null, bad: string | null = null): string {
+  if (lead !== null) {
+    const step = lead.run === null ? "The agent starts" : rowStateOf(item) === "running" ? stepText(item) : "An agent has it";
+    return lead.waitsSince === null ? step : `${LIVE_LABELS["needs-you"]} ${inlineStamp(lead.waitsSince, now)} · ${step}`;
+  }
   switch (rowStateOf(item)) {
     case "failed":
       return failedText(item.streams);
     case "running":
       return stepText(item);
     case "waiting":
-      return waitingText(item, session, now);
+      return bad === null ? waitingText(item, session, now) : `Not finished: ${ended(bad)}`;
     case "analyzed":
       return gaveOf(item, suggestions);
     case "skipped":

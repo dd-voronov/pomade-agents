@@ -3,8 +3,9 @@
 // - A session bound to an agent tab Pomade lists (`Session.tab`) → that tab is focused
 //   (`agentTabs.focus`); a tab that left the list meanwhile is resumed past, and so is the dead one a
 //   crashed agent left (`Session.crashedAt`).
-// - A session running unattended in a Runner agent run, with no tab → the run's attached terminal
-//   opens (`tabs.openAttached`); a second agent on the transcript would interleave it.
+// - A session running unattended in an agent run of Runner's or of the app's own, with no tab → the run's attached terminal
+//   opens (`tabs.openAttached`), a Runner job's in the job's project and the app's own in the one the user is in; a second
+//   agent on the transcript would interleave it.
 // - A session whose provider named a page for it (`reported.page`) → refused: it is worked with there, and a
 //   resume would put a second agent on it. A backend cannot open another app's page; the Sessions tab does.
 // - A session its provider runs now, in no tab and with no page → refused, for the same reason.
@@ -97,7 +98,7 @@ export async function openSession(id: string, host: OpenHost, sources: OpenSourc
   const run = live.entries().find((entry) => entry.source === "run" && entry.sessionId === id);
   if (run !== undefined) {
     if (run.terminal === null) throw new HostError("not-ready", `It runs unattended in Runner job “${run.job ?? run.agent}”, and Runner did not say which terminal it runs in.`);
-    await host.openAttached({ session: { app: RUNNER_APP_ID, session: run.terminal }, ...(run.job === null ? {} : { title: run.job }), projectId: run.projectId });
+    await host.openAttached({ session: { app: run.app ?? RUNNER_APP_ID, session: run.terminal }, ...(run.job === null ? {} : { title: run.job }), ...(run.app === undefined ? { projectId: run.projectId } : {}) });
     return { opened: "run", tabId: null, session: now() };
   }
 

@@ -36,7 +36,7 @@ const SAYS_SO = "[pomade-agents] context (not the user): an analysis of sessions
 /** The first message of an agent the app or its Runner job starts to lead a run: the words by which its session is known. */
 export const startingMessage = (task: string): string => `${SAYS_SO}\n\n${task}`;
 
-/** Pomade hands the message to an agent in a tab as one paste, and Claude Code records a paste of four lines or more, or of more than 800
+/** Pomade hands a message to an agent in a tab as one paste, and Claude Code records a paste of four lines or more, or of more than 800
  *  characters, in tags. */
 const PASTE_OPENS_RE = new RegExp(`^${PASTE_OPENS}\\s*`);
 const MORE_AFTER_PASTE_RE = new RegExp(`${PASTE_CLOSES}\\s*\\S`);
@@ -72,14 +72,12 @@ export type RunNowParams = {
   aim?: Aim;
   /** The roster id of the agent that leads; absent: the one of the Runner job, else `claude`. */
   agent?: string;
-  /** Open the tab without bringing it to the front. */
-  background?: boolean;
 };
-/** The agent tab that was opened. */
+/** The agent that was started, with no tab: `analysis.leads` tells what becomes of it. */
 export type RunNowAnswer = {
-  tabId: string;
-  /** As Pomade was asked to open it (`agentTabs.launch`). */
-  launch: { agentId: string; projectId: string; mode: string; prompt: string; model?: AgentModel; background?: boolean };
+  lead: string;
+  /** As it was started. */
+  launch: { agentId: string; mode: string; prompt: string; model?: AgentModel };
   /** The streams that cannot run now, as in `RunStarted`; the others do. */
   left: { stream: Stream; why: string }[];
   /** With `sources`: what became of each. */

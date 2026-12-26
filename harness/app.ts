@@ -17,6 +17,7 @@ export interface AppManifest {
   name: string;
   version: string;
   api: string[];
+  backend: { stopGraceMs: number };
   [key: string]: unknown;
 }
 

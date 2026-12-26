@@ -57,7 +57,7 @@ describe("pomade-agents analysis, the runs", () => {
     [["mark", "--signal", "sig-000001", "--undo"], "analysis.mark", { kind: "signal", id: "sig-000001", wrong: false }],
     [["again", "--session", "s1"], "analysis.again", { sources: [{ kind: "session", id: "s1" }] }],
     [["run"], "analysis.run", {}],
-    [["run", "--session", "s1", "--again", "--agent", "claude-pm", "--background"], "analysis.run", { sources: [{ kind: "session", id: "s1" }], again: true, agent: "claude-pm", background: true }],
+    [["run", "--session", "s1", "--again", "--agent", "claude-pm"], "analysis.run", { sources: [{ kind: "session", id: "s1" }], again: true, agent: "claude-pm", background: true }],
     [["run", "--for", "work", "--aim", "tokens"], "analysis.run", { what: "work", aim: "tokens" }],
     [["schedule"], "analysis.schedule", {}],
     [["schedule", "--on", "--daily", "2:30", "--limit", "20"], "analysis.setSchedule", { what: "sessions", on: true, schedule: { daily: { at: ["2:30"] } }, sessionsPerRun: 20 }],
