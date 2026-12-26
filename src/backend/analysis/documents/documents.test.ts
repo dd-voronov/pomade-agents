@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, trunc
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DOCUMENT_MAX_BYTES, type DocumentTold } from "../../../shared/language.ts";
 import { analysisDatabase, type AnalysisDatabase } from "../database.ts";
@@ -165,8 +165,12 @@ describe("a file", () => {
     await truncate(at("huge.txt"), DOCUMENT_MAX_BYTES + 1);
     await mkdir(at("older"));
     await symlink(at("letter.md"), at("link.md"));
-    await writeFile(at("new.md"), "Still being wri");
+    // The clock stands still: on a busy Mac the reading of the others can take longer than a file counts as new.
+    const now = Date.now();
+    await put("new.md", "Still being wri", new Date(now - 1000));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     const told = Object.fromEntries((await documents.list()).map(({ name, reason }) => [name, reason]));
+    clock.mockRestore();
     expect(Object.keys(told).sort()).toEqual([".draft.md", "empty.txt", "fake.docx", "huge.txt", "image.png", "latin.txt", "letter.md", "link.md", "new.md", "older"]);
     expect(told["letter.md"]).toBeNull();
     const parts: Record<string, string> = { ".draft.md": "hidden", "empty.txt": "empty", "fake.docx": "no .docx file", "huge.txt": "too large", "image.png": "not readable yet", "latin.txt": "not text in UTF-8", "link.md": "a link", "new.md": "may still be written", older: "a folder" };

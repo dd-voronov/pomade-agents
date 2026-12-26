@@ -34,6 +34,11 @@ test.describe("the pages of the analysis in Pomade", () => {
     return page();
   };
   const row = (id: string): Locator => page().locator(`[data-testid="run"][data-id="${id}"]`);
+  const middleOf = async (at: Locator): Promise<{ x: number; y: number }> => {
+    const box = await at.boundingBox();
+    if (box === null) throw new Error("it is not on the page");
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
   const list = async (): Promise<AnalysisList> => (await desk.call(ANALYSIS_LIST_METHOD, { kinds: ["session", "document"] })) as AnalysisList;
   const frontProject = (): Promise<string | null> => desk.page.locator('[data-testid^="project-"][data-active="true"]').first().getAttribute("data-testid");
 
@@ -54,7 +59,7 @@ test.describe("the pages of the analysis in Pomade", () => {
   const handIn = async (id: string, { work }: Assignment, result: unknown): Promise<void> => {
     const file = join(desk.sandbox.root, "tmp", `result-${work}.json`);
     await writeFile(file, JSON.stringify(result));
-    await desk.told(id, `analysis hand-in --work ${work} --file ${file} --skill 1`);
+    await desk.told(id, `analysis hand-in --work ${work} --file ${file} --skill 2`);
   };
 
   test.beforeAll(async () => {
@@ -86,9 +91,7 @@ test.describe("the pages of the analysis in Pomade", () => {
     // The browser drags a file of the disk over the window, as Finder does: what is under the pointer gets it, a frame too.
     const letter = join(desk.sandbox.root, "tmp", "letter.md");
     await writeFile(letter, LETTER);
-    const target = await runs.getByTestId("runs-line").boundingBox();
-    if (target === null) throw new Error("the page is not there");
-    const [x, y] = [target.x + 20, target.y + target.height / 2];
+    const { x, y } = await middleOf(runs.getByTestId("runs-line"));
     const browser = await desk.page.context().newCDPSession(desk.page);
     const data = { items: [], files: [letter], dragOperationsMask: 1 };
     for (const type of ["dragEnter", "dragOver"] as const) await browser.send("Input.dispatchDragEvent", { type, x, y, data });

@@ -45,6 +45,25 @@ describe.each(SKILLS)("the skill %s", (name, text) => {
   });
 });
 
+describe("the rules the user guide gives for a run at night", () => {
+  const guide = readFileSync(new URL("../../docs/user-guide/analysis.md", import.meta.url), "utf8");
+  const allowed = [...guide.matchAll(/"Bash\(pomade-agents analysis ([\w-]+) \*\)"/g)].map(([, name]) => name);
+
+  it("allow every command of the skills but the one a user asks for, and none that decides for them", () => {
+    const named = new Set(SKILLS.flatMap(([, text]) => commandsIn(text).map(([, name]) => name)));
+    named.delete("again");
+    expect([...named].filter((name) => !allowed.includes(name))).toEqual([]);
+    expect(allowed.filter((name) => ["accept", "refuse", "apply", "take-back", "settle", "mark", "again", "job", "run"].includes(name ?? ""))).toEqual([]);
+  });
+
+  it("allow the one folder in which each step works, and that it is deleted", () => {
+    const steps = SKILLS.filter(([, text]) => text.includes("--out <folder>"));
+    expect(steps).toHaveLength(5);
+    for (const [name, text] of steps) expect([text.includes("`<folder>` always `/tmp/pomade-analysis/<work>`"), text.includes("`rm -r <folder>`")], name).toEqual([true, true]);
+    for (const rule of ["Read(//tmp/pomade-analysis/**)", "Edit(//tmp/pomade-analysis/**)", "Bash(rm -r /tmp/pomade-analysis/*)"]) expect(guide).toContain(`"${rule}"`);
+  });
+});
+
 it("finds the commands in a text", async () => {
   expect(commandsIn('```\npomade-agents analysis fail --work <n> --reason "<a few words>"\n```\nor `pomade-agents analysis nothing`')).toEqual([["analysis", "fail", "--work", "1", "--reason", "1"], ["analysis", "nothing"]]);
   expect((await takes(["analysis", "end", "--walk", "1"])).code).toBe(EXIT.usage);

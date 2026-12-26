@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/analysis.md
 audience: users
-holds: the Analysis pages — Suggestions, and Runs with documents — task by task
+holds: the Analysis pages — Suggestions, and Runs with documents — task by task; what to allow so that a run at night does not stop to ask
 kind: reference
 ---
 
@@ -34,3 +34,38 @@ When the analysis last ran, when it runs next, and every session and document by
   situation can be left out.
 - **Failed:** tried three times, now it waits for you. **Try again** starts over.
 - **Skipped:** left out, with the reason. Sessions that were Done before the analysis began are here too, and are read only by hand.
+
+## So that a run at night does not wait for you
+
+A run goes on in an agent of yours, by that agent's permission settings. If Claude Code asks before it runs a command, the first question stops
+the run until you answer it. Allow what a run needs once, in the `.claude/settings.json` of your workspace folder:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(pomade-agents analysis start *)",
+      "Bash(pomade-agents analysis next *)",
+      "Bash(pomade-agents analysis work *)",
+      "Bash(pomade-agents analysis hand-in *)",
+      "Bash(pomade-agents analysis fail *)",
+      "Bash(pomade-agents analysis end *)",
+      "Bash(pomade-agents analysis list *)",
+      "Bash(pomade-agents analysis results *)",
+      "Bash(pomade-agents analysis text *)",
+      "Bash(pomade-agents analysis facts *)",
+      "Bash(pomade-agents analysis contradictions *)",
+      "Bash(pomade-agents analysis suggestions *)",
+      "Read(//tmp/pomade-analysis/**)",
+      "Edit(//tmp/pomade-analysis/**)",
+      "Bash(rm -r /tmp/pomade-analysis/*)"
+    ]
+  }
+}
+```
+
+- If the file has `permissions` already, add the lines to its `allow`.
+- They let an agent read what the sessions say and hand in what it found, and work in one temporary folder. Accepting a suggestion, settling a contradiction
+  and marking a piece as wrong are not among them: an agent that wants to do that still asks.
+- Starting the agents that read, and reading in the workspace, needs no rule. With Claude Code's **auto** mode its own check decides on starting them.
+- Try it by day first: **Run now**, and see that the tab goes to its end without a question.
