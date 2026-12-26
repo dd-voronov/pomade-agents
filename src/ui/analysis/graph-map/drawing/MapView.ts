@@ -234,9 +234,9 @@ export class MapView {
   get spot(): Spot | null {
     return this.scene === null || this.camera.isHome || this.camera.depth < 0.4 ? null : spotOf(this.camera, this.scene.map.areas);
   }
-  /** Where a thing with a name stands in the window of the map; `null`: it is not seen. */
+  /** Where a thing with a name, or what is chosen, stands in the window of the map; `null`: it is not seen. */
   whereIs(id: string): Point | null {
-    const thing = this.things.find((one) => one.id === id);
+    const thing = this.things.find((one) => one.id === id) ?? (this.chosen?.lit.id === id ? this.chosen.lit : undefined);
     if (thing === undefined) return null;
     const [x, y] = this.camera.toWindow(thing.x, thing.y);
     return { x, y };
