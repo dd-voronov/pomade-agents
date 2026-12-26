@@ -7,11 +7,12 @@ import { basename, relative } from "node:path";
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import { ALL_THAT_WAIT } from "../../../shared/analysis-runs.ts";
-import type { AnalysisChanged, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
+import type { AnalysisChanged, AnalysisGlance, AnalysisList, AnalysisListParams, AskParams, Asked, Contradictions, JobAnswer, MarkParams, Marked, RunStarted, SettleParams, Settled, SourceRef, StartRunParams } from "../../../shared/analysis-runs.ts";
 import { AIM_OPTION } from "../../../shared/analysis-starting.ts";
 import type { AddDocumentParams, AddDocumentResult, DocumentTold, DocumentsTold, LanguageFinds, LanguageFindsParams, SetDocumentParams } from "../../../shared/language.ts";
 import type { AcceptParams, ForAgent, RefuseParams, Suggestion, Suggestions, SuggestionsParams } from "../../../shared/suggestions.ts";
 import { titleFrom } from "../../../shared/session-title.ts";
+import { readsOf } from "../../../shared/session-reads.ts";
 import type { Session } from "../../../shared/sessions.ts";
 import type { CopyStore } from "../../copies/copy-store.ts";
 import { spentBetween, type Spending } from "../../stores/timeline.ts";
@@ -27,6 +28,7 @@ import type { KnowledgeGraph, SignalTold } from "../graph/graph.ts";
 import { howWeWork } from "../work/how-we-work.ts";
 import { suggestionStore } from "../work/suggestions.ts";
 import { readAgain } from "./again.ts";
+import { graphNow } from "./graph-now.ts";
 import { knowledgeStream } from "./knowledge.ts";
 import { languageFinds } from "./language-finds.ts";
 import { languageStream } from "./language.ts";
@@ -34,7 +36,7 @@ import { createMarks } from "./marks.ts";
 import { createAnalysisReads, type AnalysisReads } from "./reads.ts";
 import { rows } from "./rows.ts";
 import { RunError, createAnalysisRuns, type AnalysisRuns } from "./runs.ts";
-import { readsOf, sessionsSource } from "./sessions-source.ts";
+import { sessionsSource } from "./sessions-source.ts";
 import { analysesSince } from "./since.ts";
 
 export interface AnalysisServiceOptions {
@@ -68,9 +70,11 @@ export interface AnalysisServiceOptions {
   log: (line: string) => void;
 }
 
-export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, Omit<AnalysisReads, "runsOf"> {
+export interface AnalysisService extends Pick<AnalysisRuns, "next" | "work" | "handIn" | "fail" | "end" | "ask" | "outlook">, Omit<AnalysisReads, "runsOf" | "glance"> {
   start(params: StartRunParams): Promise<RunStarted>;
   list(params: AnalysisListParams): Promise<AnalysisList>;
+  /** What there is to say of one source in a line. */
+  glance(source: SourceRef): Promise<AnalysisGlance>;
   retry(params: AskParams): Promise<Asked>;
   /** Read once more from its beginning what was read. */
   again(params: AskParams): Promise<Asked>;
@@ -213,6 +217,7 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
       const spending = session === undefined ? null : spendingOf(session.summary.transcript);
       return spending === null ? null : spentBetween(spending, Date.parse(from), Date.parse(to));
     },
+    known: async (folder) => (folder === graphFolder() ? graphNow(graph) : null),
     since,
     now,
   });
@@ -238,6 +243,9 @@ export function createAnalysisService(options: AnalysisServiceOptions): Analysis
     ask: runs.ask,
     outlook: runs.outlook,
     results: reads.results,
+    async glance(source) {
+      return { ...(await reads.glance(source)), next: (await schedules.next()).sessions };
+    },
 
     async list(params) {
       return { ...(await reads.list(params)), next: await schedules.next(), skillNotes: [...skills.notes] };

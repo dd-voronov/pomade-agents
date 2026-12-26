@@ -11,6 +11,7 @@ import {
   ANALYSIS_CONTRADICTIONS_METHOD,
   ANALYSIS_END_METHOD,
   ANALYSIS_FAIL_METHOD,
+  ANALYSIS_GLANCE_METHOD,
   ANALYSIS_HAND_IN_METHOD,
   ANALYSIS_JOB_METHOD,
   ANALYSIS_LIST_METHOD,
@@ -229,6 +230,7 @@ export function analysisHandlers(service: AnalysisService | null): Record<string
       return from.list({ ...(states === undefined ? {} : { states: states as SourceState[] }), ...(kinds === undefined ? {} : { kinds: kinds as SourceKind[] }), ...(params.limit === undefined ? {} : { limit: wholeOf(params, "limit", LIST_MAX) }) });
     }),
     [ANALYSIS_RESULTS_METHOD]: answer((from, raw) => from.results(sourceOf(raw))),
+    [ANALYSIS_GLANCE_METHOD]: answer((from, raw) => from.glance(sourceOf(raw))),
     [ANALYSIS_MARK_METHOD]: answer((from, raw) => from.mark(markParams(raw))),
     [ANALYSIS_CONTRADICTIONS_METHOD]: answer((from) => from.contradictions()),
     [ANALYSIS_SETTLE_METHOD]: answer((from, raw) => from.settle(settleParams(raw))),

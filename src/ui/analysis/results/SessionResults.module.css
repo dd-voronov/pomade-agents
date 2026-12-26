@@ -1,0 +1,603 @@
+/* A session's results in its panel, on the panel's own measures. The panel is the container `detail`. */
+
+.block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+}
+
+:where(.items, .dropped) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nothing {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 10px 9px var(--space-2);
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary:hover {
+  background: var(--hover-bg);
+}
+
+.summary > .chevron {
+  margin-top: 3px;
+}
+
+.summaryText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.summaryText > b {
+  font-weight: var(--fw-semibold);
+  line-height: 19px;
+}
+
+.summaryText > span {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: 10px;
+}
+
+.noneMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+  justify-content: center;
+  width: 14px;
+  height: 19px;
+}
+
+.noneMark[data-bad] {
+  color: var(--danger);
+}
+
+.noneMark + .noneText {
+  margin-left: -4px;
+}
+
+.noneText {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.noneText[data-faint] > b {
+  color: var(--text-muted);
+}
+
+.noneText > b {
+  font-weight: var(--fw-semibold);
+}
+
+.noneText > span {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+/* What went wrong stands above what was found before. */
+.under {
+  border-top: 1px solid var(--border);
+}
+
+.group {
+  padding: var(--space-3) var(--space-3) 14px;
+  border-top: 1px solid var(--border);
+}
+
+.group > .none {
+  padding: 0;
+}
+
+.group h4 {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+}
+
+.group h4 span {
+  color: var(--text-faint);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.itemHead {
+  font-size: var(--fs-sm);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+}
+
+.type {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.itemText,
+.plain {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-base);
+  line-height: 19px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.itemText {
+  cursor: pointer;
+}
+
+.itemText:hover {
+  color: var(--badge-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+
+.item[data-wrong] > :is(.itemText, .plain, .quote, .noQuote, .yours, .better, .why, .other) {
+  opacity: 0.5;
+}
+
+.other {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.yours,
+.better {
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.yours {
+  color: var(--text-muted);
+}
+
+.better {
+  display: flex;
+  gap: 6px;
+}
+
+.arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  color: var(--text-faint);
+}
+
+.why {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.changed {
+  padding: 1px 2px;
+  border-radius: 3px;
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.changed[data-as="yours"] {
+  background: var(--danger-soft);
+}
+
+.changed[data-as="better"] {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+}
+
+.showAll {
+  margin-top: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.suggestion > .itemText {
+  flex: 1 1 200px;
+}
+
+.items:has(> .suggestion) {
+  gap: var(--space-2);
+}
+
+.more {
+  border-top: 1px solid var(--border);
+}
+
+.more > button,
+.moreNone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 var(--space-3) 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.moreNone {
+  padding-left: 28px;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.more > button:hover {
+  color: var(--text);
+}
+
+.more > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.dropped {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 2px var(--space-3) var(--space-3) 28px;
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.dropped li {
+  display: flex;
+  flex-direction: column;
+}
+
+.again {
+  padding: 0 var(--space-3) var(--space-3) 28px;
+}
+
+.steps {
+  width: calc(100% - 28px);
+  margin: 0 0 var(--space-3) 28px;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps :is(th, td) {
+  height: 24px;
+  vertical-align: top;
+  line-height: 24px;
+  padding: 0 var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-weight: var(--fw-normal);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.steps th {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.steps td:first-child {
+  color: var(--text);
+}
+
+.steps :is(th, td):nth-child(n + 4) {
+  text-align: right;
+}
+
+/* What a step gave: a column of its own, and under the step's name where there is no room for one. */
+.steps .gaveColumn {
+  width: 100%;
+  padding-block: 4px;
+  line-height: 16px;
+  white-space: normal;
+}
+
+.steps small {
+  display: none;
+  padding-bottom: 5px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 15px;
+  white-space: normal;
+}
+
+.steps tr[data-stopped] :is(td, small) {
+  color: var(--danger);
+}
+
+/* The panel beside a list in a narrow tab. */
+@container detail (max-width: 520px) {
+  .steps .gaveColumn {
+    display: none;
+  }
+  .steps td:first-child {
+    width: 100%;
+  }
+  /* The numbers stand in the line above it, so it may run on under them. */
+  .steps small {
+    display: block;
+    margin-right: -88px;
+  }
+}
+
+@container detail (max-width: 320px) {
+  .steps {
+    width: calc(100% - 12px);
+    margin-left: 12px;
+  }
+  .steps :is(th, td) {
+    padding-right: 10px;
+  }
+  .steps :is(th, td):nth-child(3) {
+    display: none;
+  }
+  .steps :is(th, td):last-child {
+    padding-right: var(--space-3);
+  }
+}
+
+.quote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.noQuote {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.link {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--badge-fg);
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--active-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.chip[data-tone="accent"] {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.chip[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+[aria-expanded="true"] > .chevron {
+  transform: rotate(90deg);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.flag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -5px -3px auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.flag:hover,
+.flag[aria-expanded="true"] {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.wrongForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.wrongForm > .input {
+  flex: 1 1 200px;
+}
+
+.wrongNote {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.wrongNote .link {
+  margin-left: 6px;
+}
+
+.wrongNote b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.wrongNote > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--danger);
+}
+
+/* The narrowest tab: a step is a few lines, its numbers under it with their names. */
+@container detail (max-width: 240px) {
+  .noneText {
+    flex-basis: 90px;
+  }
+  .itemHead {
+    position: relative;
+    flex-wrap: wrap;
+    padding-right: 24px;
+  }
+  .itemHead > .flag {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .steps thead {
+    display: none;
+  }
+  .steps tr {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--space-2);
+  }
+  .steps td {
+    height: auto;
+    line-height: 17px;
+  }
+  .steps small {
+    margin-right: 0;
+    padding-bottom: 0;
+  }
+  .steps td[data-name] {
+    color: var(--text-faint);
+    font-size: var(--fs-xs);
+  }
+  .steps td[data-name]::before {
+    content: attr(data-name) " ";
+  }
+}

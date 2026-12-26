@@ -24,6 +24,7 @@ export const ANALYSIS_ASK_METHOD = "analysis.ask";
 export const ANALYSIS_RETRY_METHOD = "analysis.retry";
 export const ANALYSIS_LIST_METHOD = "analysis.list";
 export const ANALYSIS_RESULTS_METHOD = "analysis.results";
+export const ANALYSIS_GLANCE_METHOD = "analysis.glance";
 export const ANALYSIS_MARK_METHOD = "analysis.mark";
 export const ANALYSIS_CONTRADICTIONS_METHOD = "analysis.contradictions";
 export const ANALYSIS_SETTLE_METHOD = "analysis.settle";
@@ -206,6 +207,18 @@ export type AnalysisList = {
 
 export type Mark = { note: string | null; markedAt: string };
 
+/** What the graph has now of a find that went into it. */
+export type FindInGraph = {
+  /** How often it was said in all. */
+  recurrence: number;
+  /** The signal's: `active`, `superseded`, `disputed`. */
+  status: string;
+  /** The signal it replaced or contradicts; `null`: none, or it is gone. */
+  other: { id: string; text: string } | null;
+  /** The two contradict each other, and the user has not said which holds. */
+  open: boolean;
+};
+
 /** A find of the knowledge stream. */
 export type KnowledgeFind = {
   id: number;
@@ -226,6 +239,8 @@ export type KnowledgeFind = {
   target: string | null;
   verdictReason: string | null;
   signal: string | null;
+  /** `null`: it is in no graph, in another one than the settings name now, or the graph cannot be read. */
+  graph: FindInGraph | null;
   mark: Mark | null;
 };
 /** A find of the language stream. */
@@ -276,11 +291,29 @@ export type AnalysisResults = {
   facts: SessionFacts | null;
   /** How often it was read from its beginning by each stream, and by which skills. */
   readings: ReadingTold[];
+  /** Of each stream the reading whose finds hold now, by its number: the last one of which a piece is done. */
+  shown: Partial<Record<Stream, number>>;
   knowledge: KnowledgeFind[];
   language: LanguageFind[];
   /** Those with a proof from this session. */
   suggestions: SuggestionTold[];
   steps: StepTold[];
+};
+
+/** What there is to say of one source in a line. */
+export type AnalysisGlance = {
+  /** `null`: it was not read, and does not wait. */
+  item: ListItem | null;
+  /** What came of the reading that holds now (`AnalysisResults.shown`), pieces the review kept, and the suggestions with a proof from it. */
+  gave: { pieces: number; language: number; suggestions: number };
+  /** When a step of it failed last, ISO 8601. */
+  failedAt: string | null;
+  /** The streams that cannot run now, as in `RunStarted`. */
+  left: { stream: Stream; why: string }[];
+  /** As in `AnalysisList`. */
+  since: string;
+  /** When Runner starts the next run over sessions, ISO 8601; `null`: it is off. */
+  next: string | null;
 };
 
 /** What is wrong: a find by its `id`, or a signal of the graph by its. */

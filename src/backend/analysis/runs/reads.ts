@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SessionFacts, Stream } from "../../../shared/analysis.ts";
 import {
   SOURCE_STATES,
+  type AnalysisGlance,
   type AnalysisList,
   type AnalysisListParams,
   type AnalysisResults,
@@ -21,7 +22,8 @@ import type { TokenTotals } from "../../../shared/sessions.ts";
 import type { Spent } from "../../../shared/usage-by-day.ts";
 import type { AnalysisDatabase } from "../database.ts";
 import { suggestionsOf } from "../work/suggestions.ts";
-import { READING, readingsOf } from "./again.ts";
+import { READING, readingShown, readingsOf } from "./again.ts";
+import type { GraphNow } from "./graph-now.ts";
 import { languageFindOf, markOf, parsed, pieceOf, progressOf, row, rows, runOf, sourceKey, text, type ProgressRow } from "./rows.ts";
 import { RunError, type AnalysisRuns, type Due } from "./runs.ts";
 import type { Counts, PieceRow } from "./streams.ts";
@@ -35,6 +37,8 @@ export interface ReadsOptions {
   about: (source: SourceRef) => { title: string | null; project: string | null };
   /** What a session spent from one time to another, its sub-agents included; `null`: not known. */
   spentBetween: (session: string, from: string, to: string) => Spent | null;
+  /** What the graph in `folder` has of finds now; `null`: it is not the one the settings name, or cannot be read. */
+  known: (folder: string) => Promise<GraphNow | null>;
   since: () => string;
   now: () => Date;
 }
@@ -42,6 +46,7 @@ export interface ReadsOptions {
 export interface AnalysisReads {
   list(params: AnalysisListParams): Promise<Omit<AnalysisList, "skillNotes" | "next">>;
   results(source: SourceRef): Promise<AnalysisResults>;
+  glance(source: SourceRef): Promise<Omit<AnalysisGlance, "next">>;
   /** The last run of a stream, and one of it that goes on. */
   runsOf(stream: Stream): { lastRun: RunTold | null; running: RunTold | null };
 }
@@ -75,7 +80,7 @@ interface Known {
   goingOn: ReadonlySet<string>;
 }
 
-export function createAnalysisReads({ database, runs, about, spentBetween, since, now }: ReadsOptions): AnalysisReads {
+export function createAnalysisReads({ database, runs, about, spentBetween, known: graphOf, since, now }: ReadsOptions): AnalysisReads {
   const dueNow = async (): Promise<Map<string, Due>> => {
     // What runs apart waits for nobody until it is asked for or begun.
     const all = (await Promise.all(runs.streams.map(async (def) => (await runs.due(def)).filter(({ progress }) => def.alone !== true || progress?.askedAt != null || progress?.state === "open")))).flat();
@@ -129,6 +134,14 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
     if (progress?.state === "skipped") return { ...base, state: "skipped", ...(progress.reason === null ? {} : { reason: progress.reason }) };
     return progress?.readAt == null ? null : { ...base, state: "analysed" };
   };
+
+  const shownIn = (db: DatabaseSync, source: SourceRef): AnalysisResults["shown"] =>
+    Object.fromEntries(
+      runs.streams.flatMap(({ stream }) => {
+        const reading = readingShown(db, source, stream);
+        return reading === null ? [] : [[stream, reading]];
+      }),
+    );
 
   const itemOf = (known: Known, source: SourceRef, progress: readonly ProgressRow[], pieces: readonly PieceRow[]): ListItem | null => {
     const streams = runs.streams.flatMap(({ stream }) => stateOf(known, source, stream, progress.find((one) => one.stream === stream), pieces.filter((piece) => piece.stream === stream)) ?? []);
@@ -220,7 +233,8 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
 
     async results(source) {
       const due = await dueNow();
-      return database.use((db): AnalysisResults => {
+      const folders = new Map<number, string>();
+      const results = database.use((db): AnalysisResults => {
         const known = look(db, due, source);
         const item = itemOf(known, source, known.progress, known.pieces);
         const facts = source.kind !== "session" ? null : parsed<SessionFacts>(row(db, "SELECT details FROM session_facts WHERE session = ?", source.id)?.details);
@@ -229,6 +243,7 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
           item: item ?? { source, ...about(source), state: "analysed", asked: false, at: null, streams: [], spent: null },
           facts,
           readings: readingsOf(db, source),
+          shown: shownIn(db, source),
           knowledge: rows(
             db,
             `SELECT f.*, p.number, ${READING} AS reading, m.note, m.marked_at FROM finds f JOIN pieces p ON p.id = f.piece
@@ -237,25 +252,29 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
             source.kind,
             source.id,
           ).map(
-            (r): KnowledgeFind => ({
-              id: Number(r.id),
-              piece: Number(r.number),
-              reading: Number(r.reading),
-              find: String(r.find),
-              type: String(r.type),
-              text: String(r.text),
-              quote: String(r.quote),
-              line: Number(r.line),
-              saidAt: text(r.said_at),
-              decision: text(r.decision) as KnowledgeFind["decision"],
-              decisionReason: text(r.decision_reason),
-              sameAs: text(r.same_as),
-              verdict: text(r.verdict) as KnowledgeFind["verdict"],
-              target: text(r.verdict_target),
-              verdictReason: text(r.verdict_reason),
-              signal: text(r.signal),
-              mark: markOf(r.note, r.marked_at),
-            }),
+            (r): KnowledgeFind => {
+              if (r.graph !== null) folders.set(Number(r.id), String(r.graph));
+              return {
+                id: Number(r.id),
+                piece: Number(r.number),
+                reading: Number(r.reading),
+                find: String(r.find),
+                type: String(r.type),
+                text: String(r.text),
+                quote: String(r.quote),
+                line: Number(r.line),
+                saidAt: text(r.said_at),
+                decision: text(r.decision) as KnowledgeFind["decision"],
+                decisionReason: text(r.decision_reason),
+                sameAs: text(r.same_as),
+                verdict: text(r.verdict) as KnowledgeFind["verdict"],
+                target: text(r.verdict_target),
+                verdictReason: text(r.verdict_reason),
+                signal: text(r.signal),
+                graph: null,
+                mark: markOf(r.note, r.marked_at),
+              };
+            },
           ),
           language: rows(db, `SELECT l.*, ${READING} AS reading, m.note, m.marked_at FROM language_finds l JOIN pieces p ON p.id = l.piece LEFT JOIN marks m ON m.kind = 'language' AND m.id = CAST(l.id AS TEXT) WHERE l.source_kind = ? AND l.source_id = ? ORDER BY reading, l.line, l.id`, source.kind, source.id).map(
             languageFindOf,
@@ -276,6 +295,32 @@ export function createAnalysisReads({ database, runs, about, spentBetween, since
               spent: parsed<Spent>(r.spent),
             }),
           ),
+        };
+      });
+      const graphs = new Map<string, GraphNow | null>();
+      for (const folder of new Set(folders.values())) graphs.set(folder, await graphOf(folder));
+      const knowledge: KnowledgeFind[] = [];
+      for (const find of results.knowledge) knowledge.push({ ...find, graph: (await graphs.get(folders.get(find.id) ?? "")?.(find)) ?? null });
+      return { ...results, knowledge };
+    },
+
+    async glance(source) {
+      const due = await dueNow();
+      const left = (await Promise.all(runs.streams.map(async ({ stream, alone, blocked }) => ({ stream, why: alone === true ? null : ((await blocked?.()) ?? null) })))).flatMap(({ stream, why }) => (why === null ? [] : [{ stream, why }]));
+      return database.use((db) => {
+        const known = look(db, due, source);
+        const shown = shownIn(db, source);
+        const count = (sql: string, stream: Stream): number => Number(row(db, `SELECT count(*) AS n FROM ${sql} AND p.source_kind = ? AND p.source_id = ? AND ${READING} = ?`, source.kind, source.id, shown[stream] ?? 0)?.n);
+        return {
+          item: itemOf(known, source, known.progress, known.pieces),
+          gave: {
+            pieces: count("finds f JOIN pieces p ON p.id = f.piece WHERE f.decision = 'keep'", "knowledge"),
+            language: count("language_finds l JOIN pieces p ON p.id = l.piece WHERE 1", "language"),
+            suggestions: source.kind === "session" ? suggestionsOf(db, source.id).length : 0,
+          },
+          failedAt: text(row(db, "SELECT max(w.ended_at) AS at FROM work w JOIN pieces p ON p.id = w.piece WHERE w.state = 'failed' AND p.source_kind = ? AND p.source_id = ?", source.kind, source.id)?.at),
+          left,
+          since: since(),
         };
       });
     },

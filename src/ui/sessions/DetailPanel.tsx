@@ -11,6 +11,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { SessionResults } from "../analysis/results/SessionResults.tsx";
 import { CaretIcon, CloseIcon, FolderIcon, ForkIcon, InfoIcon, MoveIcon, PencilIcon, TimerIcon, WarningIcon } from "../core/icons.tsx";
 import { shownLive } from "../core/live.ts";
+import type { ShowToast } from "../core/useToast.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
 import { withoutPasteTags } from "../../shared/session-title.ts";
 import { SESSION_NAME_MAX, SESSION_NOTE_MAX, type Session } from "../../shared/sessions.ts";
@@ -58,6 +59,8 @@ export interface DetailPanelProps {
   /** What the analysis found in the session is open, as the tab's route says. */
   results: boolean;
   onResults: (open: boolean) => void;
+  /** The tab's toast, for what the analysis part changes. */
+  onToast: ShowToast;
   /** Set the session's status (a toast with Undo follows). */
   onSetStatus: (session: string, status: SessionStatus) => void;
   /** Save the session's note — `null` removes it; resolves `false` when it was refused. */
@@ -485,7 +488,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
         <section className={styles.section}>
           <Facts {...props} />
         </section>
-        <SessionResults host={props.host} session={session} open={props.results} onOpen={props.onResults} />
+        <SessionResults key={session.id} host={props.host} session={session} open={props.results} onOpen={props.onResults} show={props.onToast} />
         <StartedSessions session={session} byId={byId} onFollow={onFollow} now={now} />
         <Messages session={session} />
       </div>

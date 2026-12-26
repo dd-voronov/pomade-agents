@@ -3,7 +3,7 @@
 
 import { createContext, useContext } from "react";
 
-import { analysisRoute, sessionResultsRoute, sessionsRoute, type AnalysisPage } from "./routes.ts";
+import { SETTINGS_ROUTE, analysisRoute, sessionResultsRoute, sessionsRoute, type AnalysisPage } from "./routes.ts";
 
 export type Target =
   /** A session in the Sessions area; `results`: with what the analysis found in it open. */
@@ -11,7 +11,9 @@ export type Target =
   /** A piece, a topic or a session of the knowledge graph, by its id there. */
   | { kind: "piece"; id: string }
   | { kind: "suggestion"; id: number }
-  | { kind: "page"; page: AnalysisPage };
+  | { kind: "page"; page: AnalysisPage }
+  /** The app's Settings. */
+  | { kind: "settings" };
 
 export function targetRoute(target: Target): string {
   switch (target.kind) {
@@ -23,6 +25,8 @@ export function targetRoute(target: Target): string {
       return analysisRoute("suggestions", String(target.id));
     case "page":
       return analysisRoute(target.page);
+    case "settings":
+      return SETTINGS_ROUTE;
   }
 }
 

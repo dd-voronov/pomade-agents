@@ -1,13 +1,13 @@
 // A session row's menu (ARCHITECTURE §2.7): Open / Resume, Rename and Move to project for the one session
 // it was opened on (no Move to project for one reported for a group; Dismiss for a crashed one), then Set status and
-// Change kind. The first ones show only when the menu acts on that session alone; Set status and Change kind act on
+// Change kind. The first ones show only when the menu acts on that session alone; Set status, Change kind and Analyze act on
 // every checked session when the row is one of several checked. Also the Move to project and the Kind menus themselves,
 // which the detail panel's buttons open too.
 
 import type { SessionStatus } from "pomade-kit/protocol";
 import { SESSION_STATUSES } from "pomade-kit/protocol";
 
-import { CloseIcon, MoveIcon, PencilIcon } from "../core/icons.tsx";
+import { AnalysisIcon, CloseIcon, MoveIcon, PencilIcon } from "../core/icons.tsx";
 import type { MenuEntry } from "../core/Menu.tsx";
 import { SESSION_KINDS, type SessionKind } from "../../shared/session-kinds.ts";
 import type { Session } from "../../shared/sessions.ts";
@@ -32,6 +32,8 @@ export interface RowMenuActions {
   rename: (id: string) => void;
   /** Select the session and open Move to project under the detail panel's button. */
   move: (id: string) => void;
+  /** Analyze the sessions of the menu that an analysis reads; `null`: there is none. `off`: why it cannot be done now. */
+  analyze: { label: string; off: string | null; run: () => void } | null;
 }
 
 /** The menu of `session`'s row, acting on `targets` (the row alone, or every checked row). */
@@ -65,6 +67,8 @@ export function rowMenuEntries(session: Session, targets: readonly string[], act
     { kind: "separator" },
     { kind: "item", id: "kind", label: many ? `Change kind · ${targets.length} sessions…` : "Change kind…", glyph: <KindGlyph kind={session.kind} />, run: () => actions.changeKind(targets) },
   );
+  const { analyze } = actions;
+  if (analyze !== null) entries.push({ kind: "item", id: "analyze", label: analyze.label, glyph: <AnalysisIcon size={14} />, ...(analyze.off === null ? {} : { disabled: { why: analyze.off } }), run: analyze.run });
   return entries;
 }
 

@@ -235,9 +235,10 @@ without is kept and listed nowhere.
 | `analysis.facts` | the numbers of one session, counted from its copy ([Analysis](../../CONTRACTS.md#analysis)) | the command |
 | `analysis.text` | its prepared text, in pieces | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | the work for agents, and what they hand in ([Analysis runs](../../CONTRACTS.md#analysis-runs)) | the command |
-| `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the page Suggestions (`retry`, `contradictions`, `settle`); the Runs page (`ask`, `retry`, `list`, `results`, `mark`); the command; the tab's bar for its number |
+| `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what came of it, and what the user says of it | the page Suggestions (`retry`, `contradictions`, `settle`); the Runs page (`ask`, `retry`, `list`, `results`, `mark`); the part Analysis of a session's panel; the command; the tab's bar for its number |
+| `analysis.glance` | what there is to say of one source in a line | the part Analysis of a session's panel; the menu of a session's row |
 | `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for how to work, and what the user makes of them ([Suggestions](../../CONTRACTS.md#suggestions)) | the page Suggestions; the command; the tab's bar for its number |
-| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command |
+| `analysis.language` | what was found in how the user writes, with their words counted ([Language](../../CONTRACTS.md#language)) | the command; the part Analysis of a session's panel |
 | `analysis.documents`, `addDocument`, `setDocument` | the user's own texts that are read, one more, and for whom one was | the command; the Runs page (`documents`, `addDocument`) |
 
 ### The knowledge graph ([looking through it](../../CONTRACTS.md#looking-through-the-knowledge-graph))

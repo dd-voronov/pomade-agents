@@ -20,6 +20,13 @@ export const IN_LAST_READING = `p.number > coalesce((
 /** Which reading the piece `p` belongs to: `ReadingTold.number`. */
 export const READING = `(1 + (SELECT count(*) FROM rereads r WHERE r.source_kind = p.source_kind AND r.source_id = p.source_id AND r.stream = p.stream AND r.after_piece < p.number))`;
 
+/** The reading whose finds hold now: the last one of which a piece is done, else the last one that has a piece. While a source is read once more, what
+ *  was found before stands until there is something new. `null`: nothing was cut into pieces yet. */
+export function readingShown(db: DatabaseSync, { kind, id }: SourceRef, stream: Stream): number | null {
+  const found = row(db, `SELECT ${READING} AS reading FROM pieces p WHERE p.source_kind = ? AND p.source_id = ? AND p.stream = ? ORDER BY p.step IS NULL DESC, p.number DESC LIMIT 1`, kind, id, stream);
+  return found === undefined ? null : Number(found.reading);
+}
+
 /** After which piece the last reading of a source begins; 0: it is the first. */
 export const lastReadingAfter = (db: DatabaseSync, { kind, id }: SourceRef, stream: Stream): number =>
   Number(row(db, "SELECT coalesce(max(after_piece), 0) AS n FROM rereads WHERE source_kind = ? AND source_id = ? AND stream = ?", kind, id, stream)?.n);

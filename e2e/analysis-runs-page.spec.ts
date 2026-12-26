@@ -126,7 +126,7 @@ const SESSIONS: Session[] = [
 const runTold = (patch: Partial<RunTold> = {}): RunTold => ({ run: 7, session: null, streams: ["knowledge", "language"], options: {}, startedAt: at(18, 3), endedAt: at(18, 4, 10), endedHow: "ended", sources: { session: 8 }, failedSources: 2, steps: { done: 28, failed: 2, stopped: 0, running: 0 }, spent: tokens(2_300_000, 4.82), ...patch });
 const RUNNING = runTold({ run: 8, startedAt: at(18, 15, 36), endedAt: null, endedHow: null });
 
-const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null): KnowledgeFind => ({ id, piece: 1, reading: 1, find: `s${id}`, type: "fact", text: "A piece", quote: "A quote", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, target: null, verdictReason: null, signal: null, mark: null });
+const find = (id: number, decision: KnowledgeFind["decision"], verdict: KnowledgeFind["verdict"] = null): KnowledgeFind => ({ id, piece: 1, reading: 1, find: `s${id}`, type: "fact", text: "A piece", quote: "A quote", line: 1, saidAt: null, decision, decisionReason: null, sameAs: null, verdict, target: null, verdictReason: null, signal: null, graph: null, mark: null });
 const said = (id: number, type: LanguageFind["type"], quote: string, finding: string, situation: string): LanguageFind => ({ id, reading: 1, type, language: "en", line: 1, saidAt: null, quote, context: null, finding, situation, habit: null, times: 1, draft: null, mark: null });
 const step = (work: number, of: Stream, name: string, minutes: number, spent: number, patch: Partial<StepTold> = {}): StepTold => ({ work, run: 7, stream: of, step: name, piece: 1, state: "done", startedAt: at(18, 3), endedAt: at(18, 3, minutes), failure: null, skill: "1.4", spent: tokens(spent), ...patch });
 const reading = (of: Stream, through = 1): ReadingTold => ({ stream: of, number: 1, askedAt: null, pieces: { from: 1, through }, begunAt: at(18, 3), endedAt: at(18, 4), skills: {}, graphs: [] });
@@ -170,7 +170,7 @@ class Backend {
   private results({ id }: SourceRef): AnalysisResults {
     const found = this.items.find(({ source }) => source.id === id);
     if (found === undefined) throw new HostError("not-found", "It is not there");
-    const base = { item: found, facts: {} as SessionFacts, suggestions: [], knowledge: [], language: [], steps: [], readings: [] };
+    const base = { item: found, facts: {} as SessionFacts, suggestions: [], knowledge: [], language: [], steps: [], readings: [], shown: { knowledge: 1, language: 1 } };
     if (id === SPEECH) return { ...base, facts: null, language: this.language, readings: [reading("language")], steps: [step(1, "language", "language", 1, 31_000)] };
     if (id === "voices") return { ...base, readings: [reading("knowledge", 9)], steps: [step(1, "knowledge", "extract", 8, 60_000)] };
     return {
@@ -492,16 +492,17 @@ test.describe("every state", () => {
     const shoot = async (name: string, width = 1440, height = 807): Promise<void> => {
       await toWidth(page, width, height);
       await expect.poll(() => tab.getByTestId("runs").evaluate((el) => el.getBoundingClientRect().width)).toBe(width);
-      const over = await tab.getByTestId("runs").evaluate((el) => {
+      const over = (): Promise<string[]> => tab.getByTestId("runs").evaluate((el) => {
         const right = el.getBoundingClientRect().right;
         return [...el.querySelectorAll("*")].filter((one) => getComputedStyle(one).visibility !== "hidden" && one.getBoundingClientRect().right > right + 1).map((one) => `${one.tagName} ${one.textContent.slice(0, 40)}`);
       });
-      expect(over, name).toEqual([]);
+      // The row of states folds a frame after the page got narrower.
+      await expect.poll(over, name).toEqual([]);
       await tabFrameElement(page, "alpha").screenshot({ path: `${ARTIFACTS}/runs-${name}.png`, animations: "disabled" });
     };
     const reopen = async (): Promise<void> => {
       pomade.fake.openAppTab({ projectId: "alpha", route: "analysis/graph" });
-      await expect(tab.getByRole("heading", { name: "Graph" })).toBeVisible();
+      await expect(tab.getByRole("heading", { name: "Graph", exact: true })).toBeVisible();
       pomade.fake.openAppTab({ projectId: "alpha", route: "analysis/runs" });
       await expect(tab.getByTestId("runs-line")).not.toBeEmpty();
       await expect(tab.getByTestId("reading")).toHaveCount(0);
