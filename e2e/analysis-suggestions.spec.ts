@@ -162,7 +162,8 @@ test.describe("over a stand-in for the backend", () => {
     await tab.getByTestId("toast-undo").click();
     await expect(atlas.getByTestId("to-apply")).toHaveCount(3);
     await expect(tab.getByTestId("state-applied")).toHaveText("Applied2");
-    expect(from.suggestions.filter(({ state }) => state === "accepted")).toHaveLength(4);
+    // The page shows it before the backend has it.
+    await expect.poll(() => from.suggestions.filter(({ state }) => state === "accepted").length).toBe(4);
 
     from.failing.clear();
     await atlas.getByTestId("apply-all").click();
