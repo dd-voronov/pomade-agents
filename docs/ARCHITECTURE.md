@@ -726,7 +726,8 @@ tab's bar, kept in `settings.yaml` (§4).
   the reason: no folder, not readable, no transcripts in it, read already (or inside or around one that is), or the app's own copies.
 - **Archive old sessions:** off from the start (§4). It is on only while `settings.yaml` can be read and says so.
 - **Knowledge graph:** the folder it is in, `Knowledge/02-Graphs/Test` from the start, so that no run writes into a graph beside it before the user names that one. Another is taken when it holds a graph that matches
-  [its shape](KNOWLEDGE-GRAPH.md) or is empty; else it is refused with the reason and left as it is. It is named in `settings.yaml` or through the API; the page has no control for it.
+  [its shape](KNOWLEDGE-GRAPH.md) or is empty; else it is refused with the reason and left as it is. It is typed on the page, or named in `settings.yaml`.
+- **Analysis:** whether and when Done sessions are analyzed by themselves, which is written to Runner's job file; how many sessions and documents a run takes; the projects whose sessions are read for the user's language.
 
 ### 3.9 Limits
 
@@ -944,11 +945,11 @@ reads a method, not who may. Params, answers and errors: `docs/CONTRACTS.md` "Pu
 | `provider.agents()` | each provider's agent as last reported, whether it reported in this launch, whether the roster has its id; `provider.changed` says when they change | the app's own frames, other apps |
 | `analysis.facts({ id })`, `analysis.text({ id, stream?, from? })` | a session's numbers, and its conversation prepared for reading, from the app's copy | the command |
 | `analysis.start`, `next`, `work`, `handIn`, `fail`, `end` | give the work of the analysis to agents and take in their results ([runs](modules/analysis/runs.md)) | the command |
-| `analysis.ask`, `retry`, `list`, `results`, `mark`, `contradictions`, `settle`, `job` | what is waiting, running, analysed, failed or skipped, and all that came of one; what the user asks for, marks as wrong and settles; the Runner job. `analysis.changed` says when they change | the command |
-| `analysis.run`, `again`, `schedule`, `setSchedule` | open an agent tab that leads a run now, have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their schedule ([starting a run](modules/analysis/runs.md#starting-a-run)) | the command |
-| `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the command, but for the switch |
-| `graph.lately`, `search`, `node` | the knowledge graph looked through: added or changed lately, by words and topics, one node with its neighbours; `graph.changed` says when it changed, by whomever | the command |
-| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for the user's agreement docs, what the user makes of them, and the accepted ones as one text for an agent ([how we work](modules/analysis/how-we-work.md)); no document is changed | the command |
+| `analysis.ask`, `retry`, `list`, `glance`, `results`, `mark`, `contradictions`, `settle`, `job` | what is waiting, running, analysed, failed or skipped, and all that came of one; what the user asks for, marks as wrong and settles; the Runner job. `analysis.changed` says when they change | the pages of the analysis and a session's panel; the command |
+| `analysis.run`, `again`, `schedule`, `setSchedule` | open an agent tab that leads a run now, have a session read once more, and read and set when Runner starts a run: its job files are the truth, and the app writes only their switch and their schedule ([starting a run](modules/analysis/runs.md#starting-a-run)) | the pages Runs and Suggestions, a session's panel, the Settings page; the command |
+| `analysis.language`, `documents`, `addDocument`, `setDocument`; `settings.language`, `setLanguage` | what was found in how the user writes, with their words counted; the documents they drop; the switch per project ([the language step](modules/analysis/runs.md#the-language-step)) | the page Runs, a session's panel, the Settings page; the command, but for the switch |
+| `graph.lately`, `search`, `node`; `settings.graph`, `setGraphFolder` | the knowledge graph looked through: added or changed lately, by words and topics, one node with its neighbours; `graph.changed` says when it changed, by whomever. The folder it is in, and another in its place | the page Graph, the Settings page; the command, but for the folder |
+| `analysis.suggestions`, `suggestion`, `accept`, `refuse`, `apply`, `takeBack`, `forAgent` | the suggestions for the user's agreement docs, what the user makes of them, and the accepted ones as one text for an agent ([how we work](modules/analysis/how-we-work.md)); no document is changed | the page Suggestions; the command |
 
 **The sessions contract.** `sessions.forRepo` and `sessions.liveIn` are a contract shared with
 Pomade, fixed in `pomade-kit/protocol` (`agent-sessions.ts`). The app imports its types and
