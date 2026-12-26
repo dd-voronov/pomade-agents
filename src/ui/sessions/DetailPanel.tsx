@@ -485,7 +485,7 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
         <section className={styles.section}>
           <Facts {...props} />
         </section>
-        <SessionResults host={props.host} session={session} open={props.results} onOpen={props.onResults} />
+        <SessionResults key={session.id} host={props.host} session={session} open={props.results} onOpen={props.onResults} />
         <StartedSessions session={session} byId={byId} onFollow={onFollow} now={now} />
         <Messages session={session} />
       </div>
