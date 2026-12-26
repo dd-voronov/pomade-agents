@@ -2,6 +2,7 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
 import type { PreparedText, SessionFacts } from "../../shared/analysis.ts";
+import type { GraphMaps } from "../analysis/graph/map/map.ts";
 import { isNumbersAnswer } from "../../shared/numbers.ts";
 import type { LimitsAnswer } from "../../shared/limits.ts";
 import { STARTING_MAP, type ModelChoice, type ModelSettings } from "../../shared/model-choice.ts";
@@ -217,7 +218,7 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
       calls.push(["setGraphFolder", folder]);
       return Promise.resolve({ ok: true, settings: GRAPH_SETTINGS });
     },
-  }, graphReads: { lately: () => Promise.reject(new Error("not called")), search: () => Promise.reject(new Error("not called")), node: () => Promise.reject(new Error("not called")) } }), calls };
+  }, graphReads: { lately: () => Promise.reject(new Error("not called")), search: () => Promise.reject(new Error("not called")), node: () => Promise.reject(new Error("not called")) }, graphMaps: {} as Omit<GraphMaps, "stop"> }), calls };
 }
 
 const call = (method: string, params: unknown): unknown => {

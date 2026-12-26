@@ -93,9 +93,9 @@ function standing(graph: Numbered, hidden: (node: number) => boolean, kept: Kept
 }
 
 /** The pieces that two areas share, by the areas' indexes `a < b` as `a * areas + b`. */
-export function shared(graph: Numbered, indexOf: ReadonlyMap<number, number>): Map<number, number> {
+export function shared(graph: Numbered, indexOf: ReadonlyMap<number, number>, pieces: Iterable<number> = graph.pieces): Map<number, number> {
   const counts = new Map<number, number>();
-  for (const piece of graph.pieces) {
+  for (const piece of pieces) {
     const mine = [...new Set([...neighborsOf(graph, piece)].flatMap((other) => indexOf.get(other) ?? []))].sort((a, b) => a - b);
     for (const [i, a] of mine.entries()) for (const b of mine.slice(i + 1)) counts.set(a * indexOf.size + b, (counts.get(a * indexOf.size + b) ?? 0) + 1);
   }
