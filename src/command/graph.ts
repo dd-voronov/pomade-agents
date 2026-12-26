@@ -20,11 +20,11 @@ Look through the knowledge graph: what was learned in sessions, and what it is a
          [--outcome new|repeat|replaces|contradicts] [--project <id>] [--type <type>]…
          [--from <day>] [--to <day>] [--replaced] [--disputed] [--orphans]
          [--limit <n>] [--after <mark>]
-                      by words, by a topic's id or name, or by the id of an entry; replaced
-                      ones and those marked as wrong only when asked for; --session: only what
-                      comes from that session, what it repeated too; --session-name: from any
-                      with this in its name; --outcome: what became of the finds, of these
-                      sessions when one is named
+                      by words, those of its reason and of what was refused too, by a topic's id
+                      or name, or by the id of an entry; replaced ones and those marked as wrong
+                      only when asked for; --session: only what comes from that session, what it
+                      repeated too; --session-name: from any with this in its name; --outcome:
+                      what became of the finds, of these sessions when one is named
   show <id> [--limit <n>]
                       an entry or a topic with its neighbours, at most <n> of each kind
 

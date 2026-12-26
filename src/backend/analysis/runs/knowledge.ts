@@ -43,7 +43,7 @@ export interface KnowledgeOptions {
 }
 
 const DECISIONS = ["keep", "drop", "same"] as const;
-const CHANGES = ["type", "text", "confidence", "about", "involves", "projects", "vaultRef", "resembles"] as const;
+const CHANGES = ["type", "text", "why", "refused", "once", "confidence", "about", "involves", "projects", "vaultRef", "resembles"] as const;
 const MANY_ENTITIES = 400;
 /** Known pieces told beside each find under review: enough to be reminded of one, and the merge sees them all. */
 const REMINDERS = 5;
@@ -205,6 +205,7 @@ export function knowledgeStream({ graph, graphFolder, sources, sessionFor }: Kno
         if (isObject(value.changed)) onlyKeys(value.changed, CHANGES, `${at}.changed`, problems);
         if (held === undefined || decision === undefined) continue;
         if (decided.has(held.find.id)) problems.push(`${at} is a second decision on ${held.find.id}`);
+        // A key that is `null` there is taken away.
         const changed = decision === "keep" && isObject(value.changed) && Object.keys(value.changed).length > 0;
         decided.set(held.find.id, { id: held.id, decision, reason, into: typeof value.into === "string" ? value.into : null, find: changed ? ({ ...held.find, ...(value.changed as object) } as Find) : held.find, changed });
       }

@@ -116,7 +116,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 
 ```json
 {"finds": [{"id": "s1", "type": "preference", "text": "The questions of a quiz are read aloud.", "confidence": "high", "about": ["quizlab"],
-            "quote": "Every question should be read aloud", "line": 12}],
+            "why": "Nora learns by ear.", "refused": ["a silent quiz"], "quote": "Every question should be read aloud", "line": 12}],
  "entities": [{"id": "quizlab", "name": "QuizLab", "type": "app"}]}
 ```
 
@@ -132,9 +132,9 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
  "entities": []}
 ```
 
-- One decision for each find. `drop` needs a `reason`; `same` needs `into`, a find that is kept. `changed` takes any key of the find but its quote; `resembles` names a known piece the find reminds of, and the merge must answer it. With nothing kept the piece ends.
+- One decision for each find. `drop` needs a `reason`; `same` needs `into`, a find that is kept. `changed` takes any key of the find but its quote, and `null` takes away a `why`, `refused` or `once`; `resembles` names a known piece the find reminds of, and the merge must answer it. With nothing kept the piece ends.
 
-**merge** — `material`: `session`, `finds` (each with `similar`, `exact`, `disputed`, `among`, `mustAnswer`), `signals` (those named there, whole), `entities`, `unknownEntities`.
+**merge** — `material`: `session`, `finds` (each with `similar`, `exact`, `disputed`, `among`, `mustAnswer`), `signals` (those named there, whole, with `why`, `refused` and `once` where they have them), `entities`, `unknownEntities`.
 
 ```json
 {"verdicts": [{"find": "s1", "verdict": "repeat", "target": "sig-000123"}], "entities": [], "links": [{"from": "nora", "to": "quizlab", "rel": "uses", "evidence": "s1"}]}
@@ -142,7 +142,7 @@ What `work --id <n> --out <folder>` writes: `work.json` with `assignment`, `opti
 
 - Verdicts are [the graph's](../../KNOWLEDGE-GRAPH.md#what-is-handed-in); none means new, except where `mustAnswer` says why one is needed. The app writes the graph; the agent never does.
 
-**Every find stays** in the table `finds`: words, quote, line, time, type, the reviewer's decision and reason, the words before the review, the verdict, the signal.
+**Every find stays** in the table `finds`: words, reason, what was refused, quote, line, time, type, the reviewer's decision and reason, the words before the review, the verdict, the signal.
 
 ## The language step
 

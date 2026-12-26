@@ -25,6 +25,17 @@ describe("the form of a hand-in", () => {
     expect(ofVerdict({ verdict: "new", reason: "because", about: ["nora"], supports: ["sig-000001"] })).toEqual([]);
   });
 
+  it("takes the reason, what was refused and one occasion, and leaves out those that say nothing", () => {
+    const groundsOf = (more: object): object => {
+      const read = readPieces([piece([find("s1", "A.", { type: "question", ...more })])]);
+      if (!read.ok) throw new Error(read.problems.join());
+      const { why, refused, once } = read.value[0]?.finds[0] ?? {};
+      return { why, refused, once };
+    };
+    expect(groundsOf({ why: " Trains have no network. ", refused: ["a cloud ", "a cloud"], once: true })).toEqual({ why: "Trains have no network.", refused: ["a cloud"], once: true });
+    expect(groundsOf({ why: null, refused: [], once: null })).toEqual({});
+  });
+
   it("tells every problem at once, each with its place", () => {
     const problems = problemsOf({
       pieces: [piece([find("s1", ""), find("s1", "B.", { type: "rumour", about: [] })], { session: { id: SESSION, agent: "claude" } })],
@@ -49,6 +60,13 @@ describe("the form of a hand-in", () => {
   it.each([
     [{ said: "last week" }, /needs said, a date/],
     [{ quote: "x".repeat(2001) }, /has a quote of 2001 characters; it takes 2000/],
+    [{ why: " " }, /has an empty why: leave it out when no reason was told/],
+    [{ why: ["a"] }, /needs why, a text/],
+    [{ why: "x".repeat(2001) }, /has a why of 2001 characters/],
+    [{ refused: "a cloud" }, /has refused that is not a list/],
+    [{ refused: ["a", ""] }, /has refused that is not a list of texts/],
+    [{ refused: ["x".repeat(2001)] }, /has a text of 2001 characters in refused/],
+    [{ once: false }, /has once that is false: it is true, or left out/],
     [{ about: "quizlab" }, /has about that is not a list/],
     [{ resembles: "that one" }, /needs resembles to be the id of a signal/],
     [{ confidence: "sure" }, /needs confidence, one of high, med, low; it has "sure"/],

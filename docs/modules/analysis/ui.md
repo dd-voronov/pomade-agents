@@ -38,6 +38,7 @@ pages are the frame's ([app shell](../core/app-shell.md#surfaces-and-routing)).
 | `Steps` | "How it was analyzed" of a session or a document. `steps-model.ts`: the reading a stream is at a step of, else the one whose finds hold (`shown`); the merge's numbers are finds and add up to those the review kept; who did a step is its skill's version and, if known, the model. Of a session's reading that holds, the merge's numbers open the Graph (`apart`: in its own tab) and the language finds open in `LanguagePopup` |
 | `MarkedItem`, `useWrong` (`Wrong.tsx`) | The mark "wrong": the flag, the field, the note with Undo, and the focus that stays among them. `useWrong` gives the parts to a place with a layout of its own |
 | `LanguageItem` | A find in the user's language; `copies` adds the icon (`CopyFind`) that copies the better words, or what is said of a style or a structure; `words.ts` compares their words with the better ones |
+| `GroundsText` | Under a piece's text: why, what was refused, a line each, and whether it was said for one occasion only. Nothing where none was told |
 | `LanguagePopup` | The language finds of one session over the page: to read, mark and copy |
 | `OpenLead` | **Open**: a tab on the session of the agent that works on something |
 | `item.ts` | What an item of the list says: `isRunning` (also between two steps, `goesOn`), `onlyFactsFailed`, `gaveText` |

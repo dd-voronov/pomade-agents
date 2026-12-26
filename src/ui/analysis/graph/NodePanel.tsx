@@ -13,6 +13,7 @@ import type { ShowToast } from "../../core/useToast.ts";
 import { useGraphNode, useGraphSearch } from "../data/useGraph.ts";
 import { markedNode, useMarking } from "../data/useMarking.ts";
 import { countText, dayText, typeText } from "../parts/format.ts";
+import { GroundsText } from "../parts/GroundsText.tsx";
 import { unansweredText } from "../parts/problem.ts";
 import { useWrong } from "../parts/Wrong.tsx";
 import { aroundPiece, aroundTopic, confidenceText, piecesText, projectsText, stampText } from "./graph-model.ts";
@@ -148,6 +149,7 @@ function PieceNode({ host, node, neighbours, now, change, toast, onWalk, onMap, 
       <p className={styles.whole} data-wrong={wrong ? "" : undefined} data-testid="node-text">
         {node.text}
       </p>
+      <GroundsText of={node} className={styles.grounds} />
       {node.quote === null ? (
         <p className={styles.noQuote}>No quote</p>
       ) : (

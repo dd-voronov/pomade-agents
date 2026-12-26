@@ -12,6 +12,8 @@ export interface Worded {
   id: string;
   text: string;
   quote: string;
+  /** The reason and what was refused. */
+  why: string;
   /** The names of what it is linked to. */
   names: string;
 }
@@ -21,7 +23,7 @@ type Range = [number, number];
 export interface WordSearch {
   /** The signals with every word, and how well each matches; `null`: there is no word in the text. */
   find(text: string): Map<string, number> | null;
-  /** How much of the words of one signal's text the others share, 0 to 1; those that share none are left out. */
+  /** How much of the words of one signal's text and reason the others share, 0 to 1; those that share none are left out. */
   alike(id: string): Map<string, number>;
   /** Where the words are in each of these. */
   matches(text: string, ids: string[]): Map<string, { text: Range[]; quote: Range[] }>;
@@ -34,8 +36,9 @@ export interface WordIndex {
 }
 
 const ROWS_A_STEP = 500;
-/** Of a match in the text, the quote and the names. */
-const WEIGHTS = "1.0, 0.5, 0.3";
+/** Of a match in the text, the quote, the reason and the names. */
+const WEIGHTS = "1.0, 0.5, 0.5, 0.3";
+const ALIKE_WEIGHTS = "1.0, 0.0, 0.5, 0.0";
 /** A word begun counts less than a whole one. */
 const BEGUN = 0.5;
 /** Words of a signal its likes are searched by. */
@@ -70,13 +73,13 @@ function joined(ranges: Range[]): Range[] {
 
 export function openWordIndex(): WordIndex {
   const db = new DatabaseSync(":memory:");
-  db.exec(`CREATE VIRTUAL TABLE stems USING fts5(text, quote, names, tokenize = 'porter unicode61');
-           CREATE VIRTUAL TABLE plain USING fts5(text, quote, names, tokenize = 'unicode61', prefix = '1 2 3')`);
-  const inserts = ["stems", "plain"].map((table) => db.prepare(`INSERT INTO ${table} (rowid, text, quote, names) VALUES (?, ?, ?, ?)`));
+  db.exec(`CREATE VIRTUAL TABLE stems USING fts5(text, quote, why, names, tokenize = 'porter unicode61');
+           CREATE VIRTUAL TABLE plain USING fts5(text, quote, why, names, tokenize = 'unicode61', prefix = '1 2 3')`);
+  const inserts = ["stems", "plain"].map((table) => db.prepare(`INSERT INTO ${table} (rowid, text, quote, why, names) VALUES (?, ?, ?, ?, ?)`));
   const deletes = ["stems", "plain"].map((table) => db.prepare(`DELETE FROM ${table} WHERE rowid = ?`));
   const matching = (table: string): string => `SELECT rowid AS row, -bm25(${table}, ${WEIGHTS}) AS score FROM ${table} WHERE ${table} MATCH ?`;
   const [byStem, byBeginning] = [db.prepare(matching("stems")), db.prepare(matching("plain"))];
-  const byText = db.prepare("SELECT rowid AS row, -bm25(stems, 1.0, 0.0, 0.0) AS score FROM stems WHERE stems MATCH '{text} : (' || ? || ')'");
+  const byText = db.prepare(`SELECT rowid AS row, -bm25(stems, ${ALIKE_WEIGHTS}) AS score FROM stems WHERE stems MATCH '{text why} : (' || ? || ')'`);
   // The `+` keeps the rows out of FTS5's hands: it goes through a word's rows once, not once for each row asked for (and SQLite 3.51 takes
   // `rowid = ?` beside MATCH as `rowid <= ?`).
   const [markStems, markPlain] = ["stems", "plain"].map((table) => db.prepare(`SELECT rowid AS row, highlight(${table}, 0, ?, ?) AS text, highlight(${table}, 1, ?, ?) AS quote FROM ${table} WHERE ${table} MATCH ? AND +rowid IN (SELECT value FROM json_each(?))`));
@@ -94,7 +97,7 @@ export function openWordIndex(): WordIndex {
     const added: Worded[] = [];
     for (const signal of signals) {
       const held = rowOf.get(signal.id);
-      if (held !== undefined && held.text === signal.text && held.quote === signal.quote && held.names === signal.names) gone.delete(signal.id);
+      if (held !== undefined && held.text === signal.text && held.quote === signal.quote && held.why === signal.why && held.names === signal.names) gone.delete(signal.id);
       else added.push(signal);
     }
     const work = [...[...gone].map((id) => (): void => {
@@ -104,7 +107,7 @@ export function openWordIndex(): WordIndex {
       idOf.delete(row);
     }), ...added.map((signal) => (): void => {
       lastRow += 1;
-      for (const statement of inserts) statement.run(lastRow, signal.text, signal.quote, signal.names);
+      for (const statement of inserts) statement.run(lastRow, signal.text, signal.quote, signal.why, signal.names);
       rowOf.set(signal.id, { ...signal, row: lastRow });
       idOf.set(lastRow, signal.id);
     })];
@@ -141,7 +144,7 @@ export function openWordIndex(): WordIndex {
     },
     alike(id) {
       const held = rowOf.get(id);
-      const words = held === undefined ? [] : wordsOf(held.text).slice(0, ALIKE_WORDS);
+      const words = held === undefined ? [] : wordsOf(`${held.text}\n${held.why}`).slice(0, ALIKE_WORDS);
       if (held === undefined || words.length === 0) return new Map();
       const found = byText.all(words.map(quoted).join(" OR ")) as { row: number; score: number }[];
       const own = found.find(({ row }) => row === held.row)?.score ?? 0;

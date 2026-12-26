@@ -46,7 +46,7 @@ const NODES = [
   entity(MAP, "session", "Session 0c095000 (alpha, 2026-11-12)"),
   entity(OLD, "session", "An old talk about maps"),
   signal(1, LONG, { signal_type: "technical", said: "2026-11-12", quote: "Two hundred an hour, then it answers 429. Cut them here.", projects: ["alpha"] }),
-  signal(2, "The offline map is loaded whole before the walk begins.", { signal_type: "decision", said: "2026-11-10", quote: "Load all of it before we go out.", projects: ["alpha"], recurrence: 3 }),
+  signal(2, "The offline map is loaded whole before the walk begins.", { signal_type: "decision", said: "2026-11-10", quote: "Load all of it before we go out.", projects: ["alpha"], recurrence: 3, why: "Nothing can be fetched down there, and people find that out too late.", refused: ["fetching it on the way: it stays grey for minutes", "a printed one"], once: true }),
   signal(3, "The offline map is loaded piece by piece while walking.", { signal_type: "decision", said: "2026-10-02", projects: ["alpha"], status: "superseded" }),
   signal(4, "Walkers have no network for most of the way.", { signal_type: "insight", said: "2026-11-11", quote: "There is no signal in the valley.", projects: ["alpha", "beta"] }),
   signal(5, "Walkers have a network nearly everywhere.", { said: "2026-11-09", projects: ["beta"] }),
@@ -163,6 +163,9 @@ test.describe("a graph", () => {
     await expect(rows(tab)).toHaveCount(0);
 
     await tab.getByTestId("graph-clear").click();
+    await tab.getByTestId("graph-search").fill("printed");
+    await expect(rows(tab)).toHaveCount(1);
+    await expect(rowOf(tab, 2)).toBeVisible();
     await tab.getByTestId("graph-search").fill("zebra");
     await expect(tab.getByTestId("graph-nothing")).toHaveText("Nothing in the graph matches.");
     await tab.getByTestId("graph-search").press("Escape");
@@ -232,6 +235,8 @@ test.describe("a graph", () => {
     await expect(rowOf(tab, 2)).toHaveAttribute("aria-current", "true");
     await expect(tab.getByTestId("node-type")).toHaveText("Decision");
     await expect(node(tab)).toContainText("“Load all of it before we go out.”");
+    await expect(node(tab).getByTestId("grounds").locator("p")).toHaveText(["Why: Nothing can be fetched down there, and people find that out too late.", "Refused: fetching it on the way: it stays grey for minutes", "Refused: a printed one", "For one occasion only"]);
+    await node(tab).screenshot({ path: join(ARTIFACTS, "graph-grounds.png") });
     await expect(tab.getByTestId("node-facts")).toContainText("Load the map before the walk");
     await tab.getByTestId("node-more").click();
     await expect(tab.getByTestId("node-details")).toContainText("Sure of itHigh");
@@ -263,6 +268,7 @@ test.describe("a graph", () => {
   test("shows what a piece lacks as missing, and a node that is gone as gone", async ({ pomade }) => {
     go(pomade, `analysis/graph/${pad(8)}`);
     await expect(node(tab)).toContainText("No quote");
+    await expect(node(tab).getByTestId("grounds")).toHaveCount(0);
     await expect(tab.getByTestId("node-facts")).toContainText("No date");
     await expect(tab.getByTestId("node-facts")).toContainText("No project");
     go(pomade, "analysis/graph/nobody");
@@ -413,7 +419,7 @@ test.describe("a graph that cannot be shown", () => {
 
 test("a mark that is refused is told and goes back; one that is taken holds while the graph has it and the app does not yet", async ({ page, openShell, pomade }) => {
   const host = await inBackendsPlace(pomade);
-  const row = { id: pad(1), text: "The oboe is tuned first.", type: "fact", date: null, dateFrom: null, projects: null, status: "active", session: null, sessionCount: 0, topics: [], contradicts: false, outcome: null, change: { what: "added", at: null, atFrom: null }, matches: { text: [], quote: [] }, group: null };
+  const row = { id: pad(1), text: "The oboe is tuned first.", type: "fact", date: null, dateFrom: null, why: null, refused: [], once: false, projects: null, status: "active", session: null, sessionCount: 0, topics: [], contradicts: false, outcome: null, change: { what: "added", at: null, atFrom: null }, matches: { text: [], quote: [] }, group: null };
   const seen = { folder: { path: "/Users/me/Graphs/Main", shown: "Graphs/Main" }, state: "ready", problem: null, signals: 1, entities: 0, links: 0, startedOver: false, databaseProblem: null, next: null };
   let node = { kind: "signal", ...row, quote: null, note: null, vaultRef: null, confidence: "high", recurrence: 1, sessions: [], replaces: [], replacedBy: [], mark: null as Mark | null };
   const none = { items: [], more: 0 };

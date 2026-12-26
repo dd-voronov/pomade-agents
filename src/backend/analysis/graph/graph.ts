@@ -13,7 +13,7 @@ import { folderStamp, mendFolder, newFolderProblem, readFolder, textsAfter, writ
 import { lockGraph } from "./lock.ts";
 import { openContradictions, planBothHold, planDispute, planSettling } from "./judged.ts";
 import { freeRun, nearestEntities, placeFinds, planHandIn, queryOf, whyAnswer, type Planned } from "./plan.ts";
-import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, linksFrom, linksTo, readGraph, type EntityNode, type Graph, type GraphNode, type SignalNode } from "./shape.ts";
+import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, groundsOf, linksFrom, linksTo, readGraph, type EntityNode, type Graph, type GraphNode, type SignalNode } from "./shape.ts";
 import { openSimilarIndex, type Similar } from "./similar.ts";
 
 /** There is no graph to work with; the message says why, and nothing in the folder was changed. */
@@ -56,7 +56,7 @@ export interface SimilarAnswer {
     among: { find: string; likeness: number }[];
   }[];
   /** Every signal named above, once. */
-  signals: Record<string, Pick<SignalNode, "signal_type" | "value" | "status" | "recurrence" | "said" | "projects"> & { entities: string[] }>;
+  signals: Record<string, Pick<SignalNode, "signal_type" | "value" | "status" | "recurrence" | "said" | "projects" | "why" | "refused" | "once"> & { entities: string[] }>;
   /** Ids the finds name that are neither in the graph nor handed in, with the nearest there are. */
   unknownEntities: { id: string; finds: string[]; nearest: Pick<EntityNode, "id" | "name" | "entity_type">[] }[];
 }
@@ -267,7 +267,7 @@ export function openKnowledgeGraph({ folder, workspace, stateDir, waitMs = WAIT_
         const node = graph.nodes.get(id);
         if (node?.class !== "signal") return;
         const { signal_type, value, status, recurrence, said, projects } = node;
-        signals[id] = { signal_type, value, status, recurrence, ...(said === undefined ? {} : { said }), ...(projects === undefined ? {} : { projects }), entities: entitiesOf(graph, id) };
+        signals[id] = { signal_type, value, ...groundsOf(node), status, recurrence, ...(said === undefined ? {} : { said }), ...(projects === undefined ? {} : { projects }), entities: entitiesOf(graph, id) };
       };
       const offered = new Set(pieces.value.flatMap(({ entities, session }) => [session.id, ...entities.map(({ id }) => id)]));
       const unknown = new Map<string, string[]>();

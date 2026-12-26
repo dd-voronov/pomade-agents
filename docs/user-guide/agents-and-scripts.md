@@ -87,7 +87,7 @@ pomade-agents graph lately                                  # what was added or 
 pomade-agents graph search read aloud                       # what is known of something: words, or a topic's name
 pomade-agents graph search --session <id> --outcome new     # what was new in one session; repeat, replaces, contradicts
 pomade-agents graph search --session-name grilling          # what came from all sessions with this in their name
-pomade-agents graph show <id>                               # one entry or topic, with its neighbours
+pomade-agents graph show <id>                               # one entry with its reason and what was refused, or a topic; and its neighbours
 pomade-agents analysis start --help                         # and the commands for the agents
 ```
 

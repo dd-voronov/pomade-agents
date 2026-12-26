@@ -191,6 +191,42 @@ describe("the steps of the knowledge stream", () => {
     expect((await rig.service.list({})).lastRun).toMatchObject({ run, session: LEADER, endedHow: "ended", sources: { session: 1 }, steps: { done: 3, failed: 0, stopped: 0, running: 0 } });
   });
 
+  it("carry the reason, what was refused and one occasion into the graph, as the review leaves them", async () => {
+    await rig.put(ID, TALK);
+    const { run } = await rig.service.start({});
+    const extract = await given(rig.service, run);
+    const [why, refused] = ["Nora learns by ear.", ["a silent quiz: she would miss it"]];
+    await rig.service.handIn({ work: extract.work, result: { finds: [{ ...FIND, why: "Made up.", refused, once: true }, { ...FIND_2, once: true }], entities: [QUIZLAB] } });
+
+    const review = await given(rig.service, run);
+    expect((await rig.service.work(review.work)).material.finds).toMatchObject([{ why: "Made up.", refused, once: true }, { once: true }]);
+    const reviewed = (first: object): JsonValue => ({ decisions: [{ find: "s1", decision: "keep", changed: first }, { find: "s2", decision: "keep", changed: { why: "Support is there.", type: "question" } }] }) as JsonValue;
+    expect(problems(await rig.service.handIn({ work: review.work, result: reviewed({ once: false }) })).join()).toContain("has once that is false");
+    expect(await rig.service.handIn({ work: review.work, result: reviewed({ why, once: null }) })).toMatchObject({ ok: true });
+
+    const merge = await given(rig.service, run);
+    const { finds } = (await rig.service.work(merge.work)).material as unknown as { finds: object[] };
+    expect(finds).toMatchObject([{ id: "s1", why, refused }, { id: "s2", why: "Support is there.", once: true }]);
+    expect(finds[0]).not.toHaveProperty("once");
+    await rig.service.handIn({ work: merge.work, result: { verdicts: [] } });
+    const [first, second] = await signals();
+    expect(first).toMatchObject({ why, refused });
+    expect(first).not.toHaveProperty("once");
+    expect(second).toMatchObject({ signal_type: "question", why: "Support is there.", once: true });
+    expect((await rig.service.results(session(ID))).knowledge).toMatchObject([{ why, refused, once: false }, { why: "Support is there.", refused: [], once: true }]);
+  });
+
+  it("take away a reason and what was refused that nobody told", async () => {
+    await rig.put(ID, TALK);
+    await doAll(rig.service, (await rig.service.start({})).run, {
+      extract: { finds: [{ ...FIND, why: "Made up.", refused: ["made up too"] }], entities: [QUIZLAB] },
+      review: { decisions: [{ find: "s1", decision: "keep", changed: { why: null, refused: null } }] },
+      merge: { verdicts: [] },
+    });
+    const [first] = await signals();
+    for (const key of ["why", "refused", "once"]) expect(first).not.toHaveProperty(key);
+  });
+
   it("tell every problem of a result at once and keep nothing of it", async () => {
     await rig.put(ID, TALK);
     const { run } = await rig.service.start({});

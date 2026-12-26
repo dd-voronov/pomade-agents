@@ -26,7 +26,7 @@ const NODES = [
   { id: GONE, class: "entity", entity_type: "session", name: "An old talk" },
   signal("sig-000001", "Every question of the quiz is read aloud."),
   signal("sig-000002", "No question is read aloud, because Nora reads faster."),
-  signal("sig-000003", "The release goes out on Fridays.", { said: "2026-11-01", quote: "on Fridays, never before" }),
+  signal("sig-000003", "The release goes out on Fridays.", { said: "2026-11-01", quote: "on Fridays, never before", why: "Support is there on weekends.", refused: ["Mondays"], once: true }),
 ];
 const EDGES = [
   link("sig-000001", "extracted_from", TALK),
@@ -105,10 +105,18 @@ test("a graph is looked through, marked, settled and followed when another progr
   expect(await ask<GraphLately>(GRAPH_LATELY_METHOD, { by: "project" })).toMatchObject({ by: "project", projects: expect.arrayContaining([expect.objectContaining({ project: expect.objectContaining({ id: "quizlab" }) })]) });
   expect(await ask<GraphFound>(GRAPH_SEARCH_METHOD, { text: "fridays" })).toMatchObject({ items: [], leftOut: { disputed: 1 } });
 
+  const command = async (...args: string[]): Promise<unknown> => {
+    const { code, stdout, stderr } = await runCommand(BUILT_COMMAND, ["graph", ...args], shimEnv(sandbox, manifest.id, await shimHome(sandbox), null));
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    return JSON.parse(stdout);
+  };
+  const grounds = { id: "sig-000003", why: "Support is there on weekends.", refused: ["Mondays"], once: true };
+  expect(await command("show", "sig-000003")).toMatchObject({ node: grounds });
+  expect(await command("search", "support", "weekends", "--disputed")).toMatchObject({ items: [grounds] });
+  expect(await command("lately", "--limit", "1")).toMatchObject({ pieces: [grounds] });
+
   // Another program adds a topic.
   await appendFile(join(sandbox.workspace, DEFAULT_GRAPH_FOLDER, "nodes.jsonl"), lines([{ id: "piano", class: "entity", entity_type: "tool", name: "Piano" }]));
   await expect.poll(changes, { message: backend.output() }).toBe(3);
-  const run = await runCommand(BUILT_COMMAND, ["graph", "show", "piano"], shimEnv(sandbox, manifest.id, await shimHome(sandbox), null));
-  expect(run).toMatchObject({ code: 0, stderr: "" });
-  expect(JSON.parse(run.stdout)).toMatchObject({ entities: 5, node: { kind: "entity", name: "Piano", signals: { active: 0 } } });
+  expect(await command("show", "piano")).toMatchObject({ entities: 5, node: { kind: "entity", name: "Piano", signals: { active: 0 } } });
 });

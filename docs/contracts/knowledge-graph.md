@@ -44,6 +44,7 @@ type GraphSeen = {                             // in every answer: the graph it 
 type SignalRow = {
   id: string; type: string; text: string; status: string;   // active, superseded (replaced), disputed (marked as wrong)
   quote: string | null;
+  why: string | null; refused: string[]; once: boolean;     // the reason; what was turned down; said for one occasion only
   date: string | null; dateFrom: "said" | "session" | null; // its own, else the day its session began
   projects: { id: string; name: string; inGraph: boolean }[] | null;  // []: everywhere; null: not known; not in the graph: the name Pomade shows, else the id
   projectsFrom: "signal" | "session" | "about" | null;      // about: a project or an app it is about
@@ -63,7 +64,7 @@ type SignalRow = {
 | `graph.search` | `{ text?, topic?, session?, sessionName?, outcome?, project?, types?, from?, to?, undated?, replaced?, disputed?, orphans?, order?, by?, after?, limit? }` → `{ topic, topics, topicsTotal, sessions, sessionsTotal, items, total, groups, leftOut, choices, databaseProblem, next, startedOver }`. `limit` 50, at most 200. An item is a `SignalRow` with `outcome`, `change`, `matches` (ranges in `text` and `quote`) and `group` |
 | `graph.node` | `{ id, limit? }` → `{ node, neighbours, databaseProblem }`. `limit` 12 of each group, at most 50 |
 
-- **Missing is `null`:** a quote, a date, a project; a node that is gone; the signal a link names (`evidence: { id, there: false }`). A graph that is new or refused gives empty lists.
+- **Missing is `null`:** a quote, a reason, a date, a project; a node that is gone; the signal a link names (`evidence: { id, there: false }`). A graph that is new or refused gives empty lists.
 - **A session's day** is its node's `date`, else when the app knows it began, else the day at the end of its name, `(quizlab, 2026-12-20)`.
 - **`outcome`:** what became of the find: `{ verdict: "new" \| "repeat" \| "replaces" \| "contradicts", target }`, `null` when the app's database does not know it.
 - **`change`:** the last thing known to have happened to a signal, `{ what, at, atFrom, session, by }`. `what`: `added`; `repeated`, another find added its proof; `replaced`, `by` another signal; `marked` as wrong by
@@ -72,7 +73,7 @@ type SignalRow = {
   then or later. Neither: both `null`. Not told as a change, for nobody knows when it was: the settling of a contradiction, and that both sides hold. A mark that was taken back leaves no trace.
 - **Lately:** newest first by these times, a day before its hours; what has none comes last. Of the same time, what stands later in the file comes first. By project, a signal is in the group of each project it holds for, and
   the groups go by their newest one. By session, a session goes by when the app added its finds, else by its day.
-- **`text`:** every word must match, in the text, the quote or the names of the topics, by its stem; the last one also as the beginning of a word. No sign has a meaning. The id of a signal gives that signal,
+- **`text`:** every word must match, in the text, the reason, what was refused, the quote or the names of the topics, by its stem; the last one also as the beginning of a word. No sign has a meaning. The id of a signal gives that signal,
   whatever its status and the filters below. The id, name or other name of a topic gives all its signals first and is told in `topic`; `topics` are up to 8 that may be meant, a person as any other, each with how many `signals` it has beside the disputed ones.
 - **`topic`:** only what is linked to that entity; a session's id: what comes from it.
 - **`session`, `sessionName`:** only what comes from the session of that id; from any session with that text in its name, the one rows show, case ignored. That is also what a session only repeated, added proof to, and what

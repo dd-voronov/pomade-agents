@@ -43,13 +43,13 @@ does not name are taken and kept.
 ### Signals
 
 ```json
-{"id": "sig-000123", "class": "signal", "signal_type": "decision", "value": "QuizLab reads every question aloud.", "confidence": "high", "recurrence": 2, "sources": ["7b5c3451-s01:s4", "0c073000-s02-002:s11"], "status": "active", "vault_ref": null, "said": "2026-12-20", "quote": "read them all aloud", "projects": ["quizlab"]}
+{"id": "sig-000123", "class": "signal", "signal_type": "decision", "value": "QuizLab reads every question aloud.", "confidence": "high", "recurrence": 2, "sources": ["7b5c3451-s01:s4", "0c073000-s02-002:s11"], "status": "active", "vault_ref": null, "said": "2026-12-20", "quote": "read them all aloud", "projects": ["quizlab"], "why": "Nora learns by ear.", "refused": ["a silent quiz: she would miss the questions"]}
 ```
 
 | Key | |
 |---|---|
 | `id` | `sig-` and at least six digits, counted up |
-| `signal_type` | a lower-case word. The app adds `preference`, `decision`, `correction`, `fact`, `insight`, `pattern`, `friction`, `idea`, `connection`, `technical`, and `remark`: what was said about how a session went |
+| `signal_type` | a lower-case word. The app adds `preference`, `decision`, `correction`, `fact`, `insight`, `pattern`, `friction`, `idea`, `connection`, `technical`, `question`: what was still open when its session ended, and `remark`: what was said about how a session went |
 | `value` | the knowledge, whole without its context |
 | `confidence` | the app writes `high`, `med` or `low`; any text is taken |
 | `recurrence` | how often it was found, from 1; a repeat adds one |
@@ -60,6 +60,11 @@ does not name are taken and kept.
 | `said` | optional: the day or time it was first said |
 | `quote` | optional: the words it was first taken from |
 | `projects` | optional: the entities (projects, apps) it holds for. An empty list: everywhere. Absent: not told |
+| `why` | optional: the reason, as it was told |
+| `refused` | optional: a list of what was turned down or replaced, each with its reason if one was told |
+| `once` | optional: `true` when it was said for one occasion only. A rule that stands has no such key |
+
+The app writes `why`, `refused` and `once` only where there is something to say; `null`, an empty list and `false` are read as absent.
 
 ### Links
 
@@ -103,7 +108,8 @@ A **hand-in** is one JSON object: what an agent found in sessions, and the verdi
     "piece": 1,
     "finds": [
       {"id": "s1", "type": "decision", "text": "QuizLab reads every question aloud.", "confidence": "high", "about": ["quizlab"], "involves": ["nora"],
-       "said": "2026-12-20", "quote": "read them all aloud", "projects": ["quizlab"]},
+       "said": "2026-12-20", "quote": "read them all aloud", "projects": ["quizlab"],
+       "why": "Nora learns by ear.", "refused": ["a silent quiz: she would miss the questions"]},
       {"id": "s2", "type": "remark", "text": "Nora liked how short the session was.", "confidence": "high", "about": ["nora"]}
     ],
     "entities": [{"id": "nora", "name": "Nora", "type": "persona"}]
@@ -117,7 +123,7 @@ A **hand-in** is one JSON object: what an agent found in sessions, and the verdi
 | Part | Keys |
 |---|---|
 | `pieces[]` | `session` (`id`, `agent`, `date`, `project`?), `piece` from 1, `run`? from 1 (a later run over the same piece), `finds`, `entities`?. At most 500 finds in all |
-| `finds[]` | `id` (`s1`), `type`, `text`, `confidence` (`high`, `med` or `medium`, `low`), `about` (at least one), `involves`?, `said`?, `quote`?, `projects`?, `vaultRef`?, `resembles`? (a signal or find another reader took it for). `text` and `quote` take 2000 characters |
+| `finds[]` | `id` (`s1`), `type`, `text`, `confidence` (`high`, `med` or `medium`, `low`), `about` (at least one), `involves`?, `said`?, `quote`?, `projects`?, `why`?, `refused`?, `once`? (`true`, or left out), `vaultRef`?, `resembles`? (a signal or find another reader took it for). `text`, `quote`, `why` and each text of `refused` take 2000 characters |
 | `verdicts[]` | `find`, `verdict`, `target`?, `reason`?, `about`? and `involves`? (in place of the find's), `supports`? (signals or finds it bears out) |
 | `entities[]` | `id`, `name`, `type`, `note`?, `aka`?. One that nothing names is not added |
 | `links[]` | `from`, `to`, `rel`, `evidence`: the find that tells of it |
@@ -127,7 +133,7 @@ A find is **named** as `sources` has it: `7b5c3451-s01:s1`. A target is the id o
 | Verdict | What becomes of the find |
 |---|---|
 | `new` | a signal of its own |
-| `repeat` + `target` | one more source of the target: `recurrence`, `sources`, the link to the session; its `projects` join the target's where those were told. Its words are not kept |
+| `repeat` + `target` | one more source of the target: `recurrence`, `sources`, the link to the session; its `projects` join the target's where those were told. Its `why` and its `refused` are filled in, each where the target has none, and never take the place of one. A target said for one occasion (`once`) loses that mark when the find has none; a target without the mark gets none. The find's other words are not kept |
 | `replaces` + `target` | a signal of its own; the target becomes `superseded` |
 | `contradicts` + `target` | a signal of its own; both stay `active` |
 
@@ -145,8 +151,12 @@ finds of the same hand-in much like it; why it must be answered (`mustAnswer`); 
 A signal that is `disputed` is in neither list. When it is like the find it is told apart, under `disputed`, and much like it makes the find one that must be answered: what the user
 found wrong does not come in again unnoticed.
 
-The search goes by the stems of words (SQLite FTS5, BM25), raised by shared entities. It uses no embeddings. Its index is `graph-index.sqlite` in the app's machine-local state: made from the
+The search goes by the stems of the words of `text` and `value` (SQLite FTS5, BM25), raised by shared entities; `why` and `refused` do not count, so two decisions with one reason are not taken for one. It uses no embeddings. Its index is `graph-index.sqlite` in the app's machine-local state: made from the
 graph, made again when it is of another one, damaged or gone.
+
+## The user
+
+The user is an entity like any other, of the type `persona`. [The skills](modules/analysis/skills.md) call them the Owner and give a new graph the entity `owner`; where a graph has another persona for the user, it stays the one that finds name.
 
 ## What the user says of it
 
@@ -159,7 +169,7 @@ graph, made again when it is of another one, damaged or gone.
 
 The app shows what was added or changed lately, as one list, by project or by session, searches by words and by topic, and shows one node with its neighbours
 ([CONTRACTS "Looking through the knowledge graph"](contracts/knowledge-graph.md#looking-through-the-knowledge-graph)). A key that is missing is shown as missing. The graph has no times: for what another tool wrote, the app goes by the session's day. The words' index for that is in memory only.
-Beside the signals linked to one, those that share a topic with it and are alike by their words count as its neighbours: in most graphs few signals are linked to each other.
+Beside the signals linked to one, those that share a topic with it and are alike by their words, those of the reason and of what was refused too, count as its neighbours: in most graphs few signals are linked to each other.
 
 ## How the app writes
 

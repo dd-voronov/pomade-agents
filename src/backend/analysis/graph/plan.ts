@@ -5,11 +5,12 @@
 //   handed in, so a second run of the same hand-in changes nothing.
 // - **A find without a verdict is new,** unless something is much like it: the same text, a likeness of `STRONG`, or what another reader
 //   took it for. Then it is asked for a verdict; "new" needs a reason.
-// - **Nothing is ever taken out.** A repeat adds its source to the signal it repeats; what is replaced stays, as `superseded`.
+// - **Nothing is ever taken out.** A repeat adds its source to the signal it repeats, and its reason and what was refused where the signal has none;
+//   what is replaced stays, as `superseded`.
 
 import { FIND_NAME_RE, type EntityLink, type Find, type HandIn, type NewEntity, type Piece, type Verdict } from "./hand-in.ts";
 import type { Change } from "./folder.ts";
-import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, SIGNAL_RELS, edgeKey, lineFor, linksFrom, linksTo, type EntityNode, type Graph, type GraphEdge, type GraphNode, type SignalNode } from "./shape.ts";
+import { ENTITY_RELS, EXTRACTED, SESSION_TYPE, SIGNAL_RELS, edgeKey, groundsOf, lineFor, linksFrom, linksTo, type EntityNode, type Graph, type GraphEdge, type GraphNode, type SignalNode } from "./shape.ts";
 import { STRONG, sameText, type Likeness, type Query } from "./similar.ts";
 
 /** A find with where it stands in the graph. */
@@ -156,6 +157,23 @@ export interface Planned {
 
 const SOURCE_PIPELINE = "pomade-agents";
 
+/** What a repeat adds to a signal beside its source. */
+function repeated(signal: SignalNode, find: Find): SignalNode {
+  const known = groundsOf(signal);
+  const { projects } = find;
+  const next = {
+    ...signal,
+    // Said for another project too: it holds for both. Where it was never told, one repeat does not tell it.
+    ...(signal.projects === undefined || projects === undefined ? {} : { projects: signal.projects.length === 0 || projects.length === 0 ? [] : [...new Set([...signal.projects, ...projects])] }),
+    // The first reason stays: another one is a find of its own.
+    ...(known.why === undefined && find.why !== undefined ? { why: find.why } : {}),
+    ...(known.refused === undefined && find.refused !== undefined ? { refused: find.refused } : {}),
+  };
+  // Said again, and not for one occasion: it is a rule.
+  if (known.once === true && find.once === undefined) delete next.once;
+  return next;
+}
+
 export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Query[]) => Likeness[]): { ok: true; value: Planned } | { ok: false; problems: string[] } {
   const problems: string[] = [];
   const finds = placeFinds(graph, handIn.pieces);
@@ -296,6 +314,7 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
       ...(find.said === undefined ? {} : { said: find.said }),
       ...(find.quote === undefined ? {} : { quote: find.quote }),
       ...(find.projects === undefined ? {} : { projects: find.projects }),
+      ...groundsOf(find),
     });
     link(id, piece.session.id, EXTRACTED);
     for (const entity of about) link(id, entity, "about");
@@ -334,14 +353,7 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
   for (const { placed, target } of repeats) {
     const node = nodeOf(target);
     if (node?.class !== "signal") continue;
-    const { projects } = placed.find;
-    nodes.set(target, {
-      ...node,
-      recurrence: node.recurrence + 1,
-      sources: [...node.sources, placed.name],
-      // Said for another project too: it holds for both. Where it was never told, one repeat does not tell it.
-      ...(node.projects === undefined || projects === undefined ? {} : { projects: node.projects.length === 0 || projects.length === 0 ? [] : [...new Set([...node.projects, ...projects])] }),
-    });
+    nodes.set(target, { ...repeated(node, placed.find), recurrence: node.recurrence + 1, sources: [...node.sources, placed.name] });
     link(target, placed.piece.session.id, EXTRACTED);
     outcomes.set(placed, { find: placed.name, outcome: "repeated", signal: target });
   }

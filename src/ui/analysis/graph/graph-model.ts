@@ -112,7 +112,7 @@ export function emptyText(look: Look, { sessionsTotal, databaseProblem }: Meant)
 }
 
 /** The types the app gives, in the order they are told in. */
-const TYPES: readonly string[] = ["preference", "decision", "correction", "fact", "insight", "pattern", "friction", "idea", "connection", "technical", "remark"];
+const TYPES: readonly string[] = ["preference", "decision", "correction", "fact", "insight", "pattern", "friction", "idea", "connection", "technical", "question", "remark"];
 /** They name no thing that could be counted. */
 const NO_PLURAL: readonly string[] = ["technical", "friction"];
 /** "12 pieces: 3 preferences, 1 technical". */

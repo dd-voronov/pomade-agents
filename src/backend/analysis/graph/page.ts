@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { setImmediate as breathe } from "node:timers/promises";
 
-import type { Mark } from "../../../shared/analysis-runs.ts";
+import { toldGrounds, type Mark } from "../../../shared/analysis-runs.ts";
 import type {
   AlikeSignal,
   EntityWhole,
@@ -52,7 +52,7 @@ import { row, rows, text as textIn } from "../runs/rows.ts";
 import { lastChanges, outcomeOf, timeOf, type Changed, type FindWritten } from "./changes.ts";
 import { openContradictions } from "./judged.ts";
 import { sessionsOfSignal, type GraphLook, type KnowledgeGraph } from "./graph.ts";
-import { EXTRACTED, SESSION_TYPE, bothHold, edgeKey, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
+import { EXTRACTED, SESSION_TYPE, bothHold, edgeKey, groundsOf, isDate, linksFrom, linksTo, type EntityNode, type Graph, type SignalNode } from "./shape.ts";
 import { openWordIndex, wordsOf, type Worded, type WordSearch } from "./word-index.ts";
 
 export const LATELY_LIMIT = 50;
@@ -234,7 +234,7 @@ function* worded({ graph, signals }: Laid): Generator<Worded> {
       const entity = entityIn(graph, id);
       return entity === null ? [] : [id, entity.name, ...(entity.aka ?? [])];
     });
-    yield { id: node.id, text: node.value, quote: node.quote ?? "", names: names.join("\n") };
+    yield { id: node.id, text: node.value, quote: node.quote ?? "", why: [node.why ?? "", ...(node.refused ?? [])].join("\n"), names: names.join("\n") };
   }
 }
 
@@ -310,6 +310,7 @@ function describer({ graph, projects, contradicting }: Pick<Laid, "graph" | "pro
       return {
         ...signalNamed(node),
         quote: node.quote ?? null,
+        ...toldGrounds(groundsOf(node)),
         ...dateOf(placed),
         ...projectsOf(placed),
         session: first === undefined ? null : sessionFacts(first).named,

@@ -288,6 +288,24 @@ describe("search", () => {
     expect((await search({ text: "read zebra" })).items).toEqual([]);
   });
 
+  it("finds a signal by its reason and by what was refused, tells them, and goes by them for its likes", async () => {
+    const grounds = { why: "The tram has no socket.", refused: ["a wall clock: nobody looks up"] };
+    await putGraph(
+      folder,
+      [...NODES, signal("sig-000008", "The lesson ends by a small bell.", { ...grounds, once: true }), signal("sig-000009", "Phones are charged at home.", { why: "A tram never has a socket." }), signal("sig-000010", "Pens are blue.")],
+      [...EDGES, ...["sig-000008", "sig-000009", "sig-000010"].flatMap((id) => from(id, BARE, "sqlite"))],
+    );
+    expect(ids((await search({ text: "socket" })).items).sort()).toEqual(["sig-000008", "sig-000009"]);
+    const { items } = await search({ text: "wall clo" });
+    expect(items).toMatchObject([{ id: "sig-000008", ...grounds, once: true, matches: { text: [], quote: [] } }]);
+    expect((await search({ text: "SQLite file" })).items[0]).toMatchObject({ id: "sig-000002", why: null, refused: [], once: false });
+    const { node, neighbours } = await reads.node({ id: "sig-000008" });
+    expect(node).toMatchObject({ ...grounds, once: true });
+    const [first, ...others] = neighbours?.alike.items ?? [];
+    expect(first?.id).toBe("sig-000009");
+    expect(first?.likeness).toBeGreaterThan(Math.max(...others.map(({ likeness }) => likeness)));
+  });
+
   it.each(['"', "read AND", "NEAR(read aloud)", "text:read", "a* ^b", "-", "(", "'; DROP TABLE stems; --", "\u0301", "\u0000", "😀", "sig-000999"])("takes %j as text, never as a query", async (text) => {
     expect(await search({ text })).toMatchObject({ state: "ready", startedOver: false });
   });

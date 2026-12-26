@@ -280,8 +280,19 @@ export type FindInGraph = {
   open: boolean;
 };
 
+/** What stands behind a piece of knowledge, beside its text. */
+export type Grounds = {
+  /** The reason; `null`: none was told. */
+  why: string | null;
+  /** What was turned down or replaced, each with its reason if one was told. */
+  refused: string[];
+  /** It was said for one occasion only, and is no rule. */
+  once: boolean;
+};
+export const toldGrounds = ({ why, refused, once }: Partial<Grounds>): Grounds => ({ why: why ?? null, refused: refused ?? [], once: once ?? false });
+
 /** A find of the knowledge stream. */
-export type KnowledgeFind = {
+export type KnowledgeFind = Grounds & {
   id: number;
   piece: number;
   /** Which reading of the source it is from (`AnalysisResults.readings`). */
