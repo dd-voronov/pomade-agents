@@ -60,7 +60,7 @@ test("each area holds its pages and comes back where it was left; the route of e
   await expect(tab.getByTestId("page-sessions")).toHaveAttribute("aria-current", "page");
 
   await tab.getByTestId("page-numbers").click();
-  await expect(tab.getByRole("heading", { name: "Numbers" })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Numbers", exact: true })).toBeVisible();
   await expect(tab.getByTestId("page-scope")).toHaveText("Alpha");
   await expect.poll(() => routeOf(pomade)).toBe("numbers");
 
@@ -80,7 +80,7 @@ test("each area holds its pages and comes back where it was left; the route of e
   }
 
   await tab.getByTestId("view-sessions").click();
-  await expect(tab.getByRole("heading", { name: "Numbers" })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Numbers", exact: true })).toBeVisible();
   await tab.getByTestId("view-analysis").click();
   await expect(tab.getByRole("heading", { name: "Runs" })).toBeVisible();
   await expect.poll(() => routeOf(pomade)).toBe("analysis/runs");
