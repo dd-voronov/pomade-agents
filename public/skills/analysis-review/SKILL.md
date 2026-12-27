@@ -35,7 +35,7 @@ Read `work.json` whole, in parts if it is long. Its `material` has:
 Ask in this order:
 
 1. **Is it so?** Hold the text of the find against the entry. Watch for: a proposal nobody agreed to, told as a decision (**silence is no agreement**; one yes to a list is a yes to all of it); a guess of an agent told as a fact; a thing the Owner took back
-   later; words of an `APP` or of another session told as the Owner's; "always" where it was said of one case; a `why` or a `refused` that nobody said. Mend it if a true find is left, else drop it.
+   later; words of an `APP` or of another session told as the Owner's, unless that session reports outright what the Owner decided; "always" where it was said of one case; a `why` or a `refused` that nobody said. Mend it if a true find is left, else drop it.
 2. **Is it of use later?** Drop what only matters inside this session (what was edited, that tests passed, the steps of a plan), what anybody knows, and what an agent merely repeats from a project's docs or code. A technical detail stays if it helps somebody who never opens
    this project, or if a decision rests on it.
 3. **Is it said twice among these finds?** Keep the better one, and give the other `same` with `into`. Two finds with another reason, scope or time are two.
@@ -75,7 +75,7 @@ One for each find, none left out:
 
 ## 4. Hand in
 
-Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
+Write the result into `<folder>/result.json` with your tool for writing files, not with a shell command, and hand it in with the `version` at the top of this page:
 
 ```
 pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 4

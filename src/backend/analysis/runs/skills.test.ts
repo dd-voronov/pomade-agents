@@ -70,7 +70,7 @@ const handIn = async (work: number, result: unknown): Promise<void> => expect(aw
 
 it("extract", async () => {
   const { work, keys } = await next("extract");
-  for (const word of named("extract")) expect([...keys, "did", "true", "version"], word).toContain(word);
+  for (const word of named("extract")) expect([...keys, "did", "true", "version", "confidence", "med"], word).toContain(word);
   expect(column("extract", "`type`").sort()).toEqual([...SIGNAL_TYPES].sort());
   for (const type of ENTITY_TYPES) expect(skill("extract")).toContain(`\`${type}\``);
   await handIn(work, shown("extract"));
@@ -171,5 +171,5 @@ it("run", async () => {
     expect([...keysOf([started, given, { ...ended, failed: [{ reason: "" }] }])]).toContain(word);
   }
   expect(column("run", "`then`")).toEqual(["do", "wait", "end"]);
-  expect(given.assignments).toMatchObject([{ skillPath: "/skills/analysis-extract/SKILL.md", model: "sonnet" }]);
+  expect(given.assignments).toMatchObject([{ skillPath: "/skills/analysis-extract/SKILL.md", model: "opus" }]);
 });

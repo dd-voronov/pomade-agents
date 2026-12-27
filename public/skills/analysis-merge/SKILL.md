@@ -84,7 +84,7 @@ Where they lie close:
 
 ## 4. Hand in
 
-Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
+Write the result into `<folder>/result.json` with your tool for writing files, not with a shell command, and hand it in with the `version` at the top of this page:
 
 ```
 pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 4

@@ -34,7 +34,7 @@ Each entry of the text begins with `L<line> HH:MM WHO:`; its further lines begin
 |---|---|
 | `USER` | the Owner's. `[pasted]` came from elsewhere; `[as said at L12]` repeats the agent |
 | `AGENT` | the agent's; `did:` tells the tools it used |
-| `APP …`, `SYSTEM`, `SESSION …` | an app's or another session's, **not the Owner's**: no preference or decision of the Owner comes from them |
+| `APP …`, `SYSTEM`, `SESSION …` | an app's or another session's, **not the Owner's**: what they propose or plan is no decision. Only when a `SESSION` reports outright what the Owner decided or answered ("Agreed with the Owner: …") take it, with `confidence` `med` |
 | `SUB-AGENT … reports` | a helper's findings, often the best source of technical ones |
 | `CONTEXT …` | a summary in the agent's words: take from it only what the text does not tell elsewhere |
 
@@ -46,7 +46,7 @@ why something was decided, what was refused, what the Owner likes and minds, wha
 | `type` | What |
 |---|---|
 | `decision` | what the Owner chose; the reason goes into `why`, what was turned down into `refused` |
-| `preference` | how the Owner likes things done or said, **also a rule said out loud** ("always ask me before a release") or shown by what they do each time |
+| `preference` | how the Owner likes things done or said, **also a rule said out loud** ("always ask me before a release") or shown by what they do each time; one request for one case is none |
 | `correction` | what an agent did wrong, and what is right |
 | `fact` | something lasting about the Owner, their people, work, projects, things |
 | `technical` | how a tool, library, platform or service behaves: what it can, cannot, or does unexpectedly |
@@ -86,16 +86,17 @@ what an agent guessed and nobody confirmed. **Never copy a password, key or toke
  "entities": [{"id": "quizlab", "name": "QuizLab", "type": "app", "note": "a quiz app"}]}
 ```
 
+- **`id`: `s1`, `s2`, `s3` and so on,** always the letter `s` and a number. The app refuses any other.
 - **`text`: one thing, in one or two sentences that stand alone.** Somebody who never saw the session must understand it: names in place of "it", "this file" or "the second option"; no "in this session", no "today", no number of a ticket or a step without what it is.
   **Say the thing itself, not the story of it:** "QuizLab stores its cards in one local file", not "The Owner chose to keep the cards in one local file". With a wish or a habit the Owner is the thing: "The Owner wants…".
   **Keep what can be used as it is:** the exact command, setting, name, number or version, when it matters.
-  Two things that can be true apart are two finds. Call the user "the Owner", never by name. English, whatever language they spoke.
-- **`why`: the reason, whenever the text gives one.** With a `decision` always look for it, also some entries before or after; it may stand with any other type too. Whole sentences that stand alone, as in `text`. **No reason told: leave `why` out.** Never make one up, nor give a likely one.
+  Two things that can be true apart are two finds: if one half could be repeated or replaced without the other, split it. Call the user "the Owner", never by name. English, whatever language they spoke.
+- **`why`: the reason, whenever the text gives one.** With a `decision` always look for it, also some entries before or after; it may stand with any other type too. Whole sentences that stand alone, as in `text`. **No reason told: leave `why` out.** Never make one up, nor give a likely one, nor say the wish again in other words.
 - **`refused`: what was turned down or replaced,** a list, each with its reason after a colon if one was told. Only what was really weighed or proposed.
 - **`once`: `true` when it was said for one occasion only:** a permission for this release, an order of work for today. Take such a find only if it tells something for later; most do not. A rule that stands has no `once`.
 - **`quote`: the shortest words that prove it, copied letter for letter** from one entry, in its language, `…` where you leave something out; `line` is that entry's number. For a yes to a proposal quote
   the proposal, not the "yes". The app finds the day by the quote: do not hand in a date, but write one into the text when the find is only true of a time.
-- **`confidence`:** `high`: said outright. `med`: it follows from what was said or done. `low`: you read it between the lines.
+- **`confidence`:** `high`: said outright. `med`: it follows from what was said or done, or another session reports it. `low`: you read it between the lines.
 - **`about`: the entities it is about**, at least one, by their ids; `involves`: others that take part. Prefer an id from `entities.tsv`, also when the text uses another name for the same thing.
   The Owner is the entity `owner`, else the one person among those of type `persona` (agents may have that type too); if there is none, use the id `owner` and hand it in as `{"id": "owner", "name": "The Owner", "type": "persona"}`.
 - **`projects`: where it holds.** The ids of the projects or apps it was said for; `[]` when it was said to hold everywhere ("in all my projects"); leave it out when the text does not tell. Do not make a wish for one project a rule for all.
@@ -103,7 +104,7 @@ what an agent guessed and nobody confirmed. **Never copy a password, key or toke
 
 ## 4. Hand in
 
-Write the result into `<folder>/result.json`, and hand it in with the `version` at the top of this page:
+Write the result into `<folder>/result.json` with your tool for writing files, not with a shell command, and hand it in with the `version` at the top of this page:
 
 ```
 pomade-agents analysis hand-in --work <work> --file <folder>/result.json --skill 4
