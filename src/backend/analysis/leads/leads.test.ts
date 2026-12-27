@@ -32,6 +32,8 @@ let answered: "answered" | "none";
 let closed: [session: string, end: LeadEnd, blameless: boolean][];
 let refuses: Error | null;
 const lines: string[] = [];
+/** Called when the keeper has let go of a session. */
+let forgot: () => void = () => {};
 
 const exitOf = (reason: SessionExit["reason"], code: number | null = 0): SessionExit => ({ reason, code, signal: null, at: clock });
 function exits(id: string, exit: SessionExit): void {
@@ -64,7 +66,7 @@ async function backend(workspace = "/ws"): Promise<Leads> {
           return Promise.resolve();
         },
         setStatus: (_id, status) => (calls.push(`status ${status}`), Promise.resolve()),
-        forget: (id) => (held.delete(id), Promise.resolve()),
+        forget: (id) => (held.delete(id), forgot(), Promise.resolve()),
         follow: () => its.heard([...held.values()]),
         end: () => (calls.push("keeper ended"), Promise.resolve()),
         close: () => undefined,
@@ -100,7 +102,11 @@ function pass(leads: Leads, ms: number): void {
     leads.tick();
   }
 }
-const settled = (leads: Leads): Promise<void> => vi.waitFor(() => expect(leads.going()).toBe(0));
+/** Every agent has ended and it is told: the keeper lets go of its session last, some writes after the lead goes on no more. */
+async function settled(leads: Leads): Promise<void> {
+  while (held.size > 0) await new Promise<void>((resolve) => (forgot = resolve));
+  expect(leads.going()).toBe(0);
+}
 const endOf = (leads: Leads): LeadEnd | null | undefined => leads.told().at(-1)?.ended;
 
 let leads: Leads;
@@ -290,7 +296,8 @@ it("is taken up by the next backend: one that runs, one that ended meanwhile, on
   run = { run: 4, how: "ended", sources: [] };
   leads = await backend();
   leads.takeUp();
-  await vi.waitFor(() => expect(leads.going()).toBe(1));
+  await vi.waitFor(() => expect(closed).toHaveLength(2));
+  expect(leads.going()).toBe(1);
   expect([...handlers].map(([id, { worked }]) => [id, worked])).toEqual([[runs, true]]);
   expect(live.entries().map(({ terminal }) => terminal)).toEqual([runs]);
   expect(closed.map(([, { state }]) => state)).toEqual(["done", "done"]);
