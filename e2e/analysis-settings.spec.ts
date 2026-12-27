@@ -64,7 +64,7 @@ const STEPS = ["lead", "extract", "review", "merge", "language", "suggest"];
 test("each step has its model and a run its number of agents; what is picked is in the settings file, and what the file has shows", async ({ page, openShell, pomade, backend, sandbox }) => {
   const tab = await openSettings(page, openShell, pomade, backend.output);
   const model = (step: string): Locator => tab.getByTestId(`model-${step}`);
-  for (const [i, words] of ["Sonnet", "Sonnet", "Opus", "Opus", "Opus", "Opus"].entries()) await expect(model(STEPS[i] ?? "")).toHaveText(words);
+  for (const [i, words] of ["Sonnet", "Opus", "Opus", "Opus", "Opus", "Opus"].entries()) await expect(model(STEPS[i] ?? "")).toHaveText(words);
   await expect(tab.getByTestId("agents")).toHaveText("4");
 
   await model("language").click();

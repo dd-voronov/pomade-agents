@@ -11,7 +11,7 @@ export const MODEL_STEPS = ["lead", "extract", "review", "merge", "language", "s
 export type ModelStep = (typeof MODEL_STEPS)[number];
 export const isModelStep = (v: unknown): v is ModelStep => (MODEL_STEPS as readonly unknown[]).includes(v);
 export type StepModels = Record<ModelStep, AgentModel>;
-export const FIRST_MODELS: Readonly<StepModels> = { lead: "sonnet", extract: "sonnet", review: "opus", merge: "opus", language: "opus", suggest: "opus" };
+export const FIRST_MODELS: Readonly<StepModels> = { lead: "sonnet", extract: "opus", review: "opus", merge: "opus", language: "opus", suggest: "opus" };
 
 /** Some of the steps with their models: well formed, and nothing else in it. */
 export const areStepModels = (v: unknown): v is Partial<StepModels> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.entries(v).every(([step, model]) => isModelStep(step) && isAgentModel(model));

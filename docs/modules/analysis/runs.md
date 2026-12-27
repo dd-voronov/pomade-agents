@@ -28,7 +28,7 @@ What the agents go by: [the skills](skills.md). Code: `src/backend/analysis/runs
 
 ```
 pomade-agents analysis start                     → {"run": 4, "streams": ["knowledge", "language"], "limit": 10, "waiting": 3, "left": [], "skillNotes": []}
-pomade-agents analysis next --run 4              → {"then": "do", "assignments": [{"works": [17, 18], "step": "extract", "model": "sonnet", "task": "Do the works 17 and 18 of …"}, …]}
+pomade-agents analysis next --run 4              → {"then": "do", "assignments": [{"works": [17, 18], "step": "extract", "model": "opus", "task": "Do the works 17 and 18 of …"}, …]}
    a fresh sub-agent for each assignment, on its model, with the task as it stands; for each of its works:
    pomade-agents analysis work --id 17 --out /tmp/pomade-analysis/17
    pomade-agents analysis hand-in --work 17 --file /tmp/pomade-analysis/17/result.json --skill <version>
@@ -66,7 +66,7 @@ An agent that starts anew reads some 35,000 tokens before it begins, so small wo
 
 Each step (`src/shared/analysis-models.ts`) has a model, `sonnet`, `opus` or `haiku`, and so has the leader. The assignment names it, and the leader starts the sub-agent on it.
 
-- **Where it comes from:** `start --model`, for that run; else the setting `analysisModels`; else Sonnet for the leader and `extract`, Opus for the others. `agents` goes the same way: `start --agents`, `analysisAgents`, 4.
+- **Where it comes from:** `start --model`, for that run; else the setting `analysisModels`; else Sonnet for the leader, Opus for the steps. `agents` goes the same way: `start --agents`, `analysisAgents`, 4.
 - **The leader's own** holds when the app starts it. Runner starts its agent as its job says.
 - **An agent that cannot choose** a model for a sub-agent, or is no Claude, uses its own. Which one did a work is read from its transcript, and kept with the work.
 

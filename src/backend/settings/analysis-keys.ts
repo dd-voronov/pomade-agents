@@ -4,7 +4,7 @@
 //     workAim: tokens           # what "how we work" optimises for; absent: speed
 //     analysisAgents: 2         # sub-agents of a run at a time; absent: 4
 //     analysisModels:           # the model of the lead and of each step; one that is absent: as FIRST_MODELS has it
-//       extract: opus
+//       extract: sonnet
 //
 // Kept here and not in the text of the Runner jobs, which is the user's to edit. A value that cannot be used counts as absent, and is told.
 
