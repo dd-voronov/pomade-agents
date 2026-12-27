@@ -443,7 +443,10 @@ describe("a session of a folder the user added", () => {
 
 describe("rounds", () => {
   let copying: Copying | null = null;
+  /** Called with each line the rounds log. */
+  let heard: (line: string) => void = () => {};
   afterEach(async () => {
+    heard = () => {};
     await copying?.stop();
     copying = null;
   });
@@ -455,23 +458,37 @@ describe("rounds", () => {
       copies,
       wanted: () => true,
       now: () => new Date(),
-      log: (l) => logged.push(l),
+      log: (l) => {
+        logged.push(l);
+        heard(l);
+      },
       ...options,
     });
     return copying;
   };
 
+  /** The next line with this text: a round tells what it did when it is through, however long its files took. */
+  const told = (text: string): Promise<void> =>
+    new Promise((resolve) => {
+      heard = (l) => {
+        if (l.includes(text)) resolve();
+      };
+    });
+
   it("copies every session at the start and what changed when the next round is due", async () => {
     const source = await session();
     let clock = Date.parse("2026-11-12T10:00:00Z");
+    const first = told("1 sessions copied");
     start(() => [source], { now: () => new Date(clock), lookMs: 5 });
-    await vi.waitFor(async () => expect(await copies.get(ID)).not.toBeNull());
+    await first;
     await appendFile(source, line("One more"));
     clock += 59 * 60_000;
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect((await copies.get(ID))?.files[0]?.size).toBeLessThan((await stat(source)).size);
+    const second = told("1 sessions copied");
     clock += 60_000;
-    await vi.waitFor(async () => expect((await copies.get(ID))?.files[0]?.size).toBe((await stat(source)).size));
+    await second;
+    expect((await copies.get(ID))?.files[0]?.size).toBe((await stat(source)).size);
   });
 
   it("gives no copy to a session the rule leaves out, and one at once to the one asked for", async () => {
@@ -479,9 +496,10 @@ describe("rounds", () => {
     await session(OTHER);
     let read = (): void => {};
     const filled = new Promise<void>((resolve) => (read = resolve));
+    const through = told("1 sessions copied");
     const made = start(() => [transcriptOf(ID), transcriptOf(OTHER)], { wanted: ({ id }) => id !== OTHER });
     expect(await made.copyNow(OTHER)).toBe("not-wanted");
-    await vi.waitFor(async () => expect(await copies.get(ID)).not.toBeNull());
+    await through;
     expect(await made.copyNow(ID)).toBe("unchanged");
     expect(await made.copyNow(CODEX)).toBe("no-original");
     await made.stop();
@@ -521,8 +539,9 @@ describe("rounds", () => {
     await session(OTHER);
     const broken = join(project, OTHER, "subagents/agent-a1.jsonl");
     await promisify(execFile)("chmod", ["000", broken]);
+    const through = told("1 sessions could not be copied");
     start(() => [transcriptOf(OTHER), transcriptOf(ID)]);
-    await vi.waitFor(() => expect(logged.join("\n")).toContain("1 sessions could not be copied"));
+    await through;
     expect((await copies.list()).map(({ id }) => id)).toEqual([ID]);
   });
 
