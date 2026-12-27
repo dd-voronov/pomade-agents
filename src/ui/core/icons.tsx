@@ -415,3 +415,12 @@ export function TopicIcon({ size = 12 }: IconProps): ReactElement {
     </Glyph>
   );
 }
+
+/** Lines that get shorter — what a list shows. */
+export function FilterIcon({ size = 16 }: IconProps): ReactElement {
+  return (
+    <Glyph size={size}>
+      <path d="M2.5 4.5h11M4.75 8h6.5M6.75 11.5h2.5" />
+    </Glyph>
+  );
+}

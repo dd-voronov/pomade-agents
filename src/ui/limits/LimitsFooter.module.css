@@ -4,7 +4,7 @@
   container-type: inline-size;
   flex: none;
   padding: 2px var(--space-2) 2px var(--space-4);
-  border-top: 1px solid var(--border);
+  border-top: 2px solid var(--border-strong);
 }
 
 .toggle {

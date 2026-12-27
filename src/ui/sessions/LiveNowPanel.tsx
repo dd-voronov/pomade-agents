@@ -7,9 +7,10 @@
 // for a group: a row says the group and how many of the sessions it started are working, and its click
 // opens the page the provider reported, or says that it did not open. The buttons open or focus the app's wide tab at
 // Sessions, at the Roster and at the Analysis. The rows are the backend's (`liveNow.list`); so is the icon's badge.
-// Under the list, the accounts' limits and the Background line.
+// The header's filter button leaves kinds of rows out of the list; its last line then says how many, and
+// brings them back. Under the list, the accounts' limits and the Background line.
 
-import { useRef, type ReactElement } from "react";
+import { useCallback, useRef, useState, type ReactElement } from "react";
 import { WORKSPACE_PROJECT_ID, type ProjectRef } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
@@ -18,9 +19,10 @@ import type { LiveCrashedRow, LiveGroupRow, LiveRunRow, LiveTabRow } from "../..
 import { liveRowKey } from "../../shared/live-now.ts";
 import { SESSIONS_DISMISS_CRASH_METHOD, SESSIONS_OPEN_METHOD } from "../../shared/sessions.ts";
 import { BackendStatus } from "../core/BackendStatus.tsx";
-import { AnalysisIcon, CloseIcon, RosterIcon, SessionsIcon, TimerIcon } from "../core/icons.tsx";
+import { AnalysisIcon, CloseIcon, FilterIcon, RosterIcon, SessionsIcon, TimerIcon } from "../core/icons.tsx";
 import { LIVE_LABELS } from "../core/live.ts";
 import { LiveMark } from "../core/LiveMark.tsx";
+import { Menu } from "../core/Menu.tsx";
 import { openTab } from "../core/openTab.ts";
 import { ProviderIcon } from "../core/ProviderIcon.tsx";
 import { ROSTER_ROUTE, SESSIONS_ROUTE, analysisRoute, sessionsRoute, withSessionsProject } from "../core/routes.ts";
@@ -31,23 +33,30 @@ import { useProjects } from "../core/useProjects.ts";
 import { useProviderAgents } from "../core/useProviderAgents.ts";
 import { LimitsFooter } from "../limits/LimitsFooter.tsx";
 import {
+  ROW_FILTERS,
+  filterRows,
   groupRowTarget,
   groupRowTooltip,
   groupRows,
   headerCount,
+  needsYouText,
   notOpenedText,
   roleSections,
   rowAgent,
   rowTitle,
   rowTooltip,
   startedText,
+  toggledFilter,
+  type FilteredRows,
   type LiveProjectRow,
+  type RowFilter,
 } from "./live-now-model.ts";
 import { notOpenedText as sessionNotOpenedText } from "./open-model.ts";
 import styles from "./LiveNowPanel.module.css";
 import { formatAgo } from "./table-model.ts";
 import { useGroupNames } from "./useGroupNames.ts";
 import { useLiveNow } from "./useLiveNow.ts";
+import { useRowFilters } from "./useRowFilters.ts";
 import { useToast } from "../core/useToast.ts";
 
 /** "Since when" is renewed this often. */
@@ -147,6 +156,67 @@ function GroupRow({ row, group, icon, now, open }: { row: LiveGroupRow; group: s
   );
 }
 
+/** The header's button that opens the menu of filters; in the accent while one is on. */
+function RowFilterButton({ filters, onChange }: { filters: readonly RowFilter[]; onChange: (filters: readonly RowFilter[]) => void }): ReactElement {
+  const button = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const close = useCallback((): void => {
+    setAnchor(null);
+    // The menu also closes when the user goes to another frame, which keeps the focus.
+    if (document.hasFocus()) button.current?.focus();
+  }, []);
+  const on = ROW_FILTERS.filter(({ id }) => filters.includes(id));
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={styles.filter}
+        title={on.length === 0 ? "Choose what the list hides" : on.map(({ label }) => label).join(" · ")}
+        aria-label="Filter the list"
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        data-on={on.length === 0 ? undefined : ""}
+        data-testid="live-filter"
+        onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
+      >
+        <FilterIcon size={14} />
+      </button>
+      {anchor !== null && (
+        <Menu
+          label="Filter the list"
+          testId="live-filter-menu"
+          anchor={anchor}
+          onClose={close}
+          entries={ROW_FILTERS.map(({ id, label }) => ({ kind: "item", id: `live-${id}`, label, checked: filters.includes(id), stays: true, run: () => onChange(toggledFilter(filters, id)) }))}
+        />
+      )}
+    </>
+  );
+}
+
+/** The list's last line while the filters leave rows out: "9 hidden · 1 needs you · Show all". */
+function FilteredOut({ hidden, hiddenNeedsYou, showAll }: Omit<FilteredRows, "shown"> & { showAll: () => void }): ReactElement {
+  return (
+    <div className={styles.filteredOut} data-testid="live-filtered-out">
+      <span>{hidden} hidden ·</span>{" "}
+      {hiddenNeedsYou > 0 && (
+        <>
+          <span>
+            <span className={styles.word} data-state="needs-you">
+              {needsYouText(hiddenNeedsYou)}
+            </span>{" "}
+            ·
+          </span>{" "}
+        </>
+      )}
+      <button type="button" className={styles.showAll} data-testid="live-show-all" onClick={showAll}>
+        Show all
+      </button>
+    </div>
+  );
+}
+
 export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   const answer = useLiveNow(host);
   const projects = useProjects(host) ?? NO_PROJECTS;
@@ -155,9 +225,11 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   const active = useActiveProject(host);
   const now = useNow(CLOCK_MS);
   const rows = answer?.rows ?? [];
-  const sections = roleSections(rows);
-  const groupNames = useGroupNames(host, sections.flatMap((section) => section.rows.map((row) => row.group)));
-  const groups = groupRows(rows, active.id, projects);
+  const [filters, setFilters] = useRowFilters();
+  const { shown, ...left } = filterRows(rows, filters, active.id);
+  const sections = roleSections(shown);
+  const groupNames = useGroupNames(host, rows.flatMap((row) => (row.kind === "group" ? [row.group] : [])));
+  const groups = groupRows(shown, active.id, projects);
   const iconOf = (app: string): string | null => providers?.find((p) => p.app === app)?.agent.icon ?? null;
   const focus = (row: LiveTabRow): void => {
     host.agentTabs.focus(row.tabId).catch(() => undefined);
@@ -211,7 +283,8 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
   return (
     <div className={styles.panel} data-testid="live-now-panel">
       <header className={styles.header}>
-        <h1 className={styles.title}>Live now</h1>
+        <RowFilterButton filters={filters} onChange={setFilters} />
+        <h1 className={styles.title}>Live now</h1>{" "}
         <span className={styles.count} data-testid="live-now-count">
           {answer !== null && headerCount(answer)}
         </span>
@@ -278,6 +351,7 @@ export function LiveNowPanel({ host }: { host: HostClient }): ReactElement {
             )}
           </section>
         ))}
+        {left.hidden > 0 && <FilteredOut {...left} showAll={() => setFilters([])} />}
       </div>
       {toast !== null && (
         <div className={styles.failed} role="status" title={toast.title} data-testid="live-now-failed">

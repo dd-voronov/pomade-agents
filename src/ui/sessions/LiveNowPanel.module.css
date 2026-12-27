@@ -6,19 +6,60 @@
   min-height: 0;
 }
 
+/* One line: the title, the count, the filter button. The button floats, so in a panel too narrow for
+   the count beside it the count takes the whole second line, under the button. */
 .header {
-  display: flex;
   flex: none;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-2);
-  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2);
   color: var(--text-faint);
   font-size: var(--fs-xs);
+  text-align: justify;
+  text-align-last: justify;
+}
+
+.header > * {
+  text-align: start;
+  text-align-last: auto;
+}
+
+/* It takes the height of one line, so the header is as high as its text. Its glyph ends where the
+   buttons below it do. */
+.filter {
+  display: inline-flex;
+  float: right;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -2px -5px -3px var(--space-2);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.filter:hover,
+.filter[aria-expanded="true"] {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.filter[data-on] {
+  color: var(--accent);
+}
+
+/* Inside its box: the count's second line is right under it. */
+.filter:focus-visible {
+  outline-offset: -2px;
 }
 
 .title {
+  display: inline-block;
   margin: 0;
   font-size: inherit;
   font-weight: var(--fw-semibold);
@@ -28,6 +69,7 @@
 }
 
 .count {
+  display: inline-block;
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -300,6 +342,33 @@
   margin-bottom: 2px;
   color: var(--text-muted);
   font-weight: var(--fw-semibold);
+}
+
+/* What the filters leave out, under the last row. */
+.filteredOut {
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* In a narrow panel it breaks after a dot. */
+.filteredOut > * {
+  white-space: nowrap;
+}
+
+.showAll {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--badge-fg);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.showAll:hover {
+  text-decoration: underline;
 }
 
 /* A provider's icon, in the colour of its marks. */

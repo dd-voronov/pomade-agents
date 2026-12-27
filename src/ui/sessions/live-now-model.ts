@@ -3,11 +3,12 @@
 // group per project — the active project first with a "current" tag, then the projects in Projects
 // panel order, the Workspace last — and in each, Needs you → Waiting → Working → Idle, then the most recent. Unattended
 // runs are rows like the tabs, Working or Needs you, and so are the sessions whose agent crashed, Needs you.
+// The user can filter out kinds of rows; the header's count goes over all rows all the same.
 
 import { WORKSPACE_PROJECT_ID, type ProjectRef } from "pomade-kit/protocol";
 
 import type { LiveCrashedRow, LiveGroupRow, LiveNowAnswer, LiveRow, LiveRowState, LiveRunRow, LiveTabRow } from "../../shared/live-now.ts";
-import { liveRowKey } from "../../shared/live-now.ts";
+import { countRows, liveRowKey } from "../../shared/live-now.ts";
 import { LIVE_LABELS } from "../core/live.ts";
 import { roleInText } from "../core/role-text.ts";
 import { namesText } from "../roster/list/provider-model.ts";
@@ -47,6 +48,57 @@ export function projectName(id: string, projects: ReadonlyMap<string, ProjectRef
   return projects.get(id)?.name ?? id;
 }
 
+/** The kinds of rows the user can leave out of the list, in the menu's order. "First mates" are every
+ *  session reported for a group, whatever its provider calls the role. */
+export const ROW_FILTERS = [
+  { id: "idle", label: "Hide idle" },
+  { id: "first-mates", label: "Hide first mates" },
+  { id: "other-projects", label: "Hide other projects" },
+] as const;
+
+export type RowFilter = (typeof ROW_FILTERS)[number]["id"];
+
+/** The filters as they are remembered, a JSON list of ids; what is no filter is left out. */
+export function rowFiltersOf(stored: string | null): RowFilter[] {
+  let ids: unknown;
+  try {
+    ids = JSON.parse(stored ?? "[]");
+  } catch {
+    return [];
+  }
+  return Array.isArray(ids) ? ROW_FILTERS.map(({ id }) => id).filter((id) => ids.includes(id)) : [];
+}
+
+/** `filters` with `id` turned on or off. */
+export function toggledFilter(filters: readonly RowFilter[], id: RowFilter): RowFilter[] {
+  return filters.includes(id) ? filters.filter((one) => one !== id) : [...filters, id];
+}
+
+/** What each filter leaves out. A group's row belongs to no project, so it is of no project in front. */
+const LEAVES_OUT: Record<RowFilter, (row: LiveRow, active: string) => boolean> = {
+  idle: (row) => row.state === "idle" && !(row.kind === "group" && atWork(row).length > 0),
+  "first-mates": (row) => row.kind === "group",
+  "other-projects": (row, active) => row.kind === "group" || row.project !== active,
+};
+
+export interface FilteredRows {
+  shown: LiveRow[];
+  /** How many rows the filters leave out, and how many of these are Needs you. */
+  hidden: number;
+  hiddenNeedsYou: number;
+}
+
+/** The rows the filters leave in the list, and how many they do not; `active` is the project in front. */
+export function filterRows(rows: readonly LiveRow[], filters: readonly RowFilter[], active: string): FilteredRows {
+  const out = rows.filter((row) => filters.some((id) => LEAVES_OUT[id](row, active)));
+  return { shown: rows.filter((row) => !out.includes(row)), hidden: out.length, hiddenNeedsYou: countRows(out).needsYou };
+}
+
+/** "2 need you": how many rows call the user. */
+export function needsYouText(count: number): string {
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+
 /** The rows of the sessions that work for a group, by provider and role: by app id, then title. */
 export function roleSections(rows: readonly LiveRow[]): RoleSection[] {
   const sections = new Map<string, LiveGroupRow[]>();
@@ -79,7 +131,7 @@ export function groupRows(rows: readonly LiveRow[], active: string, projects: Re
 
 /** The header's count: what calls the user, "2 need you · 1 waiting"; else "5 running"; empty with nothing running. */
 export function headerCount({ rows, needsYou, waiting }: Pick<LiveNowAnswer, "rows" | "needsYou" | "waiting">): string {
-  const calls = [...(needsYou === 0 ? [] : [`${needsYou} ${needsYou === 1 ? "needs" : "need"} you`]), ...(waiting === 0 ? [] : [`${waiting} waiting`])];
+  const calls = [...(needsYou === 0 ? [] : [needsYouText(needsYou)]), ...(waiting === 0 ? [] : [`${waiting} waiting`])];
   if (calls.length > 0) return calls.join(" · ");
   return rows.length === 0 ? "" : `${rows.length} running`;
 }

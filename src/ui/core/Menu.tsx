@@ -3,7 +3,8 @@
 // window. The first item takes focus; ↑ ↓ move between items, Enter or a click runs one and closes
 // the menu, Esc or a click outside closes it. A menu with a search field (a long list to pick from)
 // focuses the field instead: typing filters, ↓ moves to the items, Enter runs the first one. A
-// segment (one option of a few on) is picked in place: the menu stays open.
+// segment (one option of a few on) is picked in place, and an item that `stays` is ticked on and off in
+// place: the menu stays open.
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
@@ -26,6 +27,8 @@ export type MenuEntry =
       /** Shown before the label; a checked item shows a tick instead. */
       glyph?: ReactNode;
       checked?: boolean;
+      /** Ticked on its own, beside others: running it leaves the menu open. */
+      stays?: boolean;
       /** A key or a count after the label. */
       trail?: string;
       /** A second, fainter line under the label (a description), cut to one line. */
@@ -191,14 +194,14 @@ export function Menu({ entries, anchor, onClose, label, testId = "menu", wide = 
                 <button
                   key={i}
                   type="button"
-                  role={entry.checked === undefined ? "menuitem" : "menuitemradio"}
+                  role={entry.checked === undefined ? "menuitem" : entry.stays === true ? "menuitemcheckbox" : "menuitemradio"}
                   aria-checked={entry.checked}
                   className={styles.item}
                   data-testid={`menu-item-${entry.id}`}
                   disabled={entry.disabled !== undefined}
                   title={entry.disabled?.why}
                   onClick={() => {
-                    onClose();
+                    if (entry.stays !== true) onClose();
                     entry.run();
                   }}
                 >

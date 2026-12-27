@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { countRows, liveRowKey, type LiveCrashedRow, type LiveGroupRow, type LiveRow, type LiveRunRow, type LiveTabRow, type StartedRole } from "../../shared/live-now.ts";
 import { roleInText } from "../core/role-text.ts";
-import { groupRowTarget, groupRowTooltip, groupRows, headerCount, notOpenedText, roleSections, rowAgent, rowTitle, rowTooltip, startedText } from "./live-now-model.ts";
+import { filterRows, groupRowTarget, groupRowTooltip, groupRows, headerCount, needsYouText, notOpenedText, roleSections, rowAgent, rowFiltersOf, rowTitle, rowTooltip, startedText, toggledFilter, type RowFilter } from "./live-now-model.ts";
 
 const row = (tabId: string, patch: Partial<LiveTabRow> = {}): LiveTabRow => ({
   kind: "tab",
@@ -189,5 +189,71 @@ describe("a row's tooltip", () => {
     expect(rowTooltip(run("r", { terminal: null, since: local(3, 9, 5) }), now)).toBe("Working since Nov 3, 09:05 — Runner did not say which terminal it runs in");
     expect(rowTooltip(row("t", { state: "waiting", since: local(24, 9, 5) }), now)).toBe("Waiting since 09:05 — switches project and focuses the tab");
     expect(rowTooltip(crashed("s", { since: local(23, 18, 40) }), now)).toBe("Needs you since yesterday, 18:40, when its agent crashed — resumes it in a new tab");
+  });
+});
+
+describe("the filters of the list", () => {
+  const crewmates = (working: number): StartedRole => ({ app: "harbor", role: { id: "crewmate", label: "Crewmate", labelMany: "Crewmates" }, working });
+  const rows: LiveRow[] = [
+    row("a-idle"),
+    row("a-waiting", { state: "waiting" }),
+    row("a-working", { state: "working" }),
+    run("a-run"),
+    crashed("a-crashed"),
+    row("b-idle", { project: "beta" }),
+    row("b-needs", { project: "beta", state: "needs-you" }),
+    row("w-idle", { project: "__workspace__" }),
+    row("w-working", { project: "__workspace__", state: "working" }),
+    mate("m-alone", { started: [crewmates(0)] }),
+    mate("m-busy", { started: [crewmates(2)] }),
+    mate("m-needs", { state: "needs-you" }),
+  ];
+  const all: RowFilter[] = ["idle", "first-mates", "other-projects"];
+  const idOf = (one: LiveRow): string => (one.kind === "run" ? one.run : one.kind === "crashed" ? one.sessionId : (one.tabId ?? ""));
+  const left = (filters: RowFilter[], active = "alpha"): string[] => filterRows(rows, filters, active).shown.map(idOf);
+  const counts = (filters: RowFilter[], active = "alpha"): [number, number] => {
+    const { hidden, hiddenNeedsYou } = filterRows(rows, filters, active);
+    return [hidden, hiddenNeedsYou];
+  };
+
+  it("leaves everything in with none on", () => {
+    expect(filterRows(rows, [], "alpha")).toEqual({ shown: rows, hidden: 0, hiddenNeedsYou: 0 });
+  });
+
+  it("idle: leaves what needs you, waits or works, and an idle group row while a session it started is working", () => {
+    expect(left(["idle"])).toEqual(["a-waiting", "a-working", "a-run", "a-crashed", "b-needs", "w-working", "m-busy", "m-needs"]);
+    expect(counts(["idle"])).toEqual([4, 0]);
+  });
+
+  it("first mates: leaves out every group row, whatever its role and state", () => {
+    const lookout = mate("lookout", { role: { id: "lookout", label: "Lookout", labelMany: "Lookouts" }, state: "working" });
+    expect(filterRows([...rows, lookout], ["first-mates"], "alpha").shown).toEqual(rows.filter((one) => one.kind !== "group"));
+    expect(counts(["first-mates"])).toEqual([3, 1]);
+  });
+
+  it("other projects: leaves the rows of the project in front, the Workspace included, and no group row", () => {
+    expect(left(["other-projects"])).toEqual(["a-idle", "a-waiting", "a-working", "a-run", "a-crashed"]);
+    expect(left(["other-projects"], "beta")).toEqual(["b-idle", "b-needs"]);
+    expect(left(["other-projects"], "__workspace__")).toEqual(["w-idle", "w-working"]);
+    expect(counts(["other-projects"])).toEqual([7, 2]);
+  });
+
+  it("together: a row that several leave out is counted once", () => {
+    expect(left(all)).toEqual(["a-waiting", "a-working", "a-run", "a-crashed"]);
+    expect(counts(all)).toEqual([8, 2]);
+    expect(left(all, "gamma")).toEqual([]);
+    expect(counts(all, "gamma")).toEqual([12, 3]);
+  });
+
+  it("says how many need the user", () => {
+    expect([needsYouText(1), needsYouText(2)]).toEqual(["1 needs you", "2 need you"]);
+  });
+
+  it("are turned on and off, and read back from what is remembered; what is no filter is left out", () => {
+    expect(toggledFilter(["idle"], "first-mates")).toEqual(["idle", "first-mates"]);
+    expect(toggledFilter(["idle", "first-mates"], "idle")).toEqual(["first-mates"]);
+    expect(rowFiltersOf(JSON.stringify(all))).toEqual(all);
+    for (const stored of [null, "", "{", "null", "\"idle\"", "[1, \"else\"]"]) expect(rowFiltersOf(stored)).toEqual([]);
+    expect(rowFiltersOf("[\"else\", \"idle\", \"idle\"]")).toEqual(["idle"]);
   });
 });

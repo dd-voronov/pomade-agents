@@ -97,6 +97,8 @@ type LiveNowAnswer = {
   told in the panel. A tab row: `agentTabs.focus`. A run row: `tabs.openAttached({ session: { app:
   "pomade-runner", session: terminal }, title: name, projectId: project })`; a run whose `terminal`
   is `null` is not clickable. A crashed row: `sessions.open`, and its × `sessions.dismissCrash`. A group header: `project.activate` of its project.
+- **Filters** — what the panel hides is its own view: `liveNow.list`, its counts and the badge know nothing of it. The
+  choice is kept in the frame's `localStorage` under `pomade-agents.live-now.filters`, a JSON list of `idle`, `first-mates` and `other-projects`.
 - **Change notice — `liveNow.changed`** `{ epoch, revision }`: the rows are built again whenever the
   live entries, the sessions (`sessions.changed`), the crashes, the providers' reports or the roster change; an answer that differs is a
   new revision, published at once. A frame behind it asks `liveNow.list` again; it asks once its

@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/sessions/live-now.md
 audience: engineers, product
-holds: the Live now panel — where its rows come from, which sessions have one, a provider's group sessions, grouping and order, clicks, the Limits section, the badge, the specs
+holds: the Live now panel — where its rows come from, which sessions have one, a provider's group sessions, grouping and order, the filters, clicks, the Limits section, the badge, the specs
 kind: reference
 ---
 
@@ -41,7 +41,14 @@ The answer is unordered; the panel orders it.
 
 `live-now-model.ts` (pure) and `LiveNowPanel.tsx`.
 
-- **Header** — "Live now" and what calls the user, "2 need you · 1 waiting"; with neither, "5 running" (`headerCount`); empty with nothing running.
+- **Header** — "Live now" and what calls the user, "2 need you · 1 waiting"; with neither, "5 running" (`headerCount`); empty with nothing running. It goes over all rows, filtered out or not. At the right edge, the filter button; in a panel too narrow for both, the count takes a second line.
+- **Filters** — the button opens a menu of three items ticked on and off in place (`ROW_FILTERS`, `Menu` items that `stays`): **Hide idle** (an idle group row
+  stays while a session it started is working), **Hide first mates** (every group row, whatever its role), **Hide other projects** (leaves the rows of the project in
+  front, the Workspace included; group rows belong to no project and go too). `filterRows` applies them before the rows are grouped, so a section's number is that of its
+  visible rows and one with none is not shown. The button is in the accent while one is on. The choice is kept in `localStorage`, `pomade-agents.live-now.filters`
+  (`useRowFilters`); the backend and the badge know nothing of it. It has nothing to do with sessions hidden in the Sessions tab.
+- **Last line** — while rows are filtered out: "9 hidden · 1 needs you · Show all" (`FilteredOut`), the middle part only for hidden Needs you rows; hidden Waiting rows are
+  not named. "Show all" turns the three off.
 - **Buttons** — "Sessions", "Roster" and "Analysis" open or focus the app's one wide tab at that route
   (`openTab` → `tabs.openApp({ route })`, no project named, so Pomade picks); a failure is logged to the console.
 - **Role sections** — on top, one per provider and role over the group rows (`roleSections`), titled with the
@@ -71,8 +78,8 @@ The answer is unordered; the panel orders it.
   comes to the front with its own active tab, and no tab is focused; a project Pomade no longer has changes
   nothing.
 - **Empty** — "No agents running — Sessions with an open agent tab and unattended runs show up here."
-  (also when the only sessions running are ones without a row).
-- **Limits** — `LimitsFooter` (`src/ui/limits/`), a section under the list: below.
+  (also when the only sessions running are ones without a row; not when the filters hide every row).
+- **Limits** — `LimitsFooter` (`src/ui/limits/`), a section under the list, a 2px line between them: below.
 - **Footer** — `BackendStatus`: "Background: running" with the version, or "not answering" with Pomade's reason.
 - The panel opens nothing and sets no badge on its own (`panel.spec.ts`).
 
@@ -97,13 +104,13 @@ again for a window that came up after the first set. Rows of every kind can be N
 
 ## Tests
 
-Unit: `live-now.test.ts` (rows, revisions, badge), `live-now-model.test.ts` (grouping, order, texts),
+Unit: `live-now.test.ts` (rows, revisions, badge), `live-now-model.test.ts` (grouping, order, filters, texts),
 `limits-model.test.ts` (the Limits section's words).
 End-to-end: `live-now.spec.ts` (grouping, order, current project following, clicks, badge from the start and
 clearing, empty, a tab coming alive, an unattended run and its terminal), `panel.spec.ts`,
 `runner-runs.spec.ts`, `live-now-states.spec.ts` (Waiting, crashed rows), `live-now-finished.spec.ts` (a crash and the status), `watched-live.spec.ts`
 (sessions of other folders), `live-now-groups.spec.ts` (role sections, sessions without a row, the badge,
-`started`, group-row clicks), `limits.spec.ts`, `codex-limits.spec.ts`, `hidden-sessions.spec.ts` ("a hidden session with an agent tab": Live now lists its
+`started`, group-row clicks), `live-now-filters.spec.ts` (the menu, what each filter hides, the last line, the choice over a reload, the separator), `limits.spec.ts`, `codex-limits.spec.ts`, `hidden-sessions.spec.ts` ("a hidden session with an agent tab": Live now lists its
 tab), `look.spec.ts`.
 
-Tickets: T-014, T-015, T-048, T-051, T-052, T-063, T-064, T-067, T-071, T-076.
+Tickets: T-014, T-015, T-048, T-051, T-052, T-063, T-064, T-067, T-071, T-076, T-113.

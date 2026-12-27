@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/live-now.md
 audience: users
-holds: the Live now panel, its Limits section and the Agents icon's badge, for users
+holds: the Live now panel, its filters, its Limits section and the Agents icon's badge, for users
 kind: reference
 ---
 
@@ -46,6 +46,18 @@ Hover the row for "Working since 09:05 — switches project and focuses the tab"
 - **Crashed sessions** — `Needs you · crashed`. The row stays, also after Pomade restarts, until you resume the
   session, set its status, close the dead tab it left or press × on the row. The × changes no status.
 
+## Hide what you don't need
+
+Click the button with three lines at the right of the header and tick what to hide. The menu stays open until you press Esc or
+click outside it, and the app remembers your choice on this Mac.
+
+- **Hide idle** leaves the sessions that need you, wait or work. A first mate that is idle stays while a session it started is working.
+- **Hide first mates** hides the sections on top: all [sessions that work for a group](#sessions-another-app-runs).
+- **Hide other projects** leaves only the project in front, and follows you when you switch. The sections on top go too: a group is not a project.
+
+While something is hidden the button is blue and the list ends with a line such as `9 hidden · 1 needs you · Show all`. **Show all**
+brings everything back. The header's count and the badge always count every session, hidden here or not.
+
 ## Go there
 
 - Click an agent-tab row: Pomade switches to that tab's project and focuses the tab.
@@ -55,7 +67,7 @@ Hover the row for "Working since 09:05 — switches project and focuses the tab"
 - Click a project's header (`Switch to <project>`): the project comes to the front with the tab it last had
   in front.
 
-**No agents running** shows when there is no row.
+**No agents running** shows when nothing runs.
 
 ## Sessions another app runs
 
