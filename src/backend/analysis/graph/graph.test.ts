@@ -253,6 +253,33 @@ describe("a write", () => {
     expect((await written({ pieces, verdicts: ["s1", "s2", "s3", "s4"].map((id) => ({ find: nameOf(id), verdict: "new", reason: "narrower" })) })).after.signals).toBe(8);
   });
 
+  it("takes the graph's entity for one a piece offers under its id or its name, for whoever hands the piece in did not offer it", async () => {
+    const offers = [
+      { id: "nora", name: "Nora the robot", type: "tool" },
+      { id: "quiz-laboratory", name: "Quiz laboratory", type: "app" },
+      { id: "hall", name: "The hall", type: "place" },
+    ];
+    const pieces = [
+      piece(
+        [
+          find("s1", FOREIGN, { about: ["quiz-laboratory", "quizlab", "hall"], involves: ["nora"], projects: ["quiz-laboratory"] }),
+          find("s2", "Cards are blue on Sundays.", { projects: ["quiz-laboratory"] }),
+        ],
+        { entities: offers },
+      ),
+    ];
+    const links = [{ from: "quiz-laboratory", to: "hall", rel: "runs_on", evidence: nameOf("s1") }];
+    const told = await written({ pieces, links, verdicts: [{ find: nameOf("s2"), verdict: "repeat", target: nameOf("s1") }] });
+    expect(told).toMatchObject({ entities: ["hall"], links: 1, unused: [], finds: [{ outcome: "added" }, { outcome: "repeated" }] });
+    const id = told.finds[0]?.signal ?? "";
+    const { nodes, edges } = await textsIn(folder);
+    expect(linesOf(nodes).map(parsed).find((node) => node.id === id)).toMatchObject({ projects: ["quizlab"], recurrence: 2 });
+    const ends = linesOf(edges).map(parsed).filter(({ from, rel }) => from === id && (rel === "about" || rel === "involves"));
+    expect(ends.map(({ rel, to }) => [rel, to])).toEqual([["about", "quizlab"], ["about", "hall"], ["involves", "nora"]]);
+    expect(edges).toContain('"from": "quizlab", "to": "hall", "rel": "runs_on"');
+    expect(nodes).not.toMatch(/robot|quiz-laboratory/);
+  });
+
   it("says what is wrong with entities and targets, so that it can be mended", async () => {
     const at = nameOf("s1");
     const one = (more: object, rest: object = {}): Promise<string[]> => problemsOf({ pieces: [piece([find("s1", FOREIGN, more)])], ...rest });
@@ -260,6 +287,9 @@ describe("a write", () => {
     expect(await one({ projects: ["mars"] })).toEqual([expect.stringMatching(/under projects, names mars, and there is no such entity\. Use/)]);
     expect(await one({ about: ["quiz-laboratory"] }, { entities: [{ id: "quiz-laboratory", name: "Quiz laboratory", type: "app" }] })).toEqual([expect.stringMatching(/is there already as quizlab: use that id/)]);
     expect(await one({ about: ["nora"] }, { entities: [{ id: "nora", name: "Nora the robot", type: "tool" }] })).toEqual([expect.stringMatching(/the new entity nora \(Nora the robot\) has the id of Nora \(persona\)/)]);
+    // A piece's own offer of the same id does not stand in the way of the refusal.
+    const robot = { id: "nora", name: "Nora the robot", type: "tool" };
+    expect(await problemsOf({ pieces: [piece([find("s1", FOREIGN, { about: ["nora"] })], { entities: [robot] })], entities: [robot] })).toHaveLength(1);
     const verdict = (more: object): Promise<string[]> => one({}, { verdicts: [{ find: at, ...more }] });
     expect(await verdict({ verdict: "repeat", target: "sig-000099" })).toEqual([`${at} names sig-000099, and the graph has no such signal`]);
     expect(await verdict({ verdict: "repeat", target: "22222222-s02:s1" })).toEqual([`${at} names 22222222-s02:s1, which is none of the finds handed in`]);

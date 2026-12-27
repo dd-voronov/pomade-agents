@@ -7,6 +7,8 @@
 //   took it for. Then it is asked for a verdict; "new" needs a reason.
 // - **Nothing is ever taken out.** A repeat adds its source to the signal it repeats, and its reason and what was refused where the signal has none;
 //   what is replaced stays, as `superseded`.
+// - **An entity that comes with a piece** was offered by an earlier reader, maybe before the graph had it. When it is there now, under its id or
+//   under its name, the graph's is taken. One in the hand-in's own `entities` is refused then: whoever hands it in can mend it.
 
 import { FIND_NAME_RE, type EntityLink, type Find, type HandIn, type NewEntity, type Piece, type Verdict } from "./hand-in.ts";
 import type { Change } from "./folder.ts";
@@ -230,30 +232,43 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
   };
 
   // ── Entities ──
-  const offered = new Map<string, NewEntity>();
-  for (const entity of [...handIn.entities, ...handIn.pieces.flatMap(({ entities }) => entities)]) if (!offered.has(entity.id)) offered.set(entity.id, entity);
+  const own = new Map<string, NewEntity>();
+  for (const entity of handIn.entities) if (!own.has(entity.id)) own.set(entity.id, entity);
+  const offered = new Map(own);
+  for (const entity of handIn.pieces.flatMap(({ entities }) => entities)) if (!offered.has(entity.id)) offered.set(entity.id, entity);
   const handedSessions = new Set(pending.map(({ piece }) => piece.session.id));
   const usedOffers = new Map<string, NewEntity>();
-  const settled = new Set<string>();
-  const needEntity = (id: string, who: string): void => {
+  /** The ids that are settled, each with the id it has in the graph. */
+  const settled = new Map<string, string>();
+  /** The entity in the graph that an offer is another id of: by its name, else by its id. */
+  const sameAs = ({ id, name, type }: NewEntity): EntityNode | undefined => {
+    const alike = [...graph.nodes.values()].flatMap((node) => (node.class === "entity" && node.entity_type === type ? [node] : []));
+    return [name, id].map(squash).flatMap((asked) => alike.find((node) => namesOfEntity(node).includes(asked)) ?? [])[0];
+  };
+  /** The id under which the graph has or gets what `id` names. */
+  const needEntity = (id: string, who: string): string => {
+    const known = settled.get(id);
+    if (known !== undefined) return known;
+    if (handedSessions.has(id)) return id;
     const node = graph.nodes.get(id);
     const offer = offered.get(id);
-    if (settled.has(id) || handedSessions.has(id)) return;
     if (node?.class === "entity") {
-      settled.add(id);
-      if (offer !== undefined && !namesOfEntity(node).includes(squash(offer.name))) problems.push(`the new entity ${id} (${offer.name}) has the id of ${node.name} (${node.entity_type}): leave it out if they are the same, else give it another id`);
-      return;
+      settled.set(id, id);
+      const mine = own.get(id);
+      if (mine !== undefined && !namesOfEntity(node).includes(squash(mine.name))) problems.push(`the new entity ${id} (${mine.name}) has the id of ${node.name} (${node.entity_type}): leave it out if they are the same, else give it another id`);
+      return id;
     }
     if (offer === undefined) {
       problems.push(`${who} names ${id}, and there is no such entity${suggestion(graph, id)}. Use the id of one there is, or hand it in under entities`);
-      return;
+      return id;
     }
-    settled.add(id);
-    const names = [offer.id, offer.name].map(squash);
-    const same = [...graph.nodes.values()].find((other) => other.class === "entity" && other.entity_type === offer.type && namesOfEntity(other).some((name) => names.includes(name)));
-    if (same !== undefined) problems.push(`the new entity ${id} (${offer.name}, ${offer.type}) is there already as ${same.id}: use that id`);
-    else usedOffers.set(id, offer);
+    const same = sameAs(offer);
+    if (same !== undefined && own.has(id)) problems.push(`the new entity ${id} (${offer.name}, ${offer.type}) is there already as ${same.id}: use that id`);
+    if (same === undefined) usedOffers.set(id, offer);
+    settled.set(id, same?.id ?? id);
+    return same?.id ?? id;
   };
+  const needAll = (ids: readonly string[], who: string): string[] => [...new Set(ids.map((id) => needEntity(id, who)))];
 
   // ── Finds ──
   const nodes = new Map<string, GraphNode>();
@@ -280,7 +295,7 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
   }
 
   const outcomes = new Map<PlacedFind, FindOutcome>();
-  const repeats: { placed: PlacedFind; target: string }[] = [];
+  const repeats: { placed: PlacedFind; target: string; projects: string[] | undefined }[] = [];
   const replaced: { by: string; id: string }[] = [];
   for (const placed of finds) {
     const { find, name, already, piece } = placed;
@@ -292,15 +307,14 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
     }
     const verdict = verdicts.get(placed);
     const target = verdict?.target === undefined ? null : signalOf(verdict.target, name);
-    for (const entity of find.projects ?? []) needEntity(entity, `${name}, under projects,`);
+    const projects = find.projects === undefined ? undefined : needAll(find.projects, `${name}, under projects,`);
     const id = newIds.get(placed);
     if (id === undefined) {
-      if (target !== null) repeats.push({ placed, target });
+      if (target !== null) repeats.push({ placed, target, projects });
       continue;
     }
-    const about = verdict?.about ?? find.about;
-    const involves = verdict?.about === undefined ? find.involves : (verdict.involves ?? []);
-    for (const entity of [...about, ...involves]) needEntity(entity, name);
+    const about = needAll(verdict?.about ?? find.about, name);
+    const involves = needAll(verdict?.about === undefined ? find.involves : (verdict.involves ?? []), name);
     nodes.set(id, {
       id,
       class: "signal",
@@ -313,7 +327,7 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
       vault_ref: find.vaultRef ?? null,
       ...(find.said === undefined ? {} : { said: find.said }),
       ...(find.quote === undefined ? {} : { quote: find.quote }),
-      ...(find.projects === undefined ? {} : { projects: find.projects }),
+      ...(projects === undefined ? {} : { projects }),
       ...groundsOf(find),
     });
     link(id, piece.session.id, EXTRACTED);
@@ -350,10 +364,10 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
     const old = nodeOf(id);
     if (old?.class === "signal") nodes.set(id, { ...old, status: "superseded" });
   }
-  for (const { placed, target } of repeats) {
+  for (const { placed, target, projects } of repeats) {
     const node = nodeOf(target);
     if (node?.class !== "signal") continue;
-    nodes.set(target, { ...repeated(node, placed.find), recurrence: node.recurrence + 1, sources: [...node.sources, placed.name] });
+    nodes.set(target, { ...repeated(node, projects === undefined ? placed.find : { ...placed.find, projects }), recurrence: node.recurrence + 1, sources: [...node.sources, placed.name] });
     link(target, placed.piece.session.id, EXTRACTED);
     outcomes.set(placed, { find: placed.name, outcome: "repeated", signal: target });
   }
@@ -362,12 +376,11 @@ export function planHandIn(graph: Graph, handIn: HandIn, likenessOf: (queries: Q
   let links = 0;
   const addLink = ({ from, to, rel, evidence }: EntityLink, who: string): void => {
     if ([...ENTITY_RELS, ...SIGNAL_RELS, EXTRACTED].includes(rel)) problems.push(`${who} has the rel ${rel}, which only a signal has`);
-    if (from === to) problems.push(`${who} links ${from} to itself`);
-    if (linksFrom(graph, from).some((held) => held.to === to && held.rel === rel)) return;
-    needEntity(from, who);
-    needEntity(to, who);
+    const ends = [needEntity(from, who), needEntity(to, who)] as const;
+    if (ends[0] === ends[1]) problems.push(`${who} links ${from} to itself`);
+    if (linksFrom(graph, ends[0]).some((held) => held.to === ends[1] && held.rel === rel)) return;
     const signal = signalOf(evidence, who);
-    if (signal !== null && link(from, to, rel, signal)) links += 1;
+    if (signal !== null && link(...ends, rel, signal)) links += 1;
   };
   for (const [i, entityLink] of handIn.links.entries()) addLink(entityLink, `links[${i}]`);
 

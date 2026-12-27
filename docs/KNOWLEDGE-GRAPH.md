@@ -141,6 +141,8 @@ A find is **named** as `sources` has it: `7b5c3451-s01:s1`. A target is the id o
   signal or to an earlier find handed in, or a `resembles`. `new` takes a `reason` then.
 - **Wrong input is refused whole,** every problem at once, each with its place and what would mend it: an unknown key or entity (with the nearest there are), a new entity that is there
   already, a target that does not exist or is replaced already, verdicts that lead round in a ring.
+- **An entity a piece brings** (`pieces[].entities`) may be in the graph by now, for another piece was handed in since. Then the graph's is taken, whatever name it was offered under: the one with its id, else the one of its type with its name, and the finds
+  are linked to that. Only one in the hand-in's own `entities` is refused.
 - **Handed in again, it changes nothing:** a find is known by its name among `sources`.
 
 ## What is like a find
