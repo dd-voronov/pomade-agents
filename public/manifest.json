@@ -1,7 +1,7 @@
 {
   "id": "pomade-agents",
   "name": "Agents",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "hostApi": 0,
   "icon": "agents.svg",
   "capabilities": [
