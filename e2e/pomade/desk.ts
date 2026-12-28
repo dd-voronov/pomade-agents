@@ -354,6 +354,7 @@ export class Desk {
     return session?.waiting ? "waiting" : session?.live;
   }
 
+  /** Red is either red of Pomade's tokens: which of them fills the badge is Pomade's to choose. */
   async badge(): Promise<Badge> {
     const badge = this.page.getByTestId(`strip-badge-app-${manifest.id}-agents`);
     if ((await badge.count()) === 0) return null;
@@ -367,9 +368,9 @@ export class Desk {
         return color;
       };
       const { backgroundColor, borderTopWidth, borderTopColor } = getComputedStyle(el);
-      return { count: el.textContent, fill: backgroundColor, ring: borderTopWidth === "0px" ? null : borderTopColor, red: colorOf("--danger"), amber: colorOf("--warning") };
+      return { count: el.textContent, fill: backgroundColor, ring: borderTopWidth === "0px" ? null : borderTopColor, reds: [colorOf("--danger"), colorOf("--danger-text")], amber: colorOf("--warning") };
     });
-    const color = drawn.fill === drawn.red ? "red" : drawn.ring === drawn.amber ? "amber" : "plain";
+    const color = drawn.reds.includes(drawn.fill) ? "red" : drawn.ring === drawn.amber ? "amber" : "plain";
     return { count: drawn.count, color };
   }
 

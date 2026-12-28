@@ -296,7 +296,8 @@ describe("the session data", () => {
     await expect.poll(() => [status("old1"), status("old2")], SOON).toEqual(["finished", "finished"]);
     expect(await readFile(fileOf("old1"), "utf8")).toContain(`status: finished\nmoved:\n  to: finished\n  why: first-run\n  at: ${FIRST_RUN}\n`);
     expect(session("old1")?.record?.outsidePomade).toBeUndefined();
-    expect(lines.join("\n")).toContain("first run — 2 existing sessions recorded as Finished");
+    // Said once the settings file is written, a moment after its text can be read.
+    await expect.poll(() => lines.join("\n"), SOON).toContain("first run — 2 existing sessions recorded as Finished");
 
     clock = new Date("2026-11-17T13:00:00.000Z");
     source.put(summary("new", { startedAt: "2026-11-17T12:30:00.000Z" }));
