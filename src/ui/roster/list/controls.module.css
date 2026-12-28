@@ -43,6 +43,7 @@
 .primary[aria-expanded="true"] {
   border-color: var(--accent-active);
   background: var(--accent-active);
+  color: var(--label-on-fill);
 }
 
 .btn:disabled,
@@ -62,18 +63,18 @@
 }
 
 .primary .caret {
-  color: rgba(255, 255, 255, 0.8);
+  color: color-mix(in srgb, currentcolor 80%, transparent);
 }
 
 .danger {
-  border: 1px solid var(--danger);
-  background: var(--danger);
-  color: var(--accent-contrast);
+  border: 1px solid var(--danger-text);
+  background: var(--danger-text);
+  color: var(--label-on-fill);
 }
 
 .danger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--danger) 88%, var(--text));
-  background: color-mix(in srgb, var(--danger) 88%, var(--text));
+  border-color: color-mix(in srgb, var(--danger-text) 88%, var(--text));
+  background: color-mix(in srgb, var(--danger-text) 88%, var(--text));
 }
 
 .iconBtn {

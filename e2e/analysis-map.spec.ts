@@ -116,10 +116,10 @@ test.describe("the map", () => {
   test.afterEach(() => expect(problems).toEqual([]));
 
   test("is one of the page's two views, and is found again where it was left", async ({ page, pomade }) => {
-    expect(await stateOf(tab)).toMatchObject({ look: "night" });
+    expect(await stateOf(tab)).toMatchObject({ look: "ink" });
     expect((await stateOf(tab)).areas).toBeGreaterThan(5);
     await expect(canvas(tab)).toHaveAccessibleName(/Map of the graph.*list/u);
-    await shot(page, "night");
+    await shot(page, "first");
 
     await canvas(tab).focus();
     await page.keyboard.press("+");
@@ -329,6 +329,36 @@ test.describe("the map", () => {
     await expect.poll(async () => (await settingsOf(pomade)).orphans).toBe(true);
   });
 
+  test("follows Pomade's theme until a look is chosen, and keeps that one in any theme", async ({ page, pomade }) => {
+    const look = async (): Promise<string> => (await stateOf(tab)).look;
+    const legendMark = (): Promise<string> => tab.getByTestId("map-legend").locator("svg").first().evaluate((mark) => getComputedStyle(mark).fill);
+    expect((await settingsOf(pomade)).look).toBe("auto");
+    pomade.fake.setTheme("dark");
+    await expect.poll(look, DRAWN).toBe("night");
+    expect(await legendMark()).toBe("rgb(31, 200, 232)");
+    await rests(tab);
+    await shot(page, "auto-dark");
+    pomade.fake.setTheme("light");
+    await expect.poll(look, DRAWN).toBe("ink");
+    expect(await legendMark()).toBe("rgb(0, 119, 200)");
+
+    await setTo(pomade, { look: "night" });
+    await expect.poll(look, DRAWN).toBe("night");
+    await rests(tab);
+    await shot(page, "night-in-light");
+    await setTo(pomade, { look: "ink" });
+    pomade.fake.setTheme("dark");
+    await expect(tab.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect.poll(look, DRAWN).toBe("ink");
+    await rests(tab);
+    await shot(page, "ink-in-dark");
+
+    // On a card, which is a surface of the page, a mark has the color that is seen there.
+    await search(tab, LARGEST, LARGEST);
+    await expect(card(tab).locator("svg").first()).toHaveCSS("color", "rgb(247, 168, 27)");
+    await shot(page, "ink-in-dark-card");
+  });
+
   test("is drawn in the look that is chosen in Settings, an open one at once", async ({ page, pomade }) => {
     await setTo(pomade, { look: "ink" });
     await expect.poll(async () => (await stateOf(tab)).look, DRAWN).toBe("ink");
@@ -337,10 +367,12 @@ test.describe("the map", () => {
 
     go(pomade, "settings");
     const radio = (look: string): Locator => tab.getByTestId(`map-look-${look}`).getByRole("radio");
+    await expect(tab.getByRole("radiogroup", { name: "Map look" }).locator("b")).toHaveText(["Auto", "Night sky", "Ink on paper"]);
     await expect(radio("ink")).toBeChecked();
     await tab.getByTestId("map-look-night").click();
     await expect(radio("night")).toBeChecked();
     await expect.poll(async () => (await settingsOf(pomade)).look).toBe("night");
+    await tab.getByTestId("map-look-auto").scrollIntoViewIfNeeded();
     await shot(page, "settings");
     go(pomade, "analysis/graph");
     expect((await rests(tab)).look).toBe("night");

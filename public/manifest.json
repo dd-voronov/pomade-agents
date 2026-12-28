@@ -51,6 +51,7 @@
       "pomade-agents:roster.changed",
       "pomade-agents:liveNow.changed",
       "pomade.ready",
+      "theme.changed",
       "app.backend",
       "project.created",
       "project.renamed",

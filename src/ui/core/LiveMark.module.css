@@ -26,7 +26,7 @@
 .mark svg {
   display: block;
   fill: none;
-  stroke: var(--accent-contrast);
+  stroke: var(--label-on-fill);
   stroke-width: 1.7;
   stroke-linecap: round;
 }

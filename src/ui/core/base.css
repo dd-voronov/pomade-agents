@@ -1,5 +1,16 @@
-/* The base layer every surface shares. A panel frame sits on Pomade's side-panel background, a
-   tab frame on its pane background; `data-surface` on <html> says which. */
+/* The base layer every surface shares; `data-surface` on <html> says which one it is. A tab paints its page. A panel
+   leaves it unpainted, so that what Pomade draws behind the panel shows: nothing that fills it has a background. */
+
+:root {
+  /* A label or a glyph on --accent-active, --danger-text and the status colours, which Pomade makes to read on this surface.
+     On --accent itself it is --accent-contrast. */
+  --label-on-fill: var(--panel-raised);
+  /* A link on --text, the ground of a toast: the accent, taken away from that ground as far as it needs. */
+  --link-on-text: light-dark(
+    oklch(from var(--accent) max(l, min(0.9, 1.68 - 1.3 * l)) min(c, 0.1) h),
+    oklch(from var(--accent) min(l, 0.45) min(c, 0.13) h)
+  );
+}
 
 *,
 *::before,
@@ -29,8 +40,8 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-html[data-surface="panel"] body {
-  background: var(--bg);
+:root[data-surface="panel"] body {
+  background: none;
 }
 
 ::selection {

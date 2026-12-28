@@ -118,11 +118,11 @@
 }
 
 .brief[data-tone="warn"] b {
-  color: var(--git-modified);
+  color: var(--warning-text);
 }
 
 .brief[data-tone="bad"] b {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .plan {

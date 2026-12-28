@@ -100,7 +100,8 @@ Under the switch:
   **Language** and **How we work** are steps of their own. A run that Runner starts is led on the model of its job. Agents other than Claude use their own.
 - **Graph folder** — where knowledge is written. **Change…** takes an empty folder or one with a graph; anything else is refused with the reason.
   Nothing is moved. **Use the usual folder** goes back.
-- **Map look** — how the map of the graph is drawn: Night sky or Ink on paper.
+- **Map look** — how the map of the graph is drawn. **Auto** follows Pomade's theme: Night sky in a
+  dark one, Ink on paper in a light one. Night sky and Ink on paper stay as they are in every theme.
 - **Language** — for which projects your English is studied. **Choose projects**, search, tick; **All** and **None** act on what the search found. A new
   project is on. *Workspace, no project* is for sessions outside any project.
 

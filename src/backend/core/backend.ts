@@ -9,7 +9,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { HostError, type HostClient } from "pomade-kit/sdk";
-import { stayConnected } from "pomade-kit/node";
+import { followTerminalTheme, stayConnected } from "pomade-kit/node";
 import { createAgentTurns, loginShell } from "pomade-kit/agent-run";
 import { POMADE_ENV, WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
@@ -479,6 +479,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
         );
         const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
+        if (leads !== null) followTerminalTheme(connected, leads.setTheme).catch((err: unknown) => log(`the theme is not followed for the agents: ${message(err)}`));
         archive?.connected(true);
         reported = NOBODY;
         reportWork();

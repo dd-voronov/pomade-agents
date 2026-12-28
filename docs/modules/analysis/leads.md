@@ -27,6 +27,7 @@ A process of its own that holds the terminals (`pomade-kit/keeper`), so a lead l
 - **Its socket** is the one Pomade names (`POMADE_KEEPER_SOCKET`), so Pomade's attached tabs find it. The app's key makes the backend its owner.
 - **In the build** it is `backend/keeper.mjs`, with the packages it loads at run time in `backend/node_modules/` (`KEEPER_PACKAGES`, `scripts/keeper-build.ts`). `scripts/check-build.ts` runs a session in the built one.
 - **Its version** is made from its code and those packages. A backend that finds another version has it hand over to its own (`upgrade`): the sessions live on. It asks a version once; one that refuses stays, and is used.
+- **The theme.** Each connection to Pomade tells the keeper its theme, and every change of it (`followTerminalTheme`): an agent whose theme follows its terminal has Pomade's.
 - **The keychain.** Before each start the keeper is asked whether it reaches the macOS keychain, for an agent's sign-in is there. One that does not is started afresh, unless a lead runs in it.
 - **Ended** by the backend that stops, when no lead goes on.
 

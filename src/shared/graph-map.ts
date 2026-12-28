@@ -52,8 +52,8 @@ export type GraphMapChanged = SessionsChanged;
 
 // ── Settings ──
 
-export const MAP_LOOKS = ["night", "ink"] as const;
-/** `night`: night sky, the first; `ink`: ink on paper. */
+export const MAP_LOOKS = ["auto", "night", "ink"] as const;
+/** `night`: night sky; `ink`: ink on paper; `auto`, the first: night sky in a dark theme of Pomade, ink on paper in a light one. */
 export type MapLook = (typeof MAP_LOOKS)[number];
 
 export type GraphMapSettings = {

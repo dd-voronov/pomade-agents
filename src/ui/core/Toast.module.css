@@ -1,4 +1,4 @@
-/* Dark on the light tab, so it reads as passing news over the rows. */
+/* The page's colours the other way round, so it reads as passing news over the rows. */
 
 .toast {
   position: fixed;
@@ -31,7 +31,7 @@
   border: none;
   border-radius: 2px;
   background: none;
-  color: var(--accent);
+  color: var(--link-on-text);
   font-size: inherit;
   font-weight: var(--fw-semibold);
   cursor: pointer;

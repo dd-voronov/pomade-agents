@@ -38,7 +38,7 @@ test("the graph is laid out as a map, and another one when something is hidden",
 
   const first = await ask<GraphMap>(GRAPH_MAP_METHOD);
   expect(isGraphMap(first)).toBe(true);
-  expect(first).toMatchObject({ state: "ready", signals: 800, settings: { off: null, look: "night", user: false } });
+  expect(first).toMatchObject({ state: "ready", signals: 800, settings: { off: null, look: "auto", user: false } });
   expect(first.areas.length).toBeGreaterThan(5);
   const largest = first.areas[0]?.id ?? "";
   expect(isMapTiles(await ask(GRAPH_MAP_TILES_METHOD, { map: first.map, level: 0, tiles: [[0, 0], [-1, -1]] }))).toBe(true);

@@ -1,9 +1,13 @@
 // The two looks of the graph's map, with the colors and shapes of things and links. Each is a design of its own: `night` is light added on dark, `ink`
 // is ink laid on paper.
 
+import type { Theme } from "pomade-kit/sdk";
+
 import type { MapLook } from "../../../shared/graph-map.ts";
 
-export type Look = MapLook;
+export type Look = Exclude<MapLook, "auto">;
+/** The look that is drawn for the one that is set. */
+export const lookIn = (set: MapLook, theme: Theme): Look => (set === "auto" ? (theme === "dark" ? "night" : "ink") : set);
 /** Red, green and blue from 0 to 1. */
 export type Color = readonly [number, number, number];
 

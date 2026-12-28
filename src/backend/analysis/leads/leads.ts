@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AGENT_EXIT_WAIT_MS, NOT_STARTED_MS, agentArgv, agentEnd, answeredEnd, type AgentTurns, type TurnAnswer } from "pomade-kit/agent-run";
-import { POMADE_ENV, WORKSPACE_PROJECT_ID, type AgentProvider, type SessionExit, type SessionInfo } from "pomade-kit/protocol";
+import { POMADE_ENV, WORKSPACE_PROJECT_ID, type AgentProvider, type SessionExit, type SessionInfo, type TerminalTheme } from "pomade-kit/protocol";
 
 import type { LeadEnd, LeadTold } from "../../../shared/analysis-leads.ts";
 import type { SourceRef } from "../../../shared/analysis-runs.ts";
@@ -106,6 +106,8 @@ export interface Leads {
   takeUp(): void;
   /** One look at the times. */
   tick(): void;
+  /** Pomade's theme, for the terminals of the agents. */
+  setTheme(theme: TerminalTheme): void;
   /** Pomade quits: all are ended, and the keeper with them. */
   quit(): Promise<void>;
   /** The backend stops and another takes them up; a keeper that holds none is ended. */
@@ -470,6 +472,7 @@ export function createLeads(options: LeadsOptions): Leads {
       keepTicking();
     },
     tick,
+    setTheme: (theme) => keeper.setTheme(theme),
     async quit() {
       const on = going();
       for (const lead of on) bringDown(lead, "Pomade was quit", "stopped");

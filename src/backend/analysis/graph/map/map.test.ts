@@ -315,7 +315,7 @@ describe("what is kept", () => {
 
 describe("no map", () => {
   it("lays nothing out before a map is asked for", () => {
-    expect(maps.settings()).toMatchObject({ look: "night" });
+    expect(maps.settings()).toMatchObject({ look: "auto" });
     expect(looks).toBe(0);
     expect(existsSync(join(root, "state", KEPT_FILE))).toBe(false);
   });

@@ -30,19 +30,19 @@
 }
 
 .danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--accent-contrast);
+  border-color: var(--danger-text);
+  background: var(--danger-text);
+  color: var(--label-on-fill);
 }
 
 .danger:hover:not(:disabled) {
-  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--danger);
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--danger-text);
 }
 
 .primary {
   border-color: var(--accent-active);
   background: var(--accent-active);
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }
 
 .primary:hover:not(:disabled) {

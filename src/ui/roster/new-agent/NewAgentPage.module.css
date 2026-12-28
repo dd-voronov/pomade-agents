@@ -196,7 +196,7 @@
 }
 
 .error {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .seg {
@@ -377,7 +377,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--panel-raised);
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }
 
 .projectRow[aria-checked="true"] .box {
@@ -560,7 +560,7 @@
 
 .stepDetail {
   margin: 0 0 var(--space-1) 24px;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-xs);
   line-height: 16px;
   overflow-wrap: anywhere;
@@ -586,7 +586,7 @@
 .step[data-state="done"] .mark {
   background: var(--ok);
   box-shadow: none;
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }
 
 .step[data-state="run"] .mark {
@@ -597,7 +597,7 @@
 .step[data-state="fail"] .mark {
   background: var(--danger);
   box-shadow: none;
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }
 
 .step[data-state="skip"] .stepLabel {

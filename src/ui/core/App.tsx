@@ -18,6 +18,7 @@ import type { PageProps } from "./page.ts";
 import { pageNameOf, shownOf, type Place } from "./places.ts";
 import { analysisPageOf, viewFor, type AnalysisPage, type TabViewName } from "./routes.ts";
 import { TabView } from "./TabView.tsx";
+import { ThemeOf } from "./theme.ts";
 import { NoHost, Rejected } from "./Unavailable.tsx";
 import { usePlaces, type TabPlaces } from "./usePlaces.ts";
 
@@ -65,7 +66,7 @@ function Tab({ host }: { host: HostClient }): ReactElement {
 }
 
 function Hosted({ host }: { host: HostClient }): ReactElement {
-  return host.welcome.surface === "panel" ? <LiveNowPanel host={host} /> : <Tab host={host} />;
+  return <ThemeOf host={host}>{host.welcome.surface === "panel" ? <LiveNowPanel host={host} /> : <Tab host={host} />}</ThemeOf>;
 }
 
 export function App({ connection }: { connection: ConnectResult }): ReactElement {

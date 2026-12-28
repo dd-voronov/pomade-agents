@@ -378,7 +378,7 @@ selected, the **list with the detail panel** once one is.
   rows, counts, sums, search and filters; the header says "N hidden", and clicking it shows them
   in their groups, dimmed, with a "hidden — no messages" chip, until clicked again. The header's
   count and sum never take them. Live now lists their agent tabs all the same.
-- Light theme only. One density.
+- The colors are Pomade's theme's, changed live; there is no theme setting here. In a Pomade that says only light or dark, the kit's own light or dark. The panel leaves its page unpainted, so that Pomade's background shows behind it. One density.
 - Deep reading = Resume. There is no transcript viewer.
 
 **Table — nothing selected.** One scrolling table over the full width:
@@ -737,7 +737,7 @@ tab's bar, kept in `settings.yaml` (§4).
 - **Knowledge graph:** the folder it is in, `Knowledge/02-Graphs/Test` from the start, so that no run writes into a graph beside it before the user names that one. Another is taken when it holds a graph that matches
   [its shape](KNOWLEDGE-GRAPH.md) or is empty; else it is refused with the reason and left as it is. It is typed on the page, or named in `settings.yaml`.
 - **Analysis:** whether and when Done sessions are analyzed by themselves, which is written to Runner's job file; how many sessions and documents a run takes; the projects whose sessions are read for the user's language.
-- **Map of the graph:** its look, night sky or ink on paper, night sky from the start; the nodes and whole kinds that are hidden; whether the user's own node and what is linked to nothing are shown, both not from the start.
+- **Map of the graph:** its look, night sky, ink on paper, or by Pomade's theme (night sky in a dark one, ink on paper in a light one), which it is from the start; the nodes and whole kinds that are hidden; whether the user's own node and what is linked to nothing are shown, both not from the start.
 
 ### 3.9 Limits
 

@@ -120,6 +120,7 @@ kept: [the map](../modules/analysis/map.md)). The backend holds the map, a page 
 | `settings.graphMap` | → `{ off, problem, look, hidden, hiddenKinds, user, orphans }` |
 | `settings.setGraphMap` | `{ look?, hide?, show?, hideKinds?, showKinds?, user?, orphans? }` → the settings after |
 
+- **`look`** is `auto` until one is picked, `night` or `ink`. It is what is set, not what is drawn: a page draws `auto` as night sky in a dark theme and as ink on paper in a light one.
 - **The mark** stands for the graph, what is hidden and the day. Everything asked with another mark than that of the map held is answered `{ stale: true }`; then `graph.map` is asked again. The same mark is the same map to the last digit,
   also after a restart. An older map answers until a newer one was asked for.
 - **Numbers:** rows name nodes by number. While `numbers` stays the same, so does the number of every node.

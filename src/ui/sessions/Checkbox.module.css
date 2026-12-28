@@ -25,5 +25,5 @@
 .box[aria-checked="mixed"] {
   border-color: var(--accent-active);
   background: var(--accent-active);
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }

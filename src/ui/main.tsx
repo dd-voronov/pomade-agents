@@ -1,6 +1,6 @@
 // The UI's entry. The handshake runs once, before React mounts: until Pomade answers (or 1500 ms
-// pass without one) the frame stays blank on its surface's background. The look is Pomade's tokens
-// under Pomade's theme, never the system appearance; without a host the frame is light.
+// pass without one) the frame stays blank. The look is Pomade's tokens in the colours of Pomade's
+// theme, which it follows live, never the system appearance; without a host the frame is light.
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

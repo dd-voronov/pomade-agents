@@ -62,7 +62,7 @@ Type these words in the search, alone or with plain words. Each becomes a chip w
 - **Hidden** lists what the map leaves out. Hide single ones or a whole kind, such as Projects; later ones of that kind are hidden too. The map closes
   the gap. The list and the search still have them. Your own node is hidden at first.
 - **General** holds pieces that belong to no area. **Orphans** shows what is linked to nothing.
-- The map has two looks, Night sky and Ink on paper: [Settings](settings.md#analysis).
+- The map has two looks, Night sky and Ink on paper. It follows Pomade's theme, unless you pick one: [Settings](settings.md#analysis).
 
 ## Runs
 

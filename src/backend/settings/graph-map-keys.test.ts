@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openRecordStore, type RecordStore } from "../records/record-store.ts";
 import { createGraphMapSetting, readGraphMapKeys, withGraphMapKeys } from "./graph-map-keys.ts";
 
-const FIRST = { problem: null, look: "night", hidden: [], hiddenKinds: [], user: false, orphans: false };
+const FIRST = { problem: null, look: "auto", hidden: [], hiddenKinds: [], user: false, orphans: false };
 
 describe("the keys in the file's text", () => {
   it("are the usual ones while there are none", () => {
@@ -18,7 +18,7 @@ describe("the keys in the file's text", () => {
     expect(readGraphMapKeys("mapLook: blue\nmapHidden: a\nmapHiddenKinds: [tool]\nmapUser: yes please\n")).toEqual({
       ...FIRST,
       hiddenKinds: ["tool"],
-      problem: "its mapLook is not night or ink; its mapHidden is not a list of ids; its mapUser is not true or false",
+      problem: "its mapLook is not auto, night or ink; its mapHidden is not a list of ids; its mapUser is not true or false",
     });
     expect(readGraphMapKeys("mapLook: [").problem).toContain("not valid YAML");
     expect(readGraphMapKeys("- a").problem).toBe("it is not a mapping of keys to values");
@@ -27,7 +27,7 @@ describe("the keys in the file's text", () => {
     const text = "# mine\nother: 1\nmapHidden:\n  - node-js # it is everywhere\n  - tool-2\n# the look\nmapLook: ink\n";
     const next = withGraphMapKeys(text, { hide: ["tool-3", "node-js"], show: ["tool-2"], look: "night", hideKinds: ["app"] });
     expect(next).toBe("# mine\nother: 1\nmapHidden:\n  - node-js # it is everywhere\n  - tool-3\n# the look\nmapLook: night\nmapHiddenKinds:\n  - app\n");
-    expect(readGraphMapKeys(withGraphMapKeys(next, { show: ["node-js", "tool-3"], showKinds: ["app"], user: true }))).toEqual({ ...FIRST, user: true });
+    expect(readGraphMapKeys(withGraphMapKeys(next, { show: ["node-js", "tool-3"], showKinds: ["app"], user: true }))).toEqual({ ...FIRST, look: "night", user: true });
     expect(withGraphMapKeys(null, { look: "ink" })).toBe("mapLook: ink\n");
     expect(readGraphMapKeys(withGraphMapKeys("mapHidden: 3\n", { hide: ["a"] })).hidden).toEqual(["a"]);
   });

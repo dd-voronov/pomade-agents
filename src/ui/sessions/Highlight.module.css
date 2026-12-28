@@ -3,7 +3,7 @@
 .match {
   border-radius: 2px;
   background: var(--warning-tint-strong);
-  color: inherit;
+  color: var(--text);
 }
 
 div.snippet {

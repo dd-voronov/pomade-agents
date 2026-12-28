@@ -736,7 +736,7 @@ section:first-child > .head {
 }
 
 .node[data-tone="warning"] small {
-  color: var(--git-modified);
+  color: var(--warning-text);
   font-weight: var(--fw-semibold);
 }
 

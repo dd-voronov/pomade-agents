@@ -1,24 +1,28 @@
-// The two looks of the graph's map, each with a small picture of what it draws.
+// The looks of the graph's map, each with a small picture of what it draws.
 
-import type { ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 
-import type { GraphMapSettings, MapLook as Look } from "../../../shared/graph-map.ts";
-import { KIND_COLORS, type Kind } from "../parts/map-looks.ts";
+import type { GraphMapSettings, MapLook as Choice } from "../../../shared/graph-map.ts";
+import { KIND_COLORS, type Kind, type Look } from "../parts/map-looks.ts";
 import styles from "./MapLook.module.css";
 
-const LOOKS: readonly { look: Look; name: string; about: string }[] = [
+const LOOKS: readonly { look: Choice; name: string; about: string }[] = [
+  { look: "auto", name: "Auto", about: "Follows the theme" },
   { look: "night", name: "Night sky", about: "Points of light on dark" },
   { look: "ink", name: "Ink on paper", about: "Washes of color on white" },
 ];
 
-export function MapLook({ value: { look, off }, onChange }: { value: GraphMapSettings; onChange: (look: Look) => void }): ReactElement {
+export function MapLook({ value: { look, off }, onChange }: { value: GraphMapSettings; onChange: (look: Choice) => void }): ReactElement {
   return (
     <div className={styles.looks} role="radiogroup" aria-label="Map look">
       {LOOKS.map((one) => (
         <label key={one.look} className={styles.look} title={off ?? undefined} data-testid={`map-look-${one.look}`}>
           <input type="radio" name="map-look" checked={one.look === look} disabled={off !== null} onChange={() => onChange(one.look)} />
-          <Sample look={one.look} />
-          <span>
+          <span className={styles.sample}>
+            {one.look !== "night" && <Sample look="ink" />}
+            {one.look !== "ink" && <Sample look="night" />}
+          </span>
+          <span className={styles.words}>
             <b>{one.name}</b>
             <small>{one.about}</small>
           </span>
@@ -42,13 +46,14 @@ const TIES = "M40 30 74 20M40 30 82 45M40 30 16 47M74 20 103 27M82 45 103 27";
 
 function Sample({ look }: { look: Look }): ReactElement {
   const night = look === "night";
+  const id = useId();
   const colors = KIND_COLORS[look];
   return (
-    <svg className={styles.sample} data-look={look} viewBox="0 0 120 64" aria-hidden="true">
+    <svg data-look={look} viewBox="0 0 120 64" aria-hidden="true">
       {night && (
         <defs>
           {AREAS.map(({ kind }) => (
-            <radialGradient key={kind} id={`map-look-${kind}`}>
+            <radialGradient key={kind} id={`${id}${kind}`}>
               <stop offset="0" stopColor={colors[kind]} stopOpacity=".75" />
               <stop offset=".45" stopColor={colors[kind]} stopOpacity=".28" />
               <stop offset="1" stopColor={colors[kind]} stopOpacity="0" />
@@ -59,7 +64,7 @@ function Sample({ look }: { look: Look }): ReactElement {
       <path d={TIES} stroke={colors.other} strokeWidth=".7" opacity={night ? 0.6 : 0.4} />
       {AREAS.map(({ kind, x, y, r }) =>
         night ? (
-          <circle key={kind} cx={x} cy={y} r={r * 1.5} fill={`url(#map-look-${kind})`} />
+          <circle key={kind} cx={x} cy={y} r={r * 1.5} fill={`url(#${id}${kind})`} />
         ) : (
           <g key={kind} fill={colors[kind]} stroke={colors[kind]}>
             <circle cx={x} cy={y} r={r + 2} fillOpacity=".12" strokeOpacity=".5" strokeWidth=".6" />

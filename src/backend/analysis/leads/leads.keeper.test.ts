@@ -107,6 +107,36 @@ it("runs in the workspace with the app's command, and ends by its exit command",
   expect(leads.told()[0]?.ended).toMatchObject({ state: "done" });
 });
 
+it("answers a program that asks its terminal for the background with Pomade's, told before the session or after", { timeout: SLOW }, async () => {
+  const env = sandbox.backendEnv();
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  const keeper = openKeeper(
+    { entry: ENTRY, version: "one", socketPath: env[POMADE_ENV.keeperSocket] ?? "", app: APP, key: sandbox.appKey, logFile: join(sandbox.root, "keeper.log"), keychainCheck: "true", log: (line) => void lines.push(line) },
+    { heard: () => undefined, exited: () => undefined, wanted: () => false },
+  );
+  const asked = async (id: string): Promise<string> => {
+    const file = join(sandbox.root, `${id}.txt`);
+    await keeper.spawn({ id, title: id, argv: ["/bin/sh", "-c", `stty raw -echo; printf '\\033]11;?\\007'; dd bs=64 count=1 2>/dev/null > '${file}'`], cwd: sandbox.workspace });
+    return vi.waitFor(async () => {
+      const text = await readFile(file, "utf8");
+      expect(text).toContain("rgb:");
+      return text;
+    }, within);
+  };
+  try {
+    keeper.setTheme({ base: "dark", colours: ["#ffffff", "#120b1f", "#ff4fa3"] });
+    expect(await asked("first")).toContain("rgb:1212/0b0b/1f1f");
+    keeper.setTheme({ base: "light", colours: ["#000000", "#f8f2e7", "#c2603c"] });
+    expect(await asked("second")).toContain("rgb:f8f8/f2f2/e7e7");
+  } finally {
+    await vi.waitFor(async () => {
+      await keeper.end();
+      expect(await keeperNow()).toBeNull();
+    }, within);
+    keeper.close();
+  }
+});
+
 it("types the exit command once the turn is done, and says that a run was never begun", { timeout: SLOW }, async () => {
   const leads = await backend();
   await start(leads);

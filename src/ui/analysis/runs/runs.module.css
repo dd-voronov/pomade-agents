@@ -325,7 +325,7 @@ button.name {
 }
 
 .say[data-tone="bad"] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .project,

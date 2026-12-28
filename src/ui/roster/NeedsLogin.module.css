@@ -19,7 +19,7 @@
 .chip[data-tone="warn"] {
   padding: 0 6px;
   background: var(--warning-soft);
-  color: var(--git-modified);
+  color: var(--warning-text);
 }
 
 .notice {

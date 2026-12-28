@@ -143,7 +143,7 @@ test.describe("a project's sessions", () => {
     const context = row(alpha, NEAR_FULL).getByTestId("cell-context").locator("[data-level]");
     await expect(context).toHaveText("92%");
     await expect(context).toHaveAttribute("data-level", "full");
-    await expect(context.locator("span").last()).toHaveCSS("color", "rgb(209, 73, 91)");
+    await expect(context.locator("span").last()).toHaveCSS("color", "rgb(186, 65, 81)");
     await expect(context.locator("span span")).toHaveCSS("background-color", "rgb(209, 73, 91)");
     await expect(row(alpha, SEEDED.claude).getByTestId("cell-context").locator("[data-level]")).toHaveAttribute("data-level", "normal");
     expect(backend.running()).toBe(true);

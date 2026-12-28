@@ -9,10 +9,12 @@ import { AnalysisIcon, EyeOffIcon, PlusIcon, UnpluggedIcon, WarningIcon } from "
 import { Button } from "../../core/Button.tsx";
 import { usePageShown } from "../../core/page.ts";
 import { StatePage } from "../../core/StatePage.tsx";
+import { useTheme } from "../../core/theme.ts";
 import type { ShowToast } from "../../core/useToast.ts";
 import { hideTheSame } from "../data/map-settings.ts";
 import { StaleMap, useGraphMap, useMapSettings, useQuestions, type MapQuestions } from "../data/useGraphMap.ts";
 import { countText, numberText } from "../parts/format.ts";
+import { lookIn } from "../parts/map-looks.ts";
 import { refusalOf } from "../parts/problem.ts";
 import { Unanswered } from "../parts/Unanswered.tsx";
 import { CardFrame, CardPanel } from "./Cards.tsx";
@@ -99,7 +101,7 @@ export default function GraphMap({ host, now, views, goTo, onList, toast }: Grap
   const { shown, waits } = useShown(answer.value, settings.value);
   const questions = useQuestions(host, shown?.map ?? null);
   const set = settings.value ?? shown?.settings ?? null;
-  const look = set?.look ?? "night";
+  const look = lookIn(set?.look ?? "auto", useTheme().base);
 
   const stage = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);

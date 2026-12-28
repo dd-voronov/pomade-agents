@@ -140,12 +140,12 @@
 }
 
 .liveWord[data-state="needs-you"] {
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: var(--fw-semibold);
 }
 
 .liveWord[data-state="waiting"] {
-  color: var(--git-modified);
+  color: var(--warning-text);
   font-weight: var(--fw-semibold);
 }
 
@@ -415,7 +415,7 @@
   align-items: flex-start;
   gap: 6px;
   margin: var(--space-2) 0 0;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-sm);
   line-height: 17px;
   overflow-wrap: anywhere;

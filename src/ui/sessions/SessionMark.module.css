@@ -17,10 +17,10 @@
   white-space: nowrap;
 }
 
-/* For a group: purple, the text a dark shade of the tint. */
+/* For a group: purple, the text a shade of the tint that reads on it. */
 .chip[data-group] {
   background: var(--row-tint-purple-soft);
-  color: oklch(from var(--row-tint-purple-strong) 0.47 0.13 h);
+  color: light-dark(oklch(from var(--row-tint-purple-strong) 0.47 0.13 h), oklch(from var(--row-tint-purple-strong) 0.82 0.1 h));
 }
 
 /* On a selected row, whose own background is the accent's soft one. */

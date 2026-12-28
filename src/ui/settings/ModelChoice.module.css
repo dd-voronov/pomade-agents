@@ -30,7 +30,7 @@
   padding: 0 6px;
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
-  color: var(--git-modified);
+  color: var(--warning-text);
   font-size: 10.5px;
   font-weight: var(--fw-medium);
   white-space: nowrap;
@@ -179,7 +179,7 @@
 }
 
 .now[data-bad] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 @container (max-width: 479px) {

@@ -11,7 +11,7 @@
   transition: background var(--dur-fast) var(--ease);
 }
 
-/* The knob is white on either track, as a native switch's is. */
+/* The knob is the page's surface on either track, as in Pomade's own switch. */
 .switch::after {
   content: "";
   position: absolute;
@@ -20,7 +20,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--accent-contrast);
+  background: var(--panel-raised);
   box-shadow: var(--shadow-1);
   transition: transform var(--dur-fast) var(--ease);
 }

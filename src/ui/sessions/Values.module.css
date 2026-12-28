@@ -30,7 +30,7 @@
 }
 
 .context[data-level="high"] .percent {
-  color: var(--warning);
+  color: var(--warning-text);
 }
 
 .context[data-level="full"] .fill {
@@ -38,6 +38,6 @@
 }
 
 .context[data-level="full"] .percent {
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: var(--fw-semibold);
 }

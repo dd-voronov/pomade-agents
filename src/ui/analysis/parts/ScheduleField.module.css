@@ -322,7 +322,7 @@
   height: 13px;
   border-radius: 3px;
   background: var(--accent-active);
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }
 
 .words {

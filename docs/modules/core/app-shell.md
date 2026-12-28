@@ -178,9 +178,12 @@ start folders' symlinks for every module.
 The UI takes every color, size and font from the kit's `pomade-kit/tokens.css` (`--bg`, `--text`,
 `--accent-active`, `--danger`, …); `src/ui/core/base.css` is the base layer on top (box model, body
 font, focus ring, selection). Feature CSS uses the tokens, never literals. `data-surface` on `<html>`
-(`panel` or `tab`) picks the background: the panel sits on Pomade's side-panel background, the tab on its pane
-background. The theme is Pomade's, via `followTheme(host)`, never the system appearance; with no host
-the frame is light. The frame stays blank until the handshake answers (or 1.5 s pass).
+(`panel` or `tab`) picks the background: the tab paints Pomade's pane background, the panel paints none, so what
+Pomade draws behind it (a theme's gradient and texture) shows. The theme is Pomade's, via `followTheme(host)`: it
+puts the theme's colours on the tokens and follows a change live; never the system appearance; with no host
+the frame is light. What CSS cannot colour by itself, a canvas or an image, takes the theme from `useTheme`
+(`src/ui/core/theme.ts`). The frame stays blank until the handshake answers (or 1.5 s pass).
+`src/ui/core/colours.test.ts` holds that no UI file names a colour, but for the map's looks and the chart's series.
 
 ## Shared UI pieces (`src/ui/core/`)
 

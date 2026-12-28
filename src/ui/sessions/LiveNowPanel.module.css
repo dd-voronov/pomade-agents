@@ -281,12 +281,12 @@
 }
 
 .word[data-state="needs-you"] {
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: var(--fw-semibold);
 }
 
 .word[data-state="waiting"] {
-  color: var(--git-modified);
+  color: var(--warning-text);
   font-weight: var(--fw-semibold);
 }
 

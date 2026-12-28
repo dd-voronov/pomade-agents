@@ -231,7 +231,7 @@
 .check[aria-checked="true"] i {
   border-color: var(--accent-active);
   background: var(--accent-active);
-  color: var(--accent-contrast);
+  color: var(--label-on-fill);
 }
 
 .check span {

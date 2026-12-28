@@ -1,5 +1,5 @@
 // How the surfaces look, in the fake Pomade's window at Pomade's own metrics: screenshots for
-// review land in e2e/artifacts/. The app is light only, whatever the system appearance.
+// review land in e2e/artifacts/. The theme is Pomade's, light here, whatever the system appearance.
 
 import { mkdirSync } from "node:fs";
 import { chmod } from "node:fs/promises";
@@ -56,8 +56,7 @@ test("the panel and each tab view are light, even on a dark system appearance", 
   const { panel, tabFrame } = await openShell(page);
   await expect(panel.getByTestId("backend-status")).toHaveAttribute("data-status", "running");
   expect(backend.running()).toBe(true);
-  // The panel sits on Pomade's side-panel background, a tab on its pane background.
-  expect(await panel.locator("body").evaluate(background)).toBe("rgb(250, 251, 252)");
+  await expect(panel.locator("html")).toHaveAttribute("data-theme", "light");
   await page.screenshot({ path: `${ARTIFACTS}/panel.png` });
 
   await panel.getByTestId("open-sessions").click();

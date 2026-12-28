@@ -208,7 +208,7 @@ test.describe("the Roster with a full roster", () => {
     // The header: the agents' work sessions this week, the orphan's not among them.
     const total = ["claude", "claude-coder", "claude-libra", "claude-pm", "claude-personal"].reduce((n, agent) => n + planned(agent, windows).week, 0);
     await expect(tab.getByTestId("roster-week")).toHaveAttribute("data-sessions", String(total));
-    await expect(tab.getByTestId("roster-week")).toHaveText(new RegExp(`This week: ${total} sessions( · ~\\$\\d+\\.\\d\\d)?$`));
+    await expect(tab.getByTestId("roster-week")).toHaveText(new RegExp(`This week: ${total} sessions?( · ~\\$\\d+\\.\\d\\d)?$`));
 
     await tab.getByTestId("roster-view-list").click();
     await expect(tab.getByTestId("agent-week-claude-coder")).toHaveText(new RegExp(`^${coder.week} sessions?(~\\$\\d+\\.\\d\\d)?$`));
@@ -412,15 +412,16 @@ test.describe("the Roster with a full roster", () => {
         .poll(async () => (await sessionsOf(pomade, "claude-libra")).filter((s) => s.attribution.projects.includes("knowledge")).length, { timeout: 10_000 })
         .toBe(5);
 
-      // Done–skip: the session is no work session; this week's count and the header's sum drop by one.
+      // Done–skip: the session is no work session; this week's count and the header's sum drop by one, if it is of this week (early on a Monday none is).
+      const dropped = Math.min(1, baseline.week);
       const libra = (await sessionsOf(pomade, "claude-libra")).filter((s) => s.attribution.projects.includes("knowledge"));
       const first = libra[0]?.id ?? "";
       const header = Number(await tab.getByTestId("roster-week").getAttribute("data-sessions"));
       await expect
         .poll(() => pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [first], status: "done-skip" }).then(() => true, () => false), { timeout: 10_000 })
         .toBe(true);
-      await expect(week("claude-libra")).toHaveText(weekCount(baseline.week - 1));
-      await expect(tab.getByTestId("roster-week")).toHaveAttribute("data-sessions", String(header - 1));
+      await expect(week("claude-libra")).toHaveText(weekCount(baseline.week - dropped));
+      await expect(tab.getByTestId("roster-week")).toHaveAttribute("data-sessions", String(header - dropped));
       await expect(tab.getByTestId("connected-claude-libra")).toHaveAttribute("title", /Knowledge — 4 work sessions/);
       await pomade.fake.callApi(SESSIONS_SET_STATUS_METHOD, { ids: [first], status: "active" });
       await expect(week("claude-libra")).toHaveText(weekCount(baseline.week));

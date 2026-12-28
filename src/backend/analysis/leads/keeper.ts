@@ -4,7 +4,7 @@
 
 import { endKeeper, connectKeeper, startKeeper, type KeeperClient } from "pomade-kit/node";
 import { checkKeychain } from "pomade-kit/agent-run";
-import type { SessionExit, SessionInfo, SpawnSpec } from "pomade-kit/protocol";
+import type { SessionExit, SessionInfo, SpawnSpec, TerminalTheme } from "pomade-kit/protocol";
 
 import { RunError } from "../runs/runs.ts";
 
@@ -37,6 +37,8 @@ export interface Keeper {
   stop(id: string, reason: "stopped" | "stopped-by-you" | "time-limit", graceMs?: number): Promise<void>;
   setStatus(id: string, status: string | null): Promise<void>;
   forget(id: string): Promise<void>;
+  /** Pomade's theme, for every session now and later: their terminals answer an agent's question about its colours with it. */
+  setTheme(theme: TerminalTheme): void;
   /** Connect, and stay connected while there is something to follow. Resolves at once: `heard` tells the rest. */
   follow(): void;
   /** End the process, once nothing runs in it. */
@@ -58,6 +60,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 export function openKeeper({ entry, version, socketPath, app, key, logFile, keychainCheck, log }: KeeperOptions, listeners: KeeperListeners): Keeper {
   let client: KeeperClient | null = null;
   let connecting: Promise<KeeperClient> | null = null;
+  let theme: TerminalTheme | null = null;
   let handoverUntil = 0;
   let closed = false;
   /** Asked anew after each wait. */
@@ -65,6 +68,10 @@ export function openKeeper({ entry, version, socketPath, app, key, logFile, keyc
   let following = false;
   /** Versions that a hand-over was tried from: once each, or a keeper that refuses would be asked for ever. */
   const tried = new Set<string>();
+
+  const tellTheme = (keeper: KeeperClient): void => {
+    if (theme !== null) keeper.setTheme(theme).catch((err: unknown) => log(`keeper: the theme was not told: ${message(err)}`));
+  };
 
   const adopt = async (keeper: KeeperClient): Promise<void> => {
     keeper.onEvent((event) => {
@@ -80,6 +87,8 @@ export function openKeeper({ entry, version, socketPath, app, key, logFile, keyc
     });
     const sessions = await keeper.watch();
     client = keeper;
+    // Ahead of any session that is started over this connection.
+    tellTheme(keeper);
     log(`keeper: connected, version ${keeper.keeper.version}, pid ${keeper.keeper.pid}`);
     listeners.heard(sessions);
   };
@@ -186,6 +195,10 @@ export function openKeeper({ entry, version, socketPath, app, key, logFile, keyc
     },
     async forget(id) {
       await client?.forget(id);
+    },
+    setTheme(next) {
+      theme = next;
+      if (client !== null) tellTheme(client);
     },
     follow,
     async end() {

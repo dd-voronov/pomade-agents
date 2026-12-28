@@ -41,14 +41,14 @@
 }
 
 .body {
-  /* Checked beside each other, on white and for color blindness; the gray is for all projects without a color of their own. */
+  /* Checked beside each other and for color blindness, on white and on a dark surface; the gray is for all projects without a color of their own. */
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --series-6: #008a17;
-  --series-7: #6a4ce2;
+  --series-4: light-dark(#f2a600, #c98a00);
+  --series-5: light-dark(#ee7fac, #e0709d);
+  --series-6: light-dark(#008a17, #2f9e3f);
+  --series-7: light-dark(#6a4ce2, #8569ee);
   --series-8: #8d99a5;
 
   display: flex;

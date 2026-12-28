@@ -178,7 +178,7 @@
 }
 
 .refused {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* What the archive did, under its words. */

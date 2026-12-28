@@ -1,4 +1,5 @@
-// The shape of a kind, as the map draws it. On white surfaces the ink colors serve both looks: the light ones of the night cannot be seen there.
+// The shape of a kind, as the map draws it. On a surface of the page its color is the one that is seen there, whatever the map's look: ink's in a light
+// theme, the night's in a dark one.
 
 import type { ReactElement } from "react";
 
@@ -13,12 +14,13 @@ const SHAPES: Record<Kind, ReactElement> = {
   other: <circle cx="7" cy="7" r="4.6" />,
 };
 
-/** `kind` `null`: a piece. */
-export function Mark({ kind, on = "ink" }: { kind: string | null; on?: Look }): ReactElement {
-  const color = KIND_COLORS[on][kindOf(kind ?? "")];
+/** `kind` `null`: a piece. `on`: the look of the map it lies on; absent: it is on a surface of the page. */
+export function Mark({ kind, on }: { kind: string | null; on?: Look }): ReactElement {
+  const of = kindOf(kind ?? "");
+  const color = on === undefined ? `light-dark(${KIND_COLORS.ink[of]}, ${KIND_COLORS.night[of]})` : KIND_COLORS[on][of];
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill={color}>
-      {kind === null ? <circle cx="7" cy="7" r="2.6" /> : kind === "session" ? <rect x="3" y="3" width="8" height="8" rx="1.4" fill="none" stroke={color} strokeWidth="1.4" /> : SHAPES[kindOf(kind)]}
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{ color }} fill="currentColor">
+      {kind === null ? <circle cx="7" cy="7" r="2.6" /> : kind === "session" ? <rect x="3" y="3" width="8" height="8" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.4" /> : SHAPES[kindOf(kind)]}
     </svg>
   );
 }

@@ -14,6 +14,11 @@
   font-weight: 400;
 }
 
+/* On a filled row the faint text cannot be read in a dark theme. */
+:is([aria-selected="true"], [data-last-selected], [data-checked]) .name[data-unnamed] {
+  color: var(--text-muted);
+}
+
 .fork {
   display: inline-flex;
   flex: none;

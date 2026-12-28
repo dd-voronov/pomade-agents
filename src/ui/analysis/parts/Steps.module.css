@@ -61,7 +61,7 @@
 }
 
 .steps tr[data-at="stopped"] :is(td:first-child, .gave, small) {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* A number that leads to what it counts. */

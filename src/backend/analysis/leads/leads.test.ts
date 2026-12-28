@@ -67,6 +67,7 @@ async function backend(workspace = "/ws"): Promise<Leads> {
         },
         setStatus: (_id, status) => (calls.push(`status ${status}`), Promise.resolve()),
         forget: (id) => (held.delete(id), forgot(), Promise.resolve()),
+        setTheme: () => undefined,
         follow: () => its.heard([...held.values()]),
         end: () => (calls.push("keeper ended"), Promise.resolve()),
         close: () => undefined,

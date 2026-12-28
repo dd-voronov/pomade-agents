@@ -46,7 +46,7 @@
   pointer-events: none;
 }
 
-.look > span {
+.words {
   display: flex;
   flex-direction: column;
   padding: 0 4px;
@@ -63,16 +63,29 @@
   line-height: 15px;
 }
 
+/* One picture, or both of them: the night's lies over the paper's, cut from corner to corner. */
 .sample {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sample svg {
   --night-sky: #070a19;
   --paper: #ffffff;
   display: block;
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
   background: var(--paper);
 }
 
-.sample[data-look="night"] {
+.sample svg[data-look="night"] {
   background: var(--night-sky);
+}
+
+.sample svg + svg {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
 }

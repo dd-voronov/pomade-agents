@@ -1,6 +1,6 @@
 // How the map of the knowledge graph looks and what is hidden from it, in `settings.yaml` (ARCHITECTURE §4):
 //
-//     mapLook: ink                        # night (absent) or ink
+//     mapLook: ink                        # auto (absent), night or ink
 //     mapHidden: [node-js, sig-000123]    # single nodes, by id
 //     mapHiddenKinds: [project, app]      # whole kinds, later ones too
 //     mapUser: true                       # the user's own node is shown; absent: it is not
@@ -12,13 +12,13 @@
 import { HostError } from "pomade-kit/sdk";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 
-import { MAP_LOOKS, isMapLook, type GraphMapSettings, type SetGraphMapParams } from "../../shared/graph-map.ts";
+import { isMapLook, type GraphMapSettings, type SetGraphMapParams } from "../../shared/graph-map.ts";
 import type { RecordStore } from "../records/record-store.ts";
 
 const KEYS = { look: "mapLook", hidden: "mapHidden", hiddenKinds: "mapHiddenKinds", user: "mapUser", orphans: "mapOrphans" } as const;
 
 export type GraphMapKeys = Omit<GraphMapSettings, "off">;
-const FIRST: GraphMapKeys = { problem: null, look: "night", hidden: [], hiddenKinds: [], user: false, orphans: false };
+const FIRST: GraphMapKeys = { problem: null, look: "auto", hidden: [], hiddenKinds: [], user: false, orphans: false };
 
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every((one) => typeof one === "string" && one.trim() !== "");
 const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
@@ -37,7 +37,7 @@ export function readGraphMapKeys(text: string | null): GraphMapKeys {
     return is(value) ? value : usual;
   };
   const keys = {
-    look: take(KEYS.look, isMapLook, FIRST.look, MAP_LOOKS.join(" or ")),
+    look: take(KEYS.look, isMapLook, FIRST.look, "auto, night or ink"),
     hidden: [...new Set(take(KEYS.hidden, isTexts, [], "a list of ids"))],
     hiddenKinds: [...new Set(take(KEYS.hiddenKinds, isTexts, [], "a list of kinds"))],
     user: take(KEYS.user, isFlag, false, "true or false"),
