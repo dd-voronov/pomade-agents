@@ -150,8 +150,9 @@ config folder … is gone`. It is left out of the “+” menu and cannot start 
   one you renamed to. Pick it: the agent keeps its name, its profile, role and tags, and points at that
   folder. The toast `<name> now points at Agents/… It is back in the “+” menu.` offers **Undo**, which puts
   everything back as it was. `None: every agent folder is an agent’s own.` means there is nothing to pick.
-- **Remove** asks `Remove <name>’s profile? …`; then **Remove** deletes the agent's profile
-  (`Apps/pomade-agents/agents/<name>/`). No agent folder is touched. **Cancel** keeps it.
+- **Remove** asks `Remove <name>? …`; then **Remove** deletes the agent's profile
+  (`Apps/pomade-agents/agents/<name>/`), its alias in `~/.zshrc` and its project connections, so the name is
+  free for a new agent. No agent folder is touched. **Cancel** keeps it.
 
 ## An agent.yaml the app can't read
 

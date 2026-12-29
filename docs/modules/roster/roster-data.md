@@ -97,7 +97,8 @@ a tick, so it is unclaimed until someone edits it. Names in order; none without 
   back: nothing is left half-done. A text over `PROFILE_TEXT_MAX` (65 536) or not a usable profile is
   `invalid-params`.
 - **`roster.removeOrphan { agent }`** deletes the orphan's `agents/<id>/agent.yaml` and that folder when
-  nothing else is in it — never an agent folder. A profile already gone is no error; an agent that is no
+  nothing else is in it — never an agent folder — then its alias line in the rc file and its id in the
+  projects' visible agents (`remove-agent.ts`); `left` in the answer says what of these stayed. A profile already gone is no error; an agent that is no
   longer an orphan is `invalid-params`.
 
 All three refresh the roster first (`orphanAgent`), so they judge the state on disk now.

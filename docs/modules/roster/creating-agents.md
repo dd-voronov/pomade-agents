@@ -72,7 +72,7 @@ slow shell. Order and the page's words ([CONTRACTS](../../contracts/roster.md#ro
 | `reserved` | `A name with “template” in it is skipped by the agent scan.` / `<name> is the New agent page’s own address.` |
 | `folder` | `Agents/<name> already exists.` |
 | `agent` | `The roster already has an agent <name>.` — also for the id of an agent provider's agent |
-| `shell` | `<name> already runs something in zsh: <zsh's line>.` |
+| `shell` | `<name> already runs something in zsh: <zsh's line>.` — not for the alias the app itself writes for the name: without its folder it is a leftover |
 | `shell-error` | `zsh could not be asked (<why>). Try again.` |
 
 Free: `Free: folder Agents/<name>, alias <name>.` with a tick.
@@ -149,9 +149,11 @@ out when empty. The skill belongs to the workspace, not to this app; the app onl
 
 - Nothing of a failed Create is kept: no staging folder, no profile it wrote.
 - The alias is appended once and verified in a fresh interactive zsh, never resolved or run by the app.
-- A name that resolves in the user's zsh (an alias, function, builtin or command) is refused.
+- A name that resolves in the user's zsh (an alias, function, builtin or command) is refused, unless it is
+  exactly the alias a Create of the name writes.
 - A clone never copies sessions, memory, history, caches, credentials or `.claude.json`.
-- `~/.zshrc` is written only by the `alias` step, by appending one line.
+- `~/.zshrc` is written only by the `alias` step, by appending one line, and by a Remove on the Roster, which
+  takes that line out ([roster-data](roster-data.md)).
 
 ## Tests
 

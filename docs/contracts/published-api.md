@@ -67,7 +67,7 @@ it the same way. Method names and shapes are in `src/shared/api.ts`, `src/shared
 | `roster.connections` | — | `RosterConnectionsAnswer` `{ connections: { agent, projects }[] }` (the app's own frames) |
 | `roster.unclaimedFolders` | — | `UnclaimedFoldersAnswer` `{ folders: { name, configDir }[] }` (the app's own frames) |
 | `roster.relink` | `RosterRelinkParams` `{ agent, folder }` | `RosterRelinkResult` `{ profile: AgentProfile, undo: RelinkUndo }` (the app's own frames) |
-| `roster.removeOrphan` | `RemoveOrphanParams` `{ agent }` | `RemoveOrphanResult` `{ agent }` (the app's own frames) |
+| `roster.removeOrphan` | `RemoveOrphanParams` `{ agent }` | `RemoveOrphanResult` `{ agent, left: string[] }` (the app's own frames) |
 | `roster.undoRelink` | `RelinkUndo` `{ agent, agentText, folder, profileText }` | `RosterUpdateProfileResult` `{ profile: AgentProfile }` (the app's own frames) |
 | `provider.reportAgent` | the kit's `ProviderAgent` | `{}` (agent providers) |
 | `provider.reportSessions` | the kit's `{ sessions: ProviderSession[] }`, at most 200 | the kit's `{ refused: { index, id?, message }[] }` (agent providers) |

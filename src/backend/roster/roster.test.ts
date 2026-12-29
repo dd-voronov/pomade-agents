@@ -425,7 +425,7 @@ describe("the roster", () => {
     it("is removed: its profile and its folder go, no agent folder is touched", async () => {
       const r = await start();
       await renamed(r);
-      await r.removeOrphan("claude-libra");
+      expect(await r.removeOrphan("claude-libra")).toMatchObject({ id: "claude-libra", configDir: "Agents/claude-libra" });
       await expect(readdir(join(dataDir, "agents", "claude-libra"))).rejects.toMatchObject({ code: "ENOENT" });
       expect(r.answer().agents.map((a) => a.id)).not.toContain("claude-libra");
       expect(await readdir(join(workspace, "Agents"))).toContain("claude-librarian");

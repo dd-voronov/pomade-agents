@@ -37,6 +37,7 @@ import {
   ROSTER_PERMISSIONS_METHOD,
   ROSTER_PROJECTS_FOR_METHOD,
   type AliasCheck,
+  type AgentProfile,
   type CreateAgentParams,
   type CreateAgentResult,
   ROSTER_UPDATE_PROFILE_METHOD,
@@ -166,6 +167,8 @@ export interface ApiSources {
   crashes: Pick<Crashes, "dismiss">;
   realPath: RealPath;
   roster: Pick<Roster, "answer" | "list" | "agent" | "updateProfile" | "permissions" | "memory" | "modelConfig" | "setModel" | "unclaimedFolders" | "relink" | "removeOrphan" | "undoRelink">;
+  /** Takes away what a removed agent left outside its profile; answers what could not be (`remove-agent.ts`). */
+  removeLeftovers: (profile: AgentProfile) => Promise<string[]>;
   /** Pomade's projects, through the connection the API is served on. */
   projects: ProjectReads;
   /** Open / Resume the session, through the connection the API is served on (`open.ts`). */
@@ -459,7 +462,7 @@ function preparedTextParams(raw: unknown): PreparedTextParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, removeLeftovers, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -654,8 +657,7 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     },
     [ROSTER_REMOVE_ORPHAN_METHOD]: async (raw): Promise<RemoveOrphanResult> => {
       const agent = nameOf(paramsOf(raw), "agent", "a roster id");
-      await roster.removeOrphan(agent);
-      return { agent };
+      return { agent, left: await removeLeftovers(await roster.removeOrphan(agent)) };
     },
     [ROSTER_UNDO_RELINK_METHOD]: async (raw) => {
       const params = paramsOf(raw);

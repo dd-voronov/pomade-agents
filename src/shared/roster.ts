@@ -554,7 +554,7 @@ export const ROSTER_UNCLAIMED_FOLDERS_METHOD = "roster.unclaimedFolders";
 /** Points an orphan's profile at an unclaimed agent folder; answers `RosterRelinkResult`. */
 export const ROSTER_RELINK_METHOD = "roster.relink";
 
-/** Removes an orphan's profile — never an agent folder; answers `RemoveOrphanResult`. */
+/** Removes an orphan's profile, its alias and its project connections — never an agent folder; answers `RemoveOrphanResult`. */
 export const ROSTER_REMOVE_ORPHAN_METHOD = "roster.removeOrphan";
 
 /** An agent folder no profile has made its own: none names it but the first-sight profile written
@@ -578,7 +578,8 @@ export type RosterRelinkResult = { profile: AgentProfile; undo: RelinkUndo };
 
 export type RemoveOrphanParams = { agent: string };
 
-export type RemoveOrphanResult = { agent: string };
+/** `left`: what of the agent could not be taken away besides its profile, one line each; `[]` when nothing. */
+export type RemoveOrphanResult = { agent: string; left: string[] };
 
 /** True for a well-formed `roster.unclaimedFolders` answer. */
 export function isUnclaimedFoldersAnswer(value: unknown): value is UnclaimedFoldersAnswer {
@@ -587,7 +588,7 @@ export function isUnclaimedFoldersAnswer(value: unknown): value is UnclaimedFold
 
 /** True for a well-formed `roster.removeOrphan` answer. */
 export function isRemoveOrphanResult(value: unknown): value is RemoveOrphanResult {
-  return isObject(value) && typeof value.agent === "string";
+  return isObject(value) && typeof value.agent === "string" && Array.isArray(value.left) && value.left.every((line) => typeof line === "string");
 }
 
 /** Takes a re-link back: both profiles' files as they were; answers `RosterUpdateProfileResult`. */

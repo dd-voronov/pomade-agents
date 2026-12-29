@@ -206,7 +206,7 @@ the `roster.creating` notice; the shapes in `src/shared/roster.ts`, the name rul
   | `reserved` | `new` (the New agent route), or holding `template` (the agent scan skips such folders) |
   | `folder` | `<workspace>/Agents/<name>` exists (any entry), or a Create of the name is running |
   | `agent` | the roster holds the id, an agent provider's agent has it or its own folder the name, or a profile of it exists (a built-in; a profile whose folder is elsewhere) |
-  | `shell` | a fresh `zsh -ilc` resolves it (`whence -v`): `detail` is zsh's line, `ls is /bin/ls` |
+  | `shell` | a fresh `zsh -ilc` resolves it (`whence -v`): `detail` is zsh's line, `ls is /bin/ls`. The exact alias a Create of the name writes does not count: its folder is gone, so it is a leftover |
   | `shell-error` | zsh could not be run or gave no answer within 15 s: `detail` says which |
 
   The first five need only the name; the page applies them as typed and asks `roster.checkName`
@@ -307,7 +307,7 @@ type RosterRelinkParams = { agent: string; folder: string };  // folder: an uncl
 type RelinkUndo = { agent: string; agentText: string; folder: string; profileText: string | null };
 type RosterRelinkResult = { profile: AgentProfile; undo: RelinkUndo };
 type RemoveOrphanParams = { agent: string };
-type RemoveOrphanResult = { agent: string };
+type RemoveOrphanResult = { agent: string; left: string[] };  // left: what could not be taken away besides the profile
 ```
 
 - **An unclaimed agent folder** is a folder agent (`Agents/<name>` with a `CLAUDE.md`, not a
@@ -331,8 +331,11 @@ type RemoveOrphanResult = { agent: string };
   names the folder — taken back already, or changed since; a text over `PROFILE_TEXT_MAX` (65 536)
   or not a usable profile of its id, in which case the re-link stands); `io-error`.
 - **`roster.removeOrphan`** deletes the orphan's `agents/<id>/agent.yaml` and that folder when
-  nothing else is left in it — never an agent folder — and reads the roster again before it
-  answers. Errors as `roster.relink`; a profile already gone is no error, an agent no longer an
+  nothing else is left in it — never an agent folder — and reads the roster again. Then it takes
+  away what the agent left (`src/backend/roster/remove-agent.ts`): the alias line a Create writes, out
+  of the rc file, when the line is exactly that and its folder is gone, and the id out of every
+  project's visible agents (`project.setAgents`). What of these fails is in `left`, one line each; the
+  profile stays removed. Errors as `roster.relink`; a profile already gone is no error, an agent no longer an
   orphan is `invalid-params`.
 
 **`roster.permissions`** — what an agent's provider config grants, for its page's Permissions tab:

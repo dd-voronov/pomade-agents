@@ -29,7 +29,7 @@ built is in `docs/modules/`; how to use the app is in `docs/user-guide/` (§1.6)
 | Part | What |
 |---|---|
 | **UI** | one web app (iframe on `pomade-app://pomade-agents/`) rendering three surfaces, chosen by route: the **Live now** panel, the **Sessions** tab, the **Roster** tab (cards, agent detail page, create agent) |
-| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache and its own copies of the transcripts, writes the session and roster files, edits agent folders and `settings.json`, appends shell aliases to `~/.zshrc`, and reads the accounts' limits through the user's own `claude` and `codex` (§3.9) |
+| **Backend** | **with-Pomade** (starts and stops with Pomade). It reads and watches the agents' session stores, keeps the parse cache and its own copies of the transcripts, writes the session and roster files, edits agent folders and `settings.json`, writes and removes its agents' shell aliases in `~/.zshrc`, and reads the accounts' limits through the user's own `claude` and `codex` (§3.9) |
 | **Keeper** | a process that holds the terminals of the agents the app runs itself, those that lead [the analysis](modules/analysis/leads.md). Started when one is needed; it lives through a restart of the backend, and ends with Pomade |
 | **Commands** | `pomade-agents` (§7) |
 
@@ -564,8 +564,8 @@ modes:
     outside the app. Re-link points the orphan's `configDir` at it and drops that first-sight
     profile; the agent keeps its id. Its toast offers Undo, which puts both profiles back as they
     were.
-  - **Remove** deletes the orphan's profile (its `agents/<id>/` folder), never an agent folder,
-    after asking in place.
+  - **Remove** deletes the orphan's profile (its `agents/<id>/` folder), the alias line the app wrote
+    for it in `~/.zshrc` and its project connections, never an agent folder, after asking in place.
 - **Known limit:** command edits made in the app don't reach Pomade's `.pomade/agents.json`. The
   platform's fallback (§3.7) uses the last commands it knew itself.
 
@@ -685,7 +685,8 @@ project's own settings.
      agent (a built-in is never cloned: its config folder holds history and credentials). A clone
      pre-fills the role line, tags and projects; the name starts empty.
    - **name**: `[a-z0-9-]`, starting with a letter or digit, checked while typed. Refused if the
-     folder exists, or if `zsh -ilc 'type <name>'` resolves (an existing alias or command).
+     folder exists, or if `zsh -ilc 'type <name>'` resolves (an existing alias or command) — but for the alias
+     the app itself writes for that name, which without its folder is a leftover.
    - **provider**
    - **role line** (required)
    - **tags**
@@ -948,7 +949,7 @@ reads a method, not who may. Params, answers and errors: [CONTRACTS](contracts/p
 | `roster.unclaimedFolders()` | the agent folders no profile has made its own: what an orphan can be re-linked to | the Roster's menus |
 | `roster.relink({ agent, folder })` | points an orphan's profile at an unclaimed folder; `{ profile, undo }` | the Roster's menus |
 | `roster.undoRelink(undo)` | takes a re-link back, both profile files as they were; `{ profile }` | the Roster's menus |
-| `roster.removeOrphan({ agent })` | removes an orphan's profile, never an agent folder | the Roster's menus |
+| `roster.removeOrphan({ agent })` | removes an orphan's profile, alias and project connections, never an agent folder | the Roster's menus |
 | `skills.catalog()` | the listed skill folders, their skills and every Claude Code agent's `skills/` entries (§3.8); `skills.changed` says when they change | the Settings page, the agent page's Skills tab |
 | `settings.setSkillFolders({ folders })` | replaces the list of skill folders; the catalog, or the folder refused and why | the Settings page |
 | `skills.link({ agent, name, target })` | makes a symlink in an agent's `skills/`; the catalog after the write | the agent page's Skills tab |

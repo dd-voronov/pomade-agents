@@ -146,7 +146,7 @@ function Notice({ agent, tools, removing }: { agent: AgentView; tools: RosterToo
     return (
       <div className={styles.notice} data-tone="danger" data-testid={`agent-notice-${agent.id}`}>
         <span>
-          Remove <b>{agent.name}</b>’s profile? This deletes <code>Apps/pomade-agents/agents/{agent.id}/</code>. No agent folder is touched.
+          Remove <b>{agent.name}</b>? This deletes its profile <code>Apps/pomade-agents/agents/{agent.id}/</code>, its alias in <code>~/.zshrc</code> and its project connections. No agent folder is touched.
         </span>
       </div>
     );

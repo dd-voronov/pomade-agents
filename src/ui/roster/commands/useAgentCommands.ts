@@ -131,7 +131,7 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
       try {
         const answer = await call(ROSTER_REMOVE_ORPHAN_METHOD, { agent });
         if (!isRemoveOrphanResult(answer)) throw new Error("the backend's answer was malformed");
-        show(removedText(name), null);
+        show(removedText(name, answer.left.length > 0), null, answer.left.length > 0 ? answer.left.join("\n") : undefined);
         return true;
       } catch (err) {
         show(refusedText(`${name}’s profile was not removed.`, codeOf(err)), null, reasonOf(err));

@@ -48,9 +48,11 @@ export function relinkUndoneText(name: string, configDir: string): string {
   return `Re-link taken back: ${name} is an orphan again, ${configDir} an agent of its own.`;
 }
 
-/** The toast after a Remove. */
-export function removedText(name: string): string {
-  return `${name}’s profile is removed. No agent folder was touched.`;
+/** The toast after a Remove; `left`: whether something besides the profile could not be taken away. */
+export function removedText(name: string, left: boolean): string {
+  return left
+    ? `${name}’s profile is removed, but not everything else of it: hover for what is left.`
+    : `${name} is removed: its profile, alias and project connections. No agent folder was touched.`;
 }
 
 const CAUSES: Record<string, string> = {

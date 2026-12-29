@@ -22,7 +22,7 @@ export interface AgentRowProps {
 }
 
 function SecondLine({ agent, removing }: { agent: AgentView; removing: boolean }): ReactElement {
-  if (agent.orphan && removing) return <>Remove its profile? No agent folder is touched.</>;
+  if (agent.orphan && removing) return <>Remove its profile, alias and project connections?</>;
   if (agent.orphan) return <>Config folder <code>{agent.configDir}</code> is gone</>;
   if (agent.problem !== null) return <>agent.yaml can’t be used: {agent.problem}</>;
   if (agent.needsLogin) return <NeedsLoginLine prompt={agent.setupPrompt} testId={`agent-needs-login-${agent.id}`} />;

@@ -12,8 +12,9 @@ import { join } from "node:path";
 import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { providerModes, type RosterAgent } from "pomade-kit/protocol";
 
+import type { FakePomade } from "../harness/fake-pomade.ts";
 import type { Sandbox } from "../harness/sandbox.ts";
-import { ROSTER_LIST_METHOD } from "../src/shared/roster.ts";
+import { ROSTER_CONNECTIONS_METHOD, ROSTER_LIST_METHOD, isRosterConnectionsAnswer } from "../src/shared/roster.ts";
 import { expect, type Shell, tabButton, test } from "./fixtures.ts";
 import { LONG_ID, ROSTER_PROJECTS, seedRoster } from "./roster-fixtures.ts";
 
@@ -48,6 +49,13 @@ async function openRoster(page: Page, openShell: (page: Page) => Promise<Shell>,
   const shell = await openShell(page);
   await shell.panel.getByTestId("open-roster").click();
   return shell.tabFrame("agents");
+}
+
+/** The projects the roster says `agent` is connected to, as the backend reads them from the fake Pomade. */
+async function connectedTo(pomade: FakePomade, agent: string): Promise<string[] | undefined> {
+  const answer = await pomade.fake.callApi(ROSTER_CONNECTIONS_METHOD);
+  if (!isRosterConnectionsAnswer(answer)) throw new Error("malformed roster.connections answer");
+  return answer.connections.find((c) => c.agent === agent)?.projects;
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -296,26 +304,36 @@ test("a re-link's Undo puts both agent.yaml files and the roster back exactly as
   expect(await files()).toEqual(before);
 });
 
-test("Remove asks first, in place; Cancel keeps the orphan; Remove deletes its profile and touches no agent folder — on a row and a card", async ({ page, openShell, sandbox, backend }) => {
+test("Remove asks first, in place; Cancel keeps the orphan; Remove deletes its profile, its alias and its project connections, and touches no agent folder — on a row and a card", async ({ page, openShell, pomade, sandbox, backend }) => {
+  const rc = join(sandbox.home, ".zshrc");
+  const rcBefore = await readFile(rc, "utf8");
+  await writeFile(rc, `${rcBefore}alias claude-writer='CLAUDE_CONFIG_DIR="${join(sandbox.workspace, "Agents", "claude-writer")}" claude'\n`);
+  pomade.fake.updateProject("tax", { visibleAgents: ["claude", "claude-writer"] });
   const tab = await openRoster(page, openShell);
   await expect(tab.getByTestId("agent-card-claude-writer"), backend.output()).toBeVisible();
   const agentsBefore = await readdir(join(sandbox.workspaceReal, "Agents"));
 
   await tab.getByTestId("agent-remove-claude-writer").click();
-  await expect(tab.getByTestId("agent-notice-claude-writer")).toContainText("Remove claude-writer’s profile? This deletes Apps/pomade-agents/agents/claude-writer/. No agent folder is touched.");
+  await expect(tab.getByTestId("agent-notice-claude-writer")).toContainText("Remove claude-writer? This deletes its profile Apps/pomade-agents/agents/claude-writer/, its alias in ~/.zshrc and its project connections. No agent folder is touched.");
   await shoot(page, "remove-confirm-card");
   await tab.getByTestId("agent-remove-cancel-claude-writer").click();
   await expect(tab.getByTestId("agent-relink-claude-writer")).toBeVisible();
 
   await tab.getByTestId("roster-view-list").click();
   await tab.getByTestId("agent-remove-claude-writer").click();
-  await expect(tab.getByTestId("agent-role-claude-writer")).toHaveText("Remove its profile? No agent folder is touched.");
+  await expect(tab.getByTestId("agent-role-claude-writer")).toHaveText("Remove its profile, alias and project connections?");
   await shoot(page, "remove-confirm-list");
   await tab.getByTestId("agent-remove-confirm-claude-writer").click();
-  await expect(tab.getByTestId("toast-text")).toHaveText("claude-writer’s profile is removed. No agent folder was touched.");
+  await expect(tab.getByTestId("toast-text")).toHaveText("claude-writer is removed: its profile, alias and project connections. No agent folder was touched.");
   await expect(tab.getByTestId("agent-card-claude-writer")).toHaveCount(0);
   await expect(readdir(join(sandbox.workspace, "Apps", "pomade-agents", "agents", "claude-writer"))).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readdir(join(sandbox.workspaceReal, "Agents"))).toEqual(agentsBefore);
+  expect(await readFile(rc, "utf8")).toBe(rcBefore);
+  // A new folder of the same name is a new agent: the project that offered the removed one does not offer it.
+  await mkdir(join(sandbox.workspaceReal, "Agents", "claude-writer"));
+  await writeFile(join(sandbox.workspaceReal, "Agents", "claude-writer", "CLAUDE.md"), "# writer\n");
+  await expect(tab.getByTestId("agent-card-claude-writer")).toBeVisible();
+  expect(await connectedTo(pomade, "claude-writer")).toEqual(["knowledge"]);
 });
 
 test("Start session ▾ and the ⋯ menu open inside the window at every width, in both views", async ({ page, openShell, backend }) => {

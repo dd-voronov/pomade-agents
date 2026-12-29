@@ -185,7 +185,7 @@ backend's own words on hover — and carries **Undo** where noted.
 | **Open CLAUDE.md**, **Open agent.yaml** | Pomade's editor (`tabs.openFile`): a workspace-relative path inside the workspace, the absolute path outside it |
 | role line, tags | edited in place — below |
 | **Re-link ▾** (orphan) | asks `roster.unclaimedFolders` each time it opens and lists the folders (`Agents/<name>`), or says `None: every agent folder is an agent’s own.` (`The agent folders could not be read.` on a failed read). A pick is `roster.relink`; the toast `<name> now points at Agents/x. It is back in the “+” menu.` offers Undo (`roster.undoRelink`) |
-| **Remove** (orphan) | asks in place: the notice says `Remove <name>’s profile? This deletes Apps/pomade-agents/agents/<id>/. No agent folder is touched.` and the buttons become **Remove** and **Cancel**; Remove is `roster.removeOrphan`. No Undo |
+| **Remove** (orphan) | asks in place: the notice says `Remove <name>? This deletes its profile Apps/pomade-agents/agents/<id>/, its alias in ~/.zshrc and its project connections. No agent folder is touched.` and the buttons become **Remove** and **Cancel**; Remove is `roster.removeOrphan`. No Undo |
 
 **Role line and tags** (`profile-edit/`: `RoleLine`, `TagList`, shared with the agent page). A click (or
 Enter on the focused line) turns the role line into a field: Enter or leaving it saves, Esc drops the

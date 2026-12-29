@@ -174,7 +174,7 @@ names who calls it today.
 | `roster.unclaimedFolders` | the agent folders an orphan can be re-linked to | the Roster's menus |
 | `roster.relink` | points an orphan's profile at an unclaimed folder; `{ profile, undo }` | the Roster's menus |
 | `roster.undoRelink` | takes a re-link back from its `undo`; `{ profile }` | the Roster's menus |
-| `roster.removeOrphan` | removes an orphan's profile, never a folder; `{ agent }` | the Roster's menus |
+| `roster.removeOrphan` | removes an orphan's profile, alias and project connections, never a folder; `{ agent, left }` | the Roster's menus |
 
 ### Skills ([Skills](../../contracts/skills-and-settings.md#skills))
 

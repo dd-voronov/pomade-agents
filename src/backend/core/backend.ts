@@ -15,7 +15,7 @@ import { POMADE_ENV, WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
 import type { AppInfo } from "../../shared/api.ts";
 import { SESSION_CLOSED_EVENT, STATUS_WINDOW_MS } from "../../shared/session-events.ts";
-import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type RosterCreating } from "../../shared/roster.ts";
+import { ROSTER_CHANGED_EVENT, ROSTER_CREATING_EVENT, type AgentProfile, type RosterCreating } from "../../shared/roster.ts";
 import { SESSIONS_CHANGED_EVENT } from "../../shared/sessions.ts";
 import { LIMITS_CHANGED_EVENT } from "../../shared/limits.ts";
 import { MODELS_CHANGED_EVENT } from "../../shared/model-choice.ts";
@@ -51,6 +51,7 @@ import { SESSIONS_FOLDER, SETTINGS_FILE, openRecordStore, type RecordStore } fro
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
 import { folderClaims } from "../roster/claims.ts";
+import { removeLeftovers } from "../roster/remove-agent.ts";
 import { rcFileOf, zshOf } from "../roster/shell.ts";
 import { enabledModes, resolveConfigDir, startRoster } from "../roster/roster.ts";
 import { keepBadge, startLiveNow } from "../sessions/live-now.ts";
@@ -477,7 +478,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, removeLeftovers: leftovers, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         if (leads !== null) followTerminalTheme(connected, leads.setTheme).catch((err: unknown) => log(`the theme is not followed for the agents: ${message(err)}`));
         archive?.connected(true);
@@ -626,6 +627,23 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     } catch (err) {
       log(`could not serve the API: ${message(err)}`);
     }
+  }
+
+  /** Takes away what a removed agent left: its alias in the rc file, its project connections. */
+  function leftovers(profile: AgentProfile): Promise<string[]> {
+    // An orphan's profile is kept only in a workspace.
+    if (locations.workspace === null) return Promise.resolve([]);
+    const connected = host;
+    return removeLeftovers(profile, {
+      workspace: locations.workspace,
+      home,
+      rcFile: rcFileOf(env),
+      projects: () =>
+        connected === null
+          ? null
+          : { ...projectReads(connected), setVisibleAgents: async (projectId, visibleAgents) => void (await connected.project.setAgents({ projectId, visibleAgents })) },
+      log,
+    });
   }
 
   /** Creating agents needs the workspace and its profiles; the rc file and the shell come from the

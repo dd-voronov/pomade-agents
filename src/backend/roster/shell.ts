@@ -1,12 +1,12 @@
-// The user's zsh, as a new agent needs it (ARCHITECTURE §3.6): its rc file, the alias line a folder agent
-// gets there, and a fresh interactive shell asked what a name resolves to or where a program is.
+// The user's zsh, as creating and removing an agent need it (ARCHITECTURE §3.2, §3.6): its rc file, the alias
+// line a folder agent has there, and a fresh interactive shell asked what a name resolves to or where a program is.
 //
 // Everything is taken from the environment it is handed — the backend's, which Pomade gives it
 // (and a test sandbox redirects): the rc file is `$ZDOTDIR/.zshrc`, else `$HOME/.zshrc`, as zsh
 // itself reads it, and every shell runs with exactly that environment. Nothing here looks at the
 // process's own home folder.
 
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
 import type { Env } from "../core/locations.ts";
@@ -53,6 +53,33 @@ export async function appendOnce(rcFile: string, line: string): Promise<"appende
   const gap = text === "" || text.endsWith("\n") ? "" : "\n";
   await appendFile(rcFile, `${gap}${line}\n`, "utf8");
   return "appended";
+}
+
+/** Take every line that is exactly one of `lines` out of the rc file, every other byte kept; answers whether
+ *  there was one. The file is replaced whole (a symlinked one where it really is), so it is never half
+ *  written; a missing one is no error. */
+export async function removeLines(rcFile: string, lines: readonly string[]): Promise<boolean> {
+  let file: string;
+  try {
+    file = await realpath(rcFile);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
+  // As latin1 every byte stands for itself, so text in any encoding comes back as it was.
+  const all = (await readFile(file, "latin1")).split("\n");
+  const gone = new Set(lines.map((line) => Buffer.from(line, "utf8").toString("latin1")));
+  const kept = all.filter((line) => !gone.has(line.trim()));
+  if (kept.length === all.length) return false;
+  const next = `${file}.pomade-agents-${process.pid}`;
+  try {
+    await writeFile(next, kept.join("\n"), { encoding: "latin1", mode: (await stat(file)).mode, flag: "wx" });
+    await rename(next, file);
+  } catch (err) {
+    await rm(next, { force: true });
+    throw err;
+  }
+  return true;
 }
 
 /** What a fresh interactive zsh says about a name. */

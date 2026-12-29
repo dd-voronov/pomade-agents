@@ -3,7 +3,8 @@
 //
 // - **The name** is checked in order: its own rules (`nameRuleProblem`), then the disk (the folder
 //   `Agents/<name>`, an agent of that id in the roster, a Create of it running), then a fresh
-//   interactive zsh (`whence -v`). Create runs the whole check again first; a refused name writes
+//   interactive zsh (`whence -v`), where the alias this very Create would write is no obstacle: with the
+//   folder gone it is a leftover of an agent that is no more. Create runs the whole check again first; a refused name writes
 //   nothing.
 // - **The agent itself** — folder, shared skill links, `agent.yaml` — appears whole or not at all.
 //   The template — or a clone source's allowed entries (`CLONED_ENTRIES`, `copyCloned`) — is copied
@@ -180,7 +181,7 @@ export function createAgentCreation(options: CreationOptions): AgentCreation {
     if (options.rosterIds().includes(name) || profiles.get(name) !== undefined) return verdict(name, "agent");
     try {
       const answer = await zsh.ask(name);
-      return answer.resolves ? verdict(name, "shell", answer.description) : verdict(name, null);
+      return answer.resolves && answer.alias !== aliasCommand(folderOf(name)) ? verdict(name, "shell", answer.description) : verdict(name, null);
     } catch (err) {
       return verdict(name, "shell-error", message(err));
     }

@@ -120,9 +120,9 @@ export interface Roster {
    *  `io-error`. */
   undoRelink(undo: RelinkUndo): Promise<AgentProfile>;
   /** Remove the orphan `id`'s profile (its `agent.yaml`, and its folder when nothing else is in it) — never an
-   *  agent folder; the roster read again. Rejects with `HostError`: `not-ready`, `not-found`, `invalid-params`
+   *  agent folder; the roster read again. Answers the profile it had. Rejects with `HostError`: `not-ready`, `not-found`, `invalid-params`
    *  (not an orphan), `io-error`. */
-  removeOrphan(id: string): Promise<void>;
+  removeOrphan(id: string): Promise<AgentProfile>;
   /** Read everything again now; resolves when the answer is current. */
   refresh(): Promise<void>;
   onChange(listener: (changed: RosterChanged) => void): () => void;
@@ -482,13 +482,14 @@ export function startRoster(options: RosterOptions): Roster {
     },
 
     async removeOrphan(id) {
-      await orphanAgent(id);
+      const { profile } = await orphanAgent(id);
       try {
         await (profiles as FileSet<AgentProfile>).remove(id);
       } catch (err) {
         throw writeFailed(err);
       }
       await refresh();
+      return profile;
     },
 
     async permissions(id) {

@@ -24,7 +24,8 @@ is off.
    becomes the folder, the command you type, and the name in the “+” menu. The page checks it as you type
    and says why a name is refused:
    - the folder `Agents/<name>` already exists, or the Roster already has an agent of that name, an app's included;
-   - the name already runs something in your terminal (zsh) — a command like `ls`, an alias or a function;
+   - the name already runs something in your terminal (zsh) — a command like `ls`, an alias or a function (the alias left
+     from a deleted agent of that name is fine);
    - it contains `template`, or is `new`.
    A green tick and `Free: folder Agents/<name>, alias <name>.` mean it is free.
 3. **Provider** — Claude Code. (Codex agents come later.)

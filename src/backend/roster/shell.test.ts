@@ -1,13 +1,13 @@
 // The zsh pieces against a throwaway HOME / ZDOTDIR: every shell here runs with an environment the
 // test builds, never the process's own, so the user's real rc file is out of reach by construction.
 
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { aliasLine, appendOnce, findProgram, parseZshAnswer, rcFileOf, zshOf } from "./shell.ts";
+import { aliasLine, appendOnce, findProgram, parseZshAnswer, rcFileOf, removeLines, zshOf } from "./shell.ts";
 
 describe("the rc file", () => {
   it("is $ZDOTDIR/.zshrc, else $HOME/.zshrc, as zsh reads it", () => {
@@ -75,6 +75,21 @@ describe("in a throwaway home", () => {
     await symlink(real, join(home, ".zshrc"));
     await appendOnce(join(home, ".zshrc"), "alias q='x'");
     expect(await readFile(real, "utf8")).toBe("# dotfiles\nalias q='x'\n");
+  });
+
+  it("takes out only the exact lines, keeping every other byte, the mode and a symlinked file's place", async () => {
+    const real = join(dir, "dotfiles-zshrc");
+    const line = aliasLine("a", "/w/Agents/à") ?? "";
+    const rest = Buffer.from([0x23, 0x20, 0xff, 0xc3, 0xa0, 0x0d, 0x0a]);
+    await writeFile(real, Buffer.concat([rest, Buffer.from(`${line}\n# ${line}\nlast`)]), { mode: 0o600 });
+    await symlink(real, join(home, ".zshrc"));
+    expect(await removeLines(join(home, ".zshrc"), [line])).toBe(true);
+    expect(await readFile(real)).toEqual(Buffer.concat([rest, Buffer.from(`# ${line}\nlast`)]));
+    expect((await stat(real)).mode & 0o777).toBe(0o600);
+    expect((await lstat(join(home, ".zshrc"))).isSymbolicLink()).toBe(true);
+    expect(await readdir(dir)).toEqual(["dotfiles-zshrc", "home"]);
+    expect(await removeLines(join(home, ".zshrc"), [line])).toBe(false);
+    expect(await removeLines(join(dir, "none"), [line])).toBe(false);
   });
 
   it("asks a fresh interactive zsh, which reads the rc file of the environment it is given", async () => {

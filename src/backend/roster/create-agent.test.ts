@@ -137,6 +137,19 @@ describe("creating an agent", () => {
       expect(zshCalls).toEqual(["ls", "claude-tax"]);
     });
 
+    it("frees a name whose alias is left from an agent that is gone, and the Create uses that line", async () => {
+      const line = `alias claude-tax='${aliasCommand(join(workspace, "Agents", "claude-tax"))}'\n`;
+      await writeFile(rc, line);
+      expect(await creation().checkName("claude-tax")).toEqual({ name: "claude-tax", problem: null, detail: null });
+      expect((await creation().create(params(), () => undefined)).outcome).toBe("created");
+      expect(await readFile(rc, "utf8")).toBe(line);
+    });
+
+    it("refuses a name whose alias runs another folder", async () => {
+      await writeFile(rc, `alias claude-tax='${aliasCommand("/elsewhere/claude-tax")}'\n`);
+      expect((await creation().checkName("claude-tax")).problem).toBe("shell");
+    });
+
     it("says when zsh cannot be asked", async () => {
       const c = creation({ zsh: { ask: () => Promise.reject(new Error("zsh did not answer in 15 s")) } });
       expect(await c.checkName("claude-tax")).toEqual({ name: "claude-tax", problem: "shell-error", detail: "zsh did not answer in 15 s" });
