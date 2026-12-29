@@ -227,6 +227,8 @@ export type Session = {
   /** The app of the agent provider whose session it is: the one that reported it, else the one whose own
    *  agent folder holds its transcript; `null`: no provider's. */
   startedByApp: string | null;
+  /** Its agent is not in the roster, or its folder is gone: nothing can resume it. */
+  agentGone: boolean;
   /** What the agent provider that runs it reported of it; `null`: none did. */
   reported: SessionReport | null;
 };
@@ -519,6 +521,7 @@ export function isSession(value: unknown): value is Session {
     isMoveOrNull(v.move) &&
     typeof v.work === "boolean" &&
     isStringOrNull(v.startedByApp) &&
+    typeof v.agentGone === "boolean" &&
     (v.reported === null || isSessionReport(v.reported))
   );
 }

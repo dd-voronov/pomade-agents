@@ -21,7 +21,10 @@ Pomade types to start it.
 - **Start session ▾** works as on the Roster: mode, then project, then **Workspace**. It is not shown for an
   orphan and is off for a hidden agent.
 - **⋯**: **Clone…**, **Hide from the “+” menu** / **Show in the “+” menu** (with Undo), **Open CLAUDE.md**,
-  **Open agent.yaml**.
+  **Open agent.yaml**, **Delete agent…**.
+- **Delete agent…** asks first. Its folder goes to the Trash; its profile, its alias in `~/.zshrc` and its project connections are
+  deleted. Its sessions stay in [Sessions](sessions.md), but can't be resumed. Close the agent's tabs first. The
+  built-in agents cannot be deleted. It needs macOS 15 or later.
 - A notice appears under the name when the agent is an orphan, its `agent.yaml` can't be read, or it **Needs
   login** (see [Roster](roster.md)); the last has **Copy setup prompt**.
 - `Not signed in` replaces the `Needs login` chip once the app knows the agent has no login

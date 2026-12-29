@@ -3,7 +3,7 @@
 // returns to the Roster. The roster comes from the backend's `roster.agents`; a page for an agent
 // it does not hold says so.
 
-import { useMemo, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { RosterIcon, UnpluggedIcon } from "../../core/icons.tsx";
@@ -54,6 +54,25 @@ export function AgentPage({ host, agent, tab, project, navigate }: AgentPageProp
   const openFile = useOpenFile(host, roots, show);
   const commands = useAgentCommands(host, show, roots, patchProfile);
   const entry = answer?.agents.find((a) => a.id === agent);
+  /** The agent being deleted: it leaves the roster before the last of it is gone. */
+  const [deleting, setDeleting] = useState<string | null>(null);
+  /** What stayed of the agent deleted here. */
+  const [left, setLeft] = useState<readonly string[]>([]);
+  const remove = async (): Promise<string | null> => {
+    setDeleting(agent);
+    const result = await commands.deleteAgent(agent);
+    if (typeof result === "string") {
+      setDeleting(null);
+      return result;
+    }
+    if (result.left.length === 0) {
+      navigate("roster");
+      return null;
+    }
+    setLeft(result.left);
+    setDeleting(null);
+    return null;
+  };
 
   const context: AgentContext | null =
     answer === null || entry === undefined
@@ -70,6 +89,24 @@ export function AgentPage({ host, agent, tab, project, navigate }: AgentPageProp
       </div>
     );
   }
+  if (context === null && deleting === agent) {
+    return (
+      <div className={styles.page} data-testid="agent-page" data-state="deleting">
+        <StatePage icon={<RosterIcon size={20} />} title={`Deleting ${agent}`} testId="agent-deleting">
+          Its folder is in the Trash. The rest of it is being cleaned up.
+        </StatePage>
+      </div>
+    );
+  }
+  if (context === null && left.length > 0) {
+    return (
+      <div className={styles.page} data-testid="agent-page" data-state="deleted">
+        <StatePage icon={<RosterIcon size={20} />} title={`${agent} is deleted, but not all of it`} tone="warning" action={{ label: "Back to the Roster", run: () => navigate("roster"), testId: "agent-deleted-back" }} testId="agent-deleted">
+          Still there: {left.join("; ")}.
+        </StatePage>
+      </div>
+    );
+  }
   if (context === null) {
     return (
       <div className={styles.page} data-testid="agent-page" data-state="missing">
@@ -80,18 +117,18 @@ export function AgentPage({ host, agent, tab, project, navigate }: AgentPageProp
     );
   }
 
-  return <LoadedPage context={context} tab={tab} toast={toasts.toast} commands={commands} connected={connections?.get(agent) ?? NO_CONNECTIONS} />;
+  return <LoadedPage context={context} tab={tab} toast={toasts.toast} commands={commands} remove={remove} connected={connections?.get(agent) ?? NO_CONNECTIONS} />;
 }
 
 const NO_CONNECTIONS: readonly string[] = [];
 
-function LoadedPage({ context, tab, toast, commands, connected }: { context: AgentContext; tab: AgentTab; toast: ToastData | null; commands: AgentCommands; connected: readonly string[] }): ReactElement {
+function LoadedPage({ context, tab, toast, commands, remove, connected }: { context: AgentContext; tab: AgentTab; toast: ToastData | null; commands: AgentCommands; remove: () => Promise<string | null>; connected: readonly string[] }): ReactElement {
   const { entry, navigate } = context;
   const agent = entry.id;
   const { View } = AGENT_TAB_VIEWS[tab];
   return (
     <div className={styles.page} data-testid="agent-page" data-agent={agent} data-tab={tab}>
-      <AgentHeader context={context} commands={commands} connected={connected}>
+      <AgentHeader context={context} commands={commands} remove={remove} connected={connected}>
         <nav className={styles.tabs} role="tablist" aria-label={agent}>
           {AGENT_TABS.map((id) => (
             <button key={id} type="button" role="tab" className={styles.tab} aria-selected={id === tab} data-testid={`agent-tab-${id}`} onClick={() => id !== tab && navigate(agentRoute(agent, id))}>

@@ -51,6 +51,7 @@ import { SESSIONS_FOLDER, SETTINGS_FILE, openRecordStore, type RecordStore } fro
 import type { ProjectReads } from "../roster/connections.ts";
 import { createAgentCreation } from "../roster/create-agent.ts";
 import { folderClaims } from "../roster/claims.ts";
+import { createAgentDeletion, trashOf } from "../roster/delete-agent.ts";
 import { removeLeftovers } from "../roster/remove-agent.ts";
 import { rcFileOf, zshOf } from "../roster/shell.ts";
 import { enabledModes, resolveConfigDir, startRoster } from "../roster/roster.ts";
@@ -204,7 +205,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const starts = await openProviderStarts(locations.stateDir, log);
   const running = startProviderLive({ live, agentOf: (app) => records?.providers.get(app)?.value?.agent.id ?? null, log });
   const reports = startReports({ store: records, noRecords, roster, starts, running, log });
-  const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, watching: sessionSettings, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
+  const sessions = startSessionData({ summaries: store, records, noRecords, live, crashes, tabs: bound, reports, agents: { isThere: (id) => roster.agent(id)?.orphan === false, onChange: (listener) => roster.onChange(() => listener()) }, watching: sessionSettings, realPath, workspaces: [locations.workspace, workspaceReal].filter((root) => root !== null), now: options.now, log });
   // Whether a session is watched makes no difference: one that is not would be lost with its original, and not be back when it is watched again.
   const wantsCopy = (id: string): boolean => {
     const kind = sessions.kindOf(id);
@@ -457,6 +458,23 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     host?.events.publish(MODELS_CHANGED_EVENT, changed).catch((err: unknown) => log(`could not publish ${MODELS_CHANGED_EVENT}: ${message(err)}`));
   });
   const creation = agentCreation();
+  const deleteAgent =
+    locations.workspace === null || copying === null
+      ? null
+      : createAgentDeletion({
+          workspace: locations.workspace,
+          home,
+          roster,
+          running: () => live.entries().map((entry) => entry.agent),
+          sessions: async () => {
+            await store.filled;
+            return store.answer().summaries;
+          },
+          copy: (id) => copying.copyNow(id, true),
+          trash: trashOf(env),
+          removeLeftovers: leftovers,
+          log,
+        });
 
   const connection = stayConnected(
     { env, role: "backend" },
@@ -478,7 +496,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
             { sessions, live, roster, workspace: info.workspace, workspaceReal: info.workspaceReal, realPath, bringBack },
           ),
         );
-        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, removeLeftovers: leftovers, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
+        const api = createApi({ info, sessions, usage: store, live, tabs: bound, liveNow, crashes, realPath, roster, removeLeftovers: leftovers, deleteAgent, projects: projectReads(connected), open, bringBack, skills, limits, models, sessionSettings: settingsView, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now: options.now, gitKnowsProviders: () => gitKnowsProviders, creation });
         void serve(connected, api);
         if (leads !== null) followTerminalTheme(connected, leads.setTheme).catch((err: unknown) => log(`the theme is not followed for the agents: ${message(err)}`));
         archive?.connected(true);

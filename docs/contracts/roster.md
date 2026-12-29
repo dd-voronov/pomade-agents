@@ -338,6 +338,17 @@ type RemoveOrphanResult = { agent: string; left: string[] };  // left: what coul
   profile stays removed. Errors as `roster.relink`; a profile already gone is no error, an agent no longer an
   orphan is `invalid-params`.
 
+**Deleting an agent: `roster.delete`** `{ agent }` → `RemoveOrphanResult` (`src/backend/roster/delete-agent.ts`):
+
+- It brings every session in the agent's folder into the app's copies, Test ones too, then moves the folder to the
+  macOS Trash (`/usr/bin/trash`, macOS 15 or later), then does what `roster.removeOrphan` does. The sessions stay in
+  `sessions.list` with `agentGone`.
+- Errors, with nothing deleted: `not-found` (no such agent, or an orphan); `invalid-params` (a built-in, an agent whose
+  folder is not directly in `Agents/` or is another agent's too, an unusable `agent.yaml`); `not-ready` (no workspace,
+  something runs with the agent — an idle tab counts —, or it is being deleted); `io-error` (a session could not be
+  copied, or the folder not moved).
+- What could not be taken away once the folder moved is in `left`.
+
 **`roster.permissions`** — what an agent's provider config grants, for its page's Permissions tab:
 
 ```ts

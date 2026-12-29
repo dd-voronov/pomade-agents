@@ -100,10 +100,12 @@ export interface AgentMenuOptions {
   roster: { openAgent: () => void } | null;
   /** Clone… — the New agent page with this agent as its source. */
   clone: () => void;
+  /** Delete agent… — asks first. Only on the agent's own page; `null` elsewhere. */
+  remove: (() => void) | null;
 }
 
 /** The ⋯ menu's entries for `entry`. */
-export function agentMenuEntries(entry: RosterEntry, { scope, commands, roster, clone }: AgentMenuOptions): MenuEntry[] {
+export function agentMenuEntries(entry: RosterEntry, { scope, commands, roster, clone, remove }: AgentMenuOptions): MenuEntry[] {
   const entries: MenuEntry[] = [];
   if (roster !== null) {
     entries.push(
@@ -129,6 +131,12 @@ export function agentMenuEntries(entry: RosterEntry, { scope, commands, roster, 
   }
   const profileFile = profileFileOf(scope.dataDir, entry.id);
   entries.push({ kind: "item", id: "open-agent-yaml", label: "Open agent.yaml", glyph: <DocIcon size={14} />, ...(profileFile === null ? { disabled: { why: "No workspace is open" } } : {}), run: () => profileFile !== null && commands.openFile(profileFile) });
+  if (remove !== null && entry.kind === "folder" && !entry.orphan) {
+    entries.push(
+      { kind: "separator" },
+      { kind: "item", id: "delete", label: "Delete agent…", glyph: <TrashIcon size={14} />, ...(isEditable(entry) ? {} : { disabled: { why: "The agent’s profile cannot be written" } }), run: remove },
+    );
+  }
   return entries;
 }
 

@@ -1,6 +1,6 @@
 // The agent page's header: ← Roster, the name with its state chips, Start session ▾ and the ⋯
 // menu — the Roster card's own (`commands/`): Clone…, Hide / Show in the "+" menu, Open CLAUDE.md,
-// Open agent.yaml; then the id (when the name differs), the provider, the model and the launch command; then a notice for what needs
+// Open agent.yaml, and here Delete agent…, which asks in a popup; then the id (when the name differs), the provider, the model and the launch command; then a notice for what needs
 // the user's attention — an orphan, an unreadable profile, Needs login with its setup prompt; the
 // tab bar closes it (`children`).
 
@@ -17,22 +17,26 @@ import { needsLogin, setupPromptOf } from "../needs-login.ts";
 import { NeedsLoginChip, NeedsLoginNotice, NotSignedInChip } from "../NeedsLogin.tsx";
 import { stateChips } from "../state-chips.ts";
 import type { AgentContext } from "./agent-context.ts";
+import { DeleteAgent } from "./DeleteAgent.tsx";
 import { PROVIDER_LABELS, modelText, providerOf } from "./agent-model.ts";
 import styles from "./page.module.css";
 
 export interface AgentHeaderProps {
   context: AgentContext;
   commands: AgentCommands;
+  /** Deletes the agent; resolves with why it was not, or `null` once it is gone. */
+  remove: () => Promise<string | null>;
   /** The agent's connected project ids, in the Projects panel's order. */
   connected: readonly string[];
   children: ReactNode;
 }
 
-export function AgentHeader({ context, commands, connected, children }: AgentHeaderProps): ReactElement {
+export function AgentHeader({ context, commands, remove, connected, children }: AgentHeaderProps): ReactElement {
   const { host, entry, navigate, dataDir, counts, projects, profilesOff } = context;
   const { profile } = entry;
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const more = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState<HTMLElement | null>(null);
   const model = modelText(entry);
   const chips = stateChips(entry);
   const loggedOut = needsLogin(entry, counts);
@@ -128,13 +132,14 @@ export function AgentHeader({ context, commands, connected, children }: AgentHea
       {children}
       {menu !== null && (
         <Menu
-          entries={agentMenuEntries(entry, { scope, commands, roster: null, clone: () => navigate(newAgentRoute(entry.id)) })}
+          entries={agentMenuEntries(entry, { scope, commands, roster: null, clone: () => navigate(newAgentRoute(entry.id)), remove: () => setAsking(more.current) })}
           anchor={menu}
           onClose={() => setMenu(null)}
           label="Agent actions"
           testId="agent-menu"
         />
       )}
+      {asking !== null && <DeleteAgent entry={entry} anchor={asking} remove={remove} onClose={() => setAsking(null)} />}
     </header>
   );
 }

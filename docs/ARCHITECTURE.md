@@ -566,6 +566,9 @@ modes:
     were.
   - **Remove** deletes the orphan's profile (its `agents/<id>/` folder), the alias line the app wrote
     for it in `~/.zshrc` and its project connections, never an agent folder, after asking in place.
+- **Deleting an agent** (a folder agent, from its page's ⋯ menu, after a popup asks): its sessions are copied first, then
+  its folder goes to the Trash, then what Remove deletes. Refused while anything runs with it. Its sessions stay in
+  Sessions; Resume is off, since no agent is left to resume them.
 - **Known limit:** command edits made in the app don't reach Pomade's `.pomade/agents.json`. The
   platform's fallback (§3.7) uses the last commands it knew itself.
 
@@ -631,7 +634,7 @@ that is there (§2.10) has an entry too.
 ### 3.4 Agent detail page
 
 Route `roster/<agent>/<tab>`. A header — name, state chips, provider, model, the launch command,
-**Start session ▾**, a ⋯ menu (Clone…, Hide, Open CLAUDE.md, Open agent.yaml) — over tabs:
+**Start session ▾**, a ⋯ menu (Clone…, Hide, Open CLAUDE.md, Open agent.yaml, Delete agent…) — over tabs:
 
 | Tab | Content |
 |---|---|
@@ -949,6 +952,7 @@ reads a method, not who may. Params, answers and errors: [CONTRACTS](contracts/p
 | `roster.unclaimedFolders()` | the agent folders no profile has made its own: what an orphan can be re-linked to | the Roster's menus |
 | `roster.relink({ agent, folder })` | points an orphan's profile at an unclaimed folder; `{ profile, undo }` | the Roster's menus |
 | `roster.undoRelink(undo)` | takes a re-link back, both profile files as they were; `{ profile }` | the Roster's menus |
+| `roster.delete({ agent })` | deletes a folder agent: copies its sessions, moves its folder to the Trash, removes its profile, alias and project connections | the agent page's menu |
 | `roster.removeOrphan({ agent })` | removes an orphan's profile, alias and project connections, never an agent folder | the Roster's menus |
 | `skills.catalog()` | the listed skill folders, their skills and every Claude Code agent's `skills/` entries (§3.8); `skills.changed` says when they change | the Settings page, the agent page's Skills tab |
 | `settings.setSkillFolders({ folders })` | replaces the list of skill folders; the catalog, or the folder refused and why | the Settings page |

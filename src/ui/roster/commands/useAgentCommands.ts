@@ -11,6 +11,7 @@ import type { AppPage } from "pomade-kit/protocol";
 import { HostError, type HostClient } from "pomade-kit/sdk";
 
 import {
+  ROSTER_DELETE_METHOD,
   ROSTER_RELINK_METHOD,
   ROSTER_REMOVE_ORPHAN_METHOD,
   ROSTER_UNCLAIMED_FOLDERS_METHOD,
@@ -29,9 +30,11 @@ import { ALL_SESSIONS } from "../../core/sessions-project.ts";
 import type { ShowToast } from "../../core/useToast.ts";
 import { useOpenFile } from "../agent-page/open-file.ts";
 import type { WorkspaceRoots } from "../agent-page/agent-model.ts";
-import { hiddenText, refusedText, relinkedText, relinkUndoneText, removedText } from "./commands-model.ts";
+import { hiddenText, notDeletedText, refusedText, relinkedText, relinkUndoneText, removedText } from "./commands-model.ts";
 
 const ANSWER_TIMEOUT_MS = 5000;
+/** The agent's sessions are copied before it is deleted: the most a call may take. */
+const DELETE_TIMEOUT_MS = 60_000;
 
 export interface AgentCommands {
   /** Start a session of `agent` in `mode`, in the project `projectId` (`"__workspace__"`: the Workspace). */
@@ -52,6 +55,8 @@ export interface AgentCommands {
   relink: (agent: string, name: string, folder: UnclaimedFolder) => void;
   /** Remove the orphan's profile; resolves `true` when it is gone. */
   removeOrphan: (agent: string, name: string) => Promise<boolean>;
+  /** Delete a folder agent, its sessions kept; answers what of it stayed besides, or why it was not deleted. */
+  deleteAgent: (agent: string) => Promise<{ left: string[] } | string>;
 }
 
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -141,5 +146,18 @@ export function useAgentCommands(host: HostClient, show: ShowToast, roots: Works
     [call, show],
   );
 
-  return useMemo(() => ({ launch, openSessions, openProviderSessions, openProviderSettings, setHidden, openFile, unclaimedFolders, relink, removeOrphan }), [launch, openSessions, openProviderSessions, openProviderSettings, setHidden, openFile, unclaimedFolders, relink, removeOrphan]);
+  const deleteAgent = useCallback<AgentCommands["deleteAgent"]>(
+    async (agent) => {
+      try {
+        const answer = await host.apps.call(host.welcome.appId, ROSTER_DELETE_METHOD, { agent }, { timeoutMs: DELETE_TIMEOUT_MS });
+        if (!isRemoveOrphanResult(answer)) throw new Error("the backend's answer was malformed");
+        return { left: answer.left };
+      } catch (err) {
+        return notDeletedText(codeOf(err), reasonOf(err));
+      }
+    },
+    [host],
+  );
+
+  return useMemo(() => ({ launch, openSessions, openProviderSessions, openProviderSettings, setHidden, openFile, unclaimedFolders, relink, removeOrphan, deleteAgent }), [launch, openSessions, openProviderSessions, openProviderSettings, setHidden, openFile, unclaimedFolders, relink, removeOrphan, deleteAgent]);
 }

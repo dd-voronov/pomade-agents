@@ -101,6 +101,8 @@ export interface SessionDataOptions {
   tabs: Pick<BoundTabs, "ofSession" | "onChange" | "all">;
   /** What agent providers reported of their sessions. */
   reports: Pick<Reports, "ofSession" | "appOfAgent" | "describe" | "onSession" | "onAgents">;
+  /** Which agents there are to resume a session with. Absent: every one. */
+  agents?: { isThere(id: string): boolean; onChange(listener: () => void): () => void };
   /** Absent: every session is watched. */
   watching?: WatchRule;
   /** Folders with symlinks resolved: start folders are compared with project folders that way. */
@@ -196,7 +198,7 @@ interface Entry {
 }
 
 export function startSessionData(options: SessionDataOptions): SessionData {
-  const { summaries: source, records, noRecords, live, crashes, tabs, reports, watching, realPath, workspaces, now, log } = options;
+  const { summaries: source, records, noRecords, live, crashes, tabs, reports, agents, watching, realPath, workspaces, now, log } = options;
   const epoch = randomUUID();
   let revision = 0;
   let stopped = false;
@@ -433,6 +435,8 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       hidden: hiddenReason(summary),
       work: isWorkSession({ summary, record }),
       startedByApp,
+      // A provider's own agent is in no roster, and never was.
+      agentGone: agents !== undefined && reports.appOfAgent(summary.agent) === null && !agents.isThere(summary.agent),
       reported: report === null ? null : reports.describe(report),
       kind,
       kindFound,
@@ -689,6 +693,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
     for (const id of ids) mark(id);
   });
   const unsubscribeWatching = watching?.onChange(markAll);
+  const unsubscribeRoster = agents?.onChange(markAll);
   const unsubscribeCrashes = crashes.onChange(mark);
   const unsubscribeReports = reports.onSession(mark);
   // Whose folder a transcript is in goes by the providers' agents.
@@ -903,6 +908,7 @@ export function startSessionData(options: SessionDataOptions): SessionData {
       unsubscribeReports();
       unsubscribeAgents();
       unsubscribeWatching?.();
+      unsubscribeRoster?.();
       for (const timer of [flushTimer, notifyTimer]) if (timer) clearTimeout(timer);
     },
   };

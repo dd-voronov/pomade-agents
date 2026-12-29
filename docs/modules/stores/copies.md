@@ -61,8 +61,8 @@ The folder of an agent that has no copies any more stays, empty.
 - **A round** goes through the sessions once the stores are read, then every hour by the clock. It copies those that
   changed, one at a time, with a pause after each as long as the copy took (30 s at most). A full or
   read-only disk ends the round; any other failure is logged and tried again in the next one.
-- **At once** when a session becomes Done (`SessionData.onDone` → `copyNow`), and before the archive removes
-  anything. A copy that fails leaves the status as it is.
+- **At once** when a session becomes Done (`SessionData.onDone` → `copyNow`), before the archive removes
+  anything, and before an agent is deleted: then all of its sessions, Test ones too. A copy that fails leaves the status as it is.
 - **Which sessions** — every one the stores find, [watched](../core/session-settings.md#which-sessions-are-watched) or not, of every
   [kind](../sessions/status.md#kinds) but Test. `core/backend.ts` gives the rule as `wanted`. It is asked when a copy
   is due: a copy that exists stays, whatever the rule says later.

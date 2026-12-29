@@ -557,6 +557,10 @@ export const ROSTER_RELINK_METHOD = "roster.relink";
 /** Removes an orphan's profile, its alias and its project connections — never an agent folder; answers `RemoveOrphanResult`. */
 export const ROSTER_REMOVE_ORPHAN_METHOD = "roster.removeOrphan";
 
+/** Deletes a folder agent: its folder goes to the Trash, its profile, alias and project connections for good; its
+ *  sessions stay, in the app's copies. Answers `RemoveOrphanResult`. */
+export const ROSTER_DELETE_METHOD = "roster.delete";
+
 /** An agent folder no profile has made its own: none names it but the first-sight profile written
  *  when the folder appeared, still as it was written. */
 export type UnclaimedFolder = {

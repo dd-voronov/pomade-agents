@@ -119,6 +119,7 @@
     "roster.unclaimedFolders",
     "roster.relink",
     "roster.removeOrphan",
+    "roster.delete",
     "roster.undoRelink",
     "limits.list",
     "limits.refresh",

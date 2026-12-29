@@ -66,4 +66,5 @@ two checkouts run their e2e at the same time.
 Every test and `dev:fake` run in a sandbox (`harness/sandbox.ts`): a temp folder with a HOME
 holding copies of the fixture stores (`~/.claude`, `~/.codex`, `~/.zshrc`, with synthetic
 transcripts) and a stand-in `claude` and `codex`, a copy of the fixture workspace, and Pomade user data. The backend gets only the environment Pomade gives a backend,
-pointed at that folder. Nothing reads or writes the real stores or the real `Apps/`.
+pointed at that folder. Nothing reads or writes the real stores or the real `Apps/`. The one addition is `POMADE_AGENTS_TRASH`, a folder
+of the sandbox that stands in for the Trash when an agent is deleted.

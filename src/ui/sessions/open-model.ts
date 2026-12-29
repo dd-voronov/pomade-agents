@@ -66,8 +66,9 @@ export function openTooltip(session: Session): string {
 
 /** Why Resume is off for `session`, in one sentence; `null` while the action can be tried. */
 export function openRefusal(session: Session): string | null {
-  if (session.summary.addedFolder === null || openKind(session) !== "resumed") return null;
-  return "Its transcript is in a folder you added. No agent looks there, so it cannot be resumed.";
+  if (openKind(session) !== "resumed") return null;
+  if (session.agentGone) return "This agent doesn’t exist anymore.";
+  return session.summary.addedFolder === null ? null : "Its transcript is in a folder you added. No agent looks there, so it cannot be resumed.";
 }
 
 /** The hint under the panel's Resume: why it cannot be resumed — a session with no messages has nothing to

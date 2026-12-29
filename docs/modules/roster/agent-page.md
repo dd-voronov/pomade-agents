@@ -45,7 +45,9 @@ the tabs read and write: [agent-config](agent-config.md); the profile and the ro
   the Needs login notice with **Copy setup prompt** ([roster-tab](roster-tab.md) "Needs login").
 - **Start session ▾** and **⋯** are the Roster card's own ([roster-tab](roster-tab.md) "Actions"): the ⋯
   menu here is **Clone…**, **Hide from / Show in the “+” menu**, **Open CLAUDE.md**, **Open agent.yaml**
-  (no Open agent page or Sessions entry). Clone… navigates to `roster/new?clone=<id>`
+  (no Open agent page or Sessions entry), and, for a folder agent that is no orphan, **Delete agent…**. It opens a popup under
+  the button (`DeleteAgent.tsx`: what goes, that the sessions stay, **Cancel** and **Delete agent**), which calls `roster.delete`
+  (60 s) and shows why when it was refused; done, the page goes to the Roster, or says what stayed. Clone… navigates to `roster/new?clone=<id>`
   ([creating-agents](creating-agents.md)).
 
 ## Overview

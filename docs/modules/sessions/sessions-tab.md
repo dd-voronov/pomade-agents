@@ -219,7 +219,7 @@ the backend's plain words, Pomade's own words after " — " as hover). The timeo
 waits for Pomade to start the agent's tab. A resume moves no status; the hint under the button says when a new turn will
 (`openHint`).
 
-`openRefusal`: a session read from a folder the user added (`summary.addedFolder`) that would have to be resumed cannot be. The button in the panel and
+`openRefusal`: a session read from a folder the user added (`summary.addedFolder`) that would have to be resumed cannot be, nor one whose agent is no more (`Session.agentGone`: “This agent doesn’t exist anymore.”). The button in the panel and
 on the row and the menu's item are off with the reason as their tooltip, the panel's hint says it, and Enter and a double-click say it in the
 toast. A tab or a run that has it still opens.
 

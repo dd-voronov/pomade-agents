@@ -44,6 +44,9 @@ describe("Open / Resume", () => {
     expect(openTooltip(added())).toBe(why);
     expect(openRefusal(added({ tab: { tabId: "t", projectId: "alpha" } }))).toBeNull();
     expect(openRefusal(session({}))).toBeNull();
+    const gone = session({ agentGone: true });
+    expect([openRefusal(gone), openTooltip(gone), openHint(gone)]).toEqual(Array(3).fill("This agent doesn’t exist anymore."));
+    expect(openRefusal(session({ agentGone: true, tab: { tabId: "t", projectId: "alpha" } }))).toBeNull();
   });
 
   it("says what was done", () => {

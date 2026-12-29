@@ -162,6 +162,9 @@ function api(entries: string[] = [], profilesOff: string | null = null, analysis
   } }, liveNow: { answer: () => ({ epoch: "l", revision: 0, rows: [], needsYou: 0, waiting: 0 }) }, realPath: (p) => Promise.resolve(p), reports, analysis, analysisRuns: null, analysisStarting: null, counting: null, now: () => new Date("2026-11-18T12:00:00.000Z"), gitKnowsProviders: () => true, roster, removeLeftovers: (profile) => {
     calls.push(["removeLeftovers", profile.id]);
     return Promise.resolve(["The alias: no"]);
+  }, deleteAgent: (id) => {
+    calls.push(["deleteAgent", id]);
+    return Promise.resolve([]);
   }, projects, open: (id) => {
     calls.push(["open", id]);
     return Promise.resolve({ opened: "resumed", tabId: "t1", session: testSession({ id }) });
@@ -672,6 +675,8 @@ describe("the roster API", () => {
     }
     expect(await handlers["roster.removeOrphan"]?.({ agent: "claude" } as never, ctx)).toEqual({ agent: "claude", left: ["The alias: no"] });
     expect(calls.slice(-2)).toEqual([["removeOrphan", "claude"], ["removeLeftovers", "claude"]]);
+    expect(await handlers["roster.delete"]?.({ agent: "claude" } as never, ctx)).toEqual({ agent: "claude", left: [] });
+    expect(calls.at(-1)).toEqual(["deleteAgent", "claude"]);
     for (const params of [{ folder: "w2" }, { agent: "claude" }, { agent: "claude", folder: "" }]) {
       await expect(Promise.resolve().then(() => handlers["roster.relink"]?.(params as never, ctx))).rejects.toMatchObject({ code: "invalid-params" });
     }

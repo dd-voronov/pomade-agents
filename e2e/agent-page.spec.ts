@@ -6,7 +6,7 @@
 // every width.
 
 import { mkdirSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,7 +14,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { Sandbox } from "../harness/sandbox.ts";
 import { ROSTER_AGENTS_METHOD, claudeFolderName, isRosterAgentsAnswer } from "../src/shared/roster.ts";
-import { agentRoute, type AgentTab } from "../src/ui/core/routes.ts";
+import { SESSIONS_GET_METHOD, SESSIONS_SET_KIND_METHOD, isSessionsGetResult } from "../src/shared/sessions.ts";
+import { agentRoute, sessionsRoute, type AgentTab } from "../src/ui/core/routes.ts";
 import { agentName } from "../src/backend/roster/first-sight.ts";
 import { allProjectsFrame, expect, type Shell, tabFrameElement, tabFrameOf, test } from "./fixtures.ts";
 import { answer, projectFolder, prompt, seedIntoProject } from "./transcripts.ts";
@@ -465,4 +466,50 @@ test("at every width the header's controls stay inside it and no tab scrolls sid
   await frame.getByTestId("agent-more").click();
   await page.screenshot({ path: `${ARTIFACTS}/agent-page-menu-narrow.png` });
   await page.keyboard.press("Escape");
+});
+
+test("Delete agent… asks in a popup; the agent goes with its folder, profile and alias, and its sessions stay with Resume off", async ({ page, openShell, pomade, sandbox, backend }) => {
+  const rc = join(sandbox.home, ".zshrc");
+  const alias = `alias ${LIBRA}='CLAUDE_CONFIG_DIR="${LIBRA_DIR(sandbox)}" claude'\n`;
+  const rcBefore = await readFile(rc, "utf8");
+  await writeFile(rc, `${rcBefore}${alias}`);
+  // A Test session has no copy until its agent is deleted.
+  await expect.poll(async () => (await pomade.fake.callApi(SESSIONS_SET_KIND_METHOD, { ids: [ALPHA_SESSION], kind: "test" }).then(() => true, () => false)), { message: backend.output() }).toBe(true);
+  await openPage(page, openShell, pomade, LIBRA, "overview");
+  const frame = frameOf(page);
+
+  await frame.getByTestId("agent-more").click();
+  await page.screenshot({ path: `${ARTIFACTS}/delete-agent-menu.png` });
+  await frame.getByTestId("menu-item-delete").click();
+  const popup = frame.getByTestId("delete-agent");
+  await expect(popup).toContainText(`Delete ${LIBRA}?`);
+  await expect(popup).toContainText("Its sessions stay in Sessions, but can’t be resumed.");
+  await expect(frame.getByTestId("delete-agent-cancel")).toBeFocused();
+  await page.screenshot({ path: `${ARTIFACTS}/delete-agent-popup.png` });
+  await frame.getByTestId("delete-agent-cancel").click();
+  await expect(popup).toHaveCount(0);
+  expect(await readdir(join(sandbox.workspace, "Agents"))).toContain(LIBRA);
+
+  await frame.getByTestId("agent-more").click();
+  await frame.getByTestId("menu-item-delete").click();
+  await frame.getByTestId("delete-agent-confirm").click();
+  await expect(frame.getByTestId("agent-card-claude"), backend.output()).toBeVisible();
+  await expect(frame.getByTestId(`agent-card-${LIBRA}`)).toHaveCount(0);
+  expect(await readdir(join(sandbox.workspace, "Agents"))).not.toContain(LIBRA);
+  expect(await readdir(join(sandbox.root, "trash", LIBRA))).toContain("CLAUDE.md");
+  await expect(readFile(profileOf(sandbox, LIBRA))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(rc, "utf8")).toBe(rcBefore);
+
+  for (const id of [ALPHA_SESSION, BETA_SESSION]) {
+    await expect.poll(async () => {
+      const reply = await pomade.fake.callApi(SESSIONS_GET_METHOD, { id }).catch(() => null);
+      return isSessionsGetResult(reply) ? { agent: reply.session.summary.agent, fromCopy: reply.session.summary.fromCopy, gone: reply.session.agentGone } : null;
+    }, { message: backend.output() }).toEqual({ agent: LIBRA, fromCopy: true, gone: true });
+  }
+  pomade.fake.openAppTab({ projectId: "alpha", route: sessionsRoute(ALPHA_SESSION) });
+  const resume = frame.getByTestId("detail-open");
+  await expect(resume).toHaveText("Resume");
+  await expect(resume).toBeDisabled();
+  await expect(resume).toHaveAttribute("title", "This agent doesn’t exist anymore.");
+  await page.screenshot({ path: `${ARTIFACTS}/delete-agent-sessions.png` });
 });

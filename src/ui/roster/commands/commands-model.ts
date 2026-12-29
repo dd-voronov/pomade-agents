@@ -64,6 +64,12 @@ const CAUSES: Record<string, string> = {
   "app-not-responding": "The app’s background part does not answer.",
 };
 
+/** Why an agent was not deleted: the backend's own words, or plain ones for a backend that did not answer. */
+export function notDeletedText(code: string | null, reason: string): string {
+  if (code === "app-not-responding") return "No answer yet: its sessions may still be being copied. Look at the Roster in a minute.";
+  return code === null || code === "app-absent" ? refusedText("It was not deleted.", code) : reason;
+}
+
 /** A refused action's toast: what was not done and, by the error's code, why. */
 export function refusedText(what: string, code: string | null): string {
   return `${what} ${(code === null ? undefined : CAUSES[code]) ?? "Something went wrong."}`;

@@ -130,7 +130,7 @@ export function MoreButton({ agent, tools, className }: { agent: AgentView; tool
       </button>
       {menu !== null && (
         <Menu
-          entries={agentMenuEntries(agent.entry, { scope, commands, roster: { openAgent: () => actions.openAgent(agent.id) }, clone: () => actions.cloneAgent(agent.id) })}
+          entries={agentMenuEntries(agent.entry, { scope, commands, roster: { openAgent: () => actions.openAgent(agent.id) }, clone: () => actions.cloneAgent(agent.id), remove: null })}
           anchor={menu}
           onClose={() => setMenu(null)}
           label={`${agent.name} actions`}

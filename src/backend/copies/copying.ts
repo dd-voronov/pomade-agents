@@ -37,8 +37,8 @@ export interface CopyingOptions {
 }
 
 export interface Copying {
-  /** Copy a session now if it changed since its copy. Rejects when that fails; the copy before it stays. */
-  copyNow(id: string): Promise<CopyOutcome>;
+  /** Copy a session now if it changed since its copy; `always`: also one the rule gives no copy. Rejects when that fails; the copy before it stays. */
+  copyNow(id: string, always?: boolean): Promise<CopyOutcome>;
   /** End the copy under way, which leaves the one before it, and start no more. */
   stop(): Promise<void>;
 }
@@ -49,10 +49,10 @@ export function startCopying({ sessions, copies, wanted, now, log, everyMs = EVE
   /** Copies under way. */
   const running = new Set<Promise<unknown>>();
 
-  const copy = (session: SessionSummary): Promise<CopyOutcome> => {
+  const copy = (session: SessionSummary, always = false): Promise<CopyOutcome> => {
     const work = (async (): Promise<CopyOutcome> => {
       signal.throwIfAborted();
-      const due = wanted(session);
+      const due = always || wanted(session);
       const originals = due ? await originalsOf(session, sessions.subAgentsOf(session.transcript), sessions.rootOf(session.transcript)) : null;
       if (originals !== null) return copies.write(originals, "latest", signal);
       await copies.place(session.id, session.agent, signal);
@@ -101,9 +101,9 @@ export function startCopying({ sessions, copies, wanted, now, log, everyMs = EVE
   });
 
   return {
-    async copyNow(id) {
+    async copyNow(id, always) {
       const session = latestSummary(sessions.answer().summaries.filter((s) => s.id === id));
-      return session === null ? "no-original" : copy(session);
+      return session === null ? "no-original" : copy(session, always);
     },
     async stop() {
       ending.abort();

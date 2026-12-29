@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { connectKeeper, endKeeper } from "pomade-kit/node";
 import { POMADE_ENV, keeperSocketPath, socketPathProblem } from "pomade-kit/protocol";
 
+import { TRASH_ENV } from "../src/backend/roster/delete-agent.ts";
+
 /** Pomade's home in the sandbox: `host.json` and the commands of its apps (`command-process.ts`). */
 export const POMADE_HOME = "pomade-home";
 
@@ -167,6 +169,8 @@ export async function createSandbox(appId: string, options: SandboxOptions = {})
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
       LANG: "en_US.UTF-8",
       TMPDIR: join(root, "tmp"),
+      // A deleted agent's folder goes here, not into the user's Trash.
+      [TRASH_ENV]: join(root, "trash"),
       [POMADE_ENV.home]: join(root, POMADE_HOME),
       [POMADE_ENV.appId]: appId,
       [POMADE_ENV.keyFile]: keyFile,

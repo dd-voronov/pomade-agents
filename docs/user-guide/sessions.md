@@ -209,13 +209,15 @@ A toast says what was done, or why not (for example, the session started outside
 not in the roster, or it has no messages).
 
 A session from a [folder you added](settings.md#transcript-folders) cannot be resumed: no agent looks there. Its **Resume** is grey
-and says so.
+and says so. So is that of a session whose agent was deleted: “This agent doesn’t exist anymore.” Make an agent of the same name
+and it can be resumed again.
 
 ## Copies and the archive
 
 An agent keeps each session in a file and may delete old ones. So the app keeps a copy of its own of every session it finds, but not of Test ones, in
 your workspace, in a folder per agent (`Apps/pomade-agents/sessions/<agent>`). Copies are made every hour, and at once when a session becomes Done.
 
+- **If you delete an agent**, all its sessions are copied first, Test ones too.
 - **If the agent's file is gone**, the session is still in the list, with its messages and cost. **Resume** puts the file back first.
 - **Copies are private.** Transcripts can hold passwords and keys. Only you can read the agents' folders, and they stay out of git. They do travel with
   your workspace to your other Macs.

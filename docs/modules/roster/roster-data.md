@@ -194,7 +194,8 @@ setting alone.
 - `roster.list` never contains a hidden agent or an orphan; a broken `agent.yaml` does not remove an agent
   the scan finds.
 - A profile write changes only the keys it names; a re-link is undone byte for byte or not at all.
-- No write leaves an agent folder deleted: `roster.removeOrphan` deletes a profile, never `Agents/<name>/`.
+- An agent folder goes only by `roster.delete` (`delete-agent.ts`), to the Trash and after its sessions are copied;
+  `roster.removeOrphan` deletes a profile, never `Agents/<name>/`.
 - `.pomade/agents.json` is only read; the provider configs are written only by `roster.setModel`
   ([agent-config](agent-config.md)).
 - The roster is built before the backend connects, and read again before any write answers.

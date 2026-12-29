@@ -51,6 +51,7 @@ import {
   ROSTER_SET_MODEL_METHOD,
   ROSTER_UNCLAIMED_FOLDERS_METHOD,
   ROSTER_RELINK_METHOD,
+  ROSTER_DELETE_METHOD,
   ROSTER_REMOVE_ORPHAN_METHOD,
   ROSTER_UNDO_RELINK_METHOD,
   PROFILE_TEXT_MAX,
@@ -169,6 +170,8 @@ export interface ApiSources {
   roster: Pick<Roster, "answer" | "list" | "agent" | "updateProfile" | "permissions" | "memory" | "modelConfig" | "setModel" | "unclaimedFolders" | "relink" | "removeOrphan" | "undoRelink">;
   /** Takes away what a removed agent left outside its profile; answers what could not be (`remove-agent.ts`). */
   removeLeftovers: (profile: AgentProfile) => Promise<string[]>;
+  /** Deletes a folder agent, its sessions kept (`delete-agent.ts`); `null` when no workspace is open. */
+  deleteAgent: ((id: string) => Promise<string[]>) | null;
   /** Pomade's projects, through the connection the API is served on. */
   projects: ProjectReads;
   /** Open / Resume the session, through the connection the API is served on (`open.ts`). */
@@ -462,7 +465,7 @@ function preparedTextParams(raw: unknown): PreparedTextParams {
 /** The kit's contract shapes are interfaces, which TypeScript does not take for JSON values; they hold only JSON. */
 const json = (value: SessionsForRepoResult | SessionsLiveInResult | ReportSessionsResult): JsonValue => value as unknown as JsonValue;
 
-export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, removeLeftovers, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
+export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes, realPath, roster, removeLeftovers, deleteAgent, projects, open, bringBack, skills, limits, models, sessionSettings, graphFolder, languageProjects, graphReads, graphMaps, reports, analysis, analysisRuns, analysisStarting, counting, now, gitKnowsProviders, creation }: ApiSources): Record<string, ApiHandler> {
   const updated = async (changed: Promise<SessionsUpdated["sessions"]>): Promise<SessionsUpdated> => ({ sessions: await changed });
   /** The session `{ id }` names; `not-found` when no transcript of it is known. */
   const sessionOf = (raw: unknown): Session => {
@@ -658,6 +661,11 @@ export function createApi({ info, sessions, usage, live, tabs, liveNow, crashes,
     [ROSTER_REMOVE_ORPHAN_METHOD]: async (raw): Promise<RemoveOrphanResult> => {
       const agent = nameOf(paramsOf(raw), "agent", "a roster id");
       return { agent, left: await removeLeftovers(await roster.removeOrphan(agent)) };
+    },
+    [ROSTER_DELETE_METHOD]: async (raw): Promise<RemoveOrphanResult> => {
+      const agent = nameOf(paramsOf(raw), "agent", "a roster id");
+      if (deleteAgent === null) throw new HostError("not-ready", "No workspace is open.");
+      return { agent, left: await deleteAgent(agent) };
     },
     [ROSTER_UNDO_RELINK_METHOD]: async (raw) => {
       const params = paramsOf(raw);

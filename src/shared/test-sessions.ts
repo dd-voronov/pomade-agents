@@ -54,6 +54,7 @@ export function testSession(patch: Partial<Session> = {}): Session {
     kindByHand: false,
     move: null,
     startedByApp: patch.reported?.app ?? null,
+    agentGone: false,
     reported: null,
     ...patch,
   };

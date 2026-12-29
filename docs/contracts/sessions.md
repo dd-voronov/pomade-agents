@@ -80,6 +80,8 @@ type Session = {
   move: { to: SessionStatus; why: MoveReason; at } | null;  // why and when the app moved it to its status; null:
                                       // the user set the status, or it never changed
   work: boolean;                      // a work session: it counts (`isWorkSession`, below)
+  agentGone: boolean;                 // its agent is not in the roster, or its folder is gone, so nothing can resume it;
+                                      // false for a provider's own agent
   startedByApp: string | null;        // the app of the agent provider whose session it is: the one that reported it, else the
                                       // one whose own folder holds its transcript; null: none's. "Started by" goes by it
   reported: SessionReport | null;     // what the agent provider that runs it said of it ("Agent providers", agent-providers.md); null: none did
